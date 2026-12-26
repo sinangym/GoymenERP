@@ -30,6 +30,13 @@ public sealed record NormalJournalDraftSourcePreparationV1(
     IReadOnlyList<NormalJournalDraftSourceMappingV1> Mappings,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NormalJournalExactSourceLineV1>? ExactSourceLines = null)
 {
+    /// <summary>
+    /// The opening's foreign open items for its preparer. Not part of <see cref="PreparationVersion"/>: the approval compares the draft with
+    /// Finance again. Absent for any other source, or when the host has no read of them.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AccountingOpeningForeignItemsViewV1? OpeningForeignItems { get; init; }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     public static NormalJournalDraftSourcePreparationV1? TryCreate(
@@ -153,7 +160,9 @@ public sealed class NormalJournalDraftSourceReadServiceV1(
     NormalJournalPermissionBindingV1 permissions,
     IErpAuthorityRevalidationService authority,
     ICompanyContext companyContext,
-    ICurrentUser currentUser)
+    ICurrentUser currentUser,
+    IAccountingOpeningForeignItemsReadPortV1? foreignItems = null,
+    IAccountingOpeningCutoffReadV1? cutoff = null)
 {
     public async Task<AccountingApiResult<NormalJournalDraftSourcePreparationV1>> ReadAsync(
         Guid sourceId,
@@ -179,10 +188,49 @@ public sealed class NormalJournalDraftSourceReadServiceV1(
                 AccountingApiStatus.Unavailable, null, false, null);
         }
 
+        if (foreignItems is not null && AccountingOpeningJournalV1.IsOpeningPurpose(preparation.PostingPurpose))
+        {
+            preparation = preparation with { OpeningForeignItems = await ReadForeignItemsAsync(company, actor, foreignItems, cancellationToken) };
+        }
+
         return await HasAuthorityAsync(company, actor, cancellationToken)
             ? new AccountingApiResult<NormalJournalDraftSourcePreparationV1>(
                 AccountingApiStatus.Ok, preparation, false, null)
             : Denied();
+    }
+
+    /// <summary>Finance's figures: shown only with the reconciliation read, held before and after, like the difference report's.</summary>
+    private async Task<AccountingOpeningForeignItemsViewV1> ReadForeignItemsAsync(Guid company, Guid actor,
+        IAccountingOpeningForeignItemsReadPortV1 port, CancellationToken cancellationToken)
+    {
+        if (!await HasFiguresAsync(company, actor, cancellationToken))
+        {
+            return AccountingOpeningForeignItemsViewV1.Without(AccountingOpeningForeignItemsViewV1.Denied);
+        }
+
+        AccountingOpeningForeignItemsAnswerV1? answer = null;
+        try
+        {
+            if (cutoff is not null && await cutoff.ReadAsync(company, cancellationToken) is { Status: AccountingOpeningCutoffReadStatusV1.Approved, CutoffDate: { } day })
+            {
+                answer = await port.ReadAsync(company, day, cancellationToken);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            answer = null;
+        }
+
+        return !await HasFiguresAsync(company, actor, cancellationToken)
+            ? AccountingOpeningForeignItemsViewV1.Without(AccountingOpeningForeignItemsViewV1.Denied)
+            : AccountingOpeningForeignItemsViewV1.Of(answer);
+    }
+
+    private async Task<bool> HasFiguresAsync(Guid company, Guid actor, CancellationToken cancellationToken)
+    {
+        var scope = await authority.RevalidatePermissionScopeAsync(AccountingSubledgerReconciliationPermissionNamesV1.Read, company, cancellationToken);
+        return scope is { IsGranted: true, IsCompanyWide: true } && TryContext(out var currentCompany, out var currentActor)
+            && currentCompany == company && currentActor == actor;
     }
 
     private bool TryContext(out Guid company, out Guid actor)

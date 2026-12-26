@@ -56,9 +56,25 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     /// <para>1.21 (WP8): source voucher approval has a standalone Work route with the existing normal journal approval permission.</para>
     /// <para>1.20 (WP8): inventory cost cancellation approval has its standalone Work route with the existing reversal approval permission.</para>
     /// <para>1.19 (WP8): both inventory cost approvals have standalone Work routes with their existing native permissions.</para>
+    /// <para>
+    /// 1.24 (S9a/S9b/S26b UX contract): the Finance rejection list route (<c>/muhasebe/finans-retleri</c>, existing
+    /// <c>accounting.journals.read</c>) with its S9a-2 reversal proposal control (existing
+    /// <c>accounting.journal.reverse.propose</c>, the command's own name), and the General Manager's read-only list route
+    /// (existing <c>accounting.journal.gm-approve</c>, the decision's own name; a menu route, no Onaylarım inbox kind). No new
+    /// permission name, no grant.
+    /// </para>
     /// </summary>
     // 1.23: staged narrow classification route; no broad queue read or automatic grant.
-    public const string OwnerContractVersion = "1.23";
+    // 1.25 (İP-08 / M2): the staged reconciliation route under its own read name, with its manage and approve controls.
+    // 1.26: the reconciliation and posting-mapping routes and their controls are open; no new name and no grant.
+    public const string OwnerContractVersion = "1.26";
+
+    public const string ReconciliationScreenId = "M-RECONCILIATION";
+    public const string ReconciliationCapabilityId = "accounting.subledger-reconciliation";
+    public const string ReconciliationRouteId = "accounting.subledger-reconciliation";
+    public const string ReconciliationRoutePath = "/muhasebe/mutabakat";
+    public const string ReconciliationManageCapabilityId = "accounting.subledger-reconciliation.manage";
+    public const string ReconciliationApproveCapabilityId = "accounting.subledger-reconciliation.approve";
 
     public const string InvoicedShipmentPrepareCapabilityId = "accounting.invoiced-shipment-costs.prepare";
     public const string InvoicedShipmentPrepareRoutePath = "/muhasebe/sevk-smm-hazirla";
@@ -199,6 +215,17 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
     public const string JournalReversalApproveRouteId = "accounting.journal-reversals.approve";
     public const string JournalReversalApproveRoutePath = "/muhasebe/ters-kayit-onay/:proposalId";
 
+    // S9a/S9b/S26b: the Finance rejections an accountant works on, and the General Manager's waiting list (menu, not inbox).
+    public const string FinanceRejectionsScreenId = "M-04-FINANCE-REJECTIONS";
+    public const string FinanceRejectionsCapabilityId = "accounting.finance-rejections.list";
+    public const string FinanceRejectionsRouteId = "accounting.finance-rejections";
+    public const string FinanceRejectionsRoutePath = "/muhasebe/finans-retleri";
+    public const string FinanceRejectionReversalProposeCapabilityId = "accounting.finance-rejections.propose-reversal";
+    public const string GeneralManagerReversalsScreenId = "M-04-REVERSAL-GM";
+    public const string GeneralManagerReversalsCapabilityId = "accounting.journal-reversals.general-manager";
+    public const string GeneralManagerReversalsRouteId = "accounting.journal-reversals.general-manager";
+    public const string GeneralManagerReversalsRoutePath = "/muhasebe/genel-mudur-ters-kayit-onaylari";
+
     public string Owner => OwnerId;
 
     public string ContractVersion => OwnerContractVersion;
@@ -213,8 +240,18 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
         // The actual owner is composed; financial browser acceptance remains a separate staged gate.
         var sourceVouchers = Declaration(SourceVouchersCapabilityId, SourceVouchersCapabilityId, SourceVouchersRoutePath,
             "M-04-SOURCE", ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: false);
+        // S9a/S9b: the list reads under the journal read name; the S9a-2 proposal is its control under the command's own
+        // name (POST /accounting/finance-rejections/{eventId}/reversal-proposals), so the button shows only to a caller the
+        // server would let through. Source publication does not replace the train's real SQL/browser/CI/K3 acceptance.
+        var financeRejections = Declaration(FinanceRejectionsCapabilityId, FinanceRejectionsRouteId, FinanceRejectionsRoutePath,
+            FinanceRejectionsScreenId, ShellCapabilityRoutePrecedence.Static, [AccountingPermissionManifestV1.JournalsRead], available: true);
+        // İP-08 / M2: the reconciliation screen and its control-account management. Open since 1.26;
+        // the three names are registered, granted to nobody (FNS-D140 maker-checker stays in the service).
+        var reconciliation = Declaration(ReconciliationCapabilityId, ReconciliationRouteId, ReconciliationRoutePath,
+            ReconciliationScreenId, ShellCapabilityRoutePrecedence.Static,
+            [AccountingSubledgerReconciliationPermissionNamesV1.Read], available: true);
         var mappings = Declaration(PostingMappingsReadCapabilityId, PostingMappingsReadCapabilityId, PostingMappingsRoutePath,
-            "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: false);
+            "M-05-COGS-MAPPING", ShellCapabilityRoutePrecedence.Static, [AccountingPostingAccountMappingPermissionNamesV1.Read], available: true);
         return
         [
             Declaration(InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareCapabilityId, InvoicedShipmentPrepareRoutePath,
@@ -234,6 +271,24 @@ public sealed class AccountingShellCapabilityProvider : IShellCapabilityProvider
                 RequiredPermissions = [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Prepare] },
             mappings with { CapabilityId = PostingMappingsActivateCapabilityId, ParentCapabilityId = PostingMappingsReadCapabilityId,
                 RequiredPermissions = [AccountingPostingAccountMappingPermissionNamesV1.Read, AccountingPostingAccountMappingPermissionNamesV1.Activate] },
+            financeRejections,
+            financeRejections with
+            {
+                CapabilityId = FinanceRejectionReversalProposeCapabilityId,
+                ParentCapabilityId = FinanceRejectionsCapabilityId,
+                RequiredPermissions = [AccountingPermissionManifestV1.JournalsRead, AccountingJournalReversalPermissionNamesV1.Propose],
+            },
+            // S26b (FNS-D238): the read-only list of reversals waiting for the General Manager under the decision's own name
+            // (GET /accounting/journal-reversal-proposals/awaiting-general-manager); the approve/reject commands use the same
+            // name, so they need no separate control. A menu route; there is no Onaylarım inbox kind for it.
+            Declaration(GeneralManagerReversalsCapabilityId, GeneralManagerReversalsRouteId, GeneralManagerReversalsRoutePath,
+                GeneralManagerReversalsScreenId, ShellCapabilityRoutePrecedence.Static,
+                [AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove], available: true),
+            reconciliation,
+            reconciliation with { CapabilityId = ReconciliationManageCapabilityId, ParentCapabilityId = ReconciliationCapabilityId,
+                RequiredPermissions = [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Manage] },
+            reconciliation with { CapabilityId = ReconciliationApproveCapabilityId, ParentCapabilityId = ReconciliationCapabilityId,
+                RequiredPermissions = [AccountingSubledgerReconciliationPermissionNamesV1.Read, AccountingSubledgerReconciliationPermissionNamesV1.Approve] },
             sourceVouchers,
             sourceVouchers with { CapabilityId = SourceVouchersApproveCapabilityId, ParentCapabilityId = SourceVouchersCapabilityId,
                 RequiredPermissions = [AccountingPermissionManifestV1.JournalsRead, NormalJournalPermissionNamesV1.DraftApprove] },

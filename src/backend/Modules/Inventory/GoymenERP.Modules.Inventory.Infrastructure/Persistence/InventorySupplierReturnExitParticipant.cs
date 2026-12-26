@@ -578,8 +578,10 @@ public sealed partial class InventorySupplierReturnExitParticipant : IInventoryS
 
         var locationId = source.Position.LocationId;
         var productId = receipt.ProductId;
+        var costClass = await context.Labels.AsNoTracking().Where(item => item.Id == source.Position.LabelId).Select(item => item.CostClass)
+            .SingleAsync(cancellationToken);
         var row = await context.AverageCostLedger.AsNoTracking()
-            .Where(item => item.CompanyId == companyId && item.LocationId == locationId && item.ProductId == productId)
+            .Where(item => item.CompanyId == companyId && item.LocationId == locationId && item.ProductId == productId && item.CostClass == costClass)
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null)
         {
@@ -601,7 +603,7 @@ public sealed partial class InventorySupplierReturnExitParticipant : IInventoryS
             return;
         }
 
-        var stockBeforeKg = await InventoryAverageCostLedgerRows.CostedStock(context, companyId, productId)
+        var stockBeforeKg = await InventoryAverageCostLedgerRows.CostedStock(context, companyId, productId, costClass)
             .Where(balance => balance.LocationId == locationId)
             .SumAsync(balance => (decimal?)balance.QuantityKg, cancellationToken) ?? 0m;
         if (stockBeforeKg != position.QuantityKg)
@@ -646,6 +648,7 @@ public sealed partial class InventorySupplierReturnExitParticipant : IInventoryS
             Refused(409, InventorySupplierReturnExitCodesV1.IdempotencyConflict),
         InventoryStoreCodes.ConcurrentChange =>
             Refused(409, InventorySupplierReturnExitCodesV1.ConcurrentChange),
+        InventoryCustomerReturnStockCodesV1.Held => Refused(409, InventorySupplierReturnExitCodesV1.StockNotAvailable),
         InventoryScaleCodes.ScaleExceeded =>
             Refused(400, InventorySupplierReturnExitCodesV1.InvalidQuantity),
         InventoryScaleCodes.ProfileUnusable =>

@@ -195,8 +195,11 @@ internal sealed class LogisticsCustomerReturnTransactionRunner(LogisticsDbContex
 
     private sealed class CustomerReturnStock(DbConnection connection, DbTransaction transaction, Guid companyId,
         IServiceProvider services, ICompanyContext company, ICurrentUser user,
-        IErpAuthorityRevalidationService authority, TimeProvider clock) : ILogisticsCustomerReturnStockV1, IAsyncDisposable
+        IErpAuthorityRevalidationService authority, TimeProvider clock)
+        : ILogisticsCustomerReturnStockV1, ILogisticsCustomerReturnSendBackStockV1, IAsyncDisposable
     {
+        private IInventoryCustomerReturnSendBackParticipantV1? sender;
+
         private readonly string actorId = user.UserId ?? string.Empty;
         private IReadOnlyCollection<string> roleCodes = [];
         private IInventoryCustomerReturnParticipantV1? participant;
@@ -241,8 +244,41 @@ internal sealed class LogisticsCustomerReturnTransactionRunner(LogisticsDbContex
             }
         }
 
+        public Task SendBackAsync(LogisticsCustomerReturnSendBackStockRequestV1 request, LogisticsWriteEnvelope envelope,
+            CancellationToken cancellationToken = default) => SendBackCommandAsync(async held =>
+            {
+                await held.StageAsync(new InventoryCustomerReturnSendBackRequestV1(request.CompanyId, request.SendBackId,
+                    request.CustomerReturnId, request.InventoryMovementId,
+                    request.QuantityKg.ToString(System.Globalization.CultureInfo.InvariantCulture), request.OccurredAtUtc,
+                    request.PieceCount), Metadata(envelope), cancellationToken);
+            }, cancellationToken);
+
+        public Task CancelSendBackAsync(Guid sendBackId, DateTimeOffset occurredAtUtc, LogisticsWriteEnvelope envelope,
+            CancellationToken cancellationToken = default) => SendBackCommandAsync(async held =>
+            {
+                await held.CancelAsync(new InventoryCustomerReturnSendBackCancellationRequestV1(companyId, sendBackId,
+                    Guid.NewGuid(), occurredAtUtc), Metadata(envelope), cancellationToken);
+            }, cancellationToken);
+
+        private async Task SendBackCommandAsync(Func<IInventoryCustomerReturnSendBackParticipantV1, Task> command,
+            CancellationToken cancellationToken)
+        {
+            sender ??= await InventoryCustomerReturnSendBackParticipant.EnlistAsync(connection, transaction, companyId,
+                services.GetRequiredService<ISettingsPrerequisiteProvider>(), cancellationToken, clock);
+            try { await command(sender); }
+            catch (InventoryCustomerReturnSendBackException exception)
+            {
+                throw new LogisticsCustomerReturnServiceException(exception.Status, exception.Code);
+            }
+        }
+
+        private InventoryCommandMetadata Metadata(LogisticsWriteEnvelope envelope) => new InventoryCommandMetadata(envelope.ActorId,
+            ErpPermissions.InventoryPhysicalAllocationWrite, roleCodes, envelope.CorrelationId, envelope.CausationId,
+            envelope.IdempotencyKey, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent);
+
         public async ValueTask DisposeAsync()
         {
+            if (sender is not null) await sender.DisposeAsync();
             if (participant is not null) await participant.DisposeAsync();
         }
     }

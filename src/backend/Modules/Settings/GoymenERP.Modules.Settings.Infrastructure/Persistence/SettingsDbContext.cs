@@ -110,8 +110,13 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
         ConfigureWorkCenterCapacities(modelBuilder);
         ConfigureReferenceLists(modelBuilder);
         ConfigureCollateralTypes(modelBuilder);
+        ConfigureCostCenters(modelBuilder);
         ConfigureCompanyPolicies(modelBuilder);
         ConfigurePurchaseInvoiceVariancePolicies(modelBuilder);
+        ConfigureGoodsReceiptOverdeliveryPolicies(modelBuilder);
+        ConfigureWeighingDifferencePolicies(modelBuilder);
+        ConfigurePurchaseOrderLineApprovalPolicies(modelBuilder);
+        ConfigureExchangeRateApprovals(modelBuilder);
         ConfigureWarehouseTransferScale(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
         ConfigureFinancePolicies(modelBuilder);
@@ -670,9 +675,20 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
                 throw new InvalidOperationException("Vergi oranı kaydı ve kod listesi sürümü değiştirilemez; yeni kayıt yazılır.");
             }
 
-            if (entry.State == EntityState.Modified && entry.Entity is ExchangeRateRecordRow or ExchangeRateRecordRateRow)
+            if (entry.State == EntityState.Modified && entry.Entity is ExchangeRateRecordRow or ExchangeRateRecordRateRow
+                    or ExchangeRateApprovalRow or ExchangeRateHalfDayApprovalRow or ExchangeRateApprovalDutiesRow)
             {
                 throw new InvalidOperationException("Kur kaydı değiştirilemez; yeni kayıt eklenir.");
+            }
+
+            // FNS-D298: a waiting setup takes its one decision; nothing else of it ever changes.
+            if (entry.State == EntityState.Modified && entry.Entity is ExchangeRateDutiesSetupRow
+                && (entry.Property(nameof(ExchangeRateDutiesSetupRow.Decision)).OriginalValue is not null
+                    || entry.Properties.Any(property => property.IsModified && property.Metadata.Name is not (nameof(ExchangeRateDutiesSetupRow.Decision)
+                        or nameof(ExchangeRateDutiesSetupRow.DecidedBy) or nameof(ExchangeRateDutiesSetupRow.DecidedAtUtc)
+                        or nameof(ExchangeRateDutiesSetupRow.DecisionReason)))))
+            {
+                throw new InvalidOperationException("Görev kurulumu değiştirilemez; bir kez karara bağlanır.");
             }
 
             if (entry.State == EntityState.Modified && entry.Entity is MoneyProfileVersionRow or MoneyProfileBaselineTransferRow)
@@ -683,7 +699,8 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
             if (entry.State == EntityState.Modified && entry.Entity is CompanyPolicyVersionRow or WorkHolidayCalendarVersionRow or WorkHolidayCalendarDayRow
                 or AiGatewayPolicyVersionRow or AiGatewayFeatureRow or AiGatewayModelRouteRow
                 or LegalDeadlineCalendarVersionRow or LegalDeadlineCalendarEntryRow
-                or PurchaseInvoiceVariancePolicyRow
+                or PurchaseInvoiceVariancePolicyRow or GoodsReceiptOverdeliveryPolicyRow or WeighingDifferencePolicyRow
+                or PurchaseOrderLineApprovalPolicyRow or PurchaseOrderLineApprovalDepartmentRow
                 or WarehouseTransferScaleVersionRow
                 or FinanceCreditAccountMappingVersionRow or ReferenceListEntryRow or ReferenceListEntryVersionRow
                 or CollateralTypeRow or CollateralTypeVersionRow
@@ -691,6 +708,7 @@ public sealed partial class SettingsDbContext(DbContextOptions<SettingsDbContext
                 or ManufacturingProfileBaselineTransferRow
                 or BankCsvMappingVersionRow or SalesPolicyBaselineTransferRow
                 or SalesDeliveryToleranceVersionRow or SalesApprovalAmountThresholdVersionRow
+                or CashShipmentWeighingDifferenceCapVersionRow
                 or SalesQuoteLossReasonListVersionRow or SalesQuoteLossReasonEntryRow
                 or SalesQuoteDefaultValidityVersionRow or EInvoiceScenarioCodeListVersionRow
                 or EInvoiceScenarioCodeRow or EInvoiceScenarioDefaultVersionRow

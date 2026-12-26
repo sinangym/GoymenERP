@@ -34,6 +34,22 @@ public interface IManufacturingInventoryReturnOutputPortV1
         ManufacturingInventoryOutputPortCommandV1 command,
         ManufacturingCommandMetadata metadata,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The outputs of one order in one transaction, in the listed order; each command carries the order version it meets. A refusal of one leaves
+    /// none and is thrown as <see cref="ManufacturingInventoryOutputRowRefusedException"/>. True when every output had already been recorded.
+    /// </summary>
+    Task<bool> DeclareOutputsAsync(
+        IReadOnlyList<ManufacturingInventoryOutputPortCommandV1> commands,
+        ManufacturingCommandMetadata metadata,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Which of several outputs was refused (from zero); <see cref="Refusal"/> is what a single declaration would have thrown.</summary>
+public sealed class ManufacturingInventoryOutputRowRefusedException(int index, Exception refusal) : Exception(refusal.Message, refusal)
+{
+    public int Index { get; } = index;
+    public Exception Refusal { get; } = refusal;
 }
 
 public sealed record ManufacturingInventoryInputIssuePortCommandV1(
@@ -94,7 +110,9 @@ public sealed record ManufacturingInventoryOutputPortCommandV1(
     DateTimeOffset OccurredAtUtc,
     InventoryLabelClassificationV1? RemnantClassification = null,
     PlanOutputLineReference? OutputLine = null,
-    OutputPieces? Pieces = null);
+    OutputPieces? Pieces = null,
+    string? AccountClass = null,
+    decimal? WidthMm = null);
 
 public sealed record ManufacturingInventoryInputIssuePortResultV1(
     long OrderVersion,

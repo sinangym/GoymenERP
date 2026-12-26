@@ -7,6 +7,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Logistics.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
@@ -53,6 +54,16 @@ public sealed partial class LogisticsSubcontractDeliveryHost(LogisticsDbContext 
             roles.UnionWith(measured.RoleCodes);
         }
         return new Scope(id, actor, roles.Order(StringComparer.Ordinal).ToArray(), permission, additional);
+    }
+    /// <summary>AG-006 (Q-14): the shared Logistics gate; a hidden instruction or order is a missing one, before replay and state.</summary>
+    private LogisticsRecordVisibilityV1 Records => services.GetService<LogisticsRecordVisibilityV1>() ?? new LogisticsRecordVisibilityV1(authority);
+    private async Task RequireInstructionAsync(Scope scope, Guid instructionId, CancellationToken token)
+    {
+        if (!await Records.SeesInstructionAsync(scope.CompanyId, scope.ActorId, instructionId, token)) throw Error(404, "not_found");
+    }
+    private async Task RequireOrdersAsync(Scope scope, IReadOnlyCollection<Guid> orderIds, CancellationToken token)
+    {
+        if (!await Records.SeesSalesOrdersAsync(scope.CompanyId, scope.ActorId, orderIds, token)) throw Error(404, "not_found");
     }
     private bool Member(Guid id, string actor) => company.IsResolved && company.CompanyId == id && user.IsAuthenticated
         && user.UserId == actor && user.CanAccessCompany(id);

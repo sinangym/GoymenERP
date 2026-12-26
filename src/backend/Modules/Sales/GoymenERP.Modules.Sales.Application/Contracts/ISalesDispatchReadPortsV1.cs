@@ -50,6 +50,13 @@ public interface ISalesDispatchNoteReadPortV1
     /// </summary>
     Task<SalesDispatchNotePageAnswerV1> ListSalesDispatchNotesAsync(SalesDispatchNotePageQueryV1 query,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// AG-006: the Sales orders the lines of one note of the resolved company ship (empty when there is no such note), so that Sales can
+    /// decide whose note it is. Null: the owner cannot answer, and the consumer refuses with 503 rather than open the note.
+    /// </summary>
+    Task<IReadOnlyList<Guid>?> FindDispatchNoteOrdersAsync(Guid dispatchNoteId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Guid>?>(null);
 }
 
 /// <summary>A page request: 1–100 notes, the owner's cursor, and an optional exact lifecycle state.</summary>

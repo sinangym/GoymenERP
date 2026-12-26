@@ -11,4 +11,5 @@ export const COST_DIFFERENCE_TEXT = {
   refresh: 'Yeniden oku', output: 'Çıktı', kg: 'Kaynak / kalan / tüketilen kg', original: 'Kaynak toplam TL',
   warning: 'Negatif TL farkı ters yönlü maliyet etkisidir. Borç ve alacak hesaplarını bu işarete göre seçip kontrol edin.',
   planSource: 'Hazırlıkta kullanılan onaylı hesap planı',
+  codes: { accounting_cost_correction_general_manager_pending: 'Bu maliyet düzeltmesinin hesabını kullanıcı seçtiği için Genel Müdür onayı gerekiyor; Genel Müdür onay adımı devreye alınana kadar fiş yazılmaz. Öneri ve tutar korunur.' } as Readonly<Record<string, string>>,
 } as const

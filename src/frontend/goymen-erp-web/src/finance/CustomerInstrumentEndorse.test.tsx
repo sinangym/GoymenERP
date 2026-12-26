@@ -18,7 +18,8 @@ import {
   instrumentBody,
   movementBody,
 } from './customerInstrumentFixtures'
-import { ENDORSED_BOUNCED_NOTICE, ENDORSED_NOTICE, ENDORSE_FORM } from './customerInstrumentText'
+import { ENDORSED_BOUNCED_NOTICE, ENDORSED_NOTICE, ENDORSE_FORM, ISSUE_TEXT, RECEIVE_WARNING_TEXT } from './customerInstrumentText'
+import { PURPOSE_FIELD, PURPOSE_LABEL } from './outgoingPaymentPurposeText'
 import { NO_REPLY, bankPage, body, found, recordingPort, renderFinance, succeeded } from './testHarness'
 
 vi.mock('../cari/api', () => ({ fetchCounterparties: vi.fn() }))
@@ -96,6 +97,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     fireEvent.change(select, { target: { value: `${SUPPLIER_PARTY}:${SUPPLIER_ACCOUNT}` } })
     fireEvent.change(within(form).getByLabelText(ENDORSE_FORM.date), { target: { value: '2026-09-26' } })
     fireEvent.change(within(form).getByLabelText('Not (opsiyonel)'), { target: { value: ' SENTETIK ciro ' } })
+    fireEvent.change(within(form).getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
     await waitFor(() => expect(commands).toHaveLength(1))
     expect(commands[0].method).toBe('endorseCustomerInstrument')
@@ -103,6 +105,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     expect(commands[0].request).toEqual({
       instrumentId: INSTRUMENT_ID, expectedVersion: '1', endorseePartyId: SUPPLIER_PARTY,
       endorseeCompanyAccountId: SUPPLIER_ACCOUNT, endorsedOn: '2026-09-26', note: 'SENTETIK ciro',
+      purpose: 'SupplierPayment',
     })
     // The key is reserved in the session before the request leaves.
     const stored = Object.keys(sessionStorage).filter((key) => key.startsWith('goymen.finance.customer-instrument.endorse.v1:'))
@@ -128,7 +131,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     within(panel).getByText('Portföyde → Tedarikçiye ciro edildi', { exact: false })
     expect(within(panel).getByRole('link', { name: ENDORSE_FORM.openSupplier }).getAttribute('href'))
       .toContain(`ekstreHesap=${SUPPLIER_ACCOUNT}`)
-    within(panel).getByRole('button', { name: 'Ciro edilen evrakı ödendi olarak kaydet' })
+    within(panel).getByRole('button', { name: 'Ciro edilen evrakın tahsilini belgeyle teyit et' })
     expect(within(panel).queryByRole('button', { name: ENDORSE })).toBeNull()
   })
 
@@ -144,6 +147,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
       await waitFor(() => expect(select.disabled).toBe(false))
       fireEvent.change(select, { target: { value: `${SUPPLIER_PARTY}:${SUPPLIER_ACCOUNT}` } })
       fireEvent.change(within(form).getByLabelText(ENDORSE_FORM.date), { target: { value: '2026-09-26' } })
+      fireEvent.change(within(form).getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierAdvance' } })
       fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
     }
     await fill()
@@ -169,6 +173,7 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
     await waitFor(() => expect(select.disabled).toBe(false))
     fireEvent.change(select, { target: { value: `${SUPPLIER_PARTY}:${SUPPLIER_ACCOUNT}` } })
     fireEvent.change(within(form).getByLabelText(ENDORSE_FORM.date), { target: { value: '2026-09-26' } })
+    fireEvent.change(within(form).getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
     await waitFor(() => expect(commands).toHaveLength(1))
     await commands[0].resolve(body({
@@ -194,6 +199,88 @@ describe('Endorsing a customer instrument (P2-f1a)', () => {
       expect((within(opened.form).getByLabelText(ENDORSE_FORM.supplier) as HTMLSelectElement).disabled).toBe(true)
       rendered.unmount()
     }
+  })
+
+  // FNS-D166: the outgoing payment purpose is required, never preselected, and refused in the user's words.
+  async function fillAllButPurpose() {
+    const { form } = await openEndorse()
+    const select = within(form).getByLabelText(ENDORSE_FORM.supplier) as HTMLSelectElement
+    await waitFor(() => expect(select.disabled).toBe(false))
+    fireEvent.change(select, { target: { value: `${SUPPLIER_PARTY}:${SUPPLIER_ACCOUNT}` } })
+    fireEvent.change(within(form).getByLabelText(ENDORSE_FORM.date), { target: { value: '2026-09-26' } })
+    return form
+  }
+
+  it('offers the three purposes with none preselected and sends nothing until one is chosen', async () => {
+    vi.mocked(fetchCounterparties).mockResolvedValue(supplierPage() as never)
+    const { port, commands } = portfolioPort(() => detailBody(instrumentBody(), ['Endorse']))
+    renderFinance(<CustomerInstrumentPortfolio selectedId={INSTRUMENT_ID} onSelect={() => {}} />, { port, router: true })
+    const form = await fillAllButPurpose()
+    const purpose = within(form).getByLabelText(PURPOSE_FIELD.label) as HTMLSelectElement
+    expect(purpose.value).toBe('')
+    expect(within(purpose).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      PURPOSE_FIELD.placeholder, 'Fatura ödemesi', 'Tedarikçiye avans', 'Müşteri avans iadesi',
+    ])
+
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    const error = await within(form).findByText('Ödemenin amacını seçin.')
+    expect(error.id).toBe('instrument-endorse-purpose-error')
+    expect(purpose.getAttribute('aria-invalid')).toBe('true')
+    expect(purpose.getAttribute('aria-describedby')).toBe('instrument-endorse-purpose-error')
+    expect(commands).toHaveLength(0)
+    expect(Object.keys(sessionStorage).filter((key) => key.startsWith('goymen.finance.customer-instrument.endorse.v1:')))
+      .toHaveLength(0)
+
+    fireEvent.change(purpose, { target: { value: 'CustomerAdvanceRefund' } })
+    expect(within(form).queryByText('Ödemenin amacını seçin.')).toBeNull()
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    expect(commands[0].request).toEqual({
+      instrumentId: INSTRUMENT_ID, expectedVersion: '1', endorseePartyId: SUPPLIER_PARTY,
+      endorseeCompanyAccountId: SUPPLIER_ACCOUNT, endorsedOn: '2026-09-26', note: null, purpose: 'CustomerAdvanceRefund',
+    })
+    expect(PURPOSE_LABEL.CustomerAdvanceRefund).toBe('Müşteri avans iadesi')
+  })
+
+  it.each([
+    ['finance_outgoing_purpose_required', 'İşlem reddedildi: Ödemenin amacını seçin.'],
+    ['finance_outgoing_purpose_invalid', 'İşlem reddedildi: Seçilen ödeme amacı geçerli değil.'],
+  ])('a 422 refusal %s of the purpose is shown in the user\'s words', async (code, text) => {
+    vi.mocked(fetchCounterparties).mockResolvedValue(supplierPage() as never)
+    const { port, commands } = portfolioPort(() => detailBody(instrumentBody(), ['Endorse']))
+    renderFinance(<CustomerInstrumentPortfolio selectedId={INSTRUMENT_ID} onSelect={() => {}} />, { port, router: true })
+    const form = await fillAllButPurpose()
+    fireEvent.change(within(form).getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    await commands[0].resolve(body({
+      outcome: 'ValidationFailed', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK-1',
+      issues: [{ field: 'purpose', code }],
+    }))
+    await within(form).findByText(text)
+    expect(within(form).queryByText(code, { exact: false })).toBeNull()
+  })
+
+  it('Soru 9: an endorsement to a passive supplier refused for an unreadable balance says nothing was recorded', async () => {
+    vi.mocked(fetchCounterparties).mockResolvedValue(supplierPage() as never)
+    const { port, commands } = portfolioPort(() => detailBody(instrumentBody(), ['Endorse']))
+    renderFinance(<CustomerInstrumentPortfolio selectedId={INSTRUMENT_ID} onSelect={() => {}} />, { port, router: true })
+    const { form } = await openEndorse()
+    const select = within(form).getByLabelText(ENDORSE_FORM.supplier) as HTMLSelectElement
+    await waitFor(() => expect(select.disabled).toBe(false))
+    fireEvent.change(select, { target: { value: `${SUPPLIER_PARTY}:${SUPPLIER_ACCOUNT}` } })
+    fireEvent.change(within(form).getByLabelText(ENDORSE_FORM.date), { target: { value: '2026-09-26' } })
+    fireEvent.change(within(form).getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Onayla' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    await commands[0].resolve(body({
+      outcome: 'ValidationFailed', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK-1',
+      issues: [{ field: 'money.amount', code: 'passive_party_open_balance_unavailable' }],
+    }))
+    await within(form).findByText(`İşlem reddedildi: ${ISSUE_TEXT.passive_party_open_balance_unavailable}`)
+    expect(ISSUE_TEXT.passive_party_open_balance_unavailable).toContain('kaydedilmedi')
+    expect(within(form).queryByText('alındı', { exact: false })).toBeNull()
+    expect(screen.queryByText(RECEIVE_WARNING_TEXT.passive_party_open_balance_unavailable, { exact: false })).toBeNull()
   })
 
   it('an endorsed cheque that came back unpaid says both sides were reopened', async () => {

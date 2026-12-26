@@ -19,6 +19,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_native_success_restart_original_key_keeps_outer_version_and_approves_each_real_component_once()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var interceptor in new[]{false,true})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -53,6 +55,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_entry_refuses_borrowed_ambient_dirty_and_pending_work_without_touching_its_caller()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var fault in new[]{"borrowed","ambient","dirty","pending","await-dirty","await-pending"})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -74,6 +78,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_nested_claim_and_component_reads_stop_after_completed_revocation_or_cancellation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var table in new[]{"InvoiceCogsEconomicClaims","InventoryCostCancellationClaims","JournalLines"})
         foreach(var cancel in new[]{false,true})
         {
@@ -93,6 +99,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_after_save_precommit_and_postcommit_authority_fences_rollback_or_suppress_without_duplicate_reversal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var phase in new[]{"after-save","precommit","postcommit","actor","company","member","cancel"})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -122,6 +130,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_saved_changes_domain_refusal_after_acceptance_aborts_saved_success_and_cleanup_failure_stays_visible()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var cleanup in new[]{"none","rollback","dispose"})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -141,6 +151,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_controlled_1205_and_concurrency_start_only_one_readonly_original_key_pass()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var deadlock in new[]{false,true})foreach(var winner in new[]{false,true})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -162,6 +174,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_readonly_evidence_callback_preserves_borrowed_transaction_caller_rows_and_actual_audit_on_nested_denial()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var cancel in new[]{false,true})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -180,7 +194,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
                 var profiles=new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company);
                 var ledger=new ManufacturingPostedCostAttributionStoreV1(owner.Db,owner.Company,setup.Physical,new(profiles),TimeProvider.System);
                 var reader=new InvoiceLineCogsCorrectionStoreV1(owner.Db,owner.Company,new InventoryApprovalPlan(),owner.Collector,owner.Writer,TimeProvider.System,ledger,
-                    new PurchasePostedCostAttributionStoreV1(owner.Db,owner.Company));
+                    new PurchasePostedCostAttributionStoreV1(owner.Db,owner.Company), voucherOwners: new SyntheticVoucherOwner());
                 // Native immutable view is read before arming the inner-claim revocation probe.
                 var row=await owner.Db.InventoryCostProposals.AsNoTracking().SingleAsync(x=>x.Id==setup.Id&&x.Version==setup.Request.ExpectedVersion);
                 var view=JsonSerializer.Deserialize<AccountingInventoryCostProposalV1>(row.ViewJson,Json)!;
@@ -205,6 +219,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_owned_terminal_version_refusal_keeps_original_key_answer_after_a_separate_valid_approval()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
         await using var owner=new CancellationSafetyOwner(run,setup);
         var invalid=setup.Request with{ExpectedCancellationVersion=99};
@@ -249,7 +265,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             var core=new AccountingStore(Db,Company,Collector,TimeProvider.System,new(profiles),normalApprovalAuditWriter:Writer);
             var ledger=new ManufacturingPostedCostAttributionStoreV1(Db,Company,setup.Physical,new(profiles),TimeProvider.System);
             var store=new AccountingInventoryCostStoreV1(Db,core,setup.Reader,new CogsMapping(),new InventoryApprovalPlan(),new InventoryApprovalCurrencies(),new(profiles),Company,Collector,Writer,TimeProvider.System,ledger,
-                postedPurchasing:new PurchasePostedCostAttributionStoreV1(Db,Company));
+                postedPurchasing:new PurchasePostedCostAttributionStoreV1(Db,Company), voucherOwners: new SyntheticVoucherOwner(), productAccounts: new CounterProductAccounts());
             var correlation=new CorrelationContext();correlation.Set(CorrelationId,null,"Web",null,null);Service=new(store,core,Authority,Company,User,correlation);
         }
         public Task<AccountingApiResult<AccountingInventoryCostProposalV1>> Approve(string key,CancellationToken token=default)=>Service.ApproveCancellationAsync(setup.Id,setup.Request,key,token);

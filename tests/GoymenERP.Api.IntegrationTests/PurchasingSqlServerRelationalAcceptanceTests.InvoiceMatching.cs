@@ -76,8 +76,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var request = new PurchaseIncomingInvoiceMatchRequestV1("1",
             [new(invoice.Lines.Single().Id, receipt.OrderId, receipt.AcceptanceId, "4")]);
         var metadata = new PurchasingCommandMetadata("SENTETIK-match-no-price", run.Correlation, null, AcceptanceTime);
-        Assert.Equal(503, (await Assert.ThrowsAsync<PurchasingServiceException>(() => service.MatchAsync(invoice.Id, request, metadata))).Status);
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => service.MatchAsync(invoice.Id, request, metadata));
+        Assert.Equal((409, PurchaseIncomingInvoice.OrderPricePending), (refused.Status, refused.Code));
         Assert.Equal(PurchaseIncomingInvoiceStatus.Recorded, (await service.ReadAsync(invoice.Id)).Status);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.InvoiceReceiptBindings WHERE InvoiceId=@id", ("@id", invoice.Id)));
         await using var other = run.Store(CompanyB);
         Assert.Null(await ((IPurchasingIncomingInvoiceStoreV1)other.Store).FindIncomingInvoiceAsync(invoice.Id));
         var company = new CompanyContext(); company.Set(CompanyB);

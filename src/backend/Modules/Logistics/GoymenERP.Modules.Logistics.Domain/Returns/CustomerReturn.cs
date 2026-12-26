@@ -38,8 +38,14 @@ public sealed partial class CustomerReturn
     private CustomerReturn(Guid id, Guid companyId, Guid loadingInstructionId, Guid loadingInstructionLineId,
         Guid sourceDeliveryId, Guid sourceShipmentId, Guid sourceOrderId, Guid sourceOrderLineId, Guid unitId,
         Quantity quantity, Quantity sourceDeliveredQuantity, string reason, string requestedBy,
-        DateTimeOffset occurredAtUtc, DateTimeOffset requestedAtUtc)
+        DateTimeOffset occurredAtUtc, DateTimeOffset requestedAtUtc, int? pieceCount)
     {
+        if (pieceCount is { } pieces && (pieces <= 0 || quantity.Unit != QuantityUnit.Kilogram))
+        {
+            throw new ArgumentOutOfRangeException(nameof(pieceCount));
+        }
+
+        PieceCount = pieceCount;
         Id = Required(id, nameof(id));
         CompanyId = Required(companyId, nameof(companyId));
         LoadingInstructionId = Required(loadingInstructionId, nameof(loadingInstructionId));
@@ -77,6 +83,8 @@ public sealed partial class CustomerReturn
     public Guid SourceOrderLineId { get; }
     public Guid UnitId { get; }
     public Quantity Quantity { get; }
+    /// <summary>KIM-D66: the returned pieces of a kg line whose shipment carried pieces; physical record only.</summary>
+    public int? PieceCount { get; }
     public Quantity SourceDeliveredQuantity { get; }
     public string Reason { get; }
     public string RequestedBy { get; }
@@ -88,16 +96,19 @@ public sealed partial class CustomerReturn
     public DateTimeOffset? DecidedAtUtc { get; private set; }
     public string? DecisionNote { get; private set; }
     public Guid? InventoryMovementId { get; private set; }
+    /// <summary>SAT-D545: where refused goods are kept and who answers for them until their fate is decided.</summary>
+    public string? HeldLocation { get; private set; }
+    public string? HeldResponsible { get; private set; }
     public Guid? OriginalLabelId { get; private set; }
     public Guid? OriginalShipmentMovementId { get; private set; }
 
     public static CustomerReturn Request(Guid id, Guid companyId, Guid loadingInstructionId,
         Guid loadingInstructionLineId, Guid sourceDeliveryId, Guid sourceShipmentId, Guid sourceOrderId,
         Guid sourceOrderLineId, Guid unitId, Quantity quantity, Quantity sourceDeliveredQuantity,
-        string reason, string requestedBy, DateTimeOffset occurredAtUtc, DateTimeOffset requestedAtUtc) =>
+        string reason, string requestedBy, DateTimeOffset occurredAtUtc, DateTimeOffset requestedAtUtc, int? pieceCount = null) =>
         new(id, companyId, loadingInstructionId, loadingInstructionLineId, sourceDeliveryId, sourceShipmentId,
             sourceOrderId, sourceOrderLineId, unitId, quantity, sourceDeliveredQuantity, reason, requestedBy,
-            occurredAtUtc, requestedAtUtc);
+            occurredAtUtc, requestedAtUtc, pieceCount);
 
     public void RequireDecision(long expectedVersion, string actorId)
     {
@@ -127,9 +138,13 @@ public sealed partial class CustomerReturn
         Decide(actorId, decidedAtUtc, decisionNote);
     }
 
-    public void Reject(long expectedVersion, string actorId, DateTimeOffset decidedAtUtc, string? decisionNote = null)
+    public void Reject(long expectedVersion, string actorId, DateTimeOffset decidedAtUtc, string? decisionNote = null,
+        string? heldLocation = null, string? heldResponsible = null)
     {
         RequireDecision(expectedVersion, actorId);
+        // Null only restores a rejection recorded before these fields existed; the command requires both.
+        HeldLocation = string.IsNullOrWhiteSpace(heldLocation) ? null : heldLocation.Trim();
+        HeldResponsible = string.IsNullOrWhiteSpace(heldResponsible) ? null : heldResponsible.Trim();
         Status = CustomerReturnStatus.Rejected;
         Decide(actorId, decidedAtUtc, decisionNote);
     }

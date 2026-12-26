@@ -280,6 +280,11 @@ public sealed partial class ReceiptDraftService
         await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt, row.Id, cancellationToken);
         dbContext.ReceiptDrafts.Add(rows.Source);
         dbContext.MoneyEvents.Add(rows.Event);
+        // AG-078 / FNS-D211: the rejection's counter event, in this same save.
+        // FNS-D211: a rejection is one person's decision; that person prepared and recorded it.
+        var revisers = await FinancePartyMovementOutboxV1.RevisersAsync(dbContext, SaveDraftCommand, row.Id, payment: false,
+            row.CreatedBy, row.RecordedBy, cancellationToken);
+        FinancePartyMovementOutboxV1.ReceiptReversed(dbContext, context, rows.Source, rows.Event, row, context.ActorId, revisers);
         var rejection = new ReceiptRejectionRow
         {
             Id = Guid.NewGuid(),

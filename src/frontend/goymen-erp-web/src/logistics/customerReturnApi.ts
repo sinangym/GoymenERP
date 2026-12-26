@@ -200,6 +200,7 @@ export interface CustomerReturnRequestDraft {
   quantity: string;
   reason: string;
   occurredAtUtc: string;
+  pieceCount?: number;
 }
 
 export interface CustomerReturnDecisionDraft {
@@ -207,6 +208,8 @@ export interface CustomerReturnDecisionDraft {
   expectedVersion: string;
   action: "approve" | "reject";
   note: string | null;
+  heldLocation?: string | null;
+  heldResponsible?: string | null;
 }
 
 export interface CustomerReturnRequestController {

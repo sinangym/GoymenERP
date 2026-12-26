@@ -121,8 +121,10 @@ public sealed class SalesShellCapabilityProviderContractTests
         // return list, create and detail screens and the detail's submission, approval and finalisation controls.
         // API-33 / API-36 (1.27): the four invoice controls of the S-09 list (write, approve, match, finalize); no new name.
         // WP8 1.36 adds the quantity-only remainder purpose on native OrdersApprove with SAT-D2 unchanged; 1.35 adds the price-free Risk purpose on its native approval alone; 1.34 adds the numbered over-delivery purpose on its native approval alone; 1.33 adds the Discount purpose on its native approval alone; 1.32 adds the Floor purpose without a price-read co-grant; 1.31 adds the quote conversion purpose with its native disclosure; 1.30 adds the price-free request purpose; 1.29 adds the subcontract native decision purpose alongside the two earlier routes without a browsing read permission or a new grant.
-        Assert.Equal(("SALES", "1.38"), (provider.Owner, provider.ContractVersion));
-        Assert.Equal(55, declarations.Count);
+        // AG-079 / AG-108 / AG-109 (1.39): the S-11 contract screen with its create, discount and increase decision controls, and the
+        // S-04 shipment request control; no new name.
+        Assert.Equal(("SALES", "1.39"), (provider.Owner, provider.ContractVersion));
+        Assert.Equal(60, declarations.Count);
         foreach (var declaration in declarations)
         {
             Assert.Contains($"'{declaration.CapabilityId}'", source);
@@ -471,6 +473,52 @@ public sealed class SalesShellCapabilityProviderContractTests
     }
 
     [Fact]
+    public void The_S11_contract_screen_and_its_three_controls_ask_only_for_the_contract_names_and_the_shipment_request_control_for_the_order_read()
+    {
+        var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), FrontendCapabilities));
+        var declarations = new SalesShellCapabilityProvider().GetDeclarations();
+
+        // SAT-D361: the contract read withholds the amounts without the price read, so the screen does not ask for it; every write
+        // is recorded in one company, so the screen is single-company.
+        var list = Assert.Single(declarations, candidate => candidate.CapabilityId == "sales.contracts.list");
+        Assert.Equal(("sales.contracts.list", "/satis/baglantilar", "S-11", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide),
+            (list.RouteId, list.RoutePath, list.ScreenId, list.RoutePrecedence, list.ContextRequirement, list.ScopeRequirement));
+        Assert.Equal([SalesPermissionManifestV1.ContractsRead], list.RequiredPermissions);
+        Assert.Null(list.ParentCapabilityId);
+
+        foreach (var (capabilityId, permission) in new[]
+                 {
+                     ("sales.contracts.create", SalesPermissionManifestV1.ContractsWrite),
+                     ("sales.contracts.discount-approve", SalesPermissionManifestV1.ContractsDiscountApprove),
+                     ("sales.contracts.commitment.increase-approve", SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove),
+                 })
+        {
+            var control = Assert.Single(declarations, candidate => candidate.CapabilityId == capabilityId);
+            Assert.Equal((list.RouteId, list.RoutePath, list.ScreenId, list.CapabilityId, list.ContextRequirement),
+                (control.RouteId, control.RoutePath, control.ScreenId, control.ParentCapabilityId, control.ContextRequirement));
+            Assert.Equal([SalesPermissionManifestV1.ContractsRead, permission], control.RequiredPermissions);
+            Assert.Contains($"'{capabilityId}'", source);
+        }
+
+        Assert.Equal(3, declarations.Count(candidate => candidate.ParentCapabilityId == list.CapabilityId));
+        Assert.Equal(4, declarations.Count(candidate => candidate.RequiredPermissions.Contains(SalesPermissionManifestV1.ContractsRead)));
+        // R6: the increase decision is the only declaration on the increase name; no other contract name reaches it.
+        Assert.Equal("sales.contracts.commitment.increase-approve", Assert.Single(declarations,
+            candidate => candidate.RequiredPermissions.Contains(SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove)).CapabilityId);
+        Assert.Contains("'/satis/baglantilar'", source);
+
+        // AG-109: the shipment requests are a read section of the S-04 detail on the order read alone; the commands stay on the
+        // delivery-schedule control.
+        var detail = Assert.Single(declarations, candidate => candidate.CapabilityId == SalesShellCapabilityProvider.DetailCapabilityId);
+        var shipment = Assert.Single(declarations, candidate => candidate.CapabilityId == "sales.orders.shipment-requests");
+        Assert.Equal((detail.RouteId, detail.RoutePath, detail.ScreenId, detail.CapabilityId),
+            (shipment.RouteId, shipment.RoutePath, shipment.ScreenId, shipment.ParentCapabilityId));
+        Assert.Equal([SalesPermissionManifestV1.DraftsRead], shipment.RequiredPermissions);
+        Assert.Contains("'sales.orders.shipment-requests'", source);
+    }
+
+    [Fact]
     public void The_UI70b_customer_return_screens_and_controls_ask_for_the_return_names_and_the_price_read_SAT_D290()
     {
         var source = File.ReadAllText(Path.Combine(FindRepositoryRoot(), FrontendCapabilities));
@@ -586,11 +634,13 @@ public sealed class SalesShellCapabilityProviderContractTests
         Assert.Equal("sales.returns.write", SalesPermissionManifestV1.ReturnsWrite);
         Assert.Equal("sales.returns.approve", SalesPermissionManifestV1.ReturnsApprove);
         Assert.Equal("sales.returns.finalize", SalesPermissionManifestV1.ReturnsFinalize);
-        // S-11 / SAT-D28 / NS-13 (K3): the contract's own three names; no order, quote or return name confers them and none confers another.
+        // S-11 / SAT-D28 / NS-13 (K3): the contract's own four names; no order, quote or return name confers them and none confers another.
         Assert.Equal("sales.contracts.read", SalesPermissionManifestV1.ContractsRead);
         Assert.Equal("sales.contracts.write", SalesPermissionManifestV1.ContractsWrite);
         Assert.Equal("sales.contracts.discount.approve", SalesPermissionManifestV1.ContractsDiscountApprove);
-        Assert.Equal((31, 40), (SalesPermissionManifestV1.Version, SalesPermissionManifestV1.Names.Count));
+        // AG-110 R6: the bağlantı increase decision name (registered, granted to no role); no contract name confers it.
+        Assert.Equal("sales.contracts.commitment.increase.approve", SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove);
+        Assert.Equal((32, 41), (SalesPermissionManifestV1.Version, SalesPermissionManifestV1.Names.Count));
         var exactNames = new HashSet<string>(
             [
                 SalesPermissionManifestV1.DraftsCreate,
@@ -633,6 +683,7 @@ public sealed class SalesShellCapabilityProviderContractTests
                 SalesPermissionManifestV1.ContractsRead,
                 SalesPermissionManifestV1.ContractsWrite,
                 SalesPermissionManifestV1.ContractsDiscountApprove,
+                SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove,
             ],
             StringComparer.Ordinal);
         Assert.True(exactNames.SetEquals(SalesPermissionManifestV1.Names));

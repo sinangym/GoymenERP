@@ -29,6 +29,12 @@ public sealed record PartyAccountOpenItemV1(
 /// (<c>Redacted</c> or <c>Unavailable</c>); an empty list with <c>Visible</c> means the account has no open item.
 /// FX-A (FNS-D163): <see cref="TryEquivalent"/> is the informational TL total of the summary's per-currency net balances;
 /// it is <c>Withheld</c> whenever the summary's amounts are not visible.
+/// FNS-D241 (S02 condition 6): <see cref="PendingApprovalReceipts"/> are the account's recorded cash receipts still waiting
+/// for the second person's approval. They are already in the balance (FNS-D207) but create no credit limit or shipment
+/// right until approved, so the card shows them apart. Disclosed with the amounts (empty when they are withheld). A bank
+/// receipt is recorded only after its bank confirmation and is never listed here. inceleme-d: at most
+/// <see cref="PartyAccountReadRules.MaximumAccountOpenItems"/> are listed (oldest first); <c>PendingApprovalReceiptsTruncated</c>
+/// says more wait, and the rest of the account is still shown.
 /// </summary>
 public sealed record PartyAccountViewV1(
     Guid CompanyId,
@@ -37,7 +43,11 @@ public sealed record PartyAccountViewV1(
     IReadOnlyList<PartyBalanceCurrency> Currencies,
     AmountDisclosure OpenItemsDisclosure,
     IReadOnlyList<PartyAccountOpenItemV1> OpenItems,
-    PartyTryEquivalentV1 TryEquivalent);
+    PartyTryEquivalentV1 TryEquivalent,
+    IReadOnlyList<PartyAccountPendingReceiptV1> PendingApprovalReceipts, bool PendingApprovalReceiptsTruncated);
+
+/// <summary>FNS-D241: one recorded cash receipt of the account waiting for the second person's approval.</summary>
+public sealed record PartyAccountPendingReceiptV1(Guid SourceId, string? DocumentNumber, DateOnly OccurredOn, MoneyText Amount);
 
 public enum PartyAccountReadOutcome
 {

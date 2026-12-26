@@ -131,7 +131,7 @@ public sealed partial class SalesOrderDraft
                 // BuildLine numbers against the lines held now; the added lines take the following numbers in request order.
                 built.Add(new SalesOrderDraftLine(line.Id, numbered + built.Count + 1, line.Product, line.OrderUnit, line.Quantity,
                     line.QuantityText, line.RequestedDeliveryDate, line.Note, line.Commercial, line.RequestedDeliverySlices, line.Tax,
-                    line.ItemType));
+                    line.ItemType, line.CertificateRequest));
             }
             catch (SalesRuleException exception) when (exception.LineId is null)
             {
@@ -265,7 +265,8 @@ public sealed partial class SalesOrderDraft
     {
         RequireApprovalNotRestored();
         // The stored snapshot day (SAT-D212: the revision day it was read for); the unit profile is checked in effect on that day.
-        var line = BuildLine(input, input.Product.EffectiveOn);
+        // inceleme: a stored line is rebuilt without the SAT-D541 command guard.
+        var line = BuildLine(input, input.Product.EffectiveOn, requirePriceUnit: false);
         line.MarkAdded(addedInRevision);
         lines.Add(line);
         return line;

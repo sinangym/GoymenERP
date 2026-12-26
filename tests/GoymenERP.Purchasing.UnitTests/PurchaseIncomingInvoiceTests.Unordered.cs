@@ -18,6 +18,9 @@ public sealed partial class PurchaseIncomingInvoiceTests
         Assert.Equal(PurchaseIncomingInvoiceStatus.FinancePending, restored.Status);
         Assert.Equal(source, Assert.Single(restored.UnorderedMatches));
         Assert.Equal(invoice.AdmissionId, restored.AdmissionId);
+        // ALS-D99 (3): the goods arrived and were recorded, so the payable is written even without an order to name.
+        var offer = GoymenERP.Modules.Purchasing.Application.Contracts.PurchaseIncomingInvoiceFinalizationV1.Finance(restored, "finalizer", "c", null);
+        Assert.True(offer.ClosesEarlierDocument); Assert.Null(offer.PurchaseOrderIds);
     }
 
     [Theory]

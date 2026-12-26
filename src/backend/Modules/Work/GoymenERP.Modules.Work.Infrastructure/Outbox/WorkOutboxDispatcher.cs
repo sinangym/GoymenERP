@@ -20,7 +20,8 @@ public sealed record WorkOutboxDispatchSummary(
     int Companies,
     int InvalidEnvelopes = 0,
     int CrossSourceDuplicates = 0,
-    int Unrouted = 0);
+    int Unrouted = 0,
+    int WaitingForConsumer = 0);
 
 /// <summary>
 /// ERP-000F core (B-24). Reads versioned messages from registered module sources, delivers them at-least-once to
@@ -29,13 +30,18 @@ public sealed record WorkOutboxDispatchSummary(
 /// order of a source is kept: a retrying delivery holds the cursor, a poisoned one releases it. The inbox/dedup key
 /// is (company, consumer, message id): a message id already recorded for a consumer is never handed to it again, even
 /// when another source returns it (registration contract v1, F-021). Source and consumer names must be unique within a
-/// company scope; a duplicate name fails the source without moving its cursor.
+/// company scope; a duplicate name fails the source without moving its cursor. A poisoned delivery an authorized person
+/// requeued (AG-064) gets one attempt, before the sources are walked, and never touches a cursor. An event nobody asks for,
+/// declared or not, holds its source until a consumer is connected; only the written list of events without a consumer passes.
 /// </summary>
 public sealed class WorkOutboxDispatcher
 {
     internal const string MeterName = WorkOutboxDispatcherMetrics.MeterName;
     internal const string ConsumerExceptionCode = "consumer_exception";
     internal const string PayloadMismatchCode = "payload_mismatch";
+    internal const string RequeueSourceFailedCode = "requeue_source_failed";
+    internal const string RequeueEventMissingCode = "requeue_event_missing";
+    internal const string RequeueUnregisteredCode = "requeue_not_registered";
     internal const int MaxPositionLength = 256;
     internal const int MaxEventTypeLength = 160;
     internal const int MaxNameLength = 128;
@@ -47,6 +53,7 @@ public sealed class WorkOutboxDispatcher
 
     // In-process failure backoff per (company, source): a persistent storage error must not re-run consumer handlers
     // on every poll. Reuses the configured backoff; losing it on restart only costs one extra attempt.
+    private readonly ConcurrentDictionary<(Guid CompanyId, string SourceName), Guid> reportedWaiting = new();
     private readonly ConcurrentDictionary<(Guid CompanyId, string SourceName), (int Failures, DateTimeOffset Until)> sourceFailures = new ConcurrentDictionary<(Guid CompanyId, string SourceName), (int Failures, DateTimeOffset Until)>();
 
     public WorkOutboxDispatcher(
@@ -123,6 +130,18 @@ public sealed class WorkOutboxDispatcher
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (Exception exception) { logger.LogWarning(exception, "Notification passivation failed for company {CompanyId}; retained for retry.", companyId); }
             var duplicateSourceNames = DuplicateNames(sources.Select(s => s.SourceName));
+            try
+            {
+                await DispatchRequeuedAsync(scope.ServiceProvider, db, sources, consumers, companyId, total, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch (Exception exception)
+            {
+                // Nothing recorded: the requeue stays pending. The sources are walked as usual.
+                db.ChangeTracker.Clear();
+                logger.LogError(exception, "Requeued outbox deliveries failed for company {CompanyId}; retried next cycle.", companyId);
+            }
+
             foreach (var source in sources)
             {
                 var failureKey = (companyId, source.SourceName ?? string.Empty);
@@ -143,7 +162,8 @@ public sealed class WorkOutboxDispatcher
                         throw new InvalidOperationException("Unknown company lifecycle; source cursor held.");
                     if (setupOnly && source.SourceName is not (OrganizationCompanyOpenedV1.SourceName or IdentityCompanyFirstAdminAssignedV1.SourceName))
                         continue;
-                    await DispatchSourceAsync(db, source, consumers, duplicateSourceNames, companyId, total, cancellationToken, setupOnly);
+                    await DispatchSourceAsync(db, source, consumers, duplicateSourceNames, companyId, total, cancellationToken, setupOnly,
+                        scope.ServiceProvider.GetService<WorkOutboxRegistry>());
                     sourceFailures.TryRemove(failureKey, out _);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -166,7 +186,127 @@ public sealed class WorkOutboxDispatcher
 
         return new WorkOutboxDispatchSummary(
             total.Delivered, total.Retrying, total.Poisoned, total.Duplicates, walked, total.Invalid,
-            total.CrossSourceDuplicates, total.Unrouted);
+            total.CrossSourceDuplicates, total.Unrouted, total.WaitingForConsumer);
+    }
+
+    /// <summary>
+    /// AG-064: gives each requeued delivery its one attempt. The event is read again from the position recorded with the delivery,
+    /// recognised by its id, checked against the stored content digest and handed only to that consumer. Whatever goes wrong,
+    /// the delivery ends poisoned with the reason; the source cursor is never read or moved.
+    /// </summary>
+    private async Task DispatchRequeuedAsync(
+        IServiceProvider services,
+        WorkDbContext db,
+        IOutboxSourceV1[] sources,
+        IOutboxConsumerV1[] consumers,
+        Guid companyId,
+        Tally tally,
+        CancellationToken cancellationToken)
+    {
+        var keys = await db.OutboxDeliveries.AsNoTracking().Where(x => x.RequeuedAtUtc != null)
+            .OrderBy(x => x.RequeuedAtUtc).ThenBy(x => x.FirstAttemptAtUtc).Take(settings.BatchSize)
+            .Select(x => new { x.SourceName, x.ConsumerName, x.MessageId, x.PreviousPosition })
+            .ToListAsync(cancellationToken);
+        if (keys.Count == 0)
+        {
+            return;
+        }
+
+        var company = await services.GetRequiredService<ICompanyLifecycleReadPortV1>().ReadAsync(companyId, cancellationToken);
+        if (company is not { State: CompanyLifecycleStateV1.Active } || company.CompanyId != companyId || company.Version < 1)
+        {
+            return;
+        }
+
+        foreach (var key in keys)
+        {
+            // A name registered twice is refused here as it is for a source: the requeue waits for the registration to be fixed.
+            var source = sources.SingleOrDefault(x => string.Equals(x.SourceName, key.SourceName, StringComparison.Ordinal));
+            var consumer = consumers.SingleOrDefault(x => string.Equals(x.ConsumerName, key.ConsumerName, StringComparison.Ordinal));
+            OutboxMessageEnvelopeV1? message = null;
+            string? refusal = null;
+            if (source is null || consumer is null)
+            {
+                refusal = RequeueUnregisteredCode;
+            }
+            else
+            {
+                try
+                {
+                    message = await FindAsync(source, key.PreviousPosition, key.MessageId, cancellationToken) is { } found
+                        && IsValidEnvelope(found, key.SourceName, companyId) ? found : null;
+                    refusal = message is null ? RequeueEventMissingCode
+                        : consumer.Subscriptions.Any(s => s.SourceName == key.SourceName && s.EventType == message.EventType
+                            && s.SchemaVersion == message.SchemaVersion) ? null : RequeueUnregisteredCode;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception exception)
+                {
+                    logger.LogError(exception, "Outbox source {Source} could not be read for the requeued message {MessageId}.",
+                        key.SourceName, key.MessageId);
+                    refusal = RequeueSourceFailedCode;
+                }
+            }
+
+            if (refusal is null)
+            {
+                await DeliverAsync(db, consumer!, message!, null, tally, cancellationToken);
+                continue;
+            }
+
+            var row = await db.OutboxDeliveries.SingleAsync(
+                x => x.ConsumerName == key.ConsumerName && x.MessageId == key.MessageId, cancellationToken);
+            if (row.RequeuedAtUtc is null)
+            {
+                continue;
+            }
+
+            row.Status = (int)WorkOutboxDeliveryStatus.Poisoned;
+            row.AttemptCount++;
+            row.LastAttemptAtUtc = time.GetUtcNow();
+            row.NextAttemptAtUtc = null;
+            row.RequeuedAtUtc = null;
+            row.LastErrorCode = refusal;
+            var eventType = row.EventType;
+            if (await SaveRowAsync(db, key.ConsumerName, key.MessageId, false, cancellationToken))
+            {
+                logger.LogError("Requeued outbox message {MessageId} of {Source} for {Consumer} stays poisoned ({Code}).",
+                    key.MessageId, key.SourceName, key.ConsumerName, refusal);
+                tally.Poisoned++;
+                WorkOutboxDispatcherMetrics.RecordPoison(key.SourceName, key.ConsumerName, eventType);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Walks the source page by page until the event is found or the source ends. The recorded position makes that one page as a rule;
+    /// a delivery recorded before positions existed (or the source's first event) has none and is searched from the start, so an old
+    /// stuck event can be recovered too. Reads only; no cursor is involved.
+    /// </summary>
+    private async Task<OutboxMessageEnvelopeV1?> FindAsync(
+        IOutboxSourceV1 source, string? afterPosition, Guid messageId, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var page = await source.ReadAfterAsync(afterPosition, settings.BatchSize, cancellationToken);
+            if (page.FirstOrDefault(x => x.MessageId == messageId) is { } found)
+            {
+                return found;
+            }
+
+            if (page.Count == 0)
+            {
+                return null;
+            }
+
+            var last = page[^1].Position;
+            if (!IsValidPosition(last) || string.Equals(last, afterPosition, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("Outbox source did not advance while a requeued event was searched.");
+            }
+
+            afterPosition = last;
+        }
     }
 
     private async Task DispatchSourceAsync(
@@ -177,7 +317,8 @@ public sealed class WorkOutboxDispatcher
         Guid companyId,
         Tally tally,
         CancellationToken cancellationToken,
-        bool setupOnly = false)
+        bool setupOnly = false,
+        WorkOutboxRegistry? registry = null)
     {
         var sourceName = source.SourceName;
         if (!IsStoredName(sourceName))
@@ -245,7 +386,7 @@ public sealed class WorkOutboxDispatcher
                          s.SourceName == sourceName && s.EventType == message.EventType && s.SchemaVersion == message.SchemaVersion)))
             {
                 routed = true;
-                if (!await DeliverAsync(db, consumer, message, tally, cancellationToken))
+                if (!await DeliverAsync(db, consumer, message, resolvedPosition ?? cursor?.Position, tally, cancellationToken))
                 {
                     held = true;
                 }
@@ -253,7 +394,21 @@ public sealed class WorkOutboxDispatcher
 
             if (!routed)
             {
-                // No subscriber is not an error (a later consumer starts from its own first delivery), but it is visible.
+                if (registry?.WaitsForConsumer(sourceName, message.EventType, message.SchemaVersion) != false)
+                {
+                    // Passing it would lose it for good: a consumer connected later starts behind the cursor. Said once per event.
+                    tally.WaitingForConsumer++;
+                    if (!reportedWaiting.TryGetValue((companyId, sourceName), out var reported) || reported != message.MessageId)
+                    {
+                        reportedWaiting[(companyId, sourceName)] = message.MessageId;
+                        logger.LogError(
+                            "Outbox source {Source} waits for company {CompanyId}: {EventType} v{Version} at position {Position} has no consumer.",
+                            sourceName, companyId, message.EventType, message.SchemaVersion, message.Position);
+                    }
+
+                    break;
+                }
+
                 tally.Unrouted++;
                 WorkOutboxDispatcherMetrics.RecordUnrouted(sourceName);
             }
@@ -307,6 +462,7 @@ public sealed class WorkOutboxDispatcher
         WorkDbContext db,
         IOutboxConsumerV1 consumer,
         OutboxMessageEnvelopeV1 message,
+        string? previousPosition,
         Tally tally,
         CancellationToken cancellationToken)
     {
@@ -344,6 +500,7 @@ public sealed class WorkOutboxDispatcher
                     row.AttemptCount++;
                     row.LastAttemptAtUtc = now;
                     row.NextAttemptAtUtc = null;
+                    row.RequeuedAtUtc = null;
                     row.LastErrorCode = PayloadMismatchCode;
                     // The stored hash is the first-read evidence and stays; the guard forbids changing it.
                     if (await SaveRowAsync(db, consumerName, messageId, false, cancellationToken))
@@ -403,12 +560,15 @@ public sealed class WorkOutboxDispatcher
         }
 
         var insert = row is null;
+        // A requeue is one attempt: it ends delivered or poisoned again.
+        var requeued = row?.RequeuedAtUtc is not null;
         row ??= new WorkOutboxDeliveryRow
         {
             CompanyId = message.CompanyId, SourceName = sourceName, ConsumerName = consumerName, MessageId = messageId,
             EventType = message.EventType, SchemaVersion = message.SchemaVersion, PayloadSha256 = payloadHash,
-            FirstAttemptAtUtc = now,
+            FirstAttemptAtUtc = now, PreviousPosition = previousPosition,
         };
+        row.RequeuedAtUtc = null;
         row.AttemptCount = attempt;
         row.LastAttemptAtUtc = now;
         var resolved = true;
@@ -421,7 +581,7 @@ public sealed class WorkOutboxDispatcher
             row.LastErrorCode = null;
             outcome = Outcome.Delivered;
         }
-        else if (permanent || attempt >= settings.MaxAttempts)
+        else if (permanent || requeued || attempt >= settings.MaxAttempts)
         {
             row.Status = (int)WorkOutboxDeliveryStatus.Poisoned;
             row.NextAttemptAtUtc = null;
@@ -553,5 +713,6 @@ public sealed class WorkOutboxDispatcher
         public int Invalid;
         public int CrossSourceDuplicates;
         public int Unrouted;
+        public int WaitingForConsumer;
     }
 }

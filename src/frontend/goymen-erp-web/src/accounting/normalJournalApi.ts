@@ -4,6 +4,7 @@ import {
   type CreateNormalJournalDraftRequest,
   type NormalJournalDraft,
 } from './contract'
+import { decodeOpeningRefusal, type OpeningRefusal } from './openingJournalContract'
 
 export type NormalJournalCommandSnapshot =
   | {
@@ -32,6 +33,11 @@ export type NormalJournalFailure =
   | { readonly kind: 'posting-conflict' }
   | { readonly kind: 'preparation-version-conflict' }
   | { readonly kind: 'rule'; readonly code: string }
+  /**
+   * Q-19: the opening journal's gate stopped the approval (409); nothing was recorded. `detail` is the answer's own
+   * `openingJournal` member (what stops it), `null` when absent or malformed.
+   */
+  | { readonly kind: 'opening-refusal'; readonly code: string; readonly detail: OpeningRefusal | null }
   | { readonly kind: 'unsupported-media' }
 
 export type NormalJournalCommandOutcome =
@@ -66,6 +72,12 @@ function failure(status: number, body: unknown): NormalJournalFailure | null {
   if (status === 409 && code === 'accounting_normal_journal_draft_posting_conflict') return { kind: 'posting-conflict' }
   if (status === 409 && code === 'accounting_normal_journal_preparation_version_conflict') {
     return { kind: 'preparation-version-conflict' }
+  }
+  if (status === 409 && code !== null && /^accounting_opening_journal_[a-z_]+$/.test(code)) {
+    const member = typeof body === 'object' && body !== null && !Array.isArray(body)
+      ? (body as Record<string, unknown>).openingJournal : undefined
+    const detail = member === undefined ? null : decodeOpeningRefusal(member)
+    return { kind: 'opening-refusal', code, detail: detail !== null && detail.refusals[0] === code ? detail : null }
   }
   if (status === 409 && code === 'accounting_version_conflict') {
     return { kind: 'version-conflict', expectedVersion: version(body, 'expectedVersion'), currentVersion: version(body, 'currentVersion') }

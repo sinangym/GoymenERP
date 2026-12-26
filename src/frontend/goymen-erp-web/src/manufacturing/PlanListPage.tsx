@@ -34,6 +34,9 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { ManufacturingListExport } from './ManufacturingListExport'
+import { UndecidedSalesCancellations } from './SalesCancellations'
+import { operationName } from './outputWidthText'
 import styles from './PlanListPage.module.css'
 import { Button } from '../ui/Button'
 
@@ -127,6 +130,7 @@ function PlanList({ namespace }: { readonly namespace: string | null }) {
   }, [boundary, companyId, firstPage, nextCursor, statusFilter])
 
   const header = (
+    <>
     <header className={styles.header}>
       <h1 id="mfg-plan-list-heading" className={styles.title}>
         {PLAN_LIST_TEXT.heading}
@@ -168,6 +172,8 @@ function PlanList({ namespace }: { readonly namespace: string | null }) {
         ) : null}
       </div>
     </header>
+    {singleCompanyContext ? <UndecidedSalesCancellations companyId={companyId} canOpen={canOpen} /> : null}
+    </>
   )
 
   if (!singleCompanyContext) {
@@ -206,6 +212,7 @@ function PlanList({ namespace }: { readonly namespace: string | null }) {
     <section className={styles.page} aria-labelledby="mfg-plan-list-heading" data-testid="plan-list">
       {header}
       <p className={styles.help}>{PLAN_LIST_TEXT.labelNote}</p>
+      {companyId === null ? null : <ManufacturingListExport companyId={companyId} list="plans" status={statusFilter} />}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{PLAN_LIST_TEXT.caption}</caption>
@@ -250,7 +257,7 @@ function PlanList({ namespace }: { readonly namespace: string | null }) {
                     </div>
                   ) : null}
                 </td>
-                <td>{row.process}</td>
+                <td>{operationName(row)}</td>
                 <td className={styles.numeric}>{row.plannedRollCount}</td>
                 <td className={styles.numeric} data-testid="plan-planned-input-kg">
                   {row.plannedInputKg}

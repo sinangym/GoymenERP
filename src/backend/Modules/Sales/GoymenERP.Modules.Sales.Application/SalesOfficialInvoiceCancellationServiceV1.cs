@@ -12,11 +12,16 @@ namespace GoymenERP.Modules.Sales.Application;
 
 /// <summary>SAT-D96 / #1189 6957924089 (GOV-D16): records a proved existing cancellation; never cancels an external invoice.
 /// Existing finalize authority only. Price-free receipts avoid silently requiring a new price/read grant.</summary>
-public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext company, ICurrentUser user,
+public sealed partial class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     ISalesOfficialInvoiceCancellationStoreV1 store, ISalesOfficialCancellationEvidenceReadPortV1 evidence,
-    ISalesFinanceCancellationPortV1? finance = null) : ISalesOfficialInvoiceCancellationServiceV1
+    ISalesFinanceCancellationPortV1? finance = null,
+    ISalesDocumentVisibilityStoreV1? documentVisibility = null,
+    ISalesOfficialCancellationDeclarationStoreV1? declarations = null) : ISalesOfficialInvoiceCancellationServiceV1
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
     private const string Permission = SalesPermissionManifestV1.InvoicesFinalize;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -31,7 +36,9 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
                 throw Error(400, "invalid_cursor");
             after = parsed;
         }
-        return await Read(() => store.ListCandidatesAsync(kind, after, t => Still(scope, t), cancellationToken), scope, cancellationToken);
+        var visibility = await Visibility(scope, cancellationToken);
+        var page = await Read(() => store.ListCandidatesAsync(kind, after, visibility, t => Still(scope, t), cancellationToken), scope, cancellationToken);
+        return await Visibility(scope, cancellationToken) == visibility ? page : throw Error(403, "forbidden");
     }
 
     public async Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesOfficialInvoiceKindV1 kind, Guid invoiceId,
@@ -42,6 +49,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         Validate(metadata);
         if (!Enum.IsDefined(kind) || invoiceId == Guid.Empty || !Version(request.ExpectedVersion, out var version)
             || !Text(request.Reason, 1000) || request.EconomicDate == default(DateOnly)) throw Error(400, "validation_failed");
+        await RequireVisible(scope, kind, invoiceId, cancellationToken);
         var command = SalesOfficialInvoiceCancellationCommandsV1.Record;
         var hash = Hash(new { kind, invoiceId, request });
         var envelope = Envelope(scope, metadata);
@@ -107,6 +115,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         var value = await Read(() => store.ReadDeliveryAsync(cancellationId, token => Still(scope, token), cancellationToken), scope, cancellationToken)
             ?? throw Error(404, "not_found");
         await Still(scope, cancellationToken);
+        await RequireVisible(scope, value.Cancellation.Kind, value.Cancellation.InvoiceId, cancellationToken);
         return value.Cancellation;
     }
 
@@ -114,6 +123,7 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         CancellationToken cancellationToken = default)
     {
         var scope = await Require(cancellationToken);
+        await RequireVisible(scope, kind, invoiceId, cancellationToken);
         var value = await Read(() => store.ReadForInvoiceAsync(kind, invoiceId, t => Still(scope, t), cancellationToken), scope, cancellationToken)
             ?? throw Error(404, "not_found");
         return value.Cancellation;
@@ -126,6 +136,13 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         ArgumentNullException.ThrowIfNull(request);
         Validate(metadata);
         if (cancellationId == Guid.Empty || request.ExpectedDeliveryVersion < 0) throw Error(400, "validation_failed");
+        if ((await Visibility(scope, cancellationToken)).Kind != RecordVisibilityKindV1.All)
+        {
+            // Before the key's replay: a hidden cancellation is answered like a missing one.
+            var owned = await Read(() => store.ReadDeliveryAsync(cancellationId, t => Still(scope, t), cancellationToken), scope, cancellationToken)
+                ?? throw Error(404, "not_found");
+            await RequireVisible(scope, owned.Cancellation.Kind, owned.Cancellation.InvoiceId, cancellationToken);
+        }
         var command = SalesOfficialInvoiceCancellationCommandsV1.RetryFinance;
         var hash = Hash(new { cancellationId, request });
         var envelope = Envelope(scope, metadata);
@@ -203,6 +220,24 @@ public sealed class SalesOfficialInvoiceCancellationServiceV1(ICompanyContext co
         catch (SalesDraftStoreException exception) { await Still(scope, token); throw Map(exception); }
         catch { await Still(scope, token); throw Error(503, "official_cancellation_source_unavailable"); }
     }
+    private async Task<RecordVisibilityV1> Visibility(Scope scope, CancellationToken token)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.CompanyId, scope.ActorId, token);
+        return Same(scope.CompanyId, scope.ActorId) ? visibility : throw Error(403, "forbidden");
+    }
+
+    /// <summary>AG-006 (Q-14): the cancellation is seen by whoever sees its invoice; a hidden invoice is 404 like a missing one.</summary>
+    private async Task RequireVisible(Scope scope, SalesOfficialInvoiceKindV1 kind, Guid invoiceId, CancellationToken token)
+    {
+        var visibility = await Visibility(scope, token);
+        if (visibility.Kind == RecordVisibilityKindV1.All) return;
+        var seen = await Read(() => SalesDocumentVisibilityV1.AmongAsync(documentVisibility, visibility, [invoiceId],
+            (owners, ids) => kind == SalesOfficialInvoiceKindV1.Subcontract
+                ? owners.VisibleSubcontractInvoicesAsync(ids, visibility, token)
+                : owners.VisibleInvoicesAsync(ids, visibility, token)), scope, token);
+        if (!seen.Contains(invoiceId)) throw Error(404, "not_found");
+    }
+
     private async Task<Scope> Require(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();

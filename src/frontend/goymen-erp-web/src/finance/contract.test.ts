@@ -8,6 +8,7 @@ import {
   decodeBankAccountPage,
   decodeCommandResult,
   decodeReadResult,
+  decodeReceiptOpenAdvances,
   decodeSourceDetail,
   decodeSourcePage,
 } from './contract'
@@ -124,6 +125,55 @@ describe('fail-closed mutations of the normal resource', () => {
     ['profile version with leading zero', (d: Record<string, any>) => (d.profile.version = '09')],
   ])('rejects %s', (_label, edit) => {
     expect(decodeSourceDetail(mutated(edit), A).ok).toBe(false)
+  })
+
+  it('AG-078: a collection receipt carries its instrument link, an unknown link stays a collection, a malformed one fails', () => {
+    const id = 'cccccccc-0000-4000-8000-000000000078'
+    const linked = decodeSourceDetail(mutated((d) => (d.collectedInstrument = { instrumentId: id })), A)
+    expect(linked.ok && linked.value.collectedInstrument).toEqual({ instrumentId: id })
+    const unknown = decodeSourceDetail(mutated((d) => (d.collectedInstrument = { instrumentId: null })), A)
+    expect(unknown.ok && unknown.value.collectedInstrument).toEqual({ instrumentId: null })
+    const plain = decodeSourceDetail(resource, A)
+    expect(plain.ok && 'collectedInstrument' in plain.value).toBe(false)
+    expect(decodeSourceDetail(mutated((d) => (d.collectedInstrument = null)), A).ok).toBe(false)
+    expect(decodeSourceDetail(mutated((d) => (d.collectedInstrument = { instrumentId: 'x' })), A).ok).toBe(false)
+    expect(decodeSourceDetail(mutated((d) => (d.collectedInstrument = { instrumentId: id, extra: 1 })), A).ok).toBe(false)
+  })
+
+  it('FNS-D263: the purpose members are optional, belong together and never invent an amount', () => {
+    const id = 'cccccccc-0000-4000-8000-000000000263'
+    const currencyId = (resource.source as { currencyId: string }).currencyId
+    const amount = (text: string) => ({ disclosure: 'Visible', money: { amount: text, currencyId } })
+    const customer = { purpose: 'CustomerReceipt', purposeChosenBy: 'SENTETIK-secen', confirmedOpenAdvance: amount('200'), openAdvance: amount('200') }
+    const refund = { purpose: 'SupplierAdvanceRefund', purposeChosenBy: 'SENTETIK-secen', refundsAdvanceId: id, advanceRefund: amount('0') }
+    // FNS-D312: money for a supplier return names the return; it is no advance refund.
+    const returned = { purpose: 'SupplierReturnRefund', purposeChosenBy: 'SENTETIK-secen', refundsReturnId: id, returnRefund: amount('10') }
+    for (const facts of [customer, refund, returned, { underAdvanceReview: amount('200') }, { openAdvance: { disclosure: 'Redacted', money: null } }]) {
+      const decoded = decodeSourceDetail(mutated((d) => Object.assign(d, facts)), A)
+      expect(decoded.ok && decoded.value).toMatchObject(facts)
+    }
+    const plain = decodeSourceDetail(resource, A)
+    expect(plain.ok && 'purpose' in plain.value).toBe(false)
+    for (const wrong of [{ ...customer, purpose: 'Other' }, { ...customer, purpose: null }, { purpose: 'CustomerReceipt' }, { purposeChosenBy: 'x' },
+      { ...refund, refundsAdvanceId: undefined }, { ...customer, refundsAdvanceId: id }, { ...customer, advanceRefund: amount('1') },
+      { ...returned, refundsReturnId: undefined }, { ...returned, refundsAdvanceId: id }, { ...returned, advanceRefund: amount('1') },
+      { ...refund, returnRefund: amount('1') }, { ...refund, refundsReturnId: id }, { returnRefund: amount('1') },
+      { ...refund, confirmedOpenAdvance: amount('1') }, { underAdvanceReview: amount('-1') }]) {
+      expect(decodeSourceDetail(mutated((d) => Object.assign(d, wrong)), A).ok, JSON.stringify(wrong)).toBe(false)
+    }
+  })
+
+  it('FNS-D312: the open returns are omitted or named, never an empty or half-readable list', () => {
+    const [account, currencyId, id] = ['aaaaaaaa-0000-4000-8000-000000000312', 'bbbbbbbb-0000-4000-8000-000000000312', 'cccccccc-0000-4000-8000-000000000312']
+    const amount = (text: string) => ({ disclosure: 'Visible', money: { amount: text, currencyId } })
+    const body = { companyAccountId: account, currencyId, total: amount('0'), items: [] }
+    const row = { returnId: id, documentId: id, businessDate: '2026-12-01', amount: amount('400.00'), left: amount('250.00') }
+    const decode = (returns?: unknown) => decodeReceiptOpenAdvances(account, currencyId)(returns === undefined ? body : { ...body, returns })
+    expect(decode()).toEqual({ ok: true, value: { total: amount('0'), items: [], returns: [] } })
+    expect(decode([row])).toEqual({ ok: true, value: { total: amount('0'), items: [], returns: [row] } })
+    for (const wrong of [[], null, [{ ...row, returnId: '' }], [{ ...row, businessDate: '2026-02-30' }], [{ ...row, left: amount('-1') }], [{ ...row, extra: 1 }]]) {
+      expect(decode(wrong).ok, JSON.stringify(wrong)).toBe(false)
+    }
   })
 
   it('source and bank versions are opaque strings: etag-v1 is valid, blank is not', () => {

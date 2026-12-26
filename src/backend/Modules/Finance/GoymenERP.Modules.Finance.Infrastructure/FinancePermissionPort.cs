@@ -76,6 +76,8 @@ public sealed class FinancePermissionPort(
         // FNS-D24: the transfer's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ReadCashTransfers => FinancePermissionNames.CashTransferRead,
         FinanceAction.CommitCashTransfer => FinancePermissionNames.CashTransferCommit,
+        // FNS-D208/D210: the approval after record (registered, granted to nobody).
+        FinanceAction.ApproveRecordedCashTransfer => FinancePermissionNames.CashTransferApprove,
         // API-23: the payment reversal's own names; Unavailable (503) until the central registry knows them.
         FinanceAction.ProposePaymentReversal => FinancePermissionNames.PaymentReversePropose,
         FinanceAction.ApprovePaymentReversal => FinancePermissionNames.PaymentReverseApprove,
@@ -120,9 +122,24 @@ public sealed class FinancePermissionPort(
         FinanceAction.ProposeCredit => ErpPermissions.FinanceCreditsPropose,
         FinanceAction.ApproveCredit => ErpPermissions.FinanceCreditsApprove,
         FinanceAction.RecordPartyBalanceTransfer => FinancePartyBalanceTransferPermissionsV1.Record,
+        // İP-15 / FNS-D142: the expense claim (registered, granted to nobody).
+        FinanceAction.SubmitOwnExpenseClaim => FinanceExpenseClaimPermissionsV1.SubmitOwn,
+        FinanceAction.ManageExpenseClaims => FinanceExpenseClaimPermissionsV1.Manage,
+        FinanceAction.ApproveExpenseClaim => FinanceExpenseClaimPermissionsV1.Approve,
         // FX-F (FNS-D157/D144): the party offset's own names (company-wide; not Critical; no grant).
         FinanceAction.ProposePartyOffset => FinancePartyOffsetPermissionsV1.Propose,
         FinanceAction.ApprovePartyOffset => FinancePartyOffsetPermissionsV1.Approve,
+        FinanceAction.LinkSupplierAdvance => FinanceSupplierAdvancePermissionsV1.Link,
+        FinanceAction.ApproveSupplierAdvanceOffset => FinanceSupplierAdvancePermissionsV1.ApproveOffset,
+        // FNS-D201 (E-41): the DBS names (company-wide; not Critical; no grant).
+        FinanceAction.ReadDbs => FinanceDbsPermissionsV1.Read,
+        FinanceAction.ProposeDbs => FinanceDbsPermissionsV1.Propose,
+        FinanceAction.ApproveDbs => FinanceDbsPermissionsV1.Approve,
+        // FNS-D201 (E-42): the company card names (company-wide; not Critical; no grant).
+        FinanceAction.ReadCompanyCards => FinanceCompanyCardPermissionsV1.Read,
+        FinanceAction.ProposeCompanyCard => FinanceCompanyCardPermissionsV1.Propose,
+        FinanceAction.ApproveCompanyCard => FinanceCompanyCardPermissionsV1.Approve,
+        FinanceAction.RecordCompanyCard => FinanceCompanyCardPermissionsV1.Record,
         // WP12 (FNS-D13/D52): the statement import's own names, registered centrally (company-wide; not Critical; no grant).
         FinanceAction.ImportBankStatement => FinanceBankStatementPermissionsV1.Import,
         FinanceAction.ReadBankStatements => FinanceBankStatementPermissionsV1.Read,

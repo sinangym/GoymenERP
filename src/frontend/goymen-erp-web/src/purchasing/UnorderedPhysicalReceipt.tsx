@@ -9,6 +9,9 @@ import type { UnorderedAcceptanceRecord } from './unorderedAcceptanceContract'
 import type { UnorderedAcceptanceScope } from './unorderedAcceptanceApi'
 import { fetchUnorderedPhysicalOptions, isUnorderedPhysicalRequest, recordUnorderedPhysicalReceipt,
   type UnorderedPhysicalReceipt as Receipt, type UnorderedPhysicalRequest, type UnorderedPhysicalOptions } from './unorderedPhysicalReceiptApi'
+import { COST_CLASS_UNAVAILABLE, COST_CLASS_UNAVAILABLE_TEXT, RECEIPT_COST_CLASS_AT_RECEIPT, RECEIPT_COST_CLASS_LABEL, RECEIPT_COST_CLASS_WARNING, receiptCostClassText,
+  type ReceiptCostClass } from './receiptCostClass'
+import { ReceiptCostClassSelect } from './ReceiptCostClassSelect'
 import { UNORDERED_PHYSICAL_TEXT as T } from './unorderedPhysicalReceiptText'
 
 /** Consumes the actual newly recorded owner source. No arbitrary occurrence, product or profile identity input. */
@@ -28,6 +31,7 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
   const [coil, setCoil] = useState('')
   const [kg, setKg] = useState('')
   const [pieces, setPieces] = useState('')
+  const [costClass, setCostClass] = useState<ReceiptCostClass>()
   const [invalid, setInvalid] = useState(false)
   const options = useQuery({
     queryKey: ['nopo-physical-options', scope.sessionBinding, scope.actorId, scope.companyId, scope.contextRevision, source.acceptanceId, source.acceptanceLineId],
@@ -54,6 +58,7 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
       coilNumber: coil === '' ? null : coil, measuredQuantityKg: data.baseUnit === undefined ? kg : null,
       pieceCount: data.baseUnit !== undefined || pieces === '' ? null : /^[1-9][0-9]*$/.test(pieces) ? Number(pieces) : 0,
       ...(data.baseUnit === undefined ? {} : { baseQuantity: data.occurrence.source.acceptedQuantity }),
+      ...(data.baseUnit !== undefined || costClass === undefined ? {} : { costClass }),
     }
     if (!isUnorderedPhysicalRequest(request)) { setInvalid(true); return }
     setInvalid(false)
@@ -65,7 +70,10 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
     <p>{T.accepted}: {source.acceptedQuantity}</p>
     {options.isFetching ? <p role="status">{T.loading}</p> : options.data !== undefined && options.data.type !== 'ok-single'
       ? <StateBlock state={classifyOutcome(options.data)} subject={T.heading} /> : null}
-    {data?.existingReceipt !== undefined ? <p role="status">{T.done}</p> : null}
+    {data?.existingReceipt !== undefined ? <>
+      <p role="status">{T.done}</p>
+      <p>{RECEIPT_COST_CLASS_AT_RECEIPT}: {receiptCostClassText(data.existingReceipt.physical.costClass)}</p>
+    </> : null}
     <fieldset disabled={frozen || data === null}>
       <Field label={T.location}>{props => <select {...props} value={location} onChange={event => setLocation(event.target.value)}>
         <option value="">{T.choose}</option>
@@ -80,13 +88,17 @@ export function UnorderedPhysicalReceipt({ scope, occurrence, readScope, onPendi
       {data?.baseUnit !== undefined ? <p>{T.baseQuantity}: {source.acceptedQuantity}</p> : <>
         <Field label={T.kg}>{props => <input {...props} inputMode="decimal" value={kg} onChange={event => setKg(event.target.value)} />}</Field>
         <Field label={T.pieces}>{props => <input {...props} inputMode="numeric" value={pieces} onChange={event => setPieces(event.target.value)} />}</Field>
+        {/* Goods received outside kilograms take no class; the field is not offered there. */}
+        <Field label={RECEIPT_COST_CLASS_LABEL}>{props => <ReceiptCostClassSelect control={props} value={costClass} onChange={setCostClass} />}</Field>
+        {costClass === undefined && !frozen ? <p>{RECEIPT_COST_CLASS_WARNING}</p> : null}
       </>}
       <Button type="button" onClick={submit}>{T.save}</Button>
     </fieldset>
     {invalid ? <p role="alert">{T.invalid}</p> : null}
     {attempt.status.kind === 'busy' ? <p role="status">{T.sending}</p> : null}
     {attempt.status.kind === 'unknown' ? <p role="alert">{T.unknown}</p> : null}
-    {attempt.status.kind === 'refused' ? <p role="alert">{T.refused} ({attempt.status.status})</p> : null}
+    {attempt.status.kind === 'refused' ? <p role="alert">
+      {attempt.status.code === COST_CLASS_UNAVAILABLE ? COST_CLASS_UNAVAILABLE_TEXT : `${T.refused} (${attempt.status.status})`}</p> : null}
     {attempt.hasPendingRetry ? <Button type="button" disabled={attempt.status.kind === 'busy'} onClick={() => void attempt.retry()}>{T.retry}</Button> : null}
     {attempt.status.kind === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>

@@ -17,11 +17,14 @@ export interface ApprovalFollowUpItem {
 }
 export interface ApprovalFollowUpPage {
   readonly companyId: string; readonly view: ApprovalFollowUpView; readonly items: readonly ApprovalFollowUpItem[]; readonly hasMore: boolean
+  /** Waiting approvals whose records the caller may not see: counted by kind, without identity, name or link. */
+  readonly hidden: readonly ApprovalFollowUpHidden[]
 }
+export interface ApprovalFollowUpHidden { readonly kind: string; readonly count: number }
 
 export const FOLLOW_UP_ITEM_FIELDS = ['kind', 'itemId', 'documentLabel', 'link', 'waitingSinceUtc', 'step', 'approverPermission',
   'escalationPermission', 'ruleVersion', 'dueAtUtc', 'recordedAtUtc', 'recipientCount'] as const
-export const FOLLOW_UP_PAGE_FIELDS = ['companyId', 'view', 'items', 'hasMore'] as const
+export const FOLLOW_UP_PAGE_FIELDS = ['companyId', 'view', 'items', 'hasMore', 'hidden'] as const
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const exact = (value: Record<string, unknown>, names: readonly string[]) => Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name))
@@ -52,6 +55,13 @@ export function decodeApprovalFollowUpPage(raw: unknown, companyId: string, view
     if (item === null) return null
     items.push(item)
   }
+  if (!Array.isArray(raw.hidden)) return null
+  const hidden: ApprovalFollowUpHidden[] = []
+  for (const entry of raw.hidden as unknown[]) {
+    if (!object(entry) || !exact(entry, ['kind', 'count']) || !kind(entry.kind) || !Number.isSafeInteger(entry.count)
+      || (entry.count as number) < 1 || hidden.some((other) => other.kind === entry.kind)) return null
+    hidden.push({ kind: entry.kind, count: entry.count as number })
+  }
   const keys = new Set(items.map((item) => `${item.kind}|${item.itemId}|${item.waitingSinceUtc}`))
-  return keys.size === items.length ? { companyId, view, items, hasMore: raw.hasMore } : null
+  return keys.size === items.length ? { companyId, view, items, hasMore: raw.hasMore, hidden } : null
 }

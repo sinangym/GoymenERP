@@ -9,6 +9,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || goodsAcceptanceId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var returns = returnStore ?? throw ReturnUnavailable();
         _ = await GuardedAsync(scope, permission, () => returns.FindAcceptanceLineAsync(orderId, goodsAcceptanceId, cancellationToken),

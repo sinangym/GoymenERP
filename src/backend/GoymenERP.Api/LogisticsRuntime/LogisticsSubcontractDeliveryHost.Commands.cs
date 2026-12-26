@@ -1,7 +1,9 @@
+using System.Data.Common;
 using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Api.InventoryRuntime;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Logistics.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Domain;
@@ -26,6 +28,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         if (request.InstructionId == Guid.Empty || request.EffectiveOn == default || request.Lines is null || request.Lines.Count is < 1 or > 500
             || request.Lines.Any(line => line is null) || request.Lines.Select(line => line.LineId).Distinct().Count() != request.Lines.Count
             || request.Lines.Select(line => line.AllocationId).Distinct().Count() != request.Lines.Count) throw Error(400, Invalid);
+        await RequireOrdersAsync(scope, [.. request.Lines.Select(line => line.SalesOrderId).Distinct()], token);
         var envelope = Envelope(scope, metadata); var hash = LogisticsRequestHash.Compute(LogisticsCommands.CreateV1, request.InstructionId, request);
         return await CommandAsync(scope, envelope, hash, LogisticsCommands.CreateV1, async ct =>
         {
@@ -75,6 +78,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(LogisticsPermissionManifestV1.ShipmentsRecord, [ErpPermissions.InventoryPhysicalAllocationWrite], token);
+        await RequireInstructionAsync(scope, instructionId, token);
         if (instructionId == Guid.Empty || request.Lines is null || request.Lines.Count is < 1 or > 500 || request.Lines.Any(line => line is null)
             || request.OccurredAtUtc == default || request.OccurredAtUtc.Offset != TimeSpan.Zero || request.Lines.Select(line => line.LineId).Distinct().Count() != request.Lines.Count
             || request.Lines.Select(line => line.ShipmentId).Distinct().Count() != request.Lines.Count
@@ -107,11 +111,19 @@ public sealed partial class LogisticsSubcontractDeliveryHost
                     throw Error(409, SourceConflict);
             }
             await RequireCustomerAsync(scope, instruction.CustomerPartyId, instruction.CompanyAccountId, ct);
+            // The cash gate runs wherever the credit gate runs; an order covered by collections asks no credit limit.
+            var cashCovered = await StageCashGateAsync(scope, envelope, instruction, request.Lines, ct);
             // Every order is read even after a business refusal. A technical/unreadable gate dominates all 409s.
             var gates = new List<LogisticsShipmentRiskGateFactsV1>(); string? refusal = null; var unreadable = false;
             foreach (var order in current.Values.Select(s => s.SalesOrderId).Distinct().Order())
             {
                 var shipmentId = request.Lines.First(line => line.SalesOrderId == order).ShipmentId;
+                if (cashCovered.Contains(order))
+                {
+                    gates.Add(new(shipmentId, order, instructionId, "cash_covered_by_collections", null, "not_applicable", null,
+                        SalesShipmentPaymentGateContractV1.Version));
+                    continue;
+                }
                 try
                 {
                     var answer = await risk.GetAsync(order, instructionId, ct); await StillAsync(scope, ct);
@@ -144,17 +156,34 @@ public sealed partial class LogisticsSubcontractDeliveryHost
                     || uses.Count != usedByException.Count || uses.Any(use => !usedByException.TryGetValue(use.ExceptionId, out var amount)
                         || amount != Quantity(use.Quantity))) throw Error(409, LogisticsPlanExcessV1.Conflict);
             }
+            // KIM-D66: a label tracked in pieces leaves with its pieces; Inventory stays the authority over the stock.
+            var pieceLabels = await LabelsAsync(stock, current.Values, ct);
+            foreach (var input in request.Lines)
+            {
+                var held = pieceLabels[input.LabelId].PieceCount;
+                var code = (held, input.PieceCount) switch
+                {
+                    (null, null) => null,
+                    (null, _) => LogisticsRuleCodes.PieceCountNotTrackedOnShipment,
+                    (_, null) => LogisticsRuleCodes.PieceCountRequiredOnShipment,
+                    ({ } has, { } sent) when sent <= 0 || sent > has => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                    _ => null,
+                };
+                if (code is not null) throw new LogisticsInstructionServiceException(422, Invalid, [new("pieceCount", code)]);
+            }
             var lines = request.Lines.Select(line => new InventorySubcontractShipmentLineV1(line.ShipmentId, line.LineId,
                 instruction.Lines.Single(l => l.Id == line.LineId).AllocationId!.Value, line.ExpectedAllocationVersion, line.LabelId,
                 line.ExpectedLabelVersion, line.MovementId, Kg(instruction.Lines.Single(l => l.Id == line.LineId).LoadedNotShipped.Value),
                 InventorySource(current[line.LineId]), line.AdditionalAllocations?.Select(extra =>
-                    new InventorySubcontractAdditionalAllocationV1(extra.AllocationId, extra.ExpectedVersion, extra.QuantityKg)).ToArray())).ToArray();
+                    new InventorySubcontractAdditionalAllocationV1(extra.AllocationId, extra.ExpectedVersion, extra.QuantityKg)).ToArray(),
+                line.PieceCount)).ToArray();
             await stock.ShipAsync(new(scope.CompanyId, instructionId, instruction.CustomerPartyId, request.OccurredAtUtc, lines),
                 InventoryMetadata(scope, envelope), cancellation => StillAsync(scope, cancellation), ct);
             var labels = await LabelsAsync(stock, current.Values, ct);
             var result = await store.ShipSubcontractInstructionAsync(envelope, hash, instructionId, expected,
                 request.Lines.ToDictionary(line => line.LineId, line => line.ShipmentId), gates, request.OccurredAtUtc, ct,
-                request.Lines.ToDictionary(line => line.LineId, line => line.PlanExcessUses)) ?? throw Error(404, "not_found");
+                request.Lines.ToDictionary(line => line.LineId, line => line.PlanExcessUses),
+                request.Lines.ToDictionary(line => line.LineId, line => line.PieceCount)) ?? throw Error(404, "not_found");
             var response = await ViewWithReservationsAsync(result.Instruction.Instruction, original, labels, false, envelope.CorrelationId, ct);
             await store.CompleteSubcontractResultAsync(envelope, hash, ShipCommand, response, ct); return response;
         }, token);
@@ -165,6 +194,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(LogisticsPermissionManifestV1.WeighingsCorrect, [], token);
+        await RequireInstructionAsync(scope, instructionId, token);
         if (instructionId == Guid.Empty || request.WeighingId == Guid.Empty || request.CorrectionId == Guid.Empty || request.ExpectedWeighingRevision < 1
             || string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500) throw Error(422, Invalid);
         var expected = Version(request.ExpectedVersion); var direction = request.Direction switch
@@ -174,7 +204,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         return await CommandAsync(scope, envelope, hash, LogisticsCommands.CorrectWeighingV1, async ct =>
         {
             // SAT-D378: acquire the Sales range BEFORE any Logistics read, including a replay lookup.
-            await using var claims = await SalesSubcontractInvoiceClaimReadSession.EnlistAsync(db.Database.GetDbConnection(), db.Database.CurrentTransaction!.GetDbTransaction(), company, ct);
+            await using var claims = await SalesSubcontractInvoiceClaimReadSession.EnlistAsync(Ambient().Connection, Ambient().Transaction, company, ct);
             var claim = await claims.LockAndReadAsync(instructionId, request.WeighingId, ct); await StillAsync(scope, ct);
             if (await store.FindSubcontractResultAsync(envelope, hash, LogisticsCommands.CorrectWeighingV1, ct) is { } replay) return replay;
             if (claim.CompanyId != scope.CompanyId || claim.LoadingInstructionId != instructionId || claim.WeighingId != request.WeighingId
@@ -221,7 +251,8 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         catch (LogisticsStoreException error) when (error.Code == LogisticsStoreCodes.ConcurrentChange) { throw Error(409, LogisticsProblemCodesV1.ConcurrentChange); }
         catch (LogisticsStoreException error) when (error.Code == LogisticsStoreCodes.AggregateLimitExceeded) { failure = Error(409, LogisticsProblemCodesV1.OrderLineAggregateLimitExceeded); }
         catch (SalesOrderLineBusyException) { throw Error(409, SalesOrderLineSerializationLockContractV1.BusyCode); }
-        if (failure is { Status: 409, IsReplay: false } && failure.Code != LogisticsProblemCodesV1.SameKeyPayloadMismatch
+        // A payment hold is not terminal (as on the sale path): nothing is recorded under the key.
+        if (failure is { Status: 409, IsReplay: false } && !failure.Code.StartsWith("sales_shipment_payment_", StringComparison.Ordinal) && failure.Code != LogisticsProblemCodesV1.SameKeyPayloadMismatch
             && failure.Code != SalesOrderLineSerializationLockContractV1.BusyCode && !failure.Code.Contains("concurrent", StringComparison.Ordinal))
         {
             await TransactionAsync(scope, async ct =>
@@ -231,13 +262,54 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         }
         throw failure!;
     }
+
+    /// <summary>One stage per definite shipment line in this transaction; returns the orders fully covered in cash.</summary>
+    private async Task<HashSet<Guid>> StageCashGateAsync(Scope scope, LogisticsWriteEnvelope envelope, LoadingInstruction instruction,
+        IReadOnlyList<SubcontractDeliveryShipmentLineV1> lines, CancellationToken token)
+    {
+        var covered = new HashSet<Guid>(); var credit = new HashSet<Guid>();
+        if (services.GetService(typeof(ISalesShipmentPaymentParticipantFactoryV1)) is not ISalesShipmentPaymentParticipantFactoryV1 factory)
+            return covered;
+        var vehicle = instruction.Lines.Select(line => LogisticsInstructionService.PaymentLine(instruction, line)).ToArray();
+        var metadata = new SalesShipmentPaymentMetadataV1(envelope.ActorId, envelope.PermissionCode, [.. envelope.RoleCodes],
+            envelope.CorrelationId, envelope.CausationId, envelope.IdempotencyKey, envelope.SourceChannel);
+        try
+        {
+            await using var payment = await factory.EnlistAsync(Ambient().Connection, Ambient().Transaction, scope.CompanyId, token);
+            foreach (var input in lines)
+            {
+                var read = await payment.StageAsync(new(scope.CompanyId, instruction.CustomerPartyId, instruction.CompanyAccountId,
+                    instruction.Id, input.ShipmentId, input.LineId,
+                    Kg(instruction.Lines.Single(line => line.Id == input.LineId).LoadedNotShipped.Value), null, vehicle), metadata, token);
+                await StillAsync(scope, token);
+                LogisticsInstructionService.RequirePaymentAnswer(read, instruction.Id, input.ShipmentId);
+                (read is { Terms: SalesPaymentTermsV1.Cash } ? covered : credit).Add(input.SalesOrderId);
+            }
+        }
+        // An unreadable gate stops the shipment; database failures keep their own path.
+        catch (Exception exception) when (exception is not (OperationCanceledException or LogisticsInstructionServiceException or DbException)
+            && exception.InnerException is not (DbException or { InnerException: DbException }))
+        {
+            throw new LogisticsInstructionServiceException(503, SalesShipmentPaymentProblemCodesV1.SourceUnavailable, innerException: exception);
+        }
+        covered.ExceptWith(credit);
+        return covered;
+    }
+
+    private (DbConnection Connection, DbTransaction Transaction) Ambient() =>
+        (db.Database.GetDbConnection(), db.Database.CurrentTransaction!.GetDbTransaction());
+
     private async Task RequireCustomerAsync(Scope scope, Guid partyId, Guid accountId, CancellationToken token)
     {
         var answer = await parties.GetAuthorizedAsync(partyId, accountId, token); await StillAsync(scope, token);
         if (answer.Outcome == LogisticsPartyAccountOutcomeV1.Denied) throw Error(403, "forbidden");
         if (answer.Outcome != LogisticsPartyAccountOutcomeV1.Found || answer.Account is not { } account || account.CompanyId != scope.CompanyId
             || account.PartyId != partyId || account.CompanyAccountId != accountId) throw Error(503, Unavailable);
-        if (!account.AccountIsActive || !account.PartyIsActive) throw Error(409, SourceConflict);
+        // ALS-D99 (3): a delivery always serves an approved sales order, so a party made passive since still receives it. SAT-D359:
+        // a card with a successor cannot be invoiced, so nothing leaves on it.
+        if (account.SuccessorLabel is { } successor)
+            throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState,
+                [new("companyAccountId", LogisticsSucceededAccountV1.ErrorCode)], detail: LogisticsSucceededAccountV1.Detail(successor));
     }
     private static bool SameBinding(LogisticsSubcontractSourceV1 original, LogisticsSubcontractSourceV1 current) =>
         original.CompanyId == current.CompanyId && original.CustomerPartyId == current.CustomerPartyId && original.CustomerAccountId == current.CustomerAccountId

@@ -14,7 +14,8 @@ namespace GoymenERP.Api.DocumentsRuntime;
 /// <summary>Existing retained B3 bytes enter the existing vault only on a human action. Upload does not confirm the order.</summary>
 public sealed class PurchaseSupplierConfirmationDocumentBridge(IDocumentService documents, IDocumentObjectStoreV1 objects,
     IAiAnswerReceiptPersistenceV1 receipts, ICurrentUser user, ICompanyContext company, IErpAuthorityRevalidationService authority,
-    TimeProvider clock) : IPurchaseSupplierConfirmationProofV1
+    TimeProvider clock,
+    IPurchasingRecordGateV1? records = null) : IPurchaseSupplierConfirmationProofV1
 {
     private static readonly IReadOnlySet<string> Types = new HashSet<string>(["application/pdf", "image/png", "image/jpeg"], StringComparer.Ordinal);
 
@@ -47,6 +48,8 @@ public sealed class PurchaseSupplierConfirmationDocumentBridge(IDocumentService 
         var companyId = company.CompanyId; var actor = user.UserId!;
         Task Fence(CancellationToken ct) => Boundary(companyId, actor, true, true, ct);
         await Fence(token);
+        // ROL-D60: the order first; whoever does not see it learns nothing from the draft either.
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.Order, companyId, actor, orderId, token);
         var source = await ReadDraft(companyId, actor, draft, Fence, token);
         // No caller bytes or file names are accepted. This is the same content-addressed object written by B3.
         byte[]? bytes;

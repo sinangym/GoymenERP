@@ -10,6 +10,7 @@
  */
 
 import { ACCOUNTING_INBOX_KINDS } from './inboxKinds/accounting'
+import { ACCOUNTING_GENERAL_MANAGER_INBOX_KINDS } from './inboxKinds/accountingGeneralManager'
 import { FINANCE_INBOX_KINDS } from './inboxKinds/finance'
 import { IDENTITY_INBOX_KINDS } from './inboxKinds/identity'
 import { INVENTORY_INBOX_KINDS } from './inboxKinds/inventory'
@@ -30,6 +31,7 @@ export const WORK_INBOX_KINDS: readonly WorkInboxKind[] = [
   ...PURCHASING_INBOX_KINDS,
   ...FINANCE_INBOX_KINDS,
   ...ACCOUNTING_INBOX_KINDS,
+  ...ACCOUNTING_GENERAL_MANAGER_INBOX_KINDS,
   ...INVENTORY_INBOX_KINDS,
   ...IDENTITY_INBOX_KINDS,
   ...SETTINGS_INBOX_KINDS,

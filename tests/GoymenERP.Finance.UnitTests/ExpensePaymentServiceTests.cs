@@ -484,13 +484,13 @@ public sealed partial class ExpensePaymentServiceTests
         Guid? expenseItemId = null) => new(null, null,
         new ExpensePaymentPreparation(ExpensePaymentSourceKind.Bank, Bank,
             expenseItemId ?? SingleExpenseItemCatalog.GeneralExpenseId, new MoneyText("1250.50", Currency),
-            new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, description));
+            new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null, description, SyntheticPayees.Employee));
 
     /// <summary>A SENTETIK cash source of the same currency (the cash account seeded by <see cref="Run"/>).</summary>
     private static ExpensePaymentDraftSaveRequest CashDraft() => new(null, null,
         new ExpensePaymentPreparation(ExpensePaymentSourceKind.Cash, Cash, SingleExpenseItemCatalog.GeneralExpenseId,
             new MoneyText("1250.50", Currency), new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null,
-            "SENTETIK kirtasiye"));
+            "SENTETIK kirtasiye", SyntheticPayees.Employee));
 
     /// <summary>
     /// The in-memory store. By default every draft it stores is a draft prepared before FNS-D208 (its record-first marker is
@@ -585,7 +585,8 @@ public sealed partial class ExpensePaymentServiceTests
                     Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove),
                     Envelope(FinancePermissionNames.ExpensePaymentRecord)),
-                time ?? TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                time ?? TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                payeeParties: new SyntheticPayees(), payeeEmployees: new SyntheticPayees());
             return new Scope(context, service,
                 new FinanceContext(Company, actor, $"fns-d25-{Guid.NewGuid():N}", null));
         }

@@ -19,13 +19,14 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbContext db, ICompanyContext company,
     ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     PurchaseUnorderedPhysicalReceiptStoreV1 physicalOwner, IAuditEventCollector audit,
-    IAuditTransactionWriterV1 auditWriter, TimeProvider clock) : IPurchaseUnorderedCommercialReviewServiceV1
+    IAuditTransactionWriterV1 auditWriter, TimeProvider clock, IPurchasingRecordGateV1? records = null) : IPurchaseUnorderedCommercialReviewServiceV1
 {
     public async Task<PurchaseUnorderedCommercialReviewWriteV1> RecordAsync(RecordPurchaseUnorderedCommercialReviewV1 request,
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
-        return await ReleaseAfterTransactionAsync(() => RecordCoreAsync(scope, request, metadata, cancellationToken),
+        await RequireVisibleAsync(scope, request is null ? null : (request.InvoiceId, request.AcceptanceId), cancellationToken);
+        return await ReleaseAfterTransactionAsync(() => RecordCoreAsync(scope, request!, metadata, cancellationToken),
             token => Fence(scope, token), cancellationToken);
     }
 
@@ -39,6 +40,15 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         var retained = await persist();
         await requireStillAuthorized(cancellationToken);
         return retained;
+    }
+
+    /// <summary>ROL-D60: the invoice and the receipt without an order that a review names are both the person's, or the person sees all.</summary>
+    private async Task RequireVisibleAsync(Scope scope, (Guid InvoiceId, Guid? AcceptanceId)? named, CancellationToken token)
+    {
+        if (named is not { } subject) return; // Refused as malformed below.
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.IncomingInvoice, scope.Company, scope.Actor, subject.InvoiceId, token);
+        if (subject.AcceptanceId is { } acceptanceId)
+            await records.RequireVisibleAsync(PurchasingRecordKindV1.UnorderedAcceptance, scope.Company, scope.Actor, acceptanceId, token);
     }
 
     private async Task<PurchaseUnorderedCommercialReviewWriteV1> RecordCoreAsync(Scope scope,
@@ -109,12 +119,13 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
-        return await ReleaseAfterTransactionAsync(() => ReadCandidatesCoreAsync(scope, request, cancellationToken),
+        await RequireVisibleAsync(scope, request is null ? null : (request.InvoiceId, null), cancellationToken);
+        return await ReleaseAfterTransactionAsync(() => records.ReadVisibleAsync(scope.Company, scope.Actor, visibility => ReadCandidatesCoreAsync(scope, request!, visibility, cancellationToken), cancellationToken),
             token => Fence(scope, token), cancellationToken);
     }
 
     private async Task<PurchaseUnorderedCommercialCandidatesV1> ReadCandidatesCoreAsync(Scope scope,
-        PurchaseUnorderedCommercialCandidateRequestV1 request, CancellationToken cancellationToken)
+        PurchaseUnorderedCommercialCandidateRequestV1 request, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         if (request is null) throw Failure(400);
         if (!PurchaseUnorderedCommercialReviewContractV1.Valid(request)) throw Failure(400);
@@ -129,7 +140,10 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
             var line = invoice.Lines.SingleOrDefault(x => x.Id == request.InvoiceLineId) ?? throw Failure(404);
             if (!PurchaseUnorderedCommercialReviewRulesV1.SupportsCandidateLine(invoice, line)) throw Failure(422);
             // Bounded scan of genuine native claims, never a general receipt list. Empty filtered pages retain HasNext.
-            var claims = await db.UnorderedPhysicalReceipts.AsNoTracking().Where(x => x.CompanyId == scope.Company)
+            // ROL-D60: a receipt the person does not see is not offered.
+            var visible = db.UnorderedAcceptanceAttempts.AsNoTracking().VisibleTo(visibility);
+            var claims = await db.UnorderedPhysicalReceipts.AsNoTracking().Where(x => x.CompanyId == scope.Company
+                    && visible.Any(own => own.CompanyId == x.CompanyId && own.AcceptanceId == x.AcceptanceId))
                 .OrderBy(x => x.AcceptanceId).ThenBy(x => x.AcceptanceLineId).Skip(request.PageIndex * 20).Take(21).ToArrayAsync(cancellationToken);
             var items = new List<PurchaseUnorderedCommercialFactsV1>();
             foreach (var claim in claims.Take(20))
@@ -164,7 +178,8 @@ public sealed class PurchaseUnorderedCommercialReviewServiceV1(PurchasingDbConte
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
-        return await ReleaseAfterTransactionAsync(() => ReadPreviewCoreAsync(scope, subject, cancellationToken),
+        await RequireVisibleAsync(scope, subject is null ? null : (subject.InvoiceId, subject.AcceptanceId), cancellationToken);
+        return await ReleaseAfterTransactionAsync(() => ReadPreviewCoreAsync(scope, subject!, cancellationToken),
             token => Fence(scope, token), cancellationToken);
     }
 

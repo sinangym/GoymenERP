@@ -242,7 +242,7 @@ public sealed partial class SalesInvoice
     /// </summary>
     public static SalesInvoice Create(Guid id, Guid companyId, string documentNo, SalesInvoiceHeader header,
         IReadOnlyList<SalesInvoiceShareInput> shares, IReadOnlyList<SalesDueDate> dueDates, SalesDueTerms dueTerms, string createdBy,
-        DateTimeOffset now)
+        DateTimeOffset now, Guid kilogramUnitId = default)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(shares);
@@ -292,8 +292,11 @@ public sealed partial class SalesInvoice
         var conversion = header.Rate is { } rate
             ? new SalesInvoiceFunctionalConversion(ExchangeRate.Of(header.CurrencyId, rate.FunctionalCurrencyId, rate.Rate), rate.FunctionalScale)
             : null;
+        // SAT-D541 (a): a piece share priced per kilogram is invoiced on the scale kg it carries (ActualKilograms); without the
+        // kilogram identity, or without a scale kg, it has no amount and the invoice is refused (never the theoretical weight).
         var inputs = shares.Select((share, index) => new SalesInvoiceLineInput(share.LineId, index + 1, share.UnitId, share.Quantity,
-            share.Commercial, share.Tax)).ToList();
+            share.Commercial, share.Tax, kilogramUnitId != Guid.Empty && share.Commercial.PriceUnitId == kilogramUnitId
+                && share.UnitId != kilogramUnitId ? share.ActualKilograms : null)).ToList();
         var amounts = SalesInvoiceCalculator.Calculate(inputs, header.CurrencyId, header.AmountScale, conversion);
         if (!amounts.IsComputed)
         {

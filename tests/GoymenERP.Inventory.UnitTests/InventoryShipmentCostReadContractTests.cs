@@ -38,7 +38,7 @@ public sealed class InventoryShipmentCostReadContractTests
             CompanyA, Shipment, Movement, [line], "synthetic-original-shipment-source");
 
         var body = JsonSerializer.SerializeToElement(value, Json);
-        Assert.Equal(["companyId", "lines", "movementId", "outcome", "reason", "shipmentId", "sourceVersion"],
+        Assert.Equal(["companyId", "lateCompletion", "lines", "movementId", "outcome", "reason", "shipmentId", "sourceVersion"],
             body.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal(1, body.GetProperty("outcome").GetInt32());
         Assert.Equal(CompanyA, body.GetProperty("companyId").GetGuid());
@@ -52,6 +52,15 @@ public sealed class InventoryShipmentCostReadContractTests
         Assert.Equal(2m, item.GetProperty("quantityKg").GetDecimal());
         Assert.Equal((int)InventoryMovementCostStampStatusV1.Unavailable, item.GetProperty("tl").GetProperty("status").GetInt32());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("tl").GetProperty("unitCostPerKg").ValueKind);
+        foreach (var (accountClass, missing) in new[]
+        {
+            (InventoryAccountClassV1.Trade, (string[])[]),
+            (InventoryAccountClassV1.Production, []),
+            (InventoryAccountClassV1.SemiFinished, ["labour", "production_overhead", "subcontract_service"]),
+            (InventoryAccountClassV1.FinishedProduced, ["labour", "production_overhead", "subcontract_service"]),
+        })
+            Assert.Equal(missing, JsonSerializer.SerializeToElement(line with { AccountClass = accountClass }, Json)
+                .GetProperty("missingCostComponents").EnumerateArray().Select(code => code.GetString()));
         var restored = JsonSerializer.Deserialize<InventoryShipmentCostReadV1>(body.GetRawText(), Json)!;
         Assert.Equal(value.SourceVersion, restored.SourceVersion);
         Assert.Equal("synthetic-product-version", Assert.Single(restored.Lines).ProductVersion);

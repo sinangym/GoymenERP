@@ -53,6 +53,7 @@ internal sealed class LogisticsSalesOrderPlannedQuantityReadPort(LogisticsDbCont
                 join instruction in dbContext.Instructions.AsNoTracking()
                     on new { line.CompanyId, line.InstructionId } equals new { instruction.CompanyId, InstructionId = instruction.Id }
                 where line.CompanyId == contextCompanyId && ids.Contains(line.SourceOrderId) && instruction.Status == issued
+                    && instruction.ClosedAtUtc == null
                 select line)
             .GroupBy(line => new { line.SourceOrderId, line.SourceOrderLineId, line.UnitId, line.UnitIsKilogram })
             .Select(group => new

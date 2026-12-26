@@ -19,11 +19,16 @@ namespace GoymenERP.Api.Endpoints;
 /// <item><c>POST …/days/{date}/corrections</c> (correct, 204) — SAT-D169 reasoned manual rate.</item>
 /// <item><c>POST …/days/{date}/half-day-marks</c> (mark, 204) — SAT-D198 reasoned full / half-day mark of an undetermined day.</item>
 /// <item><c>POST …/days/{date}/reverification</c> (import, 204) — reopen a day's final TCMB answer for the next import.</item>
+/// <item><c>POST …/days/{date}/approvals</c> (approve, 204) — the independent second approval or the rejection of a manual rate.</item>
+/// <item><c>GET …/approval-duties</c>, <c>GET …/approval-duties/people?q=&amp;limit=</c>, <c>POST …/approval-duties/publish</c>
+/// (duties manage) — who gives that approval and who is told when nobody can.</item>
+/// <item><c>GET …/approval-duties/setup</c>, <c>GET …/approval-duties/setup/people</c>, <c>POST …/approval-duties/setup</c> (setup start),
+/// <c>POST …/approval-duties/setup/decision</c> (setup approve) — the first setup of those duties and their recovery.</item>
 /// <item><c>POST …/imports</c> (import, 200 with a per-day summary) — the official sources; 503 while disabled (the default;
 /// enabling them is a human gate). Every 503 is the platform's code-less <c>service_unavailable</c> on the wire; the list read
 /// tells the screen whether the sources are enabled.</item>
 /// </list>
-/// The four names are company-wide, not Critical and granted to no role here. Commands carry one Idempotency-Key (stored
+/// The eight names are company-wide, not Critical and granted to no role here. Commands carry one Idempotency-Key (stored
 /// terminal answers replay with <c>Idempotency-Replayed</c>).
 /// </summary>
 public static class SettingsExchangeRateEndpoints
@@ -204,6 +209,221 @@ public static class SettingsExchangeRateEndpoints
             .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
             .ProducesErpAuthenticatedProblems();
 
+        // The independent second approval: without it no reader gets the manual rate.
+        group.MapPost("/days/{date}/approvals", async (
+                string date,
+                DecideExchangeRateRequestV1 request,
+                ISettingsExchangeRateAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                if (!TryDate(date, out var day))
+                {
+                    return Invalid(httpContext, "Gün yyyy-MM-dd biçiminde olmalıdır.");
+                }
+
+                return await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                    metadata => service.DecideAsync(day, request, metadata, cancellationToken));
+            })
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.Approve)
+            .WithName("DecideSettingsExchangeRateV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<DecideExchangeRateRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                ExchangeRateProblemCodesV1.IdempotencyConflict,
+                ExchangeRateProblemCodesV1.VersionConflict,
+                ExchangeRateProblemCodesV1.ApprovalNotPending)
+            .ProducesErpUnprocessableEntity(
+                ExchangeRateProblemCodesV1.DayNotPublished,
+                ExchangeRateProblemCodesV1.ApprovalDutiesNotDefined,
+                ExchangeRateProblemCodesV1.NoIndependentApprover,
+                ExchangeRateProblemCodesV1.ApproverNotEligible)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        // FNS-D283: what the waiting full/half-day mark would change, for the person who decides it.
+        group.MapGet("/days/{date}/half-day-effect", async (
+                string date,
+                HttpContext httpContext,
+                ISettingsExchangeRateAdministrationV1 service,
+                CancellationToken cancellationToken) => !TryDate(date, out var day) || httpContext.Request.Query.Count != 0
+                ? Invalid(httpContext, "Gün yyyy-MM-dd biçiminde olmalıdır; sorgu parametresi kabul edilmez.")
+                : await ReadAsync(httpContext, () => service.ReadHalfDayEffectAsync(day, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.Approve)
+            .WithName("GetSettingsExchangeRateHalfDayEffectV1")
+            .Produces<ExchangeRateHalfDayEffectViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(ExchangeRateProblemCodesV1.RequestInvalid)
+            .ProducesErpConflict(ExchangeRateProblemCodesV1.ApprovalNotPending)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapGet("/approval-duties", async (
+                HttpContext httpContext,
+                ISettingsExchangeRateAdministrationV1 service,
+                CancellationToken cancellationToken) => httpContext.Request.Query.Count != 0
+                ? Invalid(httpContext, "Sorgu parametresi kabul edilmez.")
+                : await ReadAsync(httpContext, () => service.ReadApprovalDutiesAsync(cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage)
+            .WithName("GetSettingsExchangeRateApprovalDutiesV1")
+            .Produces<ExchangeRateApprovalDutiesViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(ExchangeRateProblemCodesV1.RequestInvalid)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapGet("/approval-duties/people", async (
+                string? q,
+                int? limit,
+                HttpContext httpContext,
+                ISettingsExchangeRateAdministrationV1 service,
+                CancellationToken cancellationToken) => httpContext.Request.Query.Any(entry => entry.Key is not ("q" or "limit") || entry.Value.Count != 1)
+                ? Invalid(httpContext, "Yalnız q ve limit sorgu parametreleri kabul edilir.")
+                : await ReadAsync(httpContext, () => service.SearchApprovalPeopleAsync(q, limit, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage)
+            .WithName("SearchSettingsExchangeRateApprovalPeopleV1")
+            .Produces<SalesDiscountLimitPersonListV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(ExchangeRateProblemCodesV1.RequestInvalid)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/approval-duties/publish", async (
+                PublishExchangeRateApprovalDutiesRequestV1 request,
+                ISettingsExchangeRateAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                metadata => service.PublishApprovalDutiesAsync(request, metadata, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage)
+            .WithName("PublishSettingsExchangeRateApprovalDutiesV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<PublishExchangeRateApprovalDutiesRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                ExchangeRateProblemCodesV1.IdempotencyConflict,
+                ExchangeRateProblemCodesV1.VersionConflict)
+            .ProducesErpUnprocessableEntity(
+                ExchangeRateProblemCodesV1.DutiesPublisherNotEligible,
+                ExchangeRateProblemCodesV1.DutiesSelfAppointment,
+                ExchangeRateProblemCodesV1.DutiesTemporaryInvalid,
+                ExchangeRateProblemCodesV1.ApprovalPersonNotActive)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        // FNS-D298: the one-time first setup and the recovery. The reads ask for the screen's own name here; the service then requires
+        // the start or the approve name, so a mere reader of the rates learns nothing about them.
+        group.MapGet("/approval-duties/setup", async (
+                HttpContext httpContext,
+                ISettingsExchangeRateAdministrationV1 service,
+                CancellationToken cancellationToken) => httpContext.Request.Query.Count != 0
+                ? Invalid(httpContext, "Sorgu parametresi kabul edilmez.")
+                : await ReadAsync(httpContext, () => service.ReadDutiesSetupAsync(cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.Read)
+            .WithName("GetSettingsExchangeRateDutiesSetupV1")
+            .Produces<ExchangeRateDutiesSetupViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(ExchangeRateProblemCodesV1.RequestInvalid)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapGet("/approval-duties/setup/people", async (
+                string? q,
+                int? limit,
+                HttpContext httpContext,
+                ISettingsExchangeRateAdministrationV1 service,
+                CancellationToken cancellationToken) => httpContext.Request.Query.Any(entry => entry.Key is not ("q" or "limit") || entry.Value.Count != 1)
+                ? Invalid(httpContext, "Yalnız q ve limit sorgu parametreleri kabul edilir.")
+                : await ReadAsync(httpContext, () => service.SearchDutiesSetupPeopleAsync(q, limit, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.Read)
+            .WithName("SearchSettingsExchangeRateDutiesSetupPeopleV1")
+            .Produces<SalesDiscountLimitPersonListV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(ExchangeRateProblemCodesV1.RequestInvalid)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/approval-duties/setup", async (
+                StartExchangeRateDutiesSetupRequestV1 request,
+                ISettingsExchangeRateAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                metadata => service.StartDutiesSetupAsync(request, metadata, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupStart)
+            .WithName("StartSettingsExchangeRateDutiesSetupV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<StartExchangeRateDutiesSetupRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                ExchangeRateProblemCodesV1.IdempotencyConflict,
+                ExchangeRateProblemCodesV1.VersionConflict,
+                ExchangeRateProblemCodesV1.DutiesSetupPending)
+            .ProducesErpUnprocessableEntity(
+                ExchangeRateProblemCodesV1.DutiesSetupNotOpen,
+                ExchangeRateProblemCodesV1.DutiesSelfAppointment,
+                ExchangeRateProblemCodesV1.ApprovalPersonNotActive)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/approval-duties/setup/decision", async (
+                DecideExchangeRateDutiesSetupRequestV1 request,
+                ISettingsExchangeRateAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                metadata => service.DecideDutiesSetupAsync(request, metadata, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupApprove)
+            .WithName("DecideSettingsExchangeRateDutiesSetupV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<DecideExchangeRateDutiesSetupRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                ExchangeRateProblemCodesV1.IdempotencyConflict,
+                ExchangeRateProblemCodesV1.VersionConflict,
+                ExchangeRateProblemCodesV1.DutiesSetupNotPending)
+            .ProducesErpUnprocessableEntity(
+                ExchangeRateProblemCodesV1.DutiesSetupNotOpen,
+                ExchangeRateProblemCodesV1.DutiesSetupNotIndependent,
+                ExchangeRateProblemCodesV1.ApprovalPersonNotActive)
+            .ProducesErpServiceUnavailable(ExchangeRateProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
         group.MapPost("/imports", async (
                 ImportExchangeRatesRequestV1 request,
                 ISettingsExchangeRateAdministrationV1 service,
@@ -335,6 +555,8 @@ public static class SettingsExchangeRateEndpoints
         ExchangeRateProblemCodesV1.RequestInvalid => Problem(StatusCodes.Status400BadRequest,
             ExchangeRateProblemCodesV1.RequestInvalid, "İstek geçersiz.",
             $"Gün aralığı en çok {ExchangeRateInputLimitsV1.MaximumListDays} gün; para birimi TRY dışında üç harfli ISO 4217 kodu olmalıdır."),
+        ExchangeRateProblemCodesV1.ApprovalNotPending => Problem(StatusCodes.Status409Conflict, ExchangeRateProblemCodesV1.ApprovalNotPending,
+            "İşaret onay beklemiyor.", "Bu gün için onay bekleyen işaret yok; güncel hâlini okuyun."),
         _ => Problem(StatusCodes.Status503ServiceUnavailable, ExchangeRateProblemCodesV1.ProviderUnavailable,
             "Ayarlar kullanılamıyor.", "Kur kaydı şu anda okunamıyor veya yazılamıyor; daha sonra yeniden deneyin."),
     };

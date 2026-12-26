@@ -39,7 +39,8 @@ public static class SalesFinanceAdmissionHostExtensions
             provider.GetRequiredService<IAuditEventCollector>(),
             new FinanceAuditEnvelope(ErpPermissions.SalesInvoicesFinalize, authority.RoleCodes, correlation.SourceChannel,
                 correlation.ClientIpAddress, correlation.UserAgent),
-            provider.GetRequiredService<TimeProvider>());
+            provider.GetRequiredService<TimeProvider>(),
+            provider.GetService<IFinanceOpeningCutoffDateReadPortV1>());
     }
 }
 
@@ -60,12 +61,26 @@ public sealed class SalesFinanceAdmissionAdapterV1(IFinanceInvoiceOpenItemAdmiss
             request.CurrencyId,
             request.ExchangeRate,
             [.. request.Instalments.Select(item => new FinanceInvoiceInstallmentV1(item.OpenItemId, item.InstallmentId,
-                item.SequenceNo, item.DueDate, item.Amount, item.FunctionalAmount))], request.OfficialInvoiceNo, request.Ettn, request.EconomicDate);
+                item.SequenceNo, item.DueDate, item.Amount, item.FunctionalAmount))], request.OfficialInvoiceNo, request.Ettn, request.EconomicDate,
+            // YOL-D259: only Sales' own document date (the matched official invoice's date) is compared with the opening
+            // cut-off; the economic date never stands in. Finance compares the official number (normalised) when no other
+            // source number is given.
+            DocumentDate: request.DocumentDate,
+            // ALS-D99 (3): Sales proves from its own order lines that the invoice closes a document opened before the account was
+            // made passive; without that statement Finance refuses a passive account.
+            ClosesEarlierDocument: request.ClosesEarlierDocument);
         var result = await finance.AdmitAsync(
             new FinanceContext(request.CompanyId, request.ActorId, request.CorrelationId, request.CausationId),
             new CommandMetadata(request.IdempotencyKey), invoice, cancellationToken);
         return Map(result);
     }
+
+    /// <summary>Finance's cutoff codes that only wait (frozen Finance head 5aa923d3); "cutoff unreadable" is already Unavailable.</summary>
+    private static readonly string[] WaitingCutoffCodes =
+    [
+        "finance_invoice_before_opening_cutoff",
+        "finance_invoice_opening_cutoff_not_configured",
+    ];
 
     internal static SalesFinanceAdmissionAnswerV1 Map(FinanceOpenItemAdmissionResult result)
     {
@@ -73,14 +88,25 @@ public sealed class SalesFinanceAdmissionAdapterV1(IFinanceInvoiceOpenItemAdmiss
         return result.Outcome switch
         {
             CommandOutcome.Succeeded => new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Admitted, "admitted"),
+            // K-107: the opening cutoff does not refuse for good; the invoice waits and can be offered again. "Already in the
+            // opening" is not here: offering it again would book the receivable twice.
+            CommandOutcome.ValidationFailed when result.Issues.Count > 0 && WaitingCutoffCodes.Contains(result.Issues[0].Code) =>
+                new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Retry, result.Issues[0].Code),
             CommandOutcome.ValidationFailed => new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Refused,
                 result.Issues.Count > 0 ? result.Issues[0].Code : "refused"),
             CommandOutcome.IdempotencyConflict => new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.KeyConflict, "key_conflict"),
             CommandOutcome.Denied => new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Refused, "denied"),
             CommandOutcome.VersionConflict => new SalesFinanceAdmissionAnswerV1(SalesFinanceAdmissionOutcomeV1.Retry, "version_conflict"),
+            // YOL-D259: no approved opening cut-off yet is a wait, not a refusal — the invoice stays waiting with
+            // the reason visible in its ledger ("unavailable:<code>") and the same re-drive admits it once the cut-off is found.
+            CommandOutcome.Unavailable when WaitsForOpeningCutoff(result) => new SalesFinanceAdmissionAnswerV1(
+                SalesFinanceAdmissionOutcomeV1.Unavailable, FinanceInvoiceOpenItemAdmissionService.OpeningCutoffNotConfiguredCode),
             _ => SalesFinanceAdmissionAnswerV1.Unavailable,
         };
     }
+
+    internal static bool WaitsForOpeningCutoff(FinanceOpenItemAdmissionResult result) =>
+        result.Issues.Any(issue => issue.Code == FinanceInvoiceOpenItemAdmissionService.OpeningCutoffNotConfiguredCode);
 }
 
 /// <summary>Fresh company-wide measurement of <c>sales.invoices.finalize</c> for Finance's admission; fails closed.</summary>

@@ -57,6 +57,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_private_receipt_is_bound_to_actual_original_command_and_journal_after_live_plan_changes()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); await using var scope = new CostApprovalScope(run);
         var preview = await scope.Service.ReadDecisionAsync(id, _ => Task.CompletedTask);
         var first = await scope.Approve(id, "decision-receipt"); var counts = await SafetyCounts(run);
@@ -77,6 +79,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_each_new_saved_receipt_read_fence_rolls_back_journal_command_audit_and_leaves_original_key_retry_once()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         // No lineage: journal Save1/Receive2/store3/decision preSave4/postAudit5/decision Save6/store7/service8;
         // receipt before9/command10/source-before11/source-row12/source-journal13/receipt-final14 precede owner15/precommit16.
         foreach (var phase in new[] { 9, 10, 11, 12, 13, 14 })

@@ -17,7 +17,7 @@ internal sealed class UserDirectoryReadPortV1(
     ICompanyContext companyContext,
     ICurrentUser currentUser)
     : IUserDirectoryReadPortV1, IUserCompanyMembershipReadPortV1, ICompanySingleActiveMemberReadPortV1,
-      IUserPermissionHolderReadPortV1
+      IUserPermissionHolderReadPortV1, IUserAccountClosedReadPortV1
 {
     /// <summary>Enough rows to tell "exactly one" from "more than one"; the count itself never leaves the module.</summary>
     private const int SingleMemberProbeSize = 2;
@@ -257,6 +257,41 @@ internal sealed class UserDirectoryReadPortV1(
         catch (Exception)
         {
             return new CompanySingleActiveMemberAnswerV1(UserDirectoryOutcomeV1.Unavailable, false);
+        }
+    }
+
+    public async Task<UserAccountClosedAnswerV1> IsClosedAsync(UserAccountClosedRequestV1 request, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request is null || request.UserId == Guid.Empty || !TryFence(request.CompanyId, request.ActorId, out var fence))
+        {
+            return new UserAccountClosedAnswerV1(UserDirectoryOutcomeV1.Denied, false);
+        }
+
+        try
+        {
+            if (!await IsActiveMemberAsync(fence.ActorUserId, fence.CompanyId, DateTimeOffset.UtcNow, cancellationToken))
+            {
+                return new UserAccountClosedAnswerV1(UserDirectoryOutcomeV1.Denied, false);
+            }
+
+            // Any assignment in this company, in any state: a person of another company is not told about.
+            var active = await dbContext.Users.AsNoTracking()
+                .Where(user => user.Id == request.UserId && dbContext.RoleAssignments.Any(assignment =>
+                    assignment.UserId == user.Id && assignment.CompanyId == fence.CompanyId))
+                .Select(user => (bool?)user.IsActive)
+                .SingleOrDefaultAsync(cancellationToken);
+            return active is { } isActive && StillFenced(fence)
+                ? new UserAccountClosedAnswerV1(UserDirectoryOutcomeV1.Found, !isActive)
+                : new UserAccountClosedAnswerV1(UserDirectoryOutcomeV1.Denied, false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return new UserAccountClosedAnswerV1(UserDirectoryOutcomeV1.Unavailable, false);
         }
     }
 

@@ -117,12 +117,15 @@ public sealed partial class SalesDraftServiceTests
         await world.Service().RecordCustomerAcceptanceAsync(draftId, Command("5"), Metadata("risk-rj-accept"));
 
         // Rev.0 1.25 kg accepted; Rev.1 asks another quantity, is approved and the customer rejects it.
-        await world.Service().ReviseQuantityAsync(draftId,
+        var revised = await world.Service().ReviseQuantityAsync(draftId,
             new SalesDraftQuantityRevisionRequest("6", "SENTETIK revizyon", [new SalesDraftLineQuantityV1(line, rejectedQuantity)]),
             Metadata("risk-rj-revise"));
-        await world.Service().SubmitDraftAsync(draftId, Command("7"), Metadata("risk-rj-r1-submit"));
-        await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(draftId, Command("8"), Metadata("risk-rj-r1-approve")));
-        var rejected = await world.Service().RecordCustomerRejectionAsync(draftId, Command("9", "SENTETIK müşteri istemedi"),
+        // SAT-D553 (a): the increase to 2 kg drops the line's discount approval; another person approves it again.
+        if (rejectedQuantity == "2") revised = await ReapproveDiscountAfterIncreaseAsync(world, draftId, revised, "risk-rj-discount");
+        var submitted = await world.Service().SubmitDraftAsync(draftId, Command(revised.Detail.Draft.Version), Metadata("risk-rj-r1-submit"));
+        var decided = await WithIndependentApproverAsync(world, () => world.Service().ApproveDraftAsync(draftId,
+            Command(submitted.Detail.Draft.Version), Metadata("risk-rj-r1-approve")));
+        var rejected = await world.Service().RecordCustomerRejectionAsync(draftId, Command(decided.Detail.Draft.Version, "SENTETIK müşteri istemedi"),
             Metadata("risk-rj-reject"));
         Assert.Equal(("Rev.1", rejectedQuantity), (rejected.Detail.Draft.Revision, rejected.Detail.Lines[0].Quantity));
         // SAT-D165: the print read names the accepted Rev.0 — its quantity and its OWN approval facts (K3-REVIEW-B round 2 P3-1).

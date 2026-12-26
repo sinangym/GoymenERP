@@ -123,6 +123,18 @@ public static class InventoryPermissionManifestV1
     /// records its counts. Registration/classification and every grant remain central/user-owned.
     /// </summary>
     public const string OpeningStockApprove = "inventory.opening-stock.approve";
+
+    /// <summary>
+    /// URT-D38 (AG-042): record the receipt of a customer's own goods. Company-wide. Registration/classification and every
+    /// grant remain central/user-owned.
+    /// </summary>
+    public const string CustomerGoodsReceiptRecord = "inventory.customer-goods-receipt.record";
+
+    /// <summary>
+    /// URT-D38 (AG-042): undo one line of a customer goods receipt by its reverse movement. A separate name from
+    /// <see cref="CustomerGoodsReceiptRecord"/> so the grant can differ; no second person is required by the service.
+    /// </summary>
+    public const string CustomerGoodsReceiptReverse = "inventory.customer-goods-receipt.reverse";
 }
 
 /// <summary>The opening count as the client sends it: one physical count sheet of one location.</summary>
@@ -164,6 +176,7 @@ public sealed record OpeningCountPositionContextV1(
 /// card version the counter read (Product's stock eligibility is asked for exactly that version) and the
 /// counted kilograms as a lossless decimal string.
 /// </summary>
+/// <param name="CostClass">URT-D128: what our own goods are, Trade, Production, SemiFinished or FinishedProduced; without it their cost waits.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record OpeningCountLineRequestV1(
     [property: JsonRequired] Guid LineId,
@@ -175,7 +188,8 @@ public sealed record OpeningCountLineRequestV1(
     [property: JsonRequired] Guid ProductId,
     [property: JsonRequired] string ProductVersion,
     [property: JsonRequired] string QuantityKg,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CostClass = null);
 
 /// <summary>A stored opening count as read back.</summary>
 public sealed record OpeningCountViewV1(
@@ -218,6 +232,23 @@ public sealed class InventoryOpeningServiceException(int status, string code, IR
     public string? OriginalCorrelationId { get; } = originalCorrelationId;
 }
 
+/// <summary>
+/// Configuration section <c>Inventory:OpeningCounts</c> of the single opening-count route. The route writes stock without a
+/// second person's approval, so it is closed by default: <see cref="SingleEntryEnabled"/> is <c>false</c> unless the server is
+/// configured otherwise, and a section that cannot be read keeps it closed. Switching it on is a separate human decision
+/// (a concrete user decision, never an agent's); the approved file path (<c>opening-batches</c>) is not affected by it.
+/// Gerekçe: T07=A tekil stok açılışı için değişti; karar dosyası henüz yok. The
+/// new decision wants a preparer and a different approver on the single route too; until the period check and the second
+/// person's approval are verified on the server the route stays closed.
+/// </summary>
+public sealed class InventoryOpeningCountOptions
+{
+    public const string SectionName = "Inventory:OpeningCounts";
+
+    /// <summary>Whether <c>POST /api/v1/inventory/opening-counts</c> may record. Off by default; turning it on is a human gate.</summary>
+    public bool SingleEntryEnabled { get; set; }
+}
+
 /// <summary>The problem codes of the opening-count routes beside the store's and the domain's own codes.</summary>
 public static class InventoryOpeningCodesV1
 {
@@ -239,9 +270,45 @@ public static class InventoryOpeningCodesV1
     public const string ProductVersionInvalid = "product_version_invalid";
     public const string QuantityInvalid = "quantity_invalid";
 
+    /// <summary>
+    /// YOL-D268: a kg text of the shape "12.500" is refused, never read as 12.5 or 12500
+    /// (<see cref="GoymenERP.BuildingBlocks.Quantities.DecimalEntryText.AmbiguousHint"/>).
+    /// </summary>
+    public const string QuantityAmbiguous = "quantity_ambiguous";
+
+    /// <summary>
+    /// YOL-D268: the command takes the canonical text; a decimal comma ("12,5") is refused
+    /// (<see cref="GoymenERP.BuildingBlocks.Quantities.DecimalEntryText.CommandCommaHint"/>).
+    /// </summary>
+    public const string QuantityDecimalComma = "quantity_decimal_comma";
+
     /// <summary>KIM-D128 (B5): a counted piece number that is not a positive whole number.</summary>
     public const string PieceCountInvalid = "piece_count_invalid";
+    /// <summary>URT-D128: not one of the four accounting classes, or given for goods that are not ours.</summary>
+    public const string CostClassInvalid = "cost_class_invalid";
+
+    /// <summary>AG-020 (KIM-D66, KIM-D128): a new label of a family counted in pieces came without its piece count.</summary>
+    public const string PieceCountRequired = "piece_count_required";
     public const string IdempotencyKeyInvalid = "idempotency_key_invalid";
+
+    /// <summary>
+    /// The single-entry route (<c>POST /api/v1/inventory/opening-counts</c>) is closed by the server setting
+    /// <see cref="InventoryOpeningCountOptions.SingleEntryEnabled"/> (off by default). The refusal is configuration, not record
+    /// state: it is not recorded under the key and nothing is written. Opening stock goes through the approved file path.
+    /// </summary>
+    public const string SingleEntryDisabled = "inventory_opening_single_entry_disabled";
+
+    /// <summary>
+    /// The company's opening period (Settings, <see cref="IInventoryOpeningPeriodReaderV1"/>) is recorded as closed:
+    /// no opening stock or opening cost is written. Not recorded under the key (opening the period lets the same key record).
+    /// </summary>
+    public const string PeriodClosed = "inventory_opening_period_closed";
+
+    /// <summary>
+    /// The opening period could not be read, or no period is recorded in Settings ("Dönem kaydı girilmemiş"), as Finance
+    /// answers it (fail-closed): nothing is written; answered 503.
+    /// </summary>
+    public const string PeriodUnavailable = "inventory_opening_period_unavailable";
 
     /// <summary>
     /// The CLOSED problem codes of the record route, per HTTP status (the OpenAPI lists exactly these). The
@@ -254,12 +321,12 @@ public static class InventoryOpeningCodesV1
     public static IReadOnlySet<string> Status409Codes { get; } = Set(IdempotencyConflict, InventoryStoreCodes.ConcurrentChange,
         InventoryStoreCodes.OpeningConflict, InventoryStoreCodes.LabelConflict, InventoryStoreCodes.LabelCodeTaken,
         InventoryStoreCodes.LotConflict, InventoryRuleCodes.LabelAlreadyInStock, InventoryStoreCodes.DuplicateSource,
-        InventoryStoreCodes.MovementIdConflict);
+        InventoryStoreCodes.MovementIdConflict, SingleEntryDisabled, PeriodClosed);
 
     public static IReadOnlySet<string> Status422Codes { get; } = Set(LocationNotFound, LocationInactive, LocationExternal,
         ProductIneligible, OwnerAccountIneligible);
 
-    public static IReadOnlySet<string> Status503Codes { get; } = Set(PermissionUnregistered, LocationUnavailable,
+    public static IReadOnlySet<string> Status503Codes { get; } = Set(PermissionUnregistered, LocationUnavailable, PeriodUnavailable,
         ProductEligibilityUnavailable, OwnerAccountUnavailable, InventoryScaleCodes.ProfileUnusable, "settings_provider_unavailable",
         "settings_unit_profile_not_found", "settings_profile_invalid", "settings_access_denied", "settings_decimal_invalid",
         "settings_decimal_scale_exceeded");
@@ -269,7 +336,8 @@ public static class InventoryOpeningCodesV1
     /// Product's own and not listed here.
     /// </summary>
     public static IReadOnlySet<string> IssueCodes { get; } = Set(IdempotencyKeyInvalid, InventoryStoreCodes.ValueDoesNotFit,
-        InventoryRuleCodes.InvalidOpeningCount, ProductVersionInvalid, QuantityInvalid, OwnerContextInvalid,
+        InventoryRuleCodes.InvalidOpeningCount, ProductVersionInvalid, QuantityInvalid, QuantityAmbiguous, QuantityDecimalComma,
+        OwnerContextInvalid,
         InventoryRuleCodes.QuantityNotPositive,
         InventoryRuleCodes.KilogramPrecisionExceeded, InventoryScaleCodes.ScaleExceeded, InventoryRuleCodes.LabelCompanyMismatch,
         InventoryRuleCodes.MissingReference, InventoryRuleCodes.InvalidLabelOperation);
@@ -308,8 +376,12 @@ public interface IInventoryLocationStatusPort
     Task<InventoryLocationStatus> ReadAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken);
 }
 
-/// <summary>Product's stock answer for one counted product at one card version and date.</summary>
-public sealed record InventoryProductStockAnswer(bool IsEligible, IReadOnlyList<InventoryFieldIssueV1> Issues);
+/// <summary>
+/// Product's stock answer for one counted product at one card version and date. <c>TracksPieces</c> (AG-020; KIM-D66, KIM-D128):
+/// the product's family is counted in kilograms and pieces, so a new label of it is refused without its piece count.
+/// </summary>
+public sealed record InventoryProductStockAnswer(bool IsEligible, IReadOnlyList<InventoryFieldIssueV1> Issues,
+    string? ProductCode = null, string? ProductName = null, bool TracksPieces = false);
 
 /// <summary>
 /// The product port of the opening command: whether a product, at the card version the counter read, may

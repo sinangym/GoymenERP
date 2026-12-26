@@ -32,6 +32,7 @@ public sealed partial class PurchasingService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         if (orderId == Guid.Empty)
         {
@@ -143,30 +144,7 @@ public sealed partial class PurchasingService
             throw new PurchasingServiceException(503, PurchasingProblemCodesV1.ReferenceProviderInvalid);
         }
 
-        if (!string.Equals(answer.State, TaxResolutionStatesV1.Resolved, StringComparison.Ordinal))
-        {
-            return CommercialLineTaxInput.VatNotComputable(
-                string.IsNullOrWhiteSpace(answer.Reason) ? PurchaseOrderTaxReasonsV1.TaxSourceInvalid : answer.Reason);
-        }
-
-        decimal? percent = answer.VatState switch
-        {
-            TaxResolutionStatesV1.Resolved => answer.VatPercent is { } value and >= 0m and <= 100m ? value : null,
-            TaxResolutionStatesV1.Exempt or TaxResolutionStatesV1.ZeroRated => 0m,
-            _ => null,
-        };
-        if (percent is not { } vat)
-        {
-            return CommercialLineTaxInput.VatNotComputable(PurchaseOrderTaxReasonsV1.TaxSourceInvalid);
-        }
-
-        return answer.WithholdingState switch
-        {
-            TaxResolutionStatesV1.NotApplied => CommercialLineTaxInput.Vat(vat, null),
-            TaxResolutionStatesV1.Resolved when answer.WithholdingPercent is > 0m and <= 100m =>
-                CommercialLineTaxInput.Vat(vat, answer.WithholdingPercent.Value / 100m),
-            _ => CommercialLineTaxInput.VatWithWithholdingNotComputable(vat, PurchaseOrderTaxReasonsV1.TaxSourceInvalid),
-        };
+        return PurchaseOrderLineTax.Of(answer);
     }
 
     private static string State(Enum state) => state.ToString();

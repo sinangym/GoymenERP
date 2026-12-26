@@ -219,6 +219,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PartyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ResponsibleUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Roles")
                         .HasColumnType("int");
 
@@ -255,6 +258,10 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "PartyId")
                         .IsUnique();
+
+                    b.HasIndex("CompanyId", "ResponsibleUserId")
+                        .HasDatabaseName("IX_CompanyPartyAccounts_ResponsibleUserId")
+                        .HasFilter("[ResponsibleUserId] IS NOT NULL");
 
                     b.ToTable("CompanyPartyAccounts", "counterparty", t =>
                         {
@@ -511,6 +518,9 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDraft")
                         .HasColumnType("bit");
 
                     b.Property<string>("Kind")
@@ -1312,6 +1322,99 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_OutboxMessages_Envelope", "LEN([EventType]) > 0 AND [SchemaVersion] >= 1 AND LEN([SourceOperation]) > 0 AND LEN([AggregateType]) > 0 AND [AggregateVersion] >= 1 AND [Sequence] >= 1 AND LEN([CorrelationId]) > 0 AND ISJSON([PayloadJson]) = 1");
 
                             t.HasCheckConstraint("CK_OutboxMessages_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AggregateId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Counterparty.Infrastructure.Persistence.CounterpartyPartyIbanChangeRequestRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Iban")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(34)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("IbanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("TargetVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "IbanId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PartyIbanChangeRequests_PendingIbanId")
+                        .HasFilter("[Status] = 1");
+
+                    b.HasIndex("CompanyId", "PartyId", "Iban")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PartyIbanChangeRequests_PendingPartyIban")
+                        .HasFilter("[Status] = 1");
+
+                    b.HasIndex("CompanyId", "PartyId", "RequestedAtUtc")
+                        .HasDatabaseName("IX_PartyIbanChangeRequests_Party");
+
+                    b.ToTable("PartyIbanChangeRequests", "counterparty", t =>
+                        {
+                            t.HasCheckConstraint("CK_PartyIbanChangeRequests_Action", "([Action] = 1 AND [TargetVersion] IS NULL) OR ([Action] = 2 AND [TargetVersion] IS NOT NULL AND [TargetVersion] >= 1 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)");
+
+                            t.HasCheckConstraint("CK_PartyIbanChangeRequests_Content", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [IbanId] <> '00000000-0000-0000-0000-000000000000' AND LEN([Iban]) BETWEEN 15 AND 34 AND LEFT([Iban], 2) NOT LIKE '%[^A-Z]%' AND SUBSTRING([Iban], 3, 2) NOT LIKE '%[^0-9]%' AND [Iban] NOT LIKE '%[^A-Z0-9]%' AND (LEFT([Iban], 2) <> 'TR' OR (LEN([Iban]) = 26 AND SUBSTRING([Iban], 3, 24) NOT LIKE '%[^0-9]%')) AND LEN([BankName]) > 0 AND LEN([RequestedBy]) > 0");
+
+                            t.HasCheckConstraint("CK_PartyIbanChangeRequests_Decision", "([Status] = 1 AND [Version] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionNote] IS NULL) OR ([Status] IN (2, 3) AND [Version] = 2 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2 AND ([Status] = 2 OR ([DecisionNote] IS NOT NULL AND LEN([DecisionNote]) > 0)))");
                         });
                 });
 

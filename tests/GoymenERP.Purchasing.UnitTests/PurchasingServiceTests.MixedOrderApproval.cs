@@ -47,6 +47,108 @@ public sealed partial class PurchasingServiceTests
         Assert.Single(f.Preparation.Reads); Assert.Equal(3L, f.Source.Parent.Order.Version); Assert.Null(f.Source.Parent.Order.Approval);
     }
 
+    /// <summary>AG-031 part 5 (ALS-D164): the order's own approval only completes it once every line is decided.</summary>
+    [Fact]
+    public async Task While_lines_are_decided_one_by_one_a_mixed_order_is_completed_only_after_its_last_line()
+    {
+        var f = MixedPreviewFixture(); var order = f.Source.Parent.Order; var child = f.Source.Services[0];
+        f.World.LineApprovals = new LineApprovalSetting { Policy = new(Company, 1, true, new(1_000m, 5_000m), SecondManager,
+            new Dictionary<Guid, string> { [Workshop] = DepartmentPerson }) };
+        f.World.Store.MixedClean = f.World.Store.MixedPrepares = true;
+        f.World.Store.AddOrder(f.Source.Parent);
+        order.BindServiceOrderLines([child]);
+        f.World.Store.MixedCommand = (_, _, _) => throw new PurchasingServiceException(503, "SENTETIK-passed-the-gate");
+        Assert.Equal((409, PurchasingProblemCodesV1.OrderLineApprovalRequired), await CompleteAsync("early"));
+
+        foreach (var line in child.Lines) order.ClassifyLine(order.Version, line.LineId, PurchaseOrderLineApprovalKind.Department, Workshop, Actor, order.UpdatedAtUtc);
+        Decide(order.Lines[0].Id, Approver, true); Decide(child.Lines[0].LineId, DepartmentPerson, true);
+        var waiting = await MixedPreviewService(f.World, f.Preparation).GetOrderLineApprovalsAsync(order.Id);
+        Assert.Equal((false, 3), (waiting.ReadyToComplete, waiting.Lines.Count));
+        Assert.Equal([null, child.OrderId, child.OrderId], waiting.Lines.Select(line => line.ServiceOrderId));
+        Assert.Equal((409, PurchasingProblemCodesV1.OrderLineApprovalRequired), await CompleteAsync("one-left"));
+
+        Decide(child.Lines[1].LineId, DepartmentPerson, false);
+        Assert.Equal(PurchaseOrderStatus.Draft, order.Status);
+        var ready = await MixedPreviewService(f.World, f.Preparation).GetOrderLineApprovalsAsync(order.Id);
+        Assert.True(ready.ReadyToComplete);
+        Assert.Equal(["Approved", "Approved", "Rejected"], ready.Lines.Select(line => line.Status));
+        Assert.Equal((503, "SENTETIK-passed-the-gate"), await CompleteAsync("complete"));
+
+        // "Onaylarım" names no service order: the ones whose lines were decided are taken, and a retry after the approval takes the same.
+        var hashes = new List<string>();
+        f.World.Store.MixedCommand = (request, _, hash) =>
+        {
+            hashes.Add(hash);
+            var selection = Assert.Single(request.MixedServices!);
+            Assert.Equal((child.OrderId, "2"), (selection.ServiceOrderId, selection.ExpectedVersion));
+            Assert.Equal(child.Lines.Select(line => line.LineId), selection.LineIds);
+            throw new PurchasingServiceException(503, "SENTETIK-named-by-the-server");
+        };
+        var decided = order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal("SENTETIK-named-by-the-server", (await FromInboxAsync()).Code);
+        var approved = Assert.Single(order.ApproveSelectedServiceOrders(order.Version, Account, [child], [new(child.OrderId, 2, child.Lines.Select(line => line.LineId).ToArray())],
+            Approver, order.UpdatedAtUtc, order.Money!.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>()));
+        order.BindServiceOrderLines([approved]);
+        f.World.Store.MixedPrepares = false;
+        Assert.Equal("SENTETIK-named-by-the-server", (await FromInboxAsync()).Code);
+        Assert.Single(hashes.Distinct());
+
+        Task<PurchasingServiceException> FromInboxAsync() => Assert.ThrowsAsync<PurchasingServiceException>(() =>
+            MixedPreviewService(f.World, f.Preparation).ApproveOrderAsync(order.Id, new(decided), Metadata("mixed-lines-inbox")));
+
+        void Decide(Guid line, string actor, bool approved) => order.DecideLine(order.Version, line, PurchaseOrderLineApprovalStep.Owner, approved, actor,
+            approved ? null : "SENTETIK gerek yok", order.UpdatedAtUtc, new(1_000m, 5_000m), order.Money!.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>());
+        async Task<(int, string)> CompleteAsync(string key)
+        {
+            var version = order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var failure = await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPreviewService(f.World, f.Preparation).ApproveOrderAsync(order.Id,
+                new(version) { MixedServices = [new(child.OrderId, "2", child.Lines.Select(line => line.LineId).ToArray())] }, Metadata("mixed-lines-" + key)));
+            return (failure.Status, failure.Code);
+        }
+    }
+
+    /// <summary>AG-031 review: a service order an earlier approval dropped whole gets no decision after a reopening, and "Tamamla" still works.</summary>
+    [Fact]
+    public async Task A_reopened_order_is_completed_with_the_service_order_its_earlier_approval_dropped_whole()
+    {
+        var f = MixedPreviewFixture(); var order = f.Source.Parent.Order; var child = f.Source.Services[0];
+        f.World.LineApprovals = new LineApprovalSetting { Policy = new(Company, 1, true, new(1_000m, 5_000m), SecondManager,
+            new Dictionary<Guid, string> { [Workshop] = DepartmentPerson }) };
+        f.World.Store.MixedClean = f.World.Store.MixedPrepares = true;
+        f.World.Store.AddOrder(f.Source.Parent);
+        order.BindServiceOrderLines([child]);
+        foreach (var line in child.Lines) order.ClassifyLine(order.Version, line.LineId, PurchaseOrderLineApprovalKind.Department, Workshop, Actor, order.UpdatedAtUtc);
+        foreach (var line in child.Lines) Decide(line.LineId, DepartmentPerson, false);
+        Decide(order.Lines[0].Id, Approver, true);
+        var ids = child.Lines.Select(line => line.LineId).ToArray();
+        var dropped = Assert.Single(order.ApproveSelectedServiceOrders(order.Version, Account, [child], [new(child.OrderId, 2, ids)],
+            Approver, order.UpdatedAtUtc, order.Money!.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>()));
+        Assert.All(dropped.Lines, line => Assert.True(line.Rejected));
+
+        // Another service order's price revision reopened the order; nothing of the dropped one is asked again, and the goods line keeps
+        // its approval (ALS-D165).
+        order.RestoreRecordedServicePriceRevision(new(order.Version, order.Version + 1, order.PreparedBy!, order.Approval!, order.ApprovalVersion!.Value,
+            Actor, "SENTETIK fiyat", order.UpdatedAtUtc));
+        order.BindServiceOrderLines([dropped]);
+        Assert.True((await MixedPreviewService(f.World, f.Preparation).GetOrderLineApprovalsAsync(order.Id)).ReadyToComplete);
+        PurchaseMixedOrderApprovalSelectionV1? named = null;
+        f.World.Store.MixedCommand = (request, _, _) =>
+        {
+            named = Assert.Single(request.MixedServices!);
+            throw new PurchasingServiceException(503, "SENTETIK-named-by-the-server");
+        };
+
+        var answer = await Assert.ThrowsAsync<PurchasingServiceException>(() => MixedPreviewService(f.World, f.Preparation).ApproveOrderAsync(order.Id,
+            new(order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), Metadata("mixed-dropped-whole")));
+
+        Assert.Equal("SENTETIK-named-by-the-server", answer.Code);
+        Assert.Equal((dropped.OrderId, dropped.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)), (named!.ServiceOrderId, named.ExpectedVersion));
+        Assert.Equal(ids, named.LineIds);
+
+        void Decide(Guid line, string actor, bool approved) => order.DecideLine(order.Version, line, PurchaseOrderLineApprovalStep.Owner, approved, actor,
+            approved ? null : "SENTETIK gerek yok", order.UpdatedAtUtc, new(1_000m, 5_000m), order.Money!.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>());
+    }
+
     [Theory]
     [InlineData("actor")] [InlineData("company")] [InlineData("permission")]
     public async Task Mixed_original_answer_is_not_released_after_current_context_or_authority_changes(string fault)
@@ -122,6 +224,8 @@ public sealed partial class PurchasingServiceTests
     private sealed partial class FakeStore : IPurchaseMixedOrderApprovalStoreV1
     {
         internal bool MixedClean;
+        internal bool MixedPrepares;
+        internal void AddOrder(StoredPurchaseOrder stored) => _orders.Add(stored);
         internal Func<ApprovePurchaseOrderRequest, PurchasingWriteEnvelope, string, PurchaseMixedOrderApprovalStoreAnswerV1>? MixedCommand;
         public bool MixedApprovalEntryIsClean => MixedClean;
         public async Task<PurchaseMixedOrderApprovalStoreAnswerV1> ApproveMixedOrderAsync(Guid id, ApprovePurchaseOrderRequest request,
@@ -129,7 +233,9 @@ public sealed partial class PurchasingServiceTests
             Func<StoredPurchaseOrder, IReadOnlyList<PurchaseServiceOrderState>, CancellationToken, Task<PurchaseMixedOrderApprovalPreparationV1>> prepare,
             Func<StoredPurchaseOrder, string, PurchaseOrderDetailView> project, Func<CancellationToken, Task> fence, CancellationToken ct = default)
         {
-            await fence(ct); var answer = MixedCommand?.Invoke(request, envelope, hash) ?? throw new PurchasingServiceException(503, "service_unavailable");
+            await fence(ct);
+            if (MixedPrepares) await prepare(MixedPreviewSource!.Parent, MixedPreviewSource.Services, ct);
+            var answer = MixedCommand?.Invoke(request, envelope, hash) ?? throw new PurchasingServiceException(503, "service_unavailable");
             await fence(ct); return answer;
         }
     }

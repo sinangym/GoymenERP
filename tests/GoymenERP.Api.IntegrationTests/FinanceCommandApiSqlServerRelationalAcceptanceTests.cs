@@ -1029,6 +1029,10 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                 ("@companyId", CompanyA), ("@command", downNegativeCommand)));
 
             await context.Database.MigrateAsync();
+            // The draft was saved as a supplier payment; the clean-up above took that away. A payment without a purpose is judged
+            // as a possible customer refund and would be refused, so the walk back gives the draft its own purpose again.
+            Assert.Equal(1, await context.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE finance.ManualBankPayments SET [Purpose] = {(int)ManualBankPaymentPurpose.SupplierPayment} WHERE Id = {paymentId}"));
             Assert.Equal(1, await run.ScalarAsync<int>(
                 "SELECT COUNT(*) FROM finance.Commands WHERE CompanyId = @companyId AND CommandName = @command AND ManualBankPaymentId = @paymentId",
                 ("@companyId", CompanyA), ("@command", downPositiveCommand), ("@paymentId", paymentId)));
@@ -1089,7 +1093,7 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
                    "SENTETIK-payment-approve", Guid.NewGuid().ToString("N"),
                    new ApproveManualBankPaymentRequest(paymentId, "1"))))
         {
-            Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+            Assert.True(approved.StatusCode == HttpStatusCode.OK, await approved.Content.ReadAsStringAsync());
             var resource = (await Json(approved)).GetProperty("resource");
             Assert.Equal("Approved", resource.GetProperty("status").GetString());
             Assert.Equal("2", resource.GetProperty("version").GetString());

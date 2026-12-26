@@ -18,6 +18,7 @@ export const INVOICE_LIST_TEXT = {
   state: 'Durum',
   businessDate: 'Fatura tarihi',
   customer: 'Müşteri',
+  currency: 'Para birimi',
   payable: 'Ödenecek tutar (belge para birimi)',
   functionalPayable: 'Ödenecek tutar (şirket para birimi)',
   lineCount: 'Satır',

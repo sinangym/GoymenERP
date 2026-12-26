@@ -20,7 +20,7 @@ import { fetchPurchaseWork, fetchSalesWork } from './api'
 import type { PurchaseWorkRow, SalesWorkRow, WorkPage } from './operationsWorkContract'
 import type { OperationsSection } from './operationsWorkContract'
 import { LOGISTICS_CAPABILITY, LOGISTICS_ROUTE } from './capabilities'
-import { OPERATIONS_WORK_TEXT as T, PURCHASE_LINE_KIND_TEXT } from './logisticsText'
+import { NOTHING_YET_TEXT, OPERATIONS_WORK_TEXT as T, PURCHASE_LINE_KIND_TEXT } from './logisticsText'
 import { formatBusinessDate } from './format'
 import { SALES_CAPABILITY, salesDetailPath } from '../sales/capabilities'
 import { PURCHASING_CAPABILITY, purchaseOrderDetailPath } from '../purchasing/capabilities'
@@ -213,6 +213,7 @@ function Pending({
   total,
   shown,
   searching,
+  ended,
   subject,
   onRetry,
 }: {
@@ -221,6 +222,7 @@ function Pending({
   readonly total: number
   readonly shown: number
   readonly searching: boolean
+  readonly ended: boolean
   readonly subject: string
   readonly onRetry: () => void
 }) {
@@ -229,6 +231,7 @@ function Pending({
       firstData === undefined ? { kind: 'initial-loading' } : (classifyOutcome(firstData) as RemoteViewState<unknown>)
     return <StateBlock state={state} subject={subject} onRetry={onRetry} />
   }
+  if (total === 0 && !ended) return <p role="status" data-testid="operations-nothing-yet">{NOTHING_YET_TEXT}</p>
   if (total === 0) return <StateBlock state={{ kind: 'empty-no-data' }} subject={subject} />
   if (shown === 0 && searching) return <StateBlock state={{ kind: 'empty-filtered' }} subject={subject} />
   return null
@@ -251,6 +254,7 @@ function SalesWork({ namespace }: { readonly namespace: string | null }) {
       total={work.rows.length}
       shown={shown.length}
       searching={search !== ''}
+      ended={work.nextCursor === null}
       subject={T.salesSubject}
       onRetry={() => void work.first.refetch()}
     />
@@ -302,7 +306,7 @@ function SalesWork({ namespace }: { readonly namespace: string | null }) {
           </table>
         </div>
       )}
-      {work.firstPage !== null && work.rows.length > 0 ? (
+      {work.firstPage !== null && (work.rows.length > 0 || work.nextCursor !== null) ? (
         <Continuation nextCursor={work.nextCursor} continuation={work.continuation} loadMore={work.loadMore} />
       ) : null}
     </Frame>
@@ -326,6 +330,7 @@ function PurchaseWork({ namespace }: { readonly namespace: string | null }) {
       total={work.rows.length}
       shown={shown.length}
       searching={search !== ''}
+      ended={work.nextCursor === null}
       subject={T.purchaseSubject}
       onRetry={() => void work.first.refetch()}
     />
@@ -376,7 +381,7 @@ function PurchaseWork({ namespace }: { readonly namespace: string | null }) {
           </table>
         </div>
       )}
-      {work.firstPage !== null && work.rows.length > 0 ? (
+      {work.firstPage !== null && (work.rows.length > 0 || work.nextCursor !== null) ? (
         <Continuation nextCursor={work.nextCursor} continuation={work.continuation} loadMore={work.loadMore} />
       ) : null}
     </Frame>

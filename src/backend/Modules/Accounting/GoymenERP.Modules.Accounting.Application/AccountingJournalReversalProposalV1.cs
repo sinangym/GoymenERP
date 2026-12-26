@@ -4,7 +4,14 @@ public enum AccountingJournalReversalProposalStatusV1
 {
     Pending = 1,
     Approved = 2,
-    Rejected = 3
+    Rejected = 3,
+
+    /// <summary>
+    /// FNS-D238 (S26b): the Accounting Manager approved a reversal linked to a Finance rejection whose journal needs the
+    /// General Manager too (no TL limit, a non-TRY journal, or a total debit strictly above the limit). Nothing is posted
+    /// until the General Manager approves; the General Manager may reject instead.
+    /// </summary>
+    AwaitingGeneralManager = 4
 }
 
 public sealed record ProposeAccountingJournalReversalV1(
@@ -128,20 +135,90 @@ public static class AccountingJournalReversalPolicyV1
         };
     }
 
+    /// <summary>
+    /// FNS-D238 (S26b): the Accounting Manager's approval of a proposal whose journal also needs the General Manager. The
+    /// same checks as <see cref="Approve"/> (pending, version, proposer ≠ approver); nothing is decided yet and no journal
+    /// is named: the proposal waits for the General Manager.
+    /// </summary>
+    public static AccountingJournalReversalProposalV1 AwaitGeneralManager(
+        AccountingJournalReversalProposalV1 proposal,
+        DecideAccountingJournalReversalV1 request,
+        Guid managerId,
+        DateTimeOffset approvedAtUtc)
+    {
+        ValidateDecision(proposal, request, managerId, approvedAtUtc);
+        return proposal with
+        {
+            Status = AccountingJournalReversalProposalStatusV1.AwaitingGeneralManager,
+            Version = checked(proposal.Version + 1)
+        };
+    }
+
+    /// <summary>FNS-D238 (S26b): the General Manager's approval; the reversal journal is then posted as by <see cref="Approve"/>.</summary>
+    public static AccountingJournalReversalProposalV1 ApproveAsGeneralManager(
+        AccountingJournalReversalProposalV1 proposal,
+        DecideAccountingJournalReversalV1 request,
+        Guid generalManagerId,
+        Guid reversalJournalId,
+        DateTimeOffset decidedAtUtc)
+    {
+        ValidateDecision(proposal, request, generalManagerId, decidedAtUtc,
+            AccountingJournalReversalProposalStatusV1.AwaitingGeneralManager);
+        RequireId(reversalJournalId, "reversalJournalId");
+        if (reversalJournalId == proposal.SourceJournalId)
+        {
+            throw Invalid("reversalJournalId");
+        }
+
+        return proposal with
+        {
+            ReversalJournalId = reversalJournalId,
+            Status = AccountingJournalReversalProposalStatusV1.Approved,
+            DecidedBy = generalManagerId,
+            DecidedAtUtc = decidedAtUtc,
+            DecisionReason = null,
+            Version = checked(proposal.Version + 1)
+        };
+    }
+
+    /// <summary>FNS-D238 (S26b): the General Manager's rejection; no journal is written and the reason is kept.</summary>
+    public static AccountingJournalReversalProposalV1 RejectAsGeneralManager(
+        AccountingJournalReversalProposalV1 proposal,
+        DecideAccountingJournalReversalV1 request,
+        Guid generalManagerId,
+        DateTimeOffset decidedAtUtc)
+    {
+        ValidateDecision(proposal, request, generalManagerId, decidedAtUtc,
+            AccountingJournalReversalProposalStatusV1.AwaitingGeneralManager);
+        var reason = RequireText(request.Reason, "reason", ReasonMaximumLength);
+        return proposal with
+        {
+            ReversalJournalId = null,
+            Status = AccountingJournalReversalProposalStatusV1.Rejected,
+            DecidedBy = generalManagerId,
+            DecidedAtUtc = decidedAtUtc,
+            DecisionReason = reason,
+            Version = checked(proposal.Version + 1)
+        };
+    }
+
     private static void ValidateDecision(
         AccountingJournalReversalProposalV1 proposal,
         DecideAccountingJournalReversalV1 request,
         Guid checkerId,
-        DateTimeOffset decidedAtUtc)
+        DateTimeOffset decidedAtUtc,
+        AccountingJournalReversalProposalStatusV1 requiredStatus = AccountingJournalReversalProposalStatusV1.Pending)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         RequireId(checkerId, "checkerId");
         RequireUtc(decidedAtUtc, "decidedAtUtc");
 
-        if (proposal.Status != AccountingJournalReversalProposalStatusV1.Pending)
+        if (proposal.Status != requiredStatus)
         {
             throw new AccountingJournalReversalPolicyExceptionV1(
-                AccountingJournalReversalPolicyCodesV1.NotPending,
+                requiredStatus == AccountingJournalReversalProposalStatusV1.Pending
+                    ? AccountingJournalReversalPolicyCodesV1.NotPending
+                    : AccountingJournalReversalPolicyCodesV1.NotAwaitingGeneralManager,
                 "proposalId");
         }
 
@@ -210,6 +287,9 @@ public static class AccountingJournalReversalPolicyCodesV1
     public const string NotPending = "accounting_journal_reversal_not_pending";
     public const string VersionConflict = "accounting_journal_reversal_version_conflict";
     public const string MakerCheckerRequired = "accounting_journal_reversal_maker_checker_required";
+
+    /// <summary>FNS-D238 (S26b): a General Manager decision on a proposal that does not wait for one (409).</summary>
+    public const string NotAwaitingGeneralManager = "accounting_journal_reversal_not_awaiting_general_manager";
 }
 
 public sealed class AccountingJournalReversalPolicyExceptionV1(string code, string field)

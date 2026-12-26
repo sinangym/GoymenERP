@@ -113,7 +113,7 @@ public sealed partial class SalesCustomerReturnServiceTests
     {
         var store = new Store { DecisionSyntheticProtocol = true, Stored = Draft() }; store.Stored.Submit(1, "SENTETIK-submitter", Now);
         var company = new ReturnDecisionCompany(); var user = new ReturnDecisionUser(actor); var authority = new ReturnDecisionAuthority(); var invoices = InvoiceProxy.Create();
-        var service = new SalesCustomerReturnService(company, user, authority, new Correlation(), store, invoices.Service, TimeProvider.System).WithCustomerReturnDecisionSafety();
+        var service = new SalesCustomerReturnService(company, user, authority, new Correlation(), store, invoices.Service, TimeProvider.System, acceptedReturns: new Accepted(1m)).WithCustomerReturnDecisionSafety();
         return new(service, store, invoices, company, user, authority);
     }
     private sealed record ReturnSafetyWorld(SalesCustomerReturnService Service, Store Store, InvoiceProxy Invoices, ReturnDecisionCompany Company, ReturnDecisionUser User, ReturnDecisionAuthority Authority);

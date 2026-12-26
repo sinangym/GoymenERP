@@ -79,7 +79,7 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -94,6 +94,8 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
 
         var (party, remainder, shippedNotInvoiced, awaitingFinance, thisOrder, local, limitCurrency, evaluation) =
             await EvaluateRiskAsync(scope, bindings.ReadPermission, draft, cancellationToken);
+        // Decision 1A: a cash customer's information-only reason (never a change of the result).
+        var cashNotice = await CashTermsNoticeAsync(scope, bindings.ReadPermission, draft, cancellationToken);
 
         // The price read is asked last, after every other fence: the freshest word on whether amounts cross.
         var disclosure = await DiscloseAsync(scope, cancellationToken);
@@ -131,7 +133,8 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
                 SalesRiskOutcome.Over => SalesDraftRiskResultsV1.Over,
                 _ => SalesDraftRiskResultsV1.Unavailable,
             },
-            [.. evaluation.Reasons.Select(reason => new SalesDraftRiskReasonV1(reason.Component, reason.Code))],
+            [.. evaluation.Reasons.Select(reason => new SalesDraftRiskReasonV1(reason.Component, reason.Code)),
+                .. cashNotice is null ? Array.Empty<SalesDraftRiskReasonV1>() : [cashNotice]],
             disclosure,
             Totals(evaluation.InLocalCurrency),
             Totals(evaluation.InLimitCurrency),
@@ -448,8 +451,21 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
     // ---- the approved, not yet shipped remainder ------------------------------------------------------------------------
 
     /// <summary>One line of an order's approved commitment: its identity, unit, approved quantity and commercial fields.</summary>
+    /// <param name="KilogramsPerPiece">
+    /// SAT-D541 (a) / ASSUMPTION-SATD541-1: a piece line priced per kilogram carries the kg/piece pinned for the revision it is valued
+    /// on; its remainder is valued as the remaining pieces × that figure × the kg price ("tahmini"). Null otherwise.
+    /// </param>
     private sealed record RiskBasisLine(Guid LineId, Guid OrderUnitId, decimal Quantity, CommercialDraftFields Commercial,
-        SalesLineTaxSnapshot? Tax);
+        SalesLineTaxSnapshot? Tax, decimal? KilogramsPerPiece = null);
+
+    /// <summary>SAT-D541 (a): the kg/piece of a kg-priced piece line pinned at or before <paramref name="revision"/>, else null.</summary>
+    private static decimal? KilogramsPerPiece(SalesOrderDraft order, Guid lineId, Guid orderUnitId, CommercialDraftFields commercial, int revision)
+    {
+        var kilogram = GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram;
+        if (commercial.UnitPrice is null || commercial.PriceUnitId != kilogram || orderUnitId == kilogram) return null;
+        return order.KilogramsPerUnitSnapshots.Where(item => item.LineId == lineId && item.UnitId == orderUnitId && item.Revision <= revision)
+            .OrderByDescending(item => item.Revision).FirstOrDefault()?.KilogramsPerUnit;
+    }
 
     /// <summary>
     /// The approved, not yet shipped remainder and the customer's open approved orders it was measured on (null when there are more
@@ -507,6 +523,13 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
 
             // The definite shipments are still read: the unbilled stage counts them (plan S0 (c)).
             recordedByOrder[order.Id] = recorded;
+            if (order.CashConversion is not null)
+            {
+                // SAT-D538: a credit order converted to cash — its not yet shipped part does not fill the credit limit (it ships
+                // only against cash); what it already shipped stays in the unbilled stage and the receivables.
+                continue;
+            }
+
             bases.Add((order, basis));
         }
 
@@ -945,7 +968,8 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
                 return null;
             }
 
-            if (line.Commercial.PriceUnitId != line.OrderUnitId)
+            // SAT-D541 (a): a kg-priced piece line is valued on its pinned kg/piece; without one (or any other unit pair) it is not.
+            if (line.Commercial.PriceUnitId != line.OrderUnitId && line.KilogramsPerPiece is null)
             {
                 basis.Reason = SalesDraftRiskReasonCodesV1.PriceUnitConversionUnavailable;
                 return null;
@@ -996,7 +1020,11 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
                 taken++;
                 if (quantity > 0m)
                 {
-                    inputs.Add(new SalesTotalsLineInput(line.LineId, inputs.Count + 1, line.OrderUnitId, quantity, line.Commercial, line.Tax));
+                    // SAT-D541 (a) / ASSUMPTION-SATD541-1: the remaining pieces of a kg-priced line are valued on their estimated kg.
+                    var kilograms = line.Commercial.PriceUnitId != line.OrderUnitId
+                        ? SalesKilogramPricedPiece.EstimatedKilograms(quantity, line.KilogramsPerPiece) : null;
+                    inputs.Add(new SalesTotalsLineInput(line.LineId, inputs.Count + 1, line.OrderUnitId, quantity, line.Commercial, line.Tax,
+                        kilograms, PriceQuantityIsEstimate: kilograms is not null));
                 }
             }
         }
@@ -1057,7 +1085,9 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
     /// </summary>
     private async Task<SalesRiskInput> ThisOrderAsync(Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken)
     {
-        if (draft.State != SalesDraftState.Draft || draft.ApprovalState == InternalApprovalState.Approved)
+        if (draft.State != SalesDraftState.Draft || draft.ApprovalState == InternalApprovalState.Approved
+            // SAT-D538: a converted order's not yet shipped part ships only against cash; a revision of it adds nothing either.
+            || draft.CashConversion is not null)
         {
             return SalesRiskInput.Available([], SalesRiskTaxBasis.IncludingTax);
         }
@@ -1104,7 +1134,8 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
 
     /// <summary>The order's CURRENT lines as a basis (its current currency and money scale).</summary>
     private static RiskOrderBasis CurrentBasis(SalesOrderDraft order) =>
-        new([.. order.Lines.Select(line => new RiskBasisLine(line.Id, line.OrderUnit.UnitId, line.Quantity.Value, line.Commercial, line.Tax))],
+        new([.. order.Lines.Select(line => new RiskBasisLine(line.Id, line.OrderUnit.UnitId, line.Quantity.Value, line.Commercial, line.Tax,
+            KilogramsPerPiece(order, line.Id, line.OrderUnit.UnitId, line.Commercial, order.Revision)))],
             order.Header.CurrencyId, order.Money.Scale);
 
     /// <summary>
@@ -1157,7 +1188,8 @@ public sealed partial class SalesDraftService : ISalesOrderRiskOutcomeSource
             }
 
             // MOD-03 → Sales: the archived line's tax as it was approved (SAT-D115/D166: the accepted revision's own tax).
-            lines.Add(new RiskBasisLine(line.LineId, line.OrderUnitId, quantity, line.Commercial, line.Tax));
+            lines.Add(new RiskBasisLine(line.LineId, line.OrderUnitId, quantity, line.Commercial, line.Tax,
+                KilogramsPerPiece(order, line.LineId, line.OrderUnitId, line.Commercial, approved.Revision)));
         }
 
         // The archived revision is valued in the currency and money scale it was approved with.

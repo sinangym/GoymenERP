@@ -42,7 +42,28 @@ export const SALES_CAPABILITY = {
   customerReturnsCreate: 'sales.customer-returns.create',
   /** UI-70b S-10 iade faturası detayı — `sales.returns.read` beside `sales.orders.price.read`. */
   customerReturnsDetail: 'sales.customer-returns.detail',
+  /**
+   * AG-079 / AG-108 S-11 Satış bağlantıları — the contracts with their bağlantı under `sales.contracts.read` alone (without the
+   * price read the amounts come withheld, SAT-D361; Sales shell contract 1.39). Single company. Its controls are below.
+   */
+  contractsList: 'sales.contracts.list',
 } as const
+
+/**
+ * Sales shell contract 1.39: the three CONTROLS of S-11 — recording a contract, its bağlantı and a product determination
+ * (`sales.contracts.write`), the discount decision (`sales.contracts.discount.approve`) and the bağlantı increase decision
+ * (`sales.contracts.commitment.increase.approve`, granted to no role yet) — each beside the contract read. The creator's and the
+ * proposer's own decision is the server's refusal.
+ */
+export const SALES_CONTRACT_CREATE_CAPABILITY = 'sales.contracts.create' as const
+export const SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY = 'sales.contracts.discount-approve' as const
+export const SALES_CONTRACT_INCREASE_APPROVE_CAPABILITY = 'sales.contracts.commitment.increase-approve' as const
+
+/**
+ * AG-109 (Sales shell contract 1.39): the shipment request CONTROL of S-04 on the order read alone; requesting, revising and
+ * withdrawing also need the delivery-schedule control.
+ */
+export const SALES_SHIPMENT_REQUESTS_CAPABILITY = 'sales.orders.shipment-requests' as const
 
 /** WP8 purpose routes: native decision permissions only, no invoice/draft browsing grant. */
 export const SALES_WORK_DECISION_CAPABILITY = { customerReturn: 'sales.customer-return.work-decision', contractDiscount: 'sales.contract-discount.work-decision', remainderChange: 'sales.remainder-change.work-decision', riskException: 'sales.risk-exception.work-decision', overDeliveryRequest: 'sales.over-delivery-request.work-decision', discount: 'sales.discount-exception.work-decision', priceFloor: 'sales.price-floor-exception.work-decision', quoteConversion: 'sales.quote-conversion-request.work-decision', request: 'sales.request.work-decision', order: 'sales.order-draft.work-decision', invoice: 'sales.invoice.work-decision', subcontractInvoice: 'sales.subcontract-invoice.work-decision' } as const
@@ -153,6 +174,10 @@ export type SalesCapabilityId =
   | typeof SALES_CUSTOMER_RETURN_SUBMIT_CAPABILITY
   | typeof SALES_CUSTOMER_RETURN_APPROVE_CAPABILITY
   | typeof SALES_CUSTOMER_RETURN_FINALIZE_CAPABILITY
+  | typeof SALES_CONTRACT_CREATE_CAPABILITY
+  | typeof SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY
+  | typeof SALES_CONTRACT_INCREASE_APPROVE_CAPABILITY
+  | typeof SALES_SHIPMENT_REQUESTS_CAPABILITY
 
 /**
  * API-32 / API-33 / API-36 (SAT-D202, SAT-D204, SAT-D230, SAT-D249): the invoice CONTROLS, non-routed control ids named after the
@@ -197,6 +222,8 @@ export const SALES_ROUTE = {
   // Static `yeni` before the parameter route: it must never be read as a return id.
   customerReturnCreate: '/satis/iadeler/yeni',
   customerReturnDetail: '/satis/iadeler/:returnId',
+  /** AG-079 S-11: static. */
+  contracts: '/satis/baglantilar',
 } as const
 
 export const salesCustomerReturnPath = (returnId: string) => `/satis/iadeler/${encodeURIComponent(returnId)}`

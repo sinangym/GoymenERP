@@ -21,7 +21,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>KIM-D49/D51/D52, KLN-D113 TK-43: real host/SQL evidence for the existing, unseeded reference lists.</summary>
-public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
+public sealed partial class SettingsReferenceListSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -116,6 +116,84 @@ public sealed class SettingsReferenceListSqlServerRelationalAcceptanceTests
         Assert.Equal(51886, refused.Number);
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntries]"));
         Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntryVersions]"));
+    }
+
+    [SqlServerFact]
+    public async Task The_fixed_asset_class_list_is_its_own_permission_and_its_migration_Down_refuses_only_while_a_class_exists()
+    {
+        await using var run = await HostRun.StartAsync();
+        const string classes = Root + "/fixed-asset-classes";
+        var guard = Assert.IsType<SqlOperation>(new AddFixedAssetClassReferenceList().DownOperations[0]).Sql;
+        var purchasing = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var buyer = run.Client(purchasing, CompanyA);
+        using (var denied = await buyer.GetAsync(classes)) Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        await run.CommandAsync(buyer, Expenses + "/entries", "expense", new CreateSettingsReferenceListEntryRequestV1("NAKLIYE", "SENTETIK", "SENTETIK"));
+        await run.ExecuteAsync(guard);
+
+        var owner = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage);
+        using var editor = run.Client(owner, CompanyA);
+        Assert.Empty((await run.ReadAsync(editor, classes)).Entries);
+        await run.CommandAsync(editor, classes + "/entries", "class", new CreateSettingsReferenceListEntryRequestV1("TASIT", "SENTETIK Taşıt", "SENTETIK"));
+        var created = Assert.Single((await run.ReadAsync(editor, classes)).Entries);
+        Assert.Equal(("TASIT", true, "1"), (created.Code, created.Active, created.Version));
+        Assert.Equal("FixedAssetClass", (await run.ReadAsync(editor, classes)).Kind);
+
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52611, refused.Number);
+        Assert.Equal(1, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntries] WHERE [Kind] = 'FixedAssetClass'"));
+        await using var port = run.Port(CompanyA);
+        Assert.Equal(SettingsReferenceListLookupOutcomeV1.Found,
+            (await port.Value.GetAsync(CompanyA, SettingsReferenceListKindV1.FixedAssetClass, created.Id)).Outcome);
+    }
+
+    [SqlServerFact]
+    public async Task One_expense_type_per_company_is_created_as_the_card_statement_payment_and_the_mark_never_moves_on_real_sql()
+    {
+        // FNS-D201: the reserved purpose is given only at creation, only on
+        // the expense type list, only by a person who also approves company cards, and only once per company; the owner port
+        // publishes it and the Down refuses while a marked entry exists.
+        await using var run = await HostRun.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddReferenceListEntryPurpose().DownOperations[0]).Sql;
+        await run.ExecuteAsync(guard);
+        var subject = await run.GrantAsync(TestUsers.CompanyA, CompanyA, Manage);
+        using var client = run.Client(subject, CompanyA);
+        const string purpose = SettingsReferenceListPurposesV1.CardStatementPayment;
+        var mark = new CreateSettingsReferenceListEntryRequestV1("KART_EKSTRE", "SENTETIK kart ekstresi ödemesi", "SENTETIK", purpose);
+        // kural: the list permission alone does not give the mark; the company card approval does.
+        using (var listOnly = await client.SendAsync(Json(Expenses + "/entries", "statement-denied", mark)))
+            Assert.Equal(HttpStatusCode.Forbidden, listOnly.StatusCode);
+        Assert.Equal(0, await run.CountAsync("SELECT COUNT(*) FROM [settings].[ReferenceListEntries]"));
+        await run.GrantAsync(TestUsers.CompanyA, CompanyA, ErpPermissions.FinanceCompanyCardsApprove);
+        await run.CommandAsync(client, Expenses + "/entries", "statement", mark);
+        await run.CommandAsync(client, Expenses + "/entries", "plain", new CreateSettingsReferenceListEntryRequestV1("KIRA", "SENTETIK kira", "SENTETIK"));
+        using (var second = await client.SendAsync(Json(Expenses + "/entries", "second",
+                   new CreateSettingsReferenceListEntryRequestV1("KART_2", "SENTETIK ikinci", "SENTETIK", purpose))))
+            await ProblemAsync(second, HttpStatusCode.Conflict, SettingsReferenceListProblemCodesV1.PurposeConflict);
+        using (var wrongList = await client.SendAsync(Json(Root + "/service-types/entries", "service",
+                   new CreateSettingsReferenceListEntryRequestV1("HIZMET", "SENTETIK hizmet", "SENTETIK", purpose))))
+            await ProblemAsync(wrongList, HttpStatusCode.BadRequest, SettingsReferenceListProblemCodesV1.RequestInvalid);
+        using (var unknown = await client.SendAsync(Json(Expenses + "/entries", "unknown",
+                   new CreateSettingsReferenceListEntryRequestV1("BASKA", "SENTETIK başka", "SENTETIK", "Other"))))
+            await ProblemAsync(unknown, HttpStatusCode.BadRequest, SettingsReferenceListProblemCodesV1.RequestInvalid);
+
+        var entries = (await run.ReadAsync(client, Expenses)).Entries;
+        Assert.Equal(purpose, Assert.Single(entries, x => x.Code == "KART_EKSTRE").Purpose);
+        Assert.Null(Assert.Single(entries, x => x.Code == "KIRA").Purpose);
+        await using (var port = run.Port(CompanyA))
+        {
+            var list = await port.Value.ListAsync(CompanyA, SettingsReferenceListKindV1.ExpenseType);
+            Assert.Equal(purpose, Assert.Single(list.Entries, x => x.Purpose is not null).Purpose);
+        }
+
+        // The database admits a second mark of the company's list nowhere and a mark on another list nowhere.
+        var twice = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE [settings].[ReferenceListEntries] SET [Purpose] = N'" + purpose + "' WHERE [Code] = 'KIRA'"));
+        Assert.Equal(2601, twice.Number);
+        var other = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE [settings].[ReferenceListEntries] SET [Purpose] = N'Other' WHERE [Code] = 'KIRA'"));
+        Assert.Equal(547, other.Number);
+        var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(52593, refused.Number);
     }
 
     private static HttpRequestMessage Json(string path, string key, object body)

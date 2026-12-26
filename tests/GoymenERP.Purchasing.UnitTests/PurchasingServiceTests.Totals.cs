@@ -193,7 +193,7 @@ public sealed partial class PurchasingServiceTests
         var priced = await world.Service().CreateOrderAsync(new CreatePurchaseOrderRequest(Party, Account, null, Day,
         [
             new PurchaseOrderLineRequest(Guid.NewGuid(), Product, "7", KgUnit, "10", null, new PurchaseOrderLinePriceRequest("10")),
-            new PurchaseOrderLineRequest(Guid.NewGuid(), Product, "7", KgUnit, "2", null),
+            new PurchaseOrderLineRequest(Guid.NewGuid(), Product, "7", KgUnit, "2", null, PriceLater: true),
         ], Lira), Metadata("k-totals-pending"));
         var unpriced = await world.Service().CreateOrderAsync(OrderOf(null, null, "5"), Metadata("k-totals-none"));
 

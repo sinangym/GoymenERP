@@ -24,7 +24,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid Maker = Guid.Parse("c0621000-0000-4000-8000-000000000001");
     private static readonly Guid Checker = Guid.Parse("c0621000-0000-4000-8000-000000000002");
-    private static readonly Guid Currency = Guid.Parse("c0621000-0000-4000-8000-000000000003");
+    private static readonly Guid Currency = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly Guid Debit = Guid.Parse("c0621000-0000-4000-8000-000000000004");
     private static readonly Guid Credit = Guid.Parse("c0621000-0000-4000-8000-000000000005");
     private static readonly DateTimeOffset At = DateTimeOffset.Parse("2026-11-17T09:00:00Z");
@@ -33,6 +33,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Inventory_rounded_share_posts_exactly_and_Down_refuses_the_immutable_source()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync();
         var period = await run.OpenPeriod();
         var source = Source();
@@ -64,6 +66,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_is_received_once_prepared_in_an_open_period_and_posted_once_by_another_actor()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync();
         var period = await run.OpenPeriod();
         var source = Source();
@@ -121,6 +125,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Late_authority_loss_rolls_back_journal_delivery_audit_and_decision_and_closed_period_is_not_reopened()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync();
         var period = await run.OpenPeriod();
         var source = Source();
@@ -168,6 +174,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Concurrent_approvals_leave_one_journal_and_one_proposal_decision()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync();
         var period = await run.OpenPeriod();
         var source = Source();
@@ -264,7 +272,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
                 .AddInterceptors(new AuditSaveChangesInterceptor(audit, Company)).Options, Company);
             Posting = new(Db, Company, audit, TimeProvider.System,
                 new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(company)), normalApprovalAuditWriter: writer);
-            Store = new(Db, Posting, Company, new Plan(), new Currencies(), audit, TimeProvider.System);
+            Store = new(Db, Posting, Company, new Plan(), new Currencies(), audit, TimeProvider.System, voucherOwners: new SyntheticVoucherOwner());
         }
         public ManufacturingCostDifferenceServiceV1 Service(Guid actor) => new(Store, Posting, new Authority(), Company, new User(actor), new Correlation());
         public async ValueTask DisposeAsync() { try { await Db.DisposeAsync(); } finally { auditScope.Dispose(); } }

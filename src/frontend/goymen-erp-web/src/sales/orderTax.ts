@@ -321,16 +321,25 @@ export const EMPTY_BUYER_TAX_INPUT: BuyerTaxInput = { situation: START_BUYER_SIT
 
 export type BuyerTaxBuild =
   | { readonly ok: true; readonly buyerTax: BuyerTaxRequest }
-  | { readonly ok: false; readonly error: 'situation-required' | 'document-incomplete' }
+  | { readonly ok: false; readonly error: BuyerTaxBuildError }
+
+export type BuyerTaxBuildError = 'situation-required' | 'document-incomplete' | 'situation-unverified'
 
 /**
  * The wire buyer tax of the form's inputs: the situation, the exemption code only for a "KDV %0 with an exemption code"
  * situation, the document (number and date together) only for a situation that requires one. Whether the values are in the
- * Settings lists is the server's check (422); this only keeps the shape.
+ * Settings lists is the server's check (422); this only keeps the shape. A typed exemption code or document is never dropped
+ * because the situation list is unreadable: the build stops with `situation-unverified`.
  */
 export function buildBuyerTax(input: BuyerTaxInput, situation: BuyerSituationOption | undefined): BuyerTaxBuild {
   const code = input.situation.trim()
   if (code === '') return { ok: false, error: 'situation-required' }
+  // The Settings list could not be read for this date: whether the typed exemption code or document belongs to the situation is
+  // unknown. Dropping them would save the order without what the user typed, so the save stops and the values stay in the form.
+  if (situation === undefined
+    && [input.exemptionCode, input.documentNo, input.documentDate].some((value) => value.trim() !== '')) {
+    return { ok: false, error: 'situation-unverified' }
+  }
   const exemption = situation?.vatMode === VAT_MODE.zeroWithExemptionCode ? input.exemptionCode.trim() : ''
   const documentNo = situation?.documentRequired ? input.documentNo.trim() : ''
   const documentDate = situation?.documentRequired ? input.documentDate.trim() : ''

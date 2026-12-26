@@ -16,8 +16,13 @@ namespace GoymenERP.Modules.Manufacturing.Application;
 public interface IManufacturingPlanSalesOrderLinkStore
 {
     /// <summary>Links, moves or (with a null <paramref name="link"/>) removes the plan's sales order link.</summary>
+    /// <param name="requireLineStillApproved">
+    /// URT-D113: asked again under the line's own lock, which a cancellation of the order takes too, in the transaction that saves the link; it
+    /// throws when the line may no longer be linked.
+    /// </param>
     Task<ProductionPlan> ChangeSalesOrderLinkAsync(Guid planId, long expectedVersion, long expectedLinkRevision,
-        PlanSalesOrderLink? link, ManufacturingCommandMetadata metadata, CancellationToken cancellationToken = default);
+        PlanSalesOrderLink? link, ManufacturingCommandMetadata metadata, Func<CancellationToken, Task>? requireLineStillApproved = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>What Sales answered for one order line, in Manufacturing's own vocabulary.</summary>
@@ -223,10 +228,31 @@ public sealed partial class ManufacturingCommandService
                 }
 
                 var changed = await planSalesOrderLinks.ChangeSalesOrderLinkAsync(planId, request.ExpectedVersion,
-                    request.ExpectedLinkRevision, link, metadata, cancellationToken);
+                    request.ExpectedLinkRevision, link, metadata, link is null ? null : token => RequireLineStillApprovedAsync(link, token), cancellationToken);
                 return new ManufacturingApiResult<PlanViewV1>(ManufacturingApiStatus.Ok, PlanView(changed, live), false,
                     null);
             }, stored => PlanView((ProductionPlan)stored, live), cancellationToken);
+    }
+
+    /// <summary>URT-D113: the line as Sales answers for it now, under its lock; an order cancelled meanwhile is refused like one cancelled before.</summary>
+    private async Task RequireLineStillApprovedAsync(PlanSalesOrderLink link, CancellationToken cancellationToken)
+    {
+        var answer = await salesOrderLines!.GetApprovedLineAsync(link.SalesOrderId, link.SalesOrderLineId, cancellationToken);
+        switch (answer.Outcome)
+        {
+            case ManufacturingSalesOrderLineOutcomeV1.Approved when answer.Line is { } line && line.CompanyId == companyContext.CompanyId && line.SalesOrderId == link.SalesOrderId
+                    && line.SalesOrderLineId == link.SalesOrderLineId && line.CustomerPartyId == link.CustomerPartyId && line.CustomerAccountId == link.CustomerAccountId
+                    && line.ProductId == link.ProductId && line.LineRevision == link.LineRevision:
+                return;
+            case ManufacturingSalesOrderLineOutcomeV1.Approved:
+                throw new ManufacturingStoreException(ManufacturingStoreCodes.ConcurrentChange, "Satış sipariş satırı bu sırada değişti; plan bağlanmadı.");
+            case ManufacturingSalesOrderLineOutcomeV1.NotApproved:
+                throw new ManufacturingRuleException(ManufacturingRuleCodes.PlanSalesOrderLineNotApproved, "Satış siparişi bu sırada iptal edildi ya da onaydan çıktı; plan bağlanmadı.");
+            case ManufacturingSalesOrderLineOutcomeV1.NotFound:
+                throw new ManufacturingRuleException(ManufacturingRuleCodes.PlanSalesOrderLineNotFound, "Satış sipariş satırı bulunamadı; plan bağlanmadı.");
+            default:
+                throw new ManufacturingInventoryRealizationPortException(ManufacturingApiStatus.Unavailable, ManufacturingRuleCodes.PlanSalesOrderLineUnavailable);
+        }
     }
 
     /// <summary>

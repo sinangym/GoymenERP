@@ -210,6 +210,112 @@ public sealed class FinanceDishonouredInstrumentLinkTests
         Assert.False(FinanceDishonouredInstrumentLink.TryCapped("x", available, out _, out _));
     }
 
+    [Fact]
+    public async Task A_pending_cash_allocation_closing_the_linked_item_takes_no_step_and_collects_nothing()
+    {
+        // 2A v3.1: the allocation of a cash receipt not yet approved (FNS-D207) is added in the same save that
+        // takes the item to zero; the cheque stays bounced and nothing is collected on it.
+        var database = $"ke-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedAsync(database);
+        var receiptId = await SeedCashReceiptAsync(database, ReceiptApprovalStatusesPending, approvedAtUtc: null);
+        await using (var db = Context(database, null))
+        {
+            var item = await db.OpenItems.SingleAsync(row => row.Id == itemId);
+            item.OutstandingAmountText = "0";
+            item.Status = FinanceOpenItemStatuses.Closed;
+            item.Version = 2;
+            db.Allocations.Add(Allocation(receiptId, itemId, new DateOnly(2026, 12, 6)));
+            db.Commands.Add(Command("SENTETIK-corr-pending"));
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Empty(db.CustomerInstrumentMovements.Local);
+            Assert.DoesNotContain(db.CustomerInstruments.Local, row => row.Id == instrumentId && row.Status != 4);
+        }
+
+        // Stored: the item at zero with the pending allocation. The collected figure keeps the cheque's whole 900.
+        var stored = $"ke-link-{Guid.NewGuid():N}";
+        var (storedItem, storedInstrument) = await SeedAsync(stored, outstanding: "0");
+        var storedReceipt = await SeedCashReceiptAsync(stored, ReceiptApprovalStatusesPending, approvedAtUtc: null);
+        await StoreClosingAllocationAsync(stored, storedItem, storedReceipt, new DateOnly(2026, 12, 6));
+        await using var read = Context(stored, null);
+        Assert.Equal("0", (await FinanceDishonouredInstrumentLink.CollectedAsync(read, [storedInstrument], CancellationToken.None))![storedInstrument]);
+        Assert.Equal("0", (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(read, [storedInstrument], new DateOnly(2027, 1, 1),
+            CancellationToken.None))![storedInstrument]);
+    }
+
+    [Fact]
+    public async Task The_cash_approval_settles_the_linked_instrument_once_on_the_approval_day_and_the_dated_read_waits_for_it()
+    {
+        var database = $"ke-link-{Guid.NewGuid():N}";
+        var (itemId, instrumentId) = await SeedAsync(database, outstanding: "0");
+        var receiptId = await SeedCashReceiptAsync(database, ReceiptApprovalStatusesPending, approvedAtUtc: null);
+        await StoreClosingAllocationAsync(database, itemId, receiptId, new DateOnly(2026, 12, 6));
+        var approvedAt = new DateTimeOffset(2026, 12, 9, 9, 0, 0, TimeSpan.Zero);
+        await using (var db = Context(database, null))
+        {
+            var receipt = await db.ReceiptDrafts.SingleAsync(row => row.Id == receiptId);
+            receipt.ApprovalStatus = 2;
+            receipt.ApprovedBy = "SENTETIK-onaylayan";
+            receipt.ApprovedAtUtc = approvedAt;
+            receipt.Version++;
+            db.Commands.Add(Command("SENTETIK-corr-approve"));
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            var instrument = db.CustomerInstruments.Local.Single(row => row.Id == instrumentId);
+            Assert.Equal(((int)CustomerInstrumentStatus.DishonouredSettled, 2L), (instrument.Status, instrument.Version));
+            var movement = Assert.Single(db.CustomerInstrumentMovements.Local);
+            Assert.Equal((4, 10, new DateOnly(2026, 12, 9), "SENTETIK-onaylayan", "SENTETIK-corr-approve"),
+                (movement.FromStatus, movement.ToStatus, movement.OccurredOn, movement.RecordedBy, movement.CorrelationId));
+            await FinanceDishonouredInstrumentLink.SyncAsync(db, null, CancellationToken.None);
+            Assert.Single(db.CustomerInstrumentMovements.Local);
+        }
+
+        // Approved and stored: collected 900 today; dated, only from the approval's day (the allocation's own day is earlier).
+        var approved = $"ke-link-{Guid.NewGuid():N}";
+        var (approvedItem, approvedInstrument) = await SeedAsync(approved, outstanding: "0");
+        var approvedReceipt = await SeedCashReceiptAsync(approved, 2, approvedAt);
+        await StoreClosingAllocationAsync(approved, approvedItem, approvedReceipt, new DateOnly(2026, 12, 6));
+        await using var read = Context(approved, null);
+        Assert.Equal("900", (await FinanceDishonouredInstrumentLink.CollectedAsync(read, [approvedInstrument], CancellationToken.None))![approvedInstrument]);
+        Assert.Equal("0", (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(read, [approvedInstrument], new DateOnly(2026, 12, 8),
+            CancellationToken.None))![approvedInstrument]);
+        Assert.Equal("900", (await FinanceDishonouredInstrumentLink.CollectedAsOfAsync(read, [approvedInstrument], new DateOnly(2026, 12, 9),
+            CancellationToken.None))![approvedInstrument]);
+    }
+
+    private const int ReceiptApprovalStatusesPending = 1;
+
+    private static async Task<Guid> SeedCashReceiptAsync(string database, int approvalStatus, DateTimeOffset? approvedAtUtc)
+    {
+        await using var db = Context(database, null);
+        var item = await db.OpenItems.FirstAsync();
+        var now = DateTimeOffset.UtcNow;
+        var receipt = new ReceiptDraftRow
+        {
+            Id = Guid.NewGuid(), CompanyId = Company, Version = 1, PartyId = item.PartyId, CompanyAccountId = item.CompanyAccountId,
+            TreasuryAccountId = Guid.NewGuid(), CurrencyId = Currency, AmountText = "900", ProfileId = "SENTETIK", ProfileVersion = "1",
+            OccurredOn = new DateOnly(2026, 12, 6), CreatedAtUtc = now, CreatedBy = "SENTETIK-kaydeden", UpdatedAtUtc = now,
+            UpdatedBy = "SENTETIK-kaydeden", Stage = 1, RecordedAtUtc = now, RecordedBy = "SENTETIK-kaydeden", TreasuryKind = 1,
+            ApprovalStatus = approvalStatus, ApprovedBy = approvedAtUtc is null ? null : "SENTETIK-onaylayan", ApprovedAtUtc = approvedAtUtc,
+        };
+        db.ReceiptDrafts.Add(receipt);
+        await db.SaveChangesAsync();
+        return receipt.Id;
+    }
+
+    /// <summary>The item's one active allocation, stored as it stands after the allocation's save.</summary>
+    private static async Task StoreClosingAllocationAsync(string database, Guid itemId, Guid receiptId, DateOnly economicDate)
+    {
+        await using var db = Context(database, null);
+        db.Allocations.Add(Allocation(receiptId, itemId, economicDate));
+        await db.SaveChangesAsync();
+    }
+
+    private static FinanceAllocationRow Allocation(Guid receiptId, Guid itemId, DateOnly economicDate) => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = Company, SourceId = receiptId, OpenItemId = itemId, CurrencyId = Currency, AmountText = "900",
+        Reason = "SENTETIK", Status = FinanceAllocationStatuses.Active, Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = DateTimeOffset.UtcNow,
+        EconomicDate = economicDate,
+    };
+
     private static async Task<(Guid ItemId, Guid InstrumentId)> SeedReopenedAsync(string database, CustomerInstrumentStatus status,
         bool settlementMovement = true)
     {
@@ -255,7 +361,7 @@ public sealed class FinanceDishonouredInstrumentLinkTests
         PayloadHash = new string('b', 64), ResultJson = "{}", CorrelationId = correlation, RecordedAtUtc = DateTimeOffset.UtcNow,
     };
 
-    private static async Task<(Guid ItemId, Guid InstrumentId)> SeedAsync(string database)
+    private static async Task<(Guid ItemId, Guid InstrumentId)> SeedAsync(string database, string outstanding = "900")
     {
         await using var db = Context(database, null);
         var now = DateTimeOffset.UtcNow;
@@ -274,7 +380,8 @@ public sealed class FinanceDishonouredInstrumentLinkTests
             Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
             SourceVersion = "v1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "v1", SourceBatchChecksum = new string('e', 64),
             PartyId = instrument.PartyId, CompanyAccountId = instrument.CompanyAccountId, CurrencyId = Currency, OriginalAmountText = "900",
-            OutstandingAmountText = "900", Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now,
+            OutstandingAmountText = outstanding, Status = outstanding == "0" ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open,
+            Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now,
             UpdatedBy = "SENTETIK-tahsilat", UpdatedAtUtc = now,
         };
         db.CustomerInstruments.Add(instrument);

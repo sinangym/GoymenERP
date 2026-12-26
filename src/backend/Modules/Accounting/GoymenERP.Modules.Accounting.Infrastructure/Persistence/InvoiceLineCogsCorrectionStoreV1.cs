@@ -4,6 +4,7 @@ using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Periods;
 using GoymenERP.Modules.Accounting.Domain.Posting;
@@ -18,7 +19,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext db, ICompanyContext company,
     IActiveAccountPlanReaderV1 accountPlans, IAuditEventCollector audit, IAuditTransactionWriterV1 auditWriter,
     TimeProvider clock, IPostedManufacturingShipmentCostReaderV1? postedManufacturing = null,
-    IPostedPurchaseShipmentCostReaderV1? postedPurchasing = null, AccountingStore? approvalSafetyOwner = null) : IInvoiceLineCogsCorrectionStoreV1
+    IPostedPurchaseShipmentCostReaderV1? postedPurchasing = null, AccountingStore? approvalSafetyOwner = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null) : IInvoiceLineCogsCorrectionStoreV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     private const string Entity = "Accounting.InvoiceLineCogsCorrection";
@@ -156,6 +158,9 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext
             if ((current?.Version ?? 0) != row.ExpectedLineVersion)
                 throw new AccountingVersionConflictException(row.ExpectedLineVersion, current?.Version ?? 0);
             var period = await ApprovalReadAsync(() => Period(prepared.PeriodId, prepared.AccountingDate, cancellationToken), cancellationToken);
+            // FNS-D264 A2 (safe hold): no correction journal into a closed-then-reopened period without a General Manager release.
+            await ApprovalReadAsync(async () => { await AccountingReopenedPeriodHoldV1.RefuseAsync(db, prepared.PeriodId, cancellationToken); return true; },
+                cancellationToken);
             if (Encode(await ApprovalReadAsync(() => Account(prepared.AccountPlan.Account.AccountId, cancellationToken), cancellationToken)) != Encode(prepared.AccountPlan))
                 throw Refuse(InvoiceLineCogsCorrectionCodesV1.SourceChanged);
             var (state, evidence) = await ApprovalReadAsync(() => Evidence(source, current, cancellationToken), cancellationToken);
@@ -168,6 +173,12 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext
             if (Encode(purchased) != Encode(prepared.PurchaseAttributedEvidence))
                 throw Refuse(InvoiceLineCogsCorrectionCodesV1.SourceChanged);
             if (attributed is not null || purchased is not null) await ApprovalReadAsync(() => RequireMixedPosting(source, evidence, cancellationToken), cancellationToken);
+            // YOL-D258 owner gate, before the General Manager hold: also a choice that corrects no posted cost waits for nobody while the ERP is not the owner.
+            if (await ApprovalReadAsync(() =>
+                    AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, source.CompanyId, AccountingVoucherOwnerRulesV1.CostOfGoodsSold,
+                        prepared.AccountingDate, cancellationToken), cancellationToken) is not null) throw Refuse(AccountingVoucherOwnerRulesV1.CostApprovalRefused);
+            // FNS-D265 GM hold
+            HoldForGeneralManager();
             Guid? reverseId = null, replacementId = null;
             if (evidence is not null && evidence.CogsAccountId != prepared.AccountPlan.Account.AccountId)
             {
@@ -327,6 +338,8 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext
             || plan.Package.Mirror.CompanyId != captured) throw Refuse(InvoiceLineCogsCorrectionCodesV1.AccountPlanUnavailable);
         var account = plan.Package.Mirror.Lookup(new AccountRef(captured, accountId))
             ?? throw Refuse(InvoiceLineCogsCorrectionCodesV1.AccountNotInActivePlan);
+        if ((await ApprovalReadAsync(() => AccountingPostingAccountMappingStoreV1.ClosedAccountsAsync(db, [accountId], token), token)).Count > 0)
+            throw Refuse(InvoiceLineCogsCorrectionCodesV1.AccountClosed);
         return new InvoiceLineCogsAccountPlanV1(plan.PackageId, plan.Version, plan.CatalogVersion, plan.AccountPlanSourceVersion, plan.AccountsSourceSha256,
             new InvoiceLineCogsAccountV1(account.Account.AccountId, account.Code, account.Name));
     }
@@ -350,6 +363,7 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext
     }
     private void Add(Journal journal, Guid periodId, Guid correctionId, AccountingCommandMetadata metadata)
     {
+        AccountingTlEquivalentGuardV1.Require(journal.CurrencyId, foreign: null); // kural: this writer keeps no rate on its lines.
         db.Journals.Add(new JournalRow() { CompanyId = journal.CompanyId, Id = journal.Id, Kind = (int)journal.Kind,
             SourceId = journal.Source.SourceId, PostingPurpose = journal.Source.PostingPurpose, PostingRuleVersion = journal.PostingRuleVersion,
             CurrencyId = journal.CurrencyId, TransactionDate = journal.Dates.TransactionDate, AccountingDate = journal.Dates.AccountingDate,
@@ -393,4 +407,7 @@ public sealed partial class InvoiceLineCogsCorrectionStoreV1(AccountingDbContext
     private static string Encode<T>(T value) => JsonSerializer.Serialize(value, Json);
     private static T Decode<T>(string value) => JsonSerializer.Deserialize<T>(value, Json) ?? throw Refuse(InvoiceLineCogsCorrectionCodesV1.SourceUnavailable);
     private static AccountingStoreException Refuse(string code) => new AccountingStoreException(code, "Fatura satırı sınıfı ve SMM hesabı düzeltmesi tamamlanamadı.");
+
+    /// <summary>FNS-D265 (temporary): the user-chosen COGS account needs the General Manager; no journal until that step exists.</summary>
+    private static void HoldForGeneralManager() => AccountingCostCorrectionGeneralManagerHoldV1.RefuseUntilGeneralManagerStep();
 }

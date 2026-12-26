@@ -44,6 +44,18 @@ public sealed class FinanceRecordPeriodRuleCompositionTests
         Assert.Equal(occurredOn, periods.Date);
     }
 
+    /// <summary>FNS-D310: without this registration every opening line would answer "unreadable" and none could be recorded.</summary>
+    [Fact]
+    public void The_host_answers_the_opening_ledger_month_with_the_narrow_port()
+    {
+        var services = new ServiceCollection();
+        services.AddFinanceCreditLenderOwnerRead();
+        services.AddFinanceServices();
+        var only = Assert.Single(services, descriptor => descriptor.ServiceType == typeof(IFinanceOpeningLedgerPeriodPortV1));
+        Assert.Equal(typeof(FinanceOpeningLedgerPeriodPortV1), only.ImplementationType);
+        Assert.Equal(ServiceLifetime.Scoped, only.Lifetime);
+    }
+
     private sealed class BorrowedPeriodProbe : IFinanceCreditAccountingPeriodPortV1
     {
         public FinanceContext? Context { get; private set; }

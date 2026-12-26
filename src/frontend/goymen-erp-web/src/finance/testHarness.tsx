@@ -110,6 +110,7 @@ type CommandName =
   | 'changeGivenInstrumentStatus'
 type ReadName =
   | 'listBankAccounts'
+  | 'receiptOpenAdvances'
   | 'listSources'
   | 'sourceDetail'
   | 'draftContext'
@@ -125,6 +126,7 @@ type ReadName =
   | 'customerInstrumentDetail'
   | 'customerInstrumentRisk'
   | 'overdueEndorsements'
+  | 'customerInstrumentSettlementReviews'
   | 'customerInstrumentAllocations'
   | 'listGivenInstruments'
   | 'givenInstrumentDetail'
@@ -244,6 +246,8 @@ export function recordingPort(respond: ReadResponder) {
     endorseCustomerInstrument: command('endorseCustomerInstrument'),
     overdueEndorsements: read('overdueEndorsements') as FinanceReceiptPort['overdueEndorsements'],
     settleEndorsements: command('settleEndorsements'),
+    customerInstrumentSettlementReviews:
+      read('customerInstrumentSettlementReviews') as FinanceReceiptPort['customerInstrumentSettlementReviews'],
     customerInstrumentAllocations: read('customerInstrumentAllocations') as FinanceReceiptPort['customerInstrumentAllocations'],
     allocateCustomerInstrument: command('allocateCustomerInstrument'),
     releaseCustomerInstrumentAllocation: command('releaseCustomerInstrumentAllocation'),
@@ -253,6 +257,7 @@ export function recordingPort(respond: ReadResponder) {
     payGivenInstrument: command('payGivenInstrument'),
     changeGivenInstrumentStatus: command('changeGivenInstrumentStatus'),
     listBankAccounts: read('listBankAccounts') as FinanceReceiptPort['listBankAccounts'],
+    receiptOpenAdvances: read('receiptOpenAdvances') as FinanceReceiptPort['receiptOpenAdvances'],
     listSources: read('listSources') as FinanceReceiptPort['listSources'],
     sourceDetail: read('sourceDetail') as FinanceReceiptPort['sourceDetail'],
     draftContext: read('draftContext') as FinanceReceiptPort['draftContext'],

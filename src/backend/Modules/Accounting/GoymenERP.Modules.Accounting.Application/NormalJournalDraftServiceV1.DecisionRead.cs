@@ -25,7 +25,7 @@ public sealed partial class NormalJournalDraftServiceV1 : INormalJournalDraftDec
             // ROL-D14/YOL-D23: approval-purpose disclosure excludes the actual draft maker.
             if (record.PreparedByUserId == actor) return DecisionDenied();
             var view = View(record);
-            return new(AccountingApiStatus.Ok, new(view, NormalSourceFactsDigest(record), NormalPreviewDigest(view)) { IsCreditSource = source.IsCreditSource }, false, null);
+            return new(AccountingApiStatus.Ok, new(view, NormalSourceFactsDigest(record), NormalPreviewDigest(view)) { IsCreditSource = source.IsCreditSource, TransferRecordedBy = source.TransferRecordedBy }, false, null);
         }
         catch (NormalJournalAuthorityDeniedException) { return DecisionDenied(); }
         async Task ReadFence(CancellationToken token)
@@ -56,6 +56,7 @@ public sealed partial class NormalJournalDraftServiceV1 : INormalJournalDraftDec
     private static bool ValidNormalDecisionRecord(NormalJournalDraftRecordV1 record) =>
         record.Id != Guid.Empty && record.CompanyId != Guid.Empty && record.PreparedByUserId != Guid.Empty && record.Version > 0
         && record.Status is NormalJournalDraftStatusV1.Draft or NormalJournalDraftStatusV1.Approved
+            or NormalJournalDraftStatusV1.AwaitingGeneralManager
         && record.Request is { } request && request.JournalId == record.Id && request.Source is { } source && source.CompanyId == record.CompanyId
         && source.SourceId != Guid.Empty && request.CurrencyId != Guid.Empty
         && request.Lines is { Count: >= 2 } && request.Lines.All(line => line.Account is { } account

@@ -1,5 +1,6 @@
 using System.Data;
 using GoymenERP.Modules.Inventory.Application;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -21,8 +22,8 @@ public sealed partial class InventoryStore
         await fence(token);
     }
 
-    private async Task<InventoryStockCountResultV1> RunStockCountCommandAsync(
-        Func<Func<CancellationToken, Task>, bool, Task<InventoryStockCountResultV1>> command,
+    private async Task<TResult> RunStockCountCommandAsync<TResult>(
+        Func<Func<CancellationToken, Task>, bool, Task<TResult>> command,
         Func<CancellationToken, Task> freshAuthorityFence, bool decision, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
@@ -38,8 +39,8 @@ public sealed partial class InventoryStore
         }
     }
 
-    private async Task<InventoryStockCountResultV1> RunOwnedStockCountAsync(
-        Func<Func<CancellationToken, Task>, bool, Task<InventoryStockCountResultV1>> command,
+    private async Task<TResult> RunOwnedStockCountAsync<TResult>(
+        Func<Func<CancellationToken, Task>, bool, Task<TResult>> command,
         Func<CancellationToken, Task> freshAuthorityFence, bool decision, bool replayOnly, CancellationToken token)
     {
         // Refuse entry outside cleanup: another caller's transaction, tracker and audit drafts belong to that caller.
@@ -65,7 +66,7 @@ public sealed partial class InventoryStore
         token.ThrowIfCancellationRequested();
         return completed;
 
-        async Task<InventoryStockCountResultV1> RunCoreAsync()
+        async Task<TResult> RunCoreAsync()
         {
             stockCountCommandActive = true;
             try
@@ -110,10 +111,11 @@ public sealed partial class InventoryStore
                         }
                     }
                     if (exception is DbUpdateException update
-                        && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update)))
+                            && (update is DbUpdateConcurrencyException || IsUniqueConstraintViolation(update))
+                        || IsDeadlockVictim(exception))
                     {
-                        if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, update);
-                        throw new StockCountSaveRace(update);
+                        if (replayOnly) throw StockCountError(409, InventoryStockCountCodesV1.ConcurrentChange, exception);
+                        throw new StockCountSaveRace(exception);
                     }
                     await RecordPhysicalRefusalAfterRollbackAsync(exception);
                     throw;
@@ -126,6 +128,14 @@ public sealed partial class InventoryStore
                 negativeCountBoundaries.Clear();
             }
         }
+    }
+
+    /// <summary>SQL Server ended a lock cycle by rolling this transaction back (1205), whichever read or write carried it.</summary>
+    internal static bool IsDeadlockVictim(Exception? exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current is SqlException { Number: 1205 }) return true;
+        return false;
     }
 
     private sealed class StockCountSaveRace(Exception inner) : Exception("Stock count save race.", inner);

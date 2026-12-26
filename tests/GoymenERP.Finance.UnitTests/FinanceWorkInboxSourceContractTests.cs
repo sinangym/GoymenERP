@@ -16,7 +16,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// else is excluded; HasMore holds; a row that breaks the owner's invariants makes the answer Unavailable; the rules and
 /// references fit the contract; nothing is written; scoped approvers are not accepted.
 /// </summary>
-public abstract class FinanceWorkInboxSourceContractTests
+public abstract partial class FinanceWorkInboxSourceContractTests
 {
     protected static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     protected static readonly Guid OtherCompany = Guid.Parse("22222222-2222-4222-8222-222222222222");
@@ -203,7 +203,7 @@ public abstract class FinanceWorkInboxSourceContractTests
         return result;
     }
 
-    private sealed class Run(FinanceWorkInboxSourceContractTests owner) : IAsyncDisposable
+    private protected sealed class Run(FinanceWorkInboxSourceContractTests owner) : IAsyncDisposable
     {
         private readonly string _database = $"finance-work-inbox-{Guid.NewGuid():N}";
         public FinanceDbContext Db { get; private set; } = null!;

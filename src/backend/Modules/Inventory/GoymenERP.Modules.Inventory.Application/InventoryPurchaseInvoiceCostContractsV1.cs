@@ -27,7 +27,15 @@ public sealed record InventoryPurchaseInvoiceCostLineV1(Guid LineId, int LineNo,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     InventoryPurchaseInvoiceFiscalQuantityProofV1? QuantityProof = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1>? UnorderedGoodsCostShares = null);
+    IReadOnlyList<InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1>? UnorderedGoodsCostShares = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryPurchaseInvoiceSubcontractSourceV1>? SubcontractTaxSources = null);
+
+/// <summary>The accepted subcontract service an invoice line charges for; the amounts stay the invoice's.</summary>
+public sealed record InventoryPurchaseInvoiceSubcontractSourceV1(Guid OrderId, long OrderVersion, Guid AcceptanceId);
+
+/// <summary>A service line in Turkish lira and the subcontract orders it charges for.</summary>
+public sealed record InventoryPurchaseInvoiceSubcontractServiceV1(Guid InvoiceLineId, int InvoiceLineNo, decimal NetTl, IReadOnlyList<Guid> OrderIds);
 
 public sealed record InventoryPurchaseInvoiceCostSourceV1(Guid CompanyId, Guid InvoiceId, long Version,
     Guid AdmissionId, Guid CurrencyId, decimal? Net, decimal? FunctionalNet, DateOnly InvoiceDate,
@@ -40,6 +48,13 @@ public static class InventoryPurchaseInvoiceCostInboxV1
     public const string EventType = "purchasing.invoice.finalized.v1";
     public const string ConsumerName = "inventory.purchase-invoice-cost";
     public static IReadOnlyList<WorkInboxSubscriptionV1> Subscriptions { get; } = [new(SourceName, EventType, 1)];
+
+    /// <summary>
+    /// What the host subscribes to once it declares <see cref="InventoryOutboxContractV1.Publishes"/> for Inventory's source. Without the
+    /// second one an invoice whose goods were on the way never reaches the average.
+    /// </summary>
+    public static IReadOnlyList<WorkInboxSubscriptionV1> SubscriptionsWithArrivals { get; } =
+        [.. Subscriptions, new(InventoryOutboxContractV1.SourceName, InventoryArrivingInvoiceCostOutboxV1.DueEventType, InventoryArrivingInvoiceCostOutboxV1.SchemaVersion)];
 }
 
 /// <summary>One exact official invoice-line share. This proves neither initial cost recognition nor where a later
@@ -53,7 +68,9 @@ public sealed record InventoryPurchaseInvoiceCostProjectionV1(Guid CompanyId, Gu
     Guid AdmissionId, DateOnly InvoiceDate, string FinalizedBy, InventoryPurchaseInvoiceOfficialDocumentV1 OfficialDocument,
     IReadOnlyList<InventoryPurchaseInvoiceCostReceiptV1> Receipts,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<InventoryPurchaseInvoiceUnorderedReceiptCostV1>? UnorderedReceipts = null);
+    IReadOnlyList<InventoryPurchaseInvoiceUnorderedReceiptCostV1>? UnorderedReceipts = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<InventoryPurchaseInvoiceSubcontractServiceV1>? SubcontractServices = null);
 
 /// <summary>Distinct genuine NOPO identity; it never supplies a fabricated PO or kilogram share.</summary>
 public sealed record InventoryPurchaseInvoiceUnorderedGoodsCostSourceV1(Guid ReviewId, string ReviewSha256, long SourceInvoiceVersion,

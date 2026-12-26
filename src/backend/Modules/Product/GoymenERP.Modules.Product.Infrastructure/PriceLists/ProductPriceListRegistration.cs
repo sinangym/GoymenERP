@@ -138,7 +138,8 @@ public static class ProductPriceListRegistration
         serviceProvider.GetRequiredService<ICurrentUser>(),
         serviceProvider.GetRequiredService<IErpAuthorityRevalidationService>(),
         serviceProvider.GetRequiredService<IAuditEventCollector>(),
-        serviceProvider.GetRequiredService<TimeProvider>());
+        serviceProvider.GetRequiredService<TimeProvider>(),
+        serviceProvider.GetService<Persistence.ProductDbContext>() is { } cards ? new Persistence.ProductCardSectionReader(cards) : null);
 
     private static ProductProfileWeightTableService CreateProfileWeightTableService(IServiceProvider serviceProvider) => new(
         serviceProvider.GetRequiredService<ProductPriceListDbContext>(),

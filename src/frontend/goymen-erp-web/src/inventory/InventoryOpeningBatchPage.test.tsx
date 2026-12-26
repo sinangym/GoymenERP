@@ -76,6 +76,21 @@ describe('InventoryOpeningBatchPage (P2-b upload)', () => {
       { fileName: 'SENTETIK-acilis.csv', countedOn: '2026-12-31', contentBase64: 'U0VOVEVUSUs=' })
   })
 
+  it('lists every line missing its piece count once, by its line number, and keeps submit closed (AG-020)', async () => {
+    vi.mocked(previewOpeningBatch).mockResolvedValue({ type: 'previewed', preview: preview([
+      { lineNumber: 2, field: 'pieceCount', code: 'piece_count_required' },
+      { lineNumber: 4, field: 'labelCode', code: 'label_code_taken' },
+      { lineNumber: 5, field: 'pieceCount', code: 'piece_count_required' },
+    ]) })
+    await chooseAndPreview()
+    const table = await screen.findByRole('table', { name: OPENING_BATCH_TEXT.issuesTitle })
+    const rows = Array.from(table.querySelectorAll('tbody tr')).map((row) => Array.from(row.querySelectorAll('td')).map((cell) => cell.textContent))
+    const missing = rows.filter((cells) => cells[2] === 'Bu ürün kg ile birlikte adetle de sayılır; adet zorunlu.')
+    expect(missing.map((cells) => cells[0])).toEqual(['2', '5'])
+    expect(rows).toHaveLength(3)
+    expect((screen.getByRole('button', { name: 'Onaya gönder' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('submits a clean preview bound to its hash and links the stored batch', async () => {
     vi.mocked(previewOpeningBatch).mockResolvedValue({ type: 'previewed', preview: preview() })
     vi.mocked(submitOpeningBatch).mockResolvedValue({ type: 'applied', response: stored, replayed: false })

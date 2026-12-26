@@ -88,7 +88,8 @@ public sealed class GroupSharedCommandPersistenceTests
         Assert.Equal("Latin1_General_100_BIN2", entity.FindProperty("IdempotencyKeyHash")!.GetCollation());
         Assert.Equal("[Subject] = 'Product' AND [CommandName] IN ('product.draft.create.v1', 'product.draft.basic-edit.v1', "
             + "'product.card.activate.v1', 'product.card.deactivate.v1', 'product.card.reactivate.v1', "
-            + "'product.card.cogs-classification.set.v1') "
+            + "'product.card.cogs-classification.set.v1', 'product.card.purpose-profile.propose.v1', "
+            + "'product.card.purpose-profile.decide.v1') "
             + "AND ([CommandName] <> 'product.card.cogs-classification.set.v1' "
             + "OR DATALENGTH([CommandName]) = DATALENGTH('product.card.cogs-classification.set.v1'))",
             entity.GetCheckConstraints().Single(x => x.Name == "CK_GroupSharedTerminals_ProductCommands").Sql);

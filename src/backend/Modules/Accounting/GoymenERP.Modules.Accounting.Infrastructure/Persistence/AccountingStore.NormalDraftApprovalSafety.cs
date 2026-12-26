@@ -89,7 +89,7 @@ public sealed partial class AccountingStore
                     return nativeDenial;
                 }
                 if (!replayOnly && !committed && (deadlock || failure is NormalJournalApprovalRaceException)) throw new NormalApprovalRace(failure is NormalJournalApprovalRaceException lost ? lost.NoWinnerCode : AccountingStoreCodes.ConcurrentChange);
-                if (failure is NormalApprovalUnavailable or NormalJournalApprovalRaceException || deadlock) return Unavailable();
+                if (failure is NormalApprovalUnavailable or NormalJournalApprovalRaceException || deadlock || IsCommandTimeout(failure)) return Unavailable();
                 throw;
             }
             finally { ownedNormalApproval = null; }
@@ -104,6 +104,13 @@ public sealed partial class AccountingStore
             && dbContext.Database.CurrentTransaction is null && !dbContext.ChangeTracker.HasChanges() && !normalApprovalAuditWriter.HasPendingDrafts;
         static AccountingApiResult<T> Denied() => new(AccountingApiStatus.Denied, null, false, AccountingApiCodes.AuthorityDenied);
         static AccountingApiResult<T> Unavailable() => new(AccountingApiStatus.Unavailable, null, false, null);
+    }
+
+    /// <summary>A command that waited too long on another session's lock (SQL client error -2): nothing of it stands, the same key may be sent again.</summary>
+    internal static bool IsCommandTimeout(Exception? error)
+    {
+        for (; error is not null; error = error.InnerException) if (error is SqlException { Number: -2 }) return true;
+        return false;
     }
 
     private async Task NormalApprovalFence(CancellationToken token)
@@ -131,8 +138,17 @@ public sealed partial class AccountingStore
     { internal bool Saved; internal AccountingCommandRecord? Command; }
     private sealed class NormalApprovalRace(string noWinnerCode) : Exception { internal string NoWinnerCode { get; } = noWinnerCode; }
     private sealed class NormalApprovalUnavailable : Exception;
-    private sealed class GuardedNormalDraftStore(AccountingStore core) : IAccountingNormalJournalDraftStore, IAccountingNormalJournalDraftDecisionStoreV1
+    private sealed class GuardedNormalDraftStore(AccountingStore core) : IAccountingNormalJournalDraftStore, IAccountingNormalJournalDraftDecisionStoreV1,
+        IAccountingNormalJournalDraftGeneralManagerStoreV1
     {
+        // S26c: the General Manager decision owns its own serializable transaction (never inside an owned approval).
+        public Task<NormalJournalDraftGeneralManagerDecisionRecordV1> ApproveNormalDraftAsGeneralManagerAsync(Guid id, long version, Guid actor,
+            Func<CancellationToken, Task> fence, Func<NormalJournalDraftRecordV1, CancellationToken, Task> beforePosting,
+            AccountingCommandMetadata metadata, CancellationToken token = default) =>
+            core.ApproveNormalDraftAsGeneralManagerAsync(id, version, actor, fence, beforePosting, metadata, token);
+        public Task<NormalJournalDraftGeneralManagerDecisionRecordV1> RejectNormalDraftAsGeneralManagerAsync(Guid id, long version, string reason,
+            Guid actor, Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default) =>
+            core.RejectNormalDraftAsGeneralManagerAsync(id, version, reason, actor, fence, metadata, token);
         public Task<AccountingApiResult<NormalJournalDraftViewV1>> RunNormalApprovalAsync(Func<bool, Task<AccountingApiResult<NormalJournalDraftViewV1>>> attempt,
             Func<CancellationToken, Task> fence, CancellationToken token = default) => core.RunOwnedNormalApprovalAsync(attempt, fence, token);
         public Task<NormalJournalDraftRecordV1> ApproveAndPostNormalDraftAsync(Guid id, long version, Guid period, Guid actor, Func<CancellationToken, Task> fence,
@@ -140,7 +156,7 @@ public sealed partial class AccountingStore
                 ? core.ApproveAndPostNormalDraftAsync(id, version, period, actor, fence, metadata, token)
                 : throw new InvalidOperationException("Guarded normal approval requires its owned command boundary.");
         public Task<(NormalJournalDraftRecordV1 Record, AccountingWriteOutcome Outcome)> CreateNormalDraftAsync(NormalJournalDraftV1 draft,
-            Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default) => core.CreateNormalDraftAsync(draft, fence, metadata, token);
+            Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default) => core.CreateNormalDraftForOnePurposeAsync(draft, fence, metadata, token);
         public Task<NormalJournalDraftDecisionSourceV1?> ReadNormalDraftDecisionAsync(Guid id, Func<CancellationToken, Task> fence, CancellationToken token = default) => core.ReadNormalDraftDecisionAsync(id, fence, token);
         public Task<NormalJournalDraftRecordV1?> FindNormalDraftAsync(Guid id, CancellationToken token = default) => core.FindNormalDraftAsync(id, token);
     }

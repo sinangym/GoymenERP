@@ -26,7 +26,7 @@ public sealed partial class LogisticsCustomerReturnServiceTests
         Assert.Equal("1", (await service.GetAsync(pending.Id))!.Quantity);
         // The existing fixture deliberately has no decision writer. Reaching that same seam proves
         // the new approval-only gate did not turn a native Piece rejection into Unavailable.
-        await Assert.ThrowsAsync<NotSupportedException>(() => service.RejectAsync(pending.Id, new("1"), Metadata()));
+        await Assert.ThrowsAsync<NotSupportedException>(() => service.RejectAsync(pending.Id, new("1", "SENTETIK", "SENTETIK raf", "SENTETIK sorumlu"), Metadata()));
         Assert.Equal(1, store.StoreDecisionCalls); Assert.Equal(0, stock.StageCalls);
         Assert.Equal(CustomerReturnStatus.Rejected, pending.Status);
     }

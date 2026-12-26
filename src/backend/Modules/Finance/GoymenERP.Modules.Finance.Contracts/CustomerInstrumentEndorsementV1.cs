@@ -31,8 +31,12 @@ public sealed record CustomerInstrumentOverdueEndorsementPage(
     IReadOnlyList<CustomerInstrumentView> Items,
     bool WindowFull);
 
-/// <summary>One instrument of a bulk settlement, with the version the reader saw.</summary>
-public sealed record CustomerInstrumentSettlementItem(Guid InstrumentId, string ExpectedVersion);
+/// <summary>
+/// One instrument of a bulk settlement, with the version the reader saw. FNS-D276: each item carries the document that
+/// verifies the endorsee's collection of THAT instrument (required; a missing one is the item's own refusal).
+/// </summary>
+public sealed record CustomerInstrumentSettlementItem(Guid InstrumentId, string ExpectedVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerInstrumentSettlementEvidence? Evidence = null);
 
 /// <summary>
 /// Mark endorsed instruments paid (SettleEndorsement) in bulk, all on one business date. Each item is its own status

@@ -130,8 +130,13 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
             var result = new InventoryManufacturingCostGenerationResultV1(company.CompanyId, command.ManufacturingOrderId,
                 row.Id, Text(version), command.ClosedOrderVersion, command.State, command.InputFingerprint, results,
                 eventId, false, metadata.CorrelationId);
+            if (command is { State: InventoryManufacturingCostGenerationStateV1.Recognized, Totals: { } totals })
+                await InventoryProductionCostEvents.AddOutputCostAsync(db, company, result, version, totals, metadata, command.OccurredAtUtc,
+                    clock.GetUtcNow(), cancellationToken);
             await SaveAsync(row, result, command, StageCommand, command.Reason, command.OccurredAtUtc, before, metadata,
                 cancellationToken);
+            if (command.State == InventoryManufacturingCostGenerationStateV1.Recognized)
+                await MoveLateDifferencesAsync(placer => placer.PassOnAsync(command.ManufacturingOrderId, cancellationToken), metadata, cancellationToken);
             completed = true; return result;
         }
         finally { if (!completed) auditWriter.DiscardPending(); }
@@ -154,6 +159,8 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
             if (row.ManufacturingOrderId != command.ManufacturingOrderId || Text(row.Version) != command.ExpectedGenerationVersion
                 || row.State == (int)InventoryManufacturingCostGenerationStateV1.Reversed)
                 throw Error(409, "inventory_manufacturing_cost_version_conflict");
+            if (before.State == InventoryManufacturingCostGenerationStateV1.Recognized)
+                await MoveLateDifferencesAsync(placer => placer.GiveBackAsync(command.ManufacturingOrderId, cancellationToken), metadata, cancellationToken);
             var results = new List<InventoryManufacturingCostGenerationOutputResultV1>();
             foreach (var output in before.Outputs.OrderBy(value => value.LabelId))
             {
@@ -163,22 +170,37 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 results.Add(await OutputEffectAsync(new InventoryManufacturingCostGenerationOutputV1(output.OutputId, output.ReceiptMovementId, output.LabelId, output.NetQuantityKg,
                     output.TlUnitCostPerKg, output.UsdUnitCostPerKg, output.OriginalTlAmount),
                     before.State == InventoryManufacturingCostGenerationStateV1.Recognized, reverse: true,
-                    row.Id, before.InputFingerprint, metadata, cancellationToken, output.PoolEffects, output.Positions));
+                    row.Id, before.InputFingerprint, metadata, cancellationToken, output.PoolEffects, output.Positions,
+                    await ProductionOriginsAsync(output.ProductionConsumption, cancellationToken)));
             }
             var eventId = before.State == InventoryManufacturingCostGenerationStateV1.Recognized
                 && results.Any(result => result.ConsumedTlDifference is not null and not 0m) ? Guid.NewGuid() : (Guid?)null;
             var result = before with { GenerationVersion = Text(checked(row.Version + 1)), State = InventoryManufacturingCostGenerationStateV1.Reversed,
                 Outputs = results, CostDifferenceEventId = eventId, IsReplay = false, OriginalCorrelationId = metadata.CorrelationId };
+            if (before.State == InventoryManufacturingCostGenerationStateV1.Recognized)
+                await InventoryProductionCostEvents.AddOutputCostReversalAsync(db, row.Id, checked(row.Version + 1), metadata, command.OccurredAtUtc,
+                    clock.GetUtcNow(), cancellationToken);
             await SaveAsync(row, result, command, ReverseCommand, command.Reason, command.OccurredAtUtc, before, metadata, cancellationToken);
             completed = true; return result;
         }
         finally { if (!completed) auditWriter.DiscardPending(); }
     }
 
+    /// <summary>ALS-D176: a later purchase price that waited in the order goes on to its goods with their cost, and comes back when that is taken back.</summary>
+    private async Task MoveLateDifferencesAsync(Func<LateDifferencePlacer, Task> move, InventoryCommandMetadata metadata, CancellationToken token)
+    {
+        var placer = LateDifferencePlacer.For(db, company, clock, metadata);
+        try { await move(placer); }
+        catch (LateDifferenceParts.GoodsAwayException) { throw Error(503, "inventory_manufacturing_cost_physical_source_unreadable"); }
+        await placer.AnnounceAsync(token);
+        await db.SaveChangesAsync(token);
+    }
+
     private async Task<InventoryManufacturingCostGenerationOutputResultV1> OutputEffectAsync(InventoryManufacturingCostGenerationOutputV1 output,
         bool recognized, bool reverse, Guid generationId, string sourceVersion, InventoryCommandMetadata metadata, CancellationToken token,
         IReadOnlyList<InventoryManufacturingCostPoolEffectV1>? originalPoolEffects = null,
-        IReadOnlyList<InventoryManufacturingCostPositionEffectV1>? originalPositions = null)
+        IReadOnlyList<InventoryManufacturingCostPositionEffectV1>? originalPositions = null,
+        IReadOnlyList<ProductionOrigin>? productionOrigins = null)
     {
         var root = await db.Labels.SingleAsync(row => row.Id == output.LabelId, token);
         var lineage = await InventoryCostLineageReader.ReadAsync(db, company.CompanyId, root.ProductId, output.LabelId, token);
@@ -186,52 +208,81 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
             throw Error(503, "inventory_manufacturing_cost_physical_source_unreadable");
         await FenceLineageAsync(lineage, changeVersion: recognized, token);
         var hasMoney = output.TlAmount is not null || output.UsdUnitCostPerKg is > 0m;
+        if (recognized && reverse && output.TlAmount is not null && lineage.NetProductionKg is not { Sign: 0 })
+            // Another order still holds goods that carry this cost; they go back to the stock first.
+            throw Error(409, ProductionConsumptionReversalRequired);
         if (recognized && reverse && hasMoney)
             await InventoryManufacturingTransferReversalProof.RequireReversibleAsync(db, lineage, output, generationId,
-                sourceVersion, originalPositions ?? throw Error(503, InventoryManufacturingTransferReversalProof.UnavailableCode), token);
+                sourceVersion, originalPositions ?? throw Error(503, InventoryManufacturingTransferReversalProof.UnavailableCode),
+                [.. (productionOrigins ?? []).Select(row => row.Position)], token);
         var transferScope = recognized && !reverse && hasMoney
             ? await InventoryManufacturingTransferReversalProof.CaptureAsync(db, lineage, output, generationId, sourceVersion, token) : null;
-        var remaining = lineage.RemainingKg;
+        var inStock = lineage.RemainingKg;
+        var produced = lineage.NetProductionKg ?? ExactCostRatio.Of(0m);
+        // What another order took is not sold: it counts as remaining, and its value goes to those issues instead of to a stock position.
+        var remaining = inStock.Add(produced);
         var consumed = ExactCostRatio.Of(output.NetQuantityKg).Subtract(remaining);
         if (consumed.Sign < 0) throw Error(503, "inventory_manufacturing_cost_physical_source_unreadable");
         if (recognized && output.TlAmount is not null && (lineage.NetShippedKg.Sign < 0 || consumed.CompareTo(lineage.NetShippedKg) != 0))
-            // Transit or a non-shipment exit is not a sale. This exact refusal is still before every save.
+            // Transit or an exit that is neither a shipment nor a production issue is not a sale. This exact refusal is still before every save.
             throw Error(503, "inventory_manufacturing_cost_consumption_source_unreadable");
         var split = recognized && output.TlAmount is { } amount
             ? InventoryManufacturingCostSplitCalculatorV1.Split(amount, output.NetQuantityKg, consumed) : null;
         var remainingTl = split?.RemainingTlAmount;
         var consumedTl = split?.ConsumedTlAmount;
+        var producedTl = split is null || produced.Sign == 0 ? 0m
+            : InventoryManufacturingCostSplitCalculatorV1.Split(split.OriginalTlAmount, output.NetQuantityKg, consumed.Add(produced)).ConsumedTlAmount - split.ConsumedTlAmount;
+        var inStockTl = remainingTl - producedTl;
         var sign = reverse ? -1m : 1m;
         var positions = new List<InventoryManufacturingCostPositionEffectV1>();
         var poolEffects = new List<InventoryManufacturingCostPoolEffectV1>();
+        var classes = await InventoryCostClasses.ReadAsync(db, company.CompanyId, lineage.Labels.Select(label => label.LabelId), token);
+        var reclassed = recognized && reverse ? await ClassMovesSinceAsync(lineage, generationId, token) : [];
         var groups = lineage.Labels.Where(label => label.RootShare.Sign > 0)
             .SelectMany(label => label.Positions.Where(position => position.QuantityKg > 0m).Select(position => new
             {
                 position.LocationId, Included = position.Owner.Kind == StockPartyKind.Company && position.Owner.Id == company.CompanyId
                     && position.Custodian.Kind == StockPartyKind.Company && position.Custodian.Id == company.CompanyId,
                 Quantity = label.RootShare.Multiply(position.QuantityKg),
-            })).GroupBy(position => (position.LocationId, position.Included))
-            .OrderBy(group => group.Key.LocationId).ThenBy(group => group.Key.Included).ToArray();
+            }).Select(position => new { position.LocationId, position.Included, position.Quantity,
+                CostClass = position.Included ? classes[label.LabelId] : InventoryCostClasses.NotChosen }))
+            .GroupBy(position => (position.LocationId, position.Included, position.CostClass))
+            .OrderBy(group => group.Key.LocationId).ThenBy(group => group.Key.Included).ThenBy(group => group.Key.CostClass).ToArray();
         var allocatedValue = ExactCostRatio.Of(0m);
         for (var index = 0; index < groups.Length; index++)
         {
             var group = groups[index];
             var kg = group.Aggregate(ExactCostRatio.Of(0m), (sum, row) => sum.Add(row.Quantity));
-            var value = index == groups.Length - 1 ? ExactCostRatio.Of(remainingTl ?? 0m).Subtract(allocatedValue)
-                : remainingTl is { } fullRemaining && remaining.Sign > 0 ? ExactCostRatio.Of(fullRemaining).Multiply(kg).Divide(remaining) : ExactCostRatio.Of(0m);
+            var value = index == groups.Length - 1 ? ExactCostRatio.Of(inStockTl ?? 0m).Subtract(allocatedValue)
+                : inStockTl is { } fullRemaining && inStock.Sign > 0 ? ExactCostRatio.Of(fullRemaining).Multiply(kg).Divide(inStock) : ExactCostRatio.Of(0m);
             allocatedValue = allocatedValue.Add(value);
             var signedValue = value.Multiply(sign);
             if (recognized && output.TlAmount is not null) positions.Add(new InventoryManufacturingCostPositionEffectV1(group.Key.LocationId, Scalar(kg), Scalar(signedValue),
-                group.Key.Included, Ratio(kg), Ratio(signedValue)));
+                group.Key.Included, Ratio(kg), Ratio(signedValue), InventoryCostClasses.NameOf(group.Key.CostClass)));
             if (!recognized || !group.Key.Included) continue;
             if (output.TlAmount is not null)
-                poolEffects.Add(await ApplyPoolEffectAsync(group.Key.LocationId, root.ProductId, SettingsCurrencyIdentitiesV1.TurkishLira,
+                poolEffects.Add(await ApplyPoolEffectAsync(group.Key.LocationId, root.ProductId, group.Key.CostClass, SettingsCurrencyIdentitiesV1.TurkishLira,
                     kg, value, reverse, Original(SettingsCurrencyIdentitiesV1.TurkishLira), token));
             if (output.UsdUnitCostPerKg is > 0m)
-                poolEffects.Add(await ApplyPoolEffectAsync(group.Key.LocationId, root.ProductId, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD"),
+                poolEffects.Add(await ApplyPoolEffectAsync(group.Key.LocationId, root.ProductId, group.Key.CostClass, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD"),
                     kg, kg.Multiply(output.UsdUnitCostPerKg.Value), reverse, Original(ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD")), token));
-            InventoryManufacturingCostPoolEffectV1? Original(Guid currency) => originalPoolEffects?.SingleOrDefault(effect =>
-                effect.LocationId == group.Key.LocationId && effect.ProductId == root.ProductId && effect.CurrencyId == currency);
+            (ExactCostRatio Kg, ExactCostRatio Value)? Original(Guid currency)
+            {
+                var effect = originalPoolEffects?.SingleOrDefault(row => row.LocationId == group.Key.LocationId
+                    && row.ProductId == root.ProductId && row.CurrencyId == currency && row.CostClass == InventoryCostClasses.NameOf(group.Key.CostClass));
+                // What production had taken came back to where it left with the lira it got from this closing; other currencies gave it nothing.
+                var back = (productionOrigins ?? []).Where(row => row.IsCompany(company.CompanyId) && row.Position.LocationId == group.Key.LocationId
+                    && currency == SettingsCurrencyIdentitiesV1.TurkishLira).ToArray();
+                // Goods that got another class since are taken out of the average of that class, with the value it got for them (URT-D128).
+                var moved = reclassed.Where(row => row.LocationId == group.Key.LocationId && row.CostClass == group.Key.CostClass && row.Move.CurrencyId == currency)
+                    .Select(row => row.Move).ToArray();
+                if (effect is null && back.Length == 0 && moved.Length == 0) return null;
+                var (kilograms, value) = effect is null ? (ExactCostRatio.Of(0m), ExactCostRatio.Of(0m))
+                    : (InventoryExactCostRatioV1.Resolve(effect.QuantityKg, effect.QuantityKgRatio),
+                        InventoryExactCostRatioV1.Resolve(effect.RecordedPoolValueEffect, effect.RecordedPoolValueEffectRatio));
+                return (moved.Aggregate(back.Aggregate(kilograms, (sum, row) => sum.Add(row.Position.QuantityKg.Value())), (sum, row) => sum.Add(row.Kilograms.Value())),
+                    moved.Aggregate(back.Aggregate(value, (sum, row) => sum.Add(row.TlValue)), (sum, row) => sum.Add(row.ValueIn.Value())));
+            }
         }
         if (recognized && !reverse && output.NetQuantityKg > 0m)
         {
@@ -246,11 +297,15 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 shipment.Custodian.Kind, shipment.Custodian.Id, shipment.LocationId, shipment.Block, shipment.QuantityKg,
                 Ratio(shipment.RootShare), Ratio(shipment.NetRootQuantityKg), Array.AsReadOnly(shipment.Returns.Select(item =>
                     new InventoryManufacturingConsumedCostReturnV1(item.ReturnId, item.MovementId, item.LineNumber,
-                        item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray()), shipment.RecordedAtUtc)).ToArray()));
+                        item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray()), shipment.RecordedAtUtc,
+                WeighingEntryKg: shipment.WeighingEntryKg)).ToArray()));
         return new InventoryManufacturingCostGenerationOutputResultV1(output.OutputId, output.ReceiptMovementId, output.LabelId, output.NetQuantityKg, Scalar(remaining), Scalar(consumed),
             recognized ? output.TlUnitCostPerKg : null, sign * remainingTl, sign * consumedTl,
             recognized ? output.UsdUnitCostPerKg : null, positions, recognized ? output.TlAmount : null, poolEffects, Ratio(remaining), Ratio(consumed),
-            consumedLineage);
+            consumedLineage, recognized && !reverse && output.TlAmount is not null && produced.Sign > 0
+                ? new InventoryManufacturingProductionConsumptionV1(Ratio(produced), producedTl, Array.AsReadOnly(lineage.ProductionIssues!.Select(issue =>
+                    new InventoryManufacturingProductionIssueV1(issue.IssueMovementId, issue.ManufacturingOrderId, issue.LabelId,
+                        issue.NetQuantityKg, Ratio(issue.NetRootQuantityKg))).ToArray())) : null);
 
         async Task AddRecognitionAsync(Guid currency, decimal unit)
         {
@@ -264,6 +319,27 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 SourceVersion = sourceVersion, ResultJson = JsonSerializer.Serialize(new { output, remaining = Ratio(remaining), consumed = Ratio(consumed), transferScope }, Json),
                 RecordedAtUtc = clock.GetUtcNow(), CorrelationId = metadata.CorrelationId });
         }
+    }
+
+    internal const string ProductionConsumptionReversalRequired = "inventory_manufacturing_cost_production_consumption_reversal_required";
+    /// <summary>Where goods that production held when their cost came had been, and the share of the cost they got.</summary>
+    private sealed record ProductionOrigin(InventoryManufacturingTransferReversalProof.Position Position, ExactCostRatio TlValue)
+    {
+        public bool IsCompany(Guid companyId) => Position.OwnerKind == (int)StockPartyKind.Company && Position.OwnerId == companyId
+            && Position.CustodianKind == (int)StockPartyKind.Company && Position.CustodianId == companyId;
+    }
+
+    private async Task<IReadOnlyList<ProductionOrigin>> ProductionOriginsAsync(InventoryManufacturingProductionConsumptionV1? production, CancellationToken token)
+    {
+        if (production is null) return [];
+        var ids = production.Issues.Select(issue => issue.MovementId).ToArray();
+        var lines = await db.MovementLines.AsNoTracking().Where(line => ids.Contains(line.MovementId)).ToDictionaryAsync(line => line.MovementId, token);
+        return [.. production.Issues.Select(issue =>
+        {
+            var line = lines[issue.MovementId];
+            return new ProductionOrigin(new(line.LocationId, line.OwnerKind, line.OwnerId, line.CustodianKind, line.CustodianId, issue.NetRootQuantityKg),
+                ExactCostRatio.Of(production.TlAmount).Multiply(issue.NetRootQuantityKg.Value()).Divide(production.NetRootQuantityKg.Value()));
+        })];
     }
 
     private readonly HashSet<Guid> fencedLineage = [];
@@ -284,41 +360,61 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
         }
     }
 
+    private sealed record ClassMove(Guid LocationId, int CostClass, StoredStockCostClassMove Move);
+
+    /// <summary>What the averages of other classes got for goods of this output after the closing gave them their cost.</summary>
+    private async Task<ClassMove[]> ClassMovesSinceAsync(InventoryCostLineageSnapshot lineage, Guid generationId, CancellationToken token)
+    {
+        var recorded = await db.ManufacturingCostGenerationHistory.AsNoTracking().Where(row => row.GenerationId == generationId)
+            .MaxAsync(row => (DateTimeOffset?)row.RecordedAtUtc, token) ?? throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable");
+        var labels = lineage.Labels.Select(label => label.LabelId).ToArray();
+        var changes = await db.StockCostClassChanges.AsNoTracking().Where(change => change.RecordedAtUtc >= recorded
+            && db.StockCostClassChangeLabels.Any(row => row.ChangeId == change.Id && labels.Contains(row.LabelId))).ToListAsync(token);
+        return [.. changes.SelectMany(change => (JsonSerializer.Deserialize<StoredStockCostClassMove[]>(change.MovesJson, Json)
+            ?? throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable")).Select(move => new ClassMove(change.LocationId, change.ToClass, move)))];
+    }
+
     private static decimal? Scalar(ExactCostRatio value) => InventoryExactCostRatioV1.ScalarOf(value);
     private static decimal? MassScalar(ExactCostRatio value) => Scalar(value) is { } scalar && decimal.Round(scalar, 3) == scalar ? scalar : null;
     private static InventoryExactCostRatioV1 Ratio(ExactCostRatio value) => InventoryExactCostRatioV1.From(value);
-    private readonly Dictionary<(Guid, Guid, Guid), InventoryStore.CostPool> pools = [];
-    private async Task<InventoryManufacturingCostPoolEffectV1> ApplyPoolEffectAsync(Guid location, Guid product, Guid currency,
-        ExactCostRatio kg, ExactCostRatio authoritativeValue, bool reverse, InventoryManufacturingCostPoolEffectV1? original, CancellationToken token)
+    /// <summary>Per kilogram: half a unit of the average's last place, once for each of the two entries around it.</summary>
+    private const decimal LastKilogramsRounding = 0.0001m;
+    private readonly Dictionary<(Guid, Guid, Guid, int), InventoryStore.CostPool> pools = [];
+    private async Task<InventoryManufacturingCostPoolEffectV1> ApplyPoolEffectAsync(Guid location, Guid product, int costClass, Guid currency,
+        ExactCostRatio kg, ExactCostRatio authoritativeValue, bool reverse, (ExactCostRatio Kg, ExactCostRatio Value)? original, CancellationToken token)
     {
-        var key = (location, product, currency);
-        if (!pools.TryGetValue(key, out var pool)) pool = await InventoryStore.ReadCostPoolAsync(db, company, location, product, currency, token);
+        var key = (location, product, currency, costClass);
+        if (!pools.TryGetValue(key, out var pool)) pool = await InventoryStore.ReadCostPoolAsync(db, company, location, product, currency, costClass, token);
         if (!pool.IsConsistent || authoritativeValue.Sign < 0) throw Error(503, "inventory_manufacturing_cost_ledger_unreadable");
         var current = pool.ExactPosition ?? new ExactAverageCostPool(ExactCostRatio.Of(0m), 0m);
         ExactAverageCostPool after;
         if (!reverse) after = current.Add(kg, authoritativeValue);
         else
         {
-            if (original is null) throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable");
-            var originalKg = InventoryExactCostRatioV1.Resolve(original.QuantityKg, original.QuantityKgRatio);
+            if (original is not { Kg: var originalKg, Value: var originalValue }) throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable");
             if (originalKg.Sign <= 0 || originalKg.CompareTo(kg) < 0) throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable");
-            var actual = InventoryExactCostRatioV1.Resolve(original.RecordedPoolValueEffect, original.RecordedPoolValueEffectRatio)
-                .Multiply(kg).Divide(originalKg);
+            var actual = originalValue.Multiply(kg).Divide(originalKg);
+            // The last kilograms take what is left: the average is kept in four places, so the pool can stand a rounding away from the value it got.
+            // The effect records that difference; a larger one is still refused below.
+            var left = current.Value.Subtract(actual);
+            if (kg.CompareTo(current.QuantityKg) == 0 && (left.Sign < 0 ? left.Multiply(-1m) : left).CompareTo(kg.Multiply(LastKilogramsRounding)) <= 0)
+                actual = current.Value;
             try { after = current.Remove(kg, actual); }
             catch (Exception exception) when (exception is InvalidOperationException or ArgumentOutOfRangeException)
             { throw Error(503, "inventory_manufacturing_cost_reversal_effect_unreadable"); }
         }
         var version = await InventoryStore.WriteCostPoolAsync(db, company, clock, location, product, currency, pool, after, token);
         pools[key] = pool with { ExactPosition = after, Version = version, CostedKg = after.QuantityKg,
-            ExactRow = db.ExactCostPools.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CurrencyId == currency),
-            TlRow = currency == SettingsCurrencyIdentitiesV1.TurkishLira ? db.AverageCostLedger.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product) : null,
-            ForeignRow = currency != SettingsCurrencyIdentitiesV1.TurkishLira ? db.CurrencyAverageCostLedger.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CurrencyId == currency) : null };
+            ExactRow = db.ExactCostPools.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CurrencyId == currency && row.CostClass == costClass),
+            TlRow = currency == SettingsCurrencyIdentitiesV1.TurkishLira ? db.AverageCostLedger.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CostClass == costClass) : null,
+            ForeignRow = currency != SettingsCurrencyIdentitiesV1.TurkishLira ? db.CurrencyAverageCostLedger.Local.Single(row => row.CompanyId == company.CompanyId && row.LocationId == location && row.ProductId == product && row.CurrencyId == currency && row.CostClass == costClass) : null };
         var actualDelta = after.Value.Subtract(current.Value);
         var signedAuthoritative = authoritativeValue.Multiply(reverse ? -1m : 1m);
         var difference = actualDelta.Subtract(signedAuthoritative);
         return new InventoryManufacturingCostPoolEffectV1(currency, location, product, Scalar(kg), Scalar(current.QuantityKg), pool.ExactPosition?.AverageCostPerKg,
             Scalar(after.QuantityKg), after.AverageCostPerKg, Scalar(signedAuthoritative), Scalar(actualDelta), Scalar(difference),
-            Ratio(kg), Ratio(current.QuantityKg), Ratio(after.QuantityKg), Ratio(signedAuthoritative), Ratio(actualDelta), Ratio(difference));
+            Ratio(kg), Ratio(current.QuantityKg), Ratio(after.QuantityKg), Ratio(signedAuthoritative), Ratio(actualDelta), Ratio(difference),
+            InventoryCostClasses.NameOf(costClass));
     }
 
     private async Task<Dictionary<Guid, LabelRow>> ValidateOutputsAsync(InventoryManufacturingCostGenerationCommandV1 command, CancellationToken token)
@@ -385,6 +481,16 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
                 AggregateVersion = row.Version, Sequence = row.Version,
                 PayloadJson = JsonSerializer.Serialize(InventoryManufacturingConsumedCostLineageEvidenceV1.ForOutbox(result, json), Json), OccurredAtUtc = occurredAt,
                 CorrelationId = metadata.CorrelationId, CausationId = metadata.CausationId, RecordedAtUtc = clock.GetUtcNow() });
+        if (result.State == InventoryManufacturingCostGenerationStateV1.Recognized)
+        {
+            var labels = result.Outputs.Select(output => output.LabelId).ToArray();
+            var products = await db.Labels.Where(label => labels.Contains(label.Id)).Select(label => label.ProductId).Distinct().ToArrayAsync(token);
+            foreach (var completion in await InventoryStore.CompleteWaitingShipmentsAsync(db, company, clock, products,
+                new(metadata.ActorId, metadata.CorrelationId, metadata.CausationId, occurredAt), token))
+                audit.Enqueue(InventoryStore.CompletionAudit(completion, AuditActorTypes.User, metadata.ActorId, metadata.PermissionCode,
+                    metadata.RoleCodes, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent, metadata.CausationId,
+                    metadata.IdempotencyKey));
+        }
         try { await db.SaveChangesAsync(token); await auditWriter.WritePendingAsync(transaction, token); }
         catch (DbUpdateConcurrencyException) { throw Error(409, "inventory_manufacturing_cost_version_conflict"); }
     }
@@ -415,6 +521,10 @@ public sealed class InventoryManufacturingCostGenerationParticipant : IInventory
             || command.OccurredAtUtc.Offset != TimeSpan.Zero || command.Outputs is null
             || command.Outputs.Select(output => output.OutputId).Distinct().Count() != command.Outputs.Count
             || command.Outputs.Select(output => output.LabelId).Distinct().Count() != command.Outputs.Count)
+            throw Error(400, "inventory_manufacturing_cost_invalid_request");
+        if (command.Totals is { } totals && (command.State != InventoryManufacturingCostGenerationStateV1.Recognized
+            || totals.SeparateScrapExpenses is null || !totals.Balances(command.Outputs.Select(output => output.TlAmount))
+            || totals.SeparateScrapExpenses.Any(expense => !command.Outputs.Any(output => output.LabelId == expense.LabelId && output.TlAmount is null))))
             throw Error(400, "inventory_manufacturing_cost_invalid_request");
         JsonDocument evidence;
         try { evidence = JsonDocument.Parse(command.EvidenceJson); }

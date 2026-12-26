@@ -4,8 +4,11 @@
  *  - The PROPOSE control lives on the M-04 journal detail: it stores a pending proposal only. The original journal
  *    is unchanged and no reversal journal exists until another person approves.
  *  - The APPROVAL screen reopens one proposal by id. Maker ≠ checker is enforced twice: the screen never offers the
- *    approve action to the proposer (the proposal's `proposedBy` is the signed-in user), and the server refuses a
- *    self-approval with 403 whatever grants the proposer holds.
+ *    approve or reject action to the proposer (the proposal's `proposedBy` is the signed-in user), and the server
+ *    refuses a self-decision with 403 whatever grants the proposer holds.
+ *  - The same screen lets the first approver REJECT a pending proposal with a required reason (#1441 update 802305bf,
+ *    same capability as approval). A 403 to the rejection is a written four-eyes refusal, not a lost grant: the page
+ *    stays. A proposal that moved on (waiting for the General Manager, no longer pending, changed) is read again.
  *
  * Command discipline (ADR-011, the Accounting/Finance write-page pattern): one frozen snapshot per attempt with its
  * own proposal id and `Idempotency-Key`; while it is in flight every input and the action are frozen; an UNKNOWN
@@ -51,6 +54,8 @@ import {
   REVERSAL_APPROVAL_TITLE,
   REVERSAL_APPROVE,
   REVERSAL_APPROVED,
+  REVERSAL_APPROVED_AWAITING_GM,
+  REVERSAL_DECIDED_BY,
   REVERSAL_FORM_ISSUE,
   REVERSAL_INTRO,
   REVERSAL_OPEN_APPROVAL,
@@ -60,6 +65,11 @@ import {
   REVERSAL_PERIOD,
   REVERSAL_PROPOSED,
   REVERSAL_REASON,
+  REVERSAL_REJECT,
+  REVERSAL_REJECT_REASON,
+  REVERSAL_REJECT_REASON_ISSUE,
+  REVERSAL_REJECT_REPLAYED,
+  REVERSAL_REJECTED,
   REVERSAL_REREAD,
   REVERSAL_REPLAYED,
   REVERSAL_STATUS_LABEL,
@@ -70,6 +80,7 @@ import {
   UNKNOWN_ACTION_HELP,
   UNKNOWN_TITLE,
   reversalFailureText,
+  reversalRejectFailureText,
   shortRef,
 } from './accountingText'
 import styles from './Accounting.module.css'
@@ -111,7 +122,8 @@ function useReversalCommand(companyId: string | null) {
       const answer = await sendJournalReversalCommand(companyId, next)
       if (answer.type === 'failed') {
         if (answer.failure.kind === 'unauthenticated') boundary.report(401, security)
-        if (answer.failure.kind === 'forbidden') boundary.report(403, security)
+        // A rejection's 403 is the four-eyes refusal of THIS command (written on the page), not a lost grant.
+        if (answer.failure.kind === 'forbidden' && next.operation !== 'reject') boundary.report(403, security)
       }
       if (mounted.current) setOutcome(answer)
     } finally {
@@ -165,12 +177,18 @@ function Facts({ proposal }: { readonly proposal: JournalReversalProposal }) {
           {shortRef(proposal.proposedBy)}
         </dd>
       </div>
-      {proposal.decidedBy !== null ? (
+      {proposal.decidedBy !== null && (proposal.status === 'Approved' || proposal.status === 'Rejected') ? (
         <div className={styles.control}>
-          <dt>Onaylayan</dt>
+          <dt>{REVERSAL_DECIDED_BY[proposal.status]}</dt>
           <dd className={styles.mono} title={proposal.decidedBy}>
             {shortRef(proposal.decidedBy)}
           </dd>
+        </div>
+      ) : null}
+      {proposal.status === 'Rejected' && proposal.decisionReason !== null ? (
+        <div className={styles.control}>
+          <dt>{REVERSAL_REJECT_REASON}</dt>
+          <dd data-decision-reason="">{proposal.decisionReason}</dd>
         </div>
       ) : null}
     </dl>
@@ -324,6 +342,8 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
   const actorId = shell.activeContext?.userId ?? null
   const single = (shell.activeContext?.scopeMode ?? 'single') === 'single' && companyId !== null
   const command = useReversalCommand(companyId)
+  const [rejectReason, setRejectReason] = useState('')
+  const [rejectIssue, setRejectIssue] = useState(false)
   const query = useQuery({
     queryKey: [namespace ?? 'no-context', shell.routeEntryGeneration, 'accounting-journal-reversal', proposalId],
     enabled: namespace !== null && single && isReversalGuid(proposalId),
@@ -336,6 +356,17 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
       return outcome
     },
   })
+
+  // A rejection refused because the proposal moved on (or changed) reads the proposal again; the refusal stays written
+  // and the next attempt mints a new key.
+  const settled = command.outcome
+  const settledOperation = command.snapshot?.operation
+  const refetch = query.refetch
+  useEffect(() => {
+    if (settledOperation === 'reject' && settled?.type === 'failed' && REREAD_AFTER_REJECT.has(settled.failure.kind)) {
+      void refetch()
+    }
+  }, [settled, settledOperation, refetch])
 
   if (!single) {
     return (
@@ -366,14 +397,24 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
 
   const proposal =
     outcome?.type === 'applied' ? outcome.proposal : (remote as { kind: 'ready'; data: JournalReversalProposal }).data
-  // Maker ≠ checker in the UI: the proposer never sees the approve action. The server enforces it regardless.
+  // Maker ≠ checker in the UI: the proposer never sees the approve or reject action. The server enforces it regardless.
   const ownProposal = sameGuid(proposal.proposedBy, actorId)
+  // Approve and reject share the capability (no separate grant) and are offered only on a Pending proposal.
   const canApprove =
     hasCapability(shell, ACCOUNTING_CAPABILITY.journalReversalApprove) && proposal.status === 'Pending' && !ownProposal
+  const canReject = canApprove
   const canOpenJournal = hasCapability(shell, ACCOUNTING_CAPABILITY.journalsDetail)
+  const frozen = command.sending || command.unresolved
+  const appliedOperation = outcome?.type === 'applied' ? command.snapshot?.operation : undefined
+  const failureText =
+    outcome?.type === 'failed'
+      ? command.snapshot?.operation === 'reject'
+        ? reversalRejectFailureText(outcome.failure)
+        : reversalFailureText(outcome.failure)
+      : null
 
   const approve = () => {
-    if (!canApprove || command.sending || command.unresolved || command.inFlight.current) return
+    if (!canApprove || frozen || command.inFlight.current) return
     void command.send({
       operation: 'approve',
       idempotencyKey: newId(),
@@ -382,11 +423,35 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
     })
   }
 
+  const reject = () => {
+    if (!canReject || frozen || command.inFlight.current) return
+    const reason = rejectReason.trim()
+    const invalid = reason.length === 0 || reason.length > JOURNAL_REVERSAL_REASON_MAX
+    setRejectIssue(invalid)
+    if (invalid) return
+    // A new attempt (after a definite refusal or none) is a new command: a new key. An unknown outcome only resends.
+    void command.send({
+      operation: 'reject',
+      idempotencyKey: newId(),
+      proposalId: proposal.proposalId,
+      expectedVersion: proposal.version,
+      reason,
+    })
+  }
+
   return (
     <ApprovalFrame>
       {outcome?.type === 'applied' ? (
-        <p role="status" className={styles.noticeOk}>
-          {outcome.replayed ? REVERSAL_REPLAYED : REVERSAL_APPROVED}
+        <p role="status" className={styles.noticeOk} data-applied={appliedOperation}>
+          {appliedOperation === 'reject'
+            ? outcome.replayed
+              ? REVERSAL_REJECT_REPLAYED
+              : REVERSAL_REJECTED
+            : outcome.replayed
+              ? REVERSAL_REPLAYED
+              : outcome.proposal.status === 'AwaitingGeneralManager'
+                ? REVERSAL_APPROVED_AWAITING_GM
+                : REVERSAL_APPROVED}
         </p>
       ) : null}
       <Facts proposal={proposal} />
@@ -400,13 +465,36 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
       ) : null}
       {outcome?.type === 'failed' ? (
         <p role="alert" className={styles.error} data-failure={outcome.failure.kind}>
-          {reversalFailureText(outcome.failure)}
+          {failureText}
         </p>
+      ) : null}
+      {canReject && outcome?.type !== 'applied' ? (
+        <div className={styles.form}>
+          <label className={styles.control}>
+            {REVERSAL_REJECT_REASON}
+            <textarea
+              value={rejectReason}
+              maxLength={JOURNAL_REVERSAL_REASON_MAX}
+              disabled={frozen}
+              onChange={(event) => setRejectReason(event.target.value)}
+            />
+          </label>
+          {rejectIssue ? (
+            <p role="alert" className={styles.error} data-issue="reject-reason">
+              {REVERSAL_REJECT_REASON_ISSUE}
+            </p>
+          ) : null}
+        </div>
       ) : null}
       <div className={styles.actions}>
         {canApprove && outcome?.type !== 'applied' ? (
-          <button type="button" disabled={command.sending || command.unresolved} onClick={approve}>
+          <button type="button" disabled={frozen} onClick={approve}>
             {REVERSAL_APPROVE}
+          </button>
+        ) : null}
+        {canReject && outcome?.type !== 'applied' ? (
+          <button type="button" disabled={frozen} onClick={reject}>
+            {REVERSAL_REJECT}
           </button>
         ) : null}
         {outcome?.type === 'failed' && (outcome.failure.kind === 'version-conflict' || outcome.failure.kind === 'not-pending') ? (
@@ -429,6 +517,14 @@ function Approval({ namespace, proposalId }: { readonly namespace: string | null
     </ApprovalFrame>
   )
 }
+
+/** Rejection refusals after which the proposal is read again (it moved on or changed). */
+const REREAD_AFTER_REJECT: ReadonlySet<string> = new Set([
+  'awaiting-general-manager',
+  'not-pending',
+  'version-conflict',
+  'concurrent-change',
+])
 
 function ApprovalFrame({ children }: { readonly children: React.ReactNode }) {
   return (

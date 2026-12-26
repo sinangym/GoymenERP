@@ -1282,7 +1282,8 @@ describe('technical card: fixed family facts and the three open unit roles (P03.
     await userEvent.click(screen.getByRole('button', { name: 'Taslak olarak kaydet' }))
     await screen.findByRole('heading', { name: 'Taslak kaydedildi' })
     const post = JSON.parse(calls.find(c => c.method === 'POST')!.body!)
-    expect(post.references.units).toEqual({ stock: KG })
+    // KIM-D94: the sales unit of a new card is prefilled with kilogram; the closed roles are still never sent.
+    expect(post.references.units).toEqual({ stock: KG, sales: KG })
   })
 
   /**

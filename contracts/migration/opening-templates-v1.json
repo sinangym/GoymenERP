@@ -287,6 +287,12 @@
           "type": "text",
           "required": false,
           "description": "Sayım notu (en çok 500 karakter); teorik kg veya ekstre farkı notu."
+        },
+        {
+          "name": "costClass",
+          "type": "code",
+          "required": false,
+          "description": "Şirketin kendi malında ana hesap: 150, 151, 152 veya 153 (URT-D128). Boşsa maliyet sınıfı seçilmemiştir ve kesin maliyet bekler; bu sütunu olmayan eski dosya da böyle okunur."
         }
       ],
       "reconciliation": {
@@ -363,7 +369,7 @@
     {
       "id": "cash-bank-opening",
       "owner": "Finance",
-      "currentPath": "Tek tek, onaylı; batch P2-d",
+      "currentPath": "Dosya + bağımsız toplu onay (Q-04 B): /api/v1/finance/treasury-opening-batches; tekil açılış yolu da açık (aynı hedefe tek açılış)",
       "columns": [
         {
           "name": "sourceSystem",
@@ -387,7 +393,7 @@
           "name": "accountCode",
           "type": "code",
           "required": true,
-          "description": "Kasa kodu veya banka hesap kodu."
+          "description": "Bankada hesabın kısa kodu (YOL-D118); kasada kasanın sistemdeki adı birebir (teknik varsayım, Q-04 B)."
         },
         {
           "name": "currencyCode",
@@ -846,7 +852,7 @@
           "name": "calismaSekli",
           "type": "enum:Vadeli|Pesin",
           "required": true,
-          "description": "Vadeli (açık hesap) veya Pesin (avansla). Pesin müşteride 0'dan büyük limit uyarıdır."
+          "description": "Vadeli (açık hesap) veya Pesin (peşin). Peşin müşteriye limit yazılamaz: Pesin + 0'dan büyük limit HATA'dır; Pesin, 0 satırı hesabın canlı limiti varsa HATA'dır (0 mevcut limiti kaldırmaz). Onayla birlikte hesabın çalışma şekli alanına yazılır."
         },
         {
           "name": "currencyCode",

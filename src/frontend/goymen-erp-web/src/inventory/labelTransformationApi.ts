@@ -1,6 +1,5 @@
 import { API_BASE, inventoryHeaders } from './api'
 import {
-  DEFINITE_UNAVAILABLE_CODES,
   decodeLabelTransformationView,
   describesTransformation,
   type LabelTransformationRequest,
@@ -12,7 +11,7 @@ export const INVENTORY_LABEL_TRANSFORMATIONS_PATH = `${API_BASE}/inventory/label
 export type RecordLabelTransformationOutcome =
   | { readonly type: 'applied'; readonly response: LabelTransformationView; readonly replayed: boolean }
   | { readonly type: 'failed'; readonly status: number; readonly code: string | null }
-  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status' }
+  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status'; readonly code?: string }
 
 async function bodyOf(response: Response): Promise<unknown> {
   try { return await response.json() } catch { return null }
@@ -27,9 +26,9 @@ function problemCode(body: unknown): string | null {
 /**
  * Sends one split/merge attempt. 201 is a new record; 200 is the stored answer to the same key and content
  * (`Idempotency-Replayed: true` + the original correlation). Any answer that does not describe exactly this
- * request, any code-less or other 5xx, and any transport failure, is UNKNOWN: the caller keeps the attempt and
- * resends it with the same key and payload — never with a new key. A 503 carrying one of
- * DEFINITE_UNAVAILABLE_CODES is raised before any write, so it is a DEFINITE failure: nothing was recorded.
+ * request, any 5xx (a coded 503 too), and any transport failure, is UNKNOWN: the caller keeps the attempt and
+ * resends it with the same key and payload — never with a new key. A coded 503
+ * wrote nothing itself, but an earlier send of the same key may have been saved with its answer lost.
  */
 export async function recordLabelTransformation(
   request: LabelTransformationRequest,
@@ -65,9 +64,9 @@ export async function recordLabelTransformation(
   if ([400, 401, 403, 404, 409, 415, 422].includes(response.status)) {
     return { type: 'failed', status: response.status, code: problemCode(body) }
   }
-  const unavailableCode = problemCode(body)
-  if (response.status === 503 && unavailableCode !== null && DEFINITE_UNAVAILABLE_CODES.has(unavailableCode)) {
-    return { type: 'failed', status: 503, code: unavailableCode }
+  if (response.status === 503) {
+    const code = problemCode(body)
+    return { type: 'unknown', reason: 'service-unavailable', ...(code === null ? {} : { code }) }
   }
   return response.status >= 500
     ? { type: 'unknown', reason: 'service-unavailable' }

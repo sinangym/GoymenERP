@@ -113,7 +113,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     /// The SqlException SQL Server raises for a deadlock victim. SqlClient exposes no public factory, so the test builds the
     /// same exception through its internal constructors and fails loudly if a SqlClient upgrade removes them.
     /// </summary>
-    private static SqlException DeadlockVictimException()
+    internal static SqlException DeadlockVictimException()
     {
         const BindingFlags Hidden = BindingFlags.Instance | BindingFlags.NonPublic;
         var error = typeof(SqlError).GetConstructor(Hidden,

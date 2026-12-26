@@ -78,6 +78,15 @@ public sealed record GroupSharedAuditEventEnvelope(
             "SetCogsClassification" => EventType == "product.card.cogs-classification.changed.v1"
                 && PermissionCode == "product.cogs-classifications.manage"
                 && EntityVersionBefore is >= 1 && EntityVersionAfter == EntityVersionBefore,
+            // Z-01: the purpose profile proposal and decision change their own profile revision, not the Product row.
+            "ProposePurposeProfile" => EventType == "product.card.purpose-profile.proposed.v1"
+                && PermissionCode == "product.purpose-profiles.propose"
+                && EntityVersionBefore is >= 1 && EntityVersionAfter == EntityVersionBefore,
+            // Z-01 (b): an approval that changes the card's roles advances the card by one version; a rejection never does.
+            "DecidePurposeProfile" => PermissionCode == "product.purpose-profiles.decide" && EntityVersionBefore is >= 1 and < long.MaxValue
+                && (EventType == "product.card.purpose-profile.approved.v1"
+                        && (EntityVersionAfter == EntityVersionBefore || EntityVersionAfter == EntityVersionBefore + 1)
+                    || EventType == "product.card.purpose-profile.rejected.v1" && EntityVersionAfter == EntityVersionBefore),
             _ => false,
         };
         if (!validOperation) throw new ArgumentException("The Product audit operation/version transition is invalid.");

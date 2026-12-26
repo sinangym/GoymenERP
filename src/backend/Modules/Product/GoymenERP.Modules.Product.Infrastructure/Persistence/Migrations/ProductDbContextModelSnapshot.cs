@@ -263,6 +263,231 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProfileRow", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AuthorityRevision")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("BoughtForResale")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<bool>("CustomerGoodsProcessing")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("DefaultPurchasePurpose")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OriginCompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("RecordedProductVersion")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("ProductId", "Version");
+
+                    b.HasIndex("ProposalId")
+                        .IsUnique();
+
+                    b.ToTable("PurposeProfiles", "product", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurposeProfiles_Identity", "[ProductId] <> '00000000-0000-0000-0000-000000000000' AND [OriginCompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ActorId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_PurposeProfiles_Provenance", "LEN([AuthorityRevision]) > 0 AND LEN([Reason]) > 0 AND LEN([CorrelationId]) > 0 AND DATEPART(TZOFFSET,[RecordedAtUtc]) = 0");
+
+                            t.HasCheckConstraint("CK_PurposeProfiles_PurchasePurpose", "[DefaultPurchasePurpose] IN (1, 2, 3)");
+
+                            t.HasCheckConstraint("CK_PurposeProfiles_Version", "[Version] >= 1 AND [RecordedProductVersion] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalRow", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("BoughtForResale")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("CustomerGoodsProcessing")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("DecidedInCompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionAuthorityRevision")
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("DecisionCorrelationId")
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("DefaultPurchasePurpose")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ExpectedProfileVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("ProductionInput")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ProductionOutput")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("ProposalAuthorityRevision")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ProposalCorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("ProposedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProposedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposedInCompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Purchasable")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<long>("RecordedProductVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("Sellable")
+                        .HasColumnType("bit");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("ProposalId");
+
+                    b.HasIndex("ProductId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PurposeProposals_OnePending")
+                        .HasFilter("[Status] = 1");
+
+                    b.ToTable("PurposeProposals", "product", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurposeProposals_Attributes", "[Purchasable] = 1 OR [Sellable] = 1 OR [ProductionInput] = 1 OR [ProductionOutput] = 1 OR [CustomerGoodsProcessing] = 1 OR [BoughtForResale] = 1");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedInCompanyId] IS NULL AND [DecisionAuthorityRevision] IS NULL AND [DecisionReason] IS NULL AND [DecisionCorrelationId] IS NULL AND [DecidedAtUtc] IS NULL) OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedBy] <> [ProposedBy] AND [DecidedBy] <> '00000000-0000-0000-0000-000000000000' AND [DecidedInCompanyId] IS NOT NULL AND [DecidedInCompanyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([DecisionAuthorityRevision]) > 0 AND LEN([DecisionReason]) > 0 AND LEN([DecisionCorrelationId]) > 0 AND DATEPART(TZOFFSET,[DecidedAtUtc]) = 0)");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_Identity", "[ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [ProposedInCompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProposedBy] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_Provenance", "LEN([ProposalAuthorityRevision]) > 0 AND LEN([Reason]) > 0 AND LEN([ProposalCorrelationId]) > 0 AND DATEPART(TZOFFSET,[ProposedAtUtc]) = 0");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_PurchasePurpose", "[DefaultPurchasePurpose] = 3 OR ([DefaultPurchasePurpose] = 1 AND [ProductionInput] = 1) OR ([DefaultPurchasePurpose] = 2 AND [BoughtForResale] = 1)");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_Resale", "[BoughtForResale] = 0 OR ([Purchasable] = 1 AND [Sellable] = 1)");
+
+                            t.HasCheckConstraint("CK_PurposeProposals_Version", "[ExpectedProfileVersion] >= 0 AND [RecordedProductVersion] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalWorkCenterRow", b =>
+                {
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkCenterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProposalId", "CompanyId", "WorkCenterId");
+
+                    b.ToTable("PurposeProposalWorkCenters", "product", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurposeProposalWorkCenters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [WorkCenterId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeWorkCenterRow", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WorkCenterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("ProductId", "Version", "CompanyId", "WorkCenterId");
+
+                    b.ToTable("PurposeWorkCenters", "product", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurposeWorkCenters_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [WorkCenterId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -510,6 +735,48 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductRow", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProfileRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalWorkCenterRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProposalRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeWorkCenterRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Product.Infrastructure.Persistence.ProductPurposeProfileRow", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId", "Version")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

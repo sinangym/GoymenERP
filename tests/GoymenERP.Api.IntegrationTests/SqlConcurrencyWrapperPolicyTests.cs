@@ -58,6 +58,8 @@ public sealed class SqlConcurrencyWrapperPolicyTests
         Assert.Equal(number is 1205 or 1222, WorkDelegationServiceV1.IsDelegationDeadlock(error));
         Assert.Equal(number, SalesStore.SqlNumber(error));
         Assert.Equal(number == 1205, InventoryPurchaseInvoiceCostStoreV1.IsUnorderedBaseUnitDeadlock(error));
+        // Purchasing asks Inventory to take a cancelled invoice out: a lost race is told in all four shapes, a duplicate only in the save's.
+        Assert.Equal(number == 1205 || (number == 2601 && shape == 1), InventoryPurchaseInvoiceCancellationParticipant.IsConcurrentChange(error));
         Assert.Equal(number == 1205, FinanceCashAccountService.IsCashDecisionDeadlock(error));
         Assert.Equal(number == 1205, FinanceBankAccountService.IsBankApprovalDeadlock(error));
         Assert.Equal(number == 1205, FinanceTreasuryTransaction.IsDeadlockVictim(error));

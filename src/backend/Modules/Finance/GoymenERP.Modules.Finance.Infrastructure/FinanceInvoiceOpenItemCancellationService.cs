@@ -116,6 +116,14 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("invoiceId", FinancePartyOffsetCodesV1.OpenItemHasOffset));
         }
+        // KK-1b: an item a company card payment touched (recorded or cancelled) is not cancelled here: its dated read could not
+        // prove both. The card payment stays the supplier debt's closing until the purchase side decides otherwise.
+        if (await dbContext.CompanyCardSpends.AsNoTracking().AnyAsync(row => row.PayableOpenItemId != null
+                && itemIds.Contains(row.PayableOpenItemId.Value), cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("invoiceId", FinanceCompanyCardCodesV1.OpenItemHasCardPayment));
+        }
         var allocations = await dbContext.Allocations
             .Where(row => itemIds.Contains(row.OpenItemId) && row.Status == FinanceAllocationStatuses.Active)
             .OrderBy(row => row.Id)
@@ -159,8 +167,9 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 return Refused(context, CommandOutcome.ValidationFailed,
                     new ValidationIssue("invoiceId", StoredStateNotUnderstoodCode));
             }
-            var sourceAccount = await dbContext.ReceiptDrafts.AsNoTracking().Where(x => x.Id == allocation.SourceId)
-                .Select(x => x.CompanyAccountId).SingleAsync(cancellationToken);
+            var receiptSource = await dbContext.ReceiptDrafts.AsNoTracking().Where(x => x.Id == allocation.SourceId)
+                .Select(x => new { x.CompanyAccountId, x.Version, x.Purpose }).SingleAsync(cancellationToken);
+            var sourceAccount = receiptSource.CompanyAccountId;
             await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt,
                 allocation.SourceId, sourceAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
             allocation.Status = FinanceAllocationStatuses.Released;
@@ -170,6 +179,9 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FNS-D150: the advance part this allocation took goes back to the receipt's customer advance (released).
+            FinanceAdvanceAllocationOutboxV1.ReceiptReleased(dbContext, context, allocation.SourceId, receiptSource.Version,
+                receiptSource.Purpose, allocation, item, now);
             // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
             if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
                     FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, allocation.Id, cancellation.EconomicDate,
@@ -204,8 +216,9 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
                 return Refused(context, CommandOutcome.ValidationFailed,
                     new ValidationIssue("invoiceId", StoredStateNotUnderstoodCode));
             }
-            var sourceAccount = await dbContext.ManualBankPayments.AsNoTracking().Where(x => x.Id == allocation.PaymentId)
-                .Select(x => x.CompanyAccountId).SingleAsync(cancellationToken);
+            var paymentSource = await dbContext.ManualBankPayments.AsNoTracking().Where(x => x.Id == allocation.PaymentId)
+                .Select(x => new { x.CompanyAccountId, x.Version }).SingleAsync(cancellationToken);
+            var sourceAccount = paymentSource.CompanyAccountId;
             await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Payment,
                 allocation.PaymentId, sourceAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
             allocation.Status = FinanceAllocationStatuses.Released;
@@ -215,6 +228,9 @@ public sealed class FinanceInvoiceOpenItemCancellationService(
             allocation.ReleaseReason = cancellation.Reason;
             allocation.ReleaseEconomicDate = cancellation.EconomicDate;
             allocation.ReleaseCancellationId = cancellation.CancellationId;
+            // FNS-D150: the advance part this allocation took goes back to the supplier advance (released).
+            FinanceAdvanceAllocationOutboxV1.PaymentReleased(dbContext, context, allocation.PaymentId, paymentSource.Version,
+                allocation, item, now);
             // FX-C: the released allocation's realized exchange difference is reversed in the same save (append-only).
             if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
                     FinanceRealizedExchangeDifferenceSources.PaymentAllocation, allocation.Id, cancellation.EconomicDate,

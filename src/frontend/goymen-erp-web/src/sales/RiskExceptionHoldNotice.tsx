@@ -12,7 +12,7 @@
  */
 import { Link } from 'react-router'
 import type { RiskCheck } from './riskCheck'
-import { riskHoldCategory } from './riskExceptionHold'
+import { isCashCustomer, riskHoldCategory } from './riskExceptionHold'
 import { RISK_EXCEPTION_TEXT } from './riskText'
 import type { ViewOutcome } from '../shell/uiState'
 import { Button } from '../ui/Button'
@@ -40,7 +40,9 @@ export function RiskExceptionHoldNotice({
     body = <p className={pages.muted} role="status" data-testid="sales-risk-hold-loading">{T.loading}</p>
   } else if (outcome.type === 'ok-single') {
     const category = riskHoldCategory(outcome.data)
-    body = category === null ? (
+    body = isCashCustomer(outcome.data) ? (
+      <p role="status" data-testid="sales-risk-hold-cash" data-category="Cash">{T.cash}</p>
+    ) : category === null ? (
       <p data-testid="sales-risk-hold-within" data-category="Within">{T.within}</p>
     ) : (
       <>

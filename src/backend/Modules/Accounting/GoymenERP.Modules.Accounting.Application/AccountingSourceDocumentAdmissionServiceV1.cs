@@ -16,20 +16,25 @@ namespace GoymenERP.Modules.Accounting.Application;
 /// gap is recorded as a retryable waiting row ("eşleme bekliyor") so the same key can still be admitted later.
 /// No permission is registered, no grant is made and no account code is chosen here.
 /// </summary>
-public sealed class AccountingSourceDocumentAdmissionServiceV1(
+public sealed partial class AccountingSourceDocumentAdmissionServiceV1(
     IAccountingSourceDocumentAdmissionStoreV1 store,
     IAccountingPostingAccountMappingResolverV1 mappings,
     IAccountingSourceDocumentAdmissionAuthorityV1 authority,
     ICompanyContext companyContext,
     ICorrelationContext correlation,
-    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null)
-    : IAccountingSourceDocumentAdmissionPortV1
+    AccountingFiscalClassificationAdmissionV1? fiscalClassifications = null,
+    IAccountingFinanceDocumentAccountReaderV1? financeAccounts = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null)
+    : IAccountingSourceDocumentAdmissionPortV1, IAccountingExpenseVatSplitAdmissionV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(
+    public Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(
         AccountingSourceDocumentAdmissionRequestV1 request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => AdmitCoreAsync(request, null, cancellationToken);
+
+    private async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitCoreAsync(
+        AccountingSourceDocumentAdmissionRequestV1 request, AccountingExpenseVatSplitV1? split, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -58,8 +63,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
 
         var keyHash = AccountingApiService.Sha256(request.IdempotencyKey);
         // Preserve hashes of legacy sources that carried no display number.
-        var requestHash = AccountingApiService.Sha256(JsonSerializer.Serialize(Canonical(request), Json)
-            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json)));
+        var requestHash = RequestHash(request);
         AccountingSourceDocumentAdmissionRecordV1? prior;
         try
         {
@@ -75,9 +79,24 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return AccountingSourceDocumentAdmissionAnswerV1.Unavailable;
         }
 
+        var continuesWithLines = prior is
+            {
+                Status: AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                ReasonCode: AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending,
+            }
+            && request.Lines is { Count: > 0 }
+            && string.Equals(prior.RequestHash, RequestHash(request with { Lines = [] }), StringComparison.Ordinal);
+        // FNS-D259: the TL amount of a held foreign movement became known; everything else of the document is what was held.
+        var continuesWithTl = prior is
+            {
+                Status: AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                ReasonCode: AccountingSourceDocumentAdmissionReasonsV1.FinanceTlPending or AccountingSourceDocumentAdmissionReasonsV1.FinanceRatePending,
+            }
+            && request.Finance is not null && !IsUnknown(request.FunctionalTotals)
+            && string.Equals(prior.RequestHash, RequestHash(WithoutTl(request)), StringComparison.Ordinal);
         if (prior is not null)
         {
-            if (!string.Equals(prior.RequestHash, requestHash, StringComparison.Ordinal)
+            if ((!string.Equals(prior.RequestHash, requestHash, StringComparison.Ordinal) && !continuesWithLines && !continuesWithTl)
                 || !string.Equals(prior.IdempotencyKeyHash, keyHash, StringComparison.Ordinal)
                 || prior.SourceDocumentId != request.SourceDocumentId)
             {
@@ -97,12 +116,69 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         }
 
         var expectedVersion = prior?.Version ?? 0;
-        var plan = AccountingSourceDocumentVoucherPlanV1.Plan(request);
+        var replacedHash = continuesWithLines || continuesWithTl ? prior!.RequestHash : null;
+        // M-01: before any plan or account. A return still without its lines waits for them first; the owner is asked when they arrive.
+        if ((request.DocumentKind != AccountingSourceDocumentKindsV1.SalesReturnInvoice || request.Lines is { Count: > 0 })
+            && await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, request.CompanyId, request.DocumentKind,
+                request.DocumentDate, cancellationToken) is { } ownerHold)
+        {
+            return await WriteAsync(request, keyHash, requestHash, AccountingSourceDocumentAdmissionStatusV1.Waiting, ownerHold,
+                expectedVersion, null, replacedHash, cancellationToken);
+        }
+
+        if (AccountingSourceDocumentKindsV1.AwaitsPostingRule(request.DocumentKind))
+        {
+            return await WriteAsync(request, keyHash, requestHash, AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                AccountingSourceDocumentAdmissionReasonsV1.PostingRulePending, expectedVersion, null, null, cancellationToken);
+        }
+
+        if (request.Finance is { } finance)
+        {
+            if (split is not null)
+            {
+                var (prepared, missing) = await ResolveExpenseAsync(request, finance, split, cancellationToken);
+                // A split that cannot be booked yet stores nothing: the document keeps waiting for its VAT and the person sends it again.
+                return missing is null ? AccountingSourceDocumentAdmissionAnswerV1.Unavailable
+                    : prepared is null ? AccountingSourceDocumentAdmissionAnswerV1.Refused(missing, isReplay: false, retryable: true)
+                    : await WriteAsync(request, keyHash, requestHash, AccountingSourceDocumentAdmissionStatusV1.Admitted, missing,
+                        expectedVersion, prepared, null, cancellationToken, split.Prepare(prepared.DraftId));
+            }
+
+            var (draft, reason) = await ResolveFinanceAsync(request, finance, cancellationToken);
+            if (reason == AccountingSourceDocumentAdmissionReasonsV1.FinanceRatePending)
+            {
+                // The held content stays what the event said, so the next attempt reads the amount and the rate together again.
+                request = WithoutTl(request);
+                requestHash = RequestHash(request);
+                replacedHash = null;
+            }
+
+            return reason is null
+                ? AccountingSourceDocumentAdmissionAnswerV1.Unavailable
+                : await WriteAsync(request, keyHash, requestHash,
+                    draft is null ? AccountingSourceDocumentAdmissionStatusV1.Waiting : AccountingSourceDocumentAdmissionStatusV1.Admitted,
+                    reason, expectedVersion, draft, replacedHash, cancellationToken);
+        }
+
+        var plan = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
+            ? AccountingSalesReturnVoucherPlanV1.Plan(request)
+            : AccountingSourceDocumentVoucherPlanV1.Plan(request);
         if (plan.RefusalReason is not null)
         {
             return await WriteAsync(request, keyHash, requestHash,
-                AccountingSourceDocumentAdmissionStatusV1.Refused, plan.RefusalReason, expectedVersion, null,
-                cancellationToken);
+                plan.RefusalReason is AccountingSourceDocumentAdmissionReasonsV1.ReturnTotalDifferencePending
+                    or AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending
+                    or AccountingSourceDocumentAdmissionReasonsV1.ReturnResiduePending
+                    ? AccountingSourceDocumentAdmissionStatusV1.Waiting
+                    : AccountingSourceDocumentAdmissionStatusV1.Refused,
+                plan.RefusalReason, expectedVersion, null, replacedHash, cancellationToken);
+        }
+
+        if (request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice && request.Lines!.Any(line =>
+                line.LinePurpose is AccountingPurchaseLinePurposesV1.Service or AccountingPurchaseLinePurposesV1.Expense))
+        {
+            return await WriteAsync(request, keyHash, requestHash, AccountingSourceDocumentAdmissionStatusV1.Waiting,
+                AccountingSourceDocumentAdmissionReasonsV1.PurchaseExpenseDepartmentPending, expectedVersion, null, replacedHash, cancellationToken);
         }
 
         var resolved = await ResolveAsync(request, plan, cancellationToken);
@@ -116,13 +192,22 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return await WriteAsync(request, keyHash, requestHash,
                 resolved.Terminal ? AccountingSourceDocumentAdmissionStatusV1.Refused
                     : AccountingSourceDocumentAdmissionStatusV1.Waiting,
-                resolved.Reason!, expectedVersion, null, cancellationToken);
+                resolved.Reason!, expectedVersion, null, replacedHash, cancellationToken);
         }
 
         return await WriteAsync(request, keyHash, requestHash,
             AccountingSourceDocumentAdmissionStatusV1.Admitted, AccountingSourceDocumentAdmissionReasonsV1.Admitted,
-            expectedVersion, resolved.Draft, cancellationToken);
+            expectedVersion, resolved.Draft, replacedHash, cancellationToken);
     }
+
+    /// <summary>FNS-D259: a foreign movement as its event brought it, before its TL side was known.</summary>
+    private static AccountingSourceDocumentAdmissionRequestV1 WithoutTl(AccountingSourceDocumentAdmissionRequestV1 request) =>
+        request with { FunctionalTotals = new("", "", "", ""), Finance = request.Finance! with { Rate = null } };
+
+    private static string RequestHash(AccountingSourceDocumentAdmissionRequestV1 request) =>
+        AccountingApiService.Sha256(JsonSerializer.Serialize(Canonical(request), Json)
+            + (request.OfficialInvoiceNo is null ? "" : "|official-invoice-no:" + JsonSerializer.Serialize(request.OfficialInvoiceNo, Json))
+            + (request.Finance is null ? "" : "|finance:" + JsonSerializer.Serialize(request.Finance, Json)));
 
     private static string? ValidateIdentity(AccountingSourceDocumentAdmissionRequestV1 request)
     {
@@ -138,15 +223,31 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             return AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid;
         }
 
-        if (request.DocumentKind is not (AccountingSourceDocumentKindsV1.SalesInvoice or AccountingSourceDocumentKindsV1.PurchaseInvoice))
+        if (!IsFinanceShapeValid(request))
+        {
+            return AccountingSourceDocumentAdmissionReasonsV1.RequestInvalid;
+        }
+
+        var expectedKey = request.DocumentKind switch
+        {
+            AccountingSourceDocumentKindsV1.SalesInvoice =>
+                AccountingSourceDocumentKindsV1.SalesInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.PurchaseInvoice =>
+                AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.SalesReturnInvoice =>
+                AccountingSourceDocumentKindsV1.SalesReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            AccountingSourceDocumentKindsV1.SupplierReturnInvoice =>
+                AccountingSourceDocumentKindsV1.SupplierReturnInvoiceKey(request.InvoiceId, request.FinalizedVersion),
+            _ when request.Finance is not null =>
+                AccountingSourceDocumentKindsV1.FinanceMovementKey(request.DocumentKind, request.InvoiceId, request.FinalizedVersion),
+            _ => null,
+        };
+        if (expectedKey is null)
         {
             return AccountingSourceDocumentAdmissionReasonsV1.DocumentKindUnsupported;
         }
 
-        return string.Equals(request.IdempotencyKey,
-            request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
-                ? AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(request.InvoiceId, request.FinalizedVersion)
-                : AccountingSourceDocumentKindsV1.SalesInvoiceKey(request.InvoiceId, request.FinalizedVersion), StringComparison.Ordinal)
+        return string.Equals(request.IdempotencyKey, expectedKey, StringComparison.Ordinal)
             ? null
             : AccountingSourceDocumentAdmissionReasonsV1.IdempotencyKeyInvalid;
     }
@@ -221,11 +322,17 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             {
                 try
                 {
-                    resolution = await mappings.ResolveAsync(request.CompanyId,
-                        request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
-                            ? AccountingPostingAccountMappingPurposesV1.PurchaseInvoice
-                            : AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
-                        line.ItemType, line.LinePurpose, line.IsExport, line.VatRateCode, cancellationToken);
+                    // A return is answered only by a row that names the return; a general sales row never answers it.
+                    resolution = request.DocumentKind == AccountingSourceDocumentKindsV1.SalesReturnInvoice
+                        ? await mappings.ResolveForLinePurposeAsync(request.CompanyId,
+                            AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
+                            AccountingSalesReturnVoucherPlanV1.LinePurpose, line.ItemType, line.IsExport, line.VatRateCode,
+                            cancellationToken)
+                        : await mappings.ResolveAsync(request.CompanyId,
+                            request.DocumentKind == AccountingSourceDocumentKindsV1.PurchaseInvoice
+                                ? AccountingPostingAccountMappingPurposesV1.PurchaseInvoice
+                                : AccountingPostingAccountMappingPurposesV1.SalesInvoice, request.DocumentDate, line.MappingKey,
+                            line.ItemType, line.LinePurpose, line.IsExport, line.VatRateCode, cancellationToken);
                 }
                 catch (AccountingStoreException)
                 {
@@ -250,7 +357,11 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
                         line.VatRateCode));
                     break;
                 case AccountingPostingAccountMappingResolutionKindV1.Unmapped:
-                    waiting ??= AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
+                    waiting ??= resolution.UnavailableReason == AccountingPostingAccountMappingUnavailableReasonsV1.ExportUnknown
+                        ? AccountingSourceDocumentAdmissionReasonsV1.ExportUnknownPending
+                        : line.MappingKey == AccountingPostingAccountMappingKeysV1.WithholdingReceivable
+                            ? AccountingSourceDocumentAdmissionReasonsV1.WithholdingCounterPending
+                            : AccountingSourceDocumentAdmissionReasonsV1.MappingPending;
                     break;
                 case AccountingPostingAccountMappingResolutionKindV1.Ambiguous:
                     waiting = AccountingSourceDocumentAdmissionReasonsV1.MappingAmbiguous;
@@ -293,7 +404,9 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         string reason,
         long expectedVersion,
         AccountingSourceDocumentVoucherDraftV1? draft,
-        CancellationToken cancellationToken)
+        string? replacedHash,
+        CancellationToken cancellationToken,
+        AccountingSourceDocumentPreparationV1? preparation = null)
     {
         // The fence again right before the write: the authority must still be the same measured grant.
         var still = await FenceAsync(request, cancellationToken);
@@ -316,7 +429,9 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
         {
             var stored = await store.WriteAsync(
                 new AccountingSourceDocumentAdmissionWriteV1(metadata, request, requestHash, keyHash, status, reason,
-                    expectedVersion, draft),
+                    expectedVersion, draft, replacedHash,
+                    status == AccountingSourceDocumentAdmissionStatusV1.Waiting ? AccountingWaitingSourceDocumentV1.Freeze(request) : null,
+                    preparation),
                 cancellationToken);
             return FromRecord(stored, isReplay: false);
         }
@@ -362,7 +477,8 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             AccountingSourceDocumentAdmissionStatusV1.Refused =>
                 AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: false),
             AccountingSourceDocumentAdmissionStatusV1.Waiting =>
-                AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: true),
+                AccountingSourceDocumentAdmissionAnswerV1.Refused(record.ReasonCode, isReplay, retryable: true)
+                    with { Parked = record.HoldsRequest },
             _ => AccountingSourceDocumentAdmissionAnswerV1.Unavailable,
         };
 
@@ -377,6 +493,7 @@ public sealed class AccountingSourceDocumentAdmissionServiceV1(
             ["net"] = line.Net, ["vat"] = line.Vat, ["withholding"] = line.Withholding,
         };
         if (line.QuantityProof is { } proof) content.Add("quantityProof", proof);
+        if (line.ExpenseTypeId is { } expenseType) content.Add("expenseTypeId", expenseType);
         return content;
     }
 

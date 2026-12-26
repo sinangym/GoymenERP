@@ -2,7 +2,8 @@ namespace GoymenERP.Modules.Sales.Application.Contracts;
 
 /// <summary>
 /// Sales-declared read port answered by Logistics. It returns approved physical customer returns only;
-/// pending/rejected requests are not deducted. The owner filters by the server-resolved company and
+/// pending/rejected requests are not deducted. Approved goods sent back to the customer are not counted while the send-back
+/// stands; a line whose whole return was sent back is not answered. The owner filters by the server-resolved company and
 /// creates no stock, invoice, credit note or financial reversal while reading.
 /// </summary>
 public interface ISalesOrderCustomerReturnReadPortV1

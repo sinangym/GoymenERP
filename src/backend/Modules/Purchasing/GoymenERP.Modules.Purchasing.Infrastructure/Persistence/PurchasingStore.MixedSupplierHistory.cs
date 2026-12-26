@@ -75,7 +75,7 @@ public sealed partial class PurchasingStore
             if (!actions.ContainsKey(approved.ResultVersion) || approved.CompanyId != row.CompanyId || approved.OrderId != row.Id)
                 throw new InvalidOperationException(PurchaseOrder.ServiceMembershipUnavailable);
             actions[approved.ResultVersion] = order => order.RestoreRecordedServiceApproval(approved.ExpectedVersion,
-                approved.ResultVersion, approved.ActorId, approved.RecordedAtUtc);
+                approved.ResultVersion, approved.ActorId, approved.RecordedAtUtc, ApprovedChildren(approved));
         }
     }
 }

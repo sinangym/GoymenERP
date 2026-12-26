@@ -45,6 +45,13 @@ describe('ALS-D112/D115 supplier revision wire and pending attempt', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({ code: 'purchasing_supplier_revision_blocked' }, status)))
     expect(await sendSupplierRevision(attempt)).toEqual({ type: 'failed', status, code: 'purchasing_supplier_revision_blocked' })
   })
+  it('passes on which receipt waits, and no other text of the server', async () => {
+    const answer = { code: 'purchasing_supplier_revision_receipt_pending', detail: 'Onay bekleyen mal kabul: SENTETIK-1 etiketli, 9.5 kg.' }
+    vi.stubGlobal('fetch', vi.fn(async () => response(answer, 409)))
+    expect(await sendSupplierRevision(attempt)).toEqual({ type: 'failed', status: 409, ...answer })
+    vi.stubGlobal('fetch', vi.fn(async () => response({ ...answer, code: 'purchasing_version_conflict' }, 409)))
+    expect(await sendSupplierRevision(attempt)).toEqual({ type: 'failed', status: 409, code: 'purchasing_version_conflict' })
+  })
   it.each([500, 503, 204])('keeps ambiguous status %s unknown', async status => {
     vi.stubGlobal('fetch', vi.fn(async () => status === 204 ? new Response(null, { status }) : response({}, status)))
     expect(await sendSupplierRevision(attempt)).toEqual({ type: 'unknown' })

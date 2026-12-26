@@ -199,7 +199,7 @@ public sealed class PartyLedgerReadService(
 
         if (disclosure != AmountDisclosure.Visible || !visibleSummary)
         {
-            return Found(context, summary.Balance, disclosure, [], PartyTryEquivalentV1.Withheld(rates.RateDay));
+            return Found(context, summary.Balance, disclosure, [], PartyTryEquivalentV1.Withheld(rates.RateDay), [], false);
         }
 
         var tryEquivalent = BalanceEquivalent(summary.Balance, rates);
@@ -234,15 +234,38 @@ public sealed class PartyLedgerReadService(
                 new MoneyText(original.Text, row.CurrencyId), new MoneyText(outstanding.Text, row.CurrencyId)));
         }
 
-        return Found(context, summary.Balance, disclosure, items, tryEquivalent);
+        // FNS-D241: the recorded cash receipts still waiting for the second person, apart from the balance they are in.
+        var pendingRows = await dbContext.ReceiptDrafts.AsNoTracking()
+            .Where(row => row.PartyId == partyId && row.CompanyAccountId == accountId && row.Stage == ReceiptStages.Recorded
+                && row.TreasuryKind == TreasuryKinds.Cash && row.ApprovalStatus == ReceiptApprovalStatuses.Pending)
+            .OrderBy(row => row.OccurredOn).ThenBy(row => row.RecordedAtUtc).ThenBy(row => row.Id)
+            .Take(PartyAccountReadRules.MaximumAccountOpenItems + 1)
+            .Select(row => new { row.Id, row.DocumentNumber, row.OccurredOn, row.AmountText, row.CurrencyId })
+            .ToListAsync(cancellationToken);
+        // inceleme-d: more waiting receipts than one list shows never hide the account; the list says it is cut.
+        var truncated = pendingRows.Count > PartyAccountReadRules.MaximumAccountOpenItems;
+        var pending = new List<PartyAccountPendingReceiptV1>(pendingRows.Count);
+        foreach (var row in pendingRows.Take(PartyAccountReadRules.MaximumAccountOpenItems))
+        {
+            if (!FinanceExactDecimalText.TryParseNonNegative(row.AmountText, out var amountText))
+            {
+                return Refused(PartyAccountReadOutcome.Unavailable);
+            }
+
+            pending.Add(new PartyAccountPendingReceiptV1(row.Id, row.DocumentNumber, row.OccurredOn,
+                new MoneyText(amountText.Text, row.CurrencyId)));
+        }
+
+        return Found(context, summary.Balance, disclosure, items, tryEquivalent, pending, truncated);
     }
 
     private static readonly FinanceExactDecimalText Zero = new FinanceExactDecimalText(0, 0);
 
     private static PartyAccountReadResultV1 Found(FinanceContext context, PartyBalanceView balance,
-        AmountDisclosure disclosure, IReadOnlyList<PartyAccountOpenItemV1> items, PartyTryEquivalentV1 tryEquivalent) =>
+        AmountDisclosure disclosure, IReadOnlyList<PartyAccountOpenItemV1> items, PartyTryEquivalentV1 tryEquivalent,
+        IReadOnlyList<PartyAccountPendingReceiptV1> pending, bool truncated) =>
         new PartyAccountReadResultV1(PartyAccountReadOutcome.Found, new PartyAccountViewV1(context.CompanyId, balance.PartyId,
-            balance.CompanyAccountId, balance.Currencies, disclosure, items, tryEquivalent));
+            balance.CompanyAccountId, balance.Currencies, disclosure, items, tryEquivalent, pending, truncated));
 
     /// <summary>FNS-D157: the currency's one net figure, exact; the larger side minus the smaller, never negative.</summary>
     private static PartyAccountNetV1 Net(FinanceExactDecimalText receivable, FinanceExactDecimalText payable, Guid currencyId)

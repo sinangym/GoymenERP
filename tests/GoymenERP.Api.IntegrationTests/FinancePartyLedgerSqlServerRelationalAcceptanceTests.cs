@@ -27,7 +27,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// The first-release party ledger (cari hesap ekstresi) against a REAL SQL Server. The facts are written by the real
 /// receipt, reversal, portfolio and allocation services (a Record replayed, a reversal approved by another actor, a
 /// cheque collected and distributed by F-03), plus an admitted open item and a recorded payment's outgoing event; the
-/// ledger's own company-filtered EF queries (the date range, the UTC admission window, the reversal and collection
+/// ledger's own company-filtered EF queries (the date range, the business-day admission window, the reversal and collection
 /// links) run in SQL. Owner ports, the open period and the service-level permissions are SENTETIK test inputs; the
 /// HTTP case goes through the real host and the real permission port (which needs the two
 /// <c>finance.party-ledger.*</c> names registered centrally) with synthetic roles in this test's own database.
@@ -75,7 +75,8 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
             ],
             tl.Entries.Select(entry => (entry.Kind, entry.Amount.Money!.Amount, entry.RunningBalance.Side!.Value,
                 entry.RunningBalance.Amount.Money!.Amount, entry.SourceId)).ToArray());
-        Assert.Equal(new DateOnly(2026, 9, 10), tl.Entries[0].OccurredOn);
+        // Admitted 10 September 23.30 UTC = 11 September 02.30 in Istanbul.
+        Assert.Equal(new DateOnly(2026, 9, 11), tl.Entries[0].OccurredOn);
         Assert.Equal(story.Receipt, tl.Entries[2].ReversesSourceId);
         Assert.Equal(story.Instrument, tl.Entries[4].InstrumentId);
         Assert.Equal(("1450.00", "1600.00", PartyLedgerBalanceSide.Credit, "150.00"), (tl.DebitTotal.Money!.Amount,
@@ -105,6 +106,13 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
                 only.Entries.Select(entry => entry.Kind));
             Assert.Equal((PartyLedgerBalanceSide.Debit, "450.00"),
                 (only.ClosingBalance.Side!.Value, only.ClosingBalance.Amount.Money!.Amount));
+
+            // The admission window is the business day in SQL too: the item is in the 11th's range, not in the 10th's.
+            async Task<PartyLedgerView> DayAsync(int day) => (await again.Service.ReadAuthorizedAsync(again.Context,
+                new PartyLedgerRequest(Party, Account, new DateOnly(2026, 9, day), new DateOnly(2026, 9, day)),
+                CancellationToken.None)).Ledger!;
+            Assert.Empty((await DayAsync(10)).Currencies);
+            Assert.Equal(story.OpenItem, Assert.Single(Assert.Single((await DayAsync(11)).Currencies).Entries).SourceId);
         }
 
         // Company B reads only its own fact for the same ids, never company A's.
@@ -362,17 +370,18 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
             return run;
         }
 
-        public Scope<IPartyLedgerService> Ledger(Guid company, IFinancePermissionPort? permissions = null)
+        public Scope<IPartyLedgerService> Ledger(Guid company, IFinancePermissionPort? permissions = null,
+            IFinanceTryRateSourceV1? rates = null)
         {
             var (dbContext, companyContext, _) = Tracked(company);
             var service = new PartyLedgerService(dbContext, companyContext, new FixedCurrentUser("SENTETIK-reader", company),
-                permissions ?? new SyntheticPermissions());
+                permissions ?? new SyntheticPermissions(), rates);
             return new Scope<IPartyLedgerService>(dbContext, service,
                 new FinanceContext(company, "SENTETIK-reader", $"ledger-{Guid.NewGuid():N}", null));
         }
 
         /// <summary>
-        /// Company A, party account (Party, Account): an admitted open item (UTC 2026-09-10 23:30, 1000.00); a receipt
+        /// Company A, party account (Party, Account): an admitted open item (2026-09-10 23:30 UTC, business day 2026-09-11, 1000.00); a receipt
         /// recorded 09-15 (400.00) and its Record replayed; a draft never recorded; its reversal dated 09-20 approved by
         /// another actor; a recorded payment's outgoing event 09-22 (50.00); a cheque collected 09-25 (1200.00) and
         /// distributed to the open item; a USD receipt 09-12 (75.50); another party's receipt. Company B: its own
@@ -506,7 +515,7 @@ public sealed partial class FinancePartyLedgerSqlServerRelationalAcceptanceTests
             await command.ExecuteNonQueryAsync();
         }
 
-        private async Task<Guid> RecordReceiptAsync(Guid company, Guid party, Guid account, Guid bank, Guid currency,
+        public async Task<Guid> RecordReceiptAsync(Guid company, Guid party, Guid account, Guid bank, Guid currency,
             string amount, DateOnly occurredOn, bool replay = false)
         {
             await using var clerk = Receipts(company, party, account, "SENTETIK-clerk");

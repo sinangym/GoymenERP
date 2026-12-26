@@ -167,6 +167,18 @@ public sealed class AccountingSalesInvoiceFinalizedInboxConsumerV1Tests
     }
 
     [Fact]
+    public async Task A_waiting_invoice_that_Accounting_holds_completes_its_delivery()
+    {
+        var port = new SyntheticPort(AccountingSourceDocumentAdmissionAnswerV1.Refused(
+            AccountingSourceDocumentAdmissionReasonsV1.MappingPending, retryable: true) with { Parked = true });
+
+        await new AccountingSalesInvoiceFinalizedInboxConsumer(port, new FixedCompany(CompanyA))
+            .HandleAsync(Event(TlPayload()), CancellationToken.None);
+
+        Assert.Single(port.Requests);
+    }
+
+    [Fact]
     public async Task Unavailable_a_waiting_mapping_and_a_missing_authority_are_retried_with_the_same_key()
     {
         var company = new FixedCompany(CompanyA);

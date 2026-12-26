@@ -5,7 +5,7 @@ using GoymenERP.Modules.Purchasing.Application.Contracts;
 
 namespace GoymenERP.Purchasing.UnitTests;
 
-public sealed class PurchasingOrderReadServiceV1Tests
+public sealed partial class PurchasingOrderReadServiceV1Tests
 {
     private static readonly Guid Company = Guid.Parse("10000000-0000-0000-0000-000000000001");
     private static readonly Guid SupplierA = Guid.Parse("76000000-0000-0000-0000-000000000001");
@@ -114,9 +114,13 @@ public sealed class PurchasingOrderReadServiceV1Tests
         public TestCompanyContext CompanyContext { get; } = new(Company);
         public TestCurrentUser User { get; } = new("purchasing-reader", new HashSet<Guid> { Company });
         public TestAuthority Authority { get; } = new();
+        public StubAwaitingReceipts AwaitingReceipts { get; } = new();
+        public StubProductDisplays? ProductDisplays { get; set; } = new();
         public PurchasingOrderReadServiceV1 Service => new(
             owner,
             displays,
+            AwaitingReceipts,
+            ProductDisplays,
             CompanyContext,
             User,
             Authority,

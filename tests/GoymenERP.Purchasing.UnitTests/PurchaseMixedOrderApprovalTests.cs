@@ -206,6 +206,211 @@ public sealed class PurchaseMixedOrderApprovalTests
         Assert.Equal(new[] { 1m, 3m }, line.DeliverySchedule.Select(x => x.Quantity.Value));
     }
 
+    private static readonly PurchaseOrderLineApprovalLimits Limits = new(1_000m, 5_000m);
+
+    [Fact]
+    public void The_rate_question_counts_the_lines_of_a_bound_service_order_and_is_not_answered_without_them()
+    {
+        var f = Fixture(); Bind(f); var order = f.Parent.Order;
+        Assert.Throws<PurchasingRuleException>(() => order.RateMovesExpenseLine());
+        order.BindServiceOrderLines([f.Service]);
+        Assert.True(order.RateMovesExpenseLine());
+        order.BindServiceOrderLines([f.Service with { Lines = [.. f.Service.Lines.Select(line => line with { Rejected = true })] }]);
+        Assert.False(order.RateMovesExpenseLine());
+    }
+
+    /// <summary>AG-031 part 5: the last line decision leaves the order to its own approval, which drops the refused service line.</summary>
+    [Fact]
+    public void The_lines_of_a_bound_service_order_are_decided_one_by_one_and_the_orders_approval_drops_the_refused_one()
+    {
+        var f = Fixture(); Bind(f); var order = f.Parent.Order; var (kept, refused) = (f.Service.Lines[0].LineId, f.Service.Lines[1].LineId);
+        Assert.Throws<PurchasingRuleException>(() => Classify(f, kept)); // The service order has not been read.
+        order.BindServiceOrderLines([f.Service]);
+        Classify(f, kept); Classify(f, refused);
+        Decide(f, order.Lines[0].Id, true); Decide(f, kept, true);
+        Assert.False(order.AreLinesDecided(Limits, order.Money!.CurrencyId));
+        Assert.Equal(PurchasingRuleCodes.OrderSameActor, Assert.Throws<PurchasingRuleException>(() => Decide(f, refused, true, ParentMaker)).Code);
+        Assert.Equal(PurchaseOrderLineDecisionOutcome.Waiting, Decide(f, refused, false));
+        Assert.Equal(PurchaseOrderStatus.Draft, order.Status);
+        Assert.True(order.AreLinesDecided(Limits, order.Money.CurrencyId));
+        Assert.Equal([refused], order.RejectedServiceLineIds(f.Service));
+        // Its preparer does not complete it either.
+        Assert.Equal(PurchasingRuleCodes.OrderSameActor, Assert.Throws<PurchasingRuleException>(() => Complete(f, ParentMaker)).Code);
+
+        var child = Assert.Single(Complete(f));
+
+        Assert.Equal((PurchaseOrderStatus.Approved, PurchaseServiceOrderStatus.Approved, false), (order.Status, child.Status, child.IsDropped));
+        Assert.Equal([false, true], child.Lines.Select(line => line.Rejected));
+        Assert.Equal(PurchaseServiceOrder.StateConflict, Assert.Throws<PurchaseServiceOrderException>(() => PurchaseServiceOrder.Accept(child, child.Version,
+            Guid.NewGuid(), refused, 1m, child.BusinessDate, "SENTETIK-receiver", "SENTETIK", Now)).Code);
+        Assert.Single(PurchaseServiceOrder.Accept(child, child.Version, Guid.NewGuid(), kept, 1m, child.BusinessDate, "SENTETIK-receiver", "SENTETIK", Now).Acceptances);
+    }
+
+    [Fact]
+    public void One_refused_line_of_an_own_material_subcontract_drops_the_whole_document()
+    {
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order; order.BindServiceOrderLines([f.Service]);
+        foreach (var line in f.Service.Lines) Classify(f, line.LineId);
+        Decide(f, order.Lines[0].Id, true); Decide(f, f.Service.Lines[1].LineId, true);
+        Assert.All(order.ApprovalLines().Where(line => line.Service is not null), line => Assert.True(order.RefusalDropsWholeDocument(line)));
+
+        Decide(f, f.Service.Lines[0].LineId, false);
+
+        Assert.True(order.AreLinesDecided(Limits, order.Money!.CurrencyId));
+        Assert.True(order.LineDecisions[^1].Service!.WholeDocument);
+        var child = Assert.Single(Complete(f));
+        Assert.True(child.IsDropped);
+        Assert.False(child.IsOpen);
+        Assert.Equal(PurchaseOrderStatus.Approved, order.Status);
+    }
+
+    [Fact]
+    public void An_edited_service_order_is_decided_again_and_an_order_with_no_approved_line_returns_to_its_preparer()
+    {
+        var f = Fixture(); Bind(f); var order = f.Parent.Order; order.BindServiceOrderLines([f.Service]);
+        foreach (var line in f.Service.Lines) Classify(f, line.LineId);
+        Decide(f, order.Lines[0].Id, false);
+        foreach (var line in f.Service.Lines) if (line != f.Service.Lines[^1]) Decide(f, line.LineId, false);
+        // The approver saw version 1: the lines of version 2 wait again.
+        order.BindServiceOrderLines([f.Service with { Version = 2 }]);
+        Assert.Equal(PurchaseOrderLineApprovalStep.Owner, order.NextLineApprovalStep(f.Service.Lines[0].LineId, Limits, order.Money!.CurrencyId));
+        order.BindServiceOrderLines([f.Service]);
+
+        Assert.Equal(PurchaseOrderLineDecisionOutcome.OrderRejected, Decide(f, f.Service.Lines[^1].LineId, false));
+
+        Assert.Equal((PurchaseOrderStatus.Draft, Checker), (order.Status, order.Rejection!.RejectedBy));
+        Assert.False(order.AreLinesDecided(Limits, order.Money.CurrencyId));
+    }
+
+    /// <summary>AG-031 review: nobody decides a line of a service order they prepared or revised, not even after another person's revision.</summary>
+    [Fact]
+    public void Who_prepared_or_revised_the_bound_service_order_never_decides_its_lines()
+    {
+        const string oldMaker = "SENTETIK-old-maker", taxEditor = "SENTETIK-tax-editor";
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order; var line = f.Service.Lines[0].LineId;
+        var first = f.Service with { PreparedBy = oldMaker };
+        var taxed = f.Service with { Lines = [.. f.Service.Lines.Select(item => item with { Tax = item.Tax! with { Change = new("1", null, null, taxEditor, "SENTETIK", Now) } })] };
+        order.BindServiceOrderLines([f.Service], [first, taxed]);
+        Classify(f, line);
+        foreach (var author in new[] { ServiceMaker, oldMaker, taxEditor, ParentMaker })
+        foreach (var approved in new[] { true, false })
+            Assert.Equal(PurchasingRuleCodes.OrderSameActor, Assert.Throws<PurchasingRuleException>(() => Decide(f, line, approved, author)).Code);
+        Assert.Empty(order.LineDecisions);
+
+        // Their document is not the order's goods line.
+        Decide(f, order.Lines[0].Id, true, ServiceMaker);
+        Decide(f, line, true);
+        Assert.Equal(ServiceMaker, order.LineDecisions[^1].Service!.PreparedBy);
+    }
+
+    /// <summary>ALS-D165: A changes the supplier, B enters the service line's new price. B decides neither that line nor the order.</summary>
+    [Fact]
+    public void Who_prices_a_service_line_after_a_supplier_change_decides_neither_the_line_nor_the_order()
+    {
+        const string pricer = "SENTETIK-pricer";
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order;
+        var (changed, other) = (f.Service.Lines[0].LineId, f.Service.Lines[1].LineId);
+        var revised = f.Service with { SupplierRevisionOrigin = new(order.Id, 5, new string('A', 64)),
+            Lines = [.. f.Service.Lines.Select(line => line with { UnitPrice = null })] };
+        var priced = PurchaseServiceOrder.SetSupplierRevisionPrices(revised, revised.Version, new Dictionary<Guid, decimal> { [changed] = 7m }, pricer, "SENTETIK", Now);
+        priced = PurchaseServiceOrder.SetSupplierRevisionPrices(priced, priced.Version, new Dictionary<Guid, decimal> { [other] = 8m }, ServiceMaker, "SENTETIK", Now);
+        order.BindServiceOrderLines([priced], [f.Service]);
+        Classify(f, changed); Classify(f, other);
+
+        foreach (var approved in new[] { true, false })
+            Assert.Equal(PurchasingRuleCodes.OrderSameActor, Assert.Throws<PurchasingRuleException>(() => Decide(f, changed, approved, pricer)).Code);
+        Assert.Equal(PurchasingRuleCodes.OrderSameActor, Assert.Throws<PurchasingRuleException>(() => order.RequireNotOneOfItsAuthors(pricer)).Code);
+        Assert.Empty(order.LineDecisions);
+        order.RequireNotOneOfItsAuthors(Checker);
+        // The line somebody else priced is not theirs, and an independent person decides this one.
+        Decide(f, other, true, pricer);
+        Decide(f, changed, true);
+    }
+
+    /// <summary>ALS-D165: a new price of one service line leaves its sibling's approval; anything else about the document does not.</summary>
+    [Fact]
+    public void A_service_lines_approval_outlives_only_the_price_changes_of_its_siblings()
+    {
+        const string pricer = "SENTETIK-pricer";
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order; order.BindServiceOrderLines([f.Service]);
+        var (kept, changed) = (f.Service.Lines[0], f.Service.Lines[1]);
+        Classify(f, kept.LineId); Classify(f, changed.LineId);
+        Decide(f, kept.LineId, true); Decide(f, changed.LineId, true);
+        var priced = Next(f.Service, changed with { UnitPrice = changed.UnitPrice + 1m, PricedBy = pricer });
+        var back = Next(priced, changed);
+
+        Assert.Equal((1, 0), Bound(priced, f.Service));
+        Assert.Contains(pricer, order.AuthorsOf(Line(changed)));
+        Assert.DoesNotContain(pricer, order.AuthorsOf(Line(kept)));
+        // The same amount again is a new price too, and a version nobody can read is not taken as unchanged.
+        Assert.Equal((1, 0), Bound(back, f.Service, priced));
+        Assert.Equal((0, 0), Bound(back, f.Service));
+        Assert.Equal((0, 0), Bound(Next(f.Service, changed with { Tax = changed.Tax! with { VatPercent = 1m } }), f.Service));
+        Assert.Equal((0, 0), Bound(Next(f.Service, changed with { Quantity = changed.Quantity + 1m }), f.Service));
+        Assert.Equal((0, 0), Bound(Next(f.Service, changed) with { ExpectedOutputs = [f.Service.ExpectedOutputs[0] with { ExpectedQuantityKg = 1m }] }, f.Service));
+        Assert.Equal((0, 0), Bound(Next(f.Service, changed) with { SupplierPartyId = Guid.NewGuid() }, f.Service));
+
+        static PurchaseServiceOrderState Next(PurchaseServiceOrderState before, PurchaseServiceLine line) => before with { Version = before.Version + 1,
+            Lines = [.. before.Lines.Select(item => item.LineId == line.LineId ? line : item)] };
+        PurchaseOrderApprovalLine Line(PurchaseServiceLine line) => order.FindApprovalLine(line.LineId)!;
+        (int Kept, int Changed) Bound(PurchaseServiceOrderState now, params PurchaseServiceOrderState[] history)
+        {
+            order.BindServiceOrderLines([now], history);
+            return (order.DecisionsOn(Line(kept)).Length, order.DecisionsOn(Line(changed)).Length);
+        }
+    }
+
+    /// <summary>ALS-D158: goods may already be out with a service that was approved once or accepted in part, so no refusal drops it.</summary>
+    [Theory]
+    [InlineData("approved")]
+    [InlineData("reopened by a price revision")]
+    [InlineData("reopened by a tax revision")]
+    [InlineData("accepted in part")]
+    public void A_service_that_was_approved_once_or_started_is_not_dropped_by_a_refusal(string state)
+    {
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order; var line = f.Service.Lines[0];
+        var (now, history) = state switch
+        {
+            "approved" => (f.Service with { Status = PurchaseServiceOrderStatus.Approved, ApprovedBy = Checker }, (PurchaseServiceOrderState[])[]),
+            "reopened by a price revision" => (f.Service with { PriceRevision = 1 }, []),
+            "reopened by a tax revision" => (f.Service with { Version = 3 }, [f.Service with { Version = 2, Status = PurchaseServiceOrderStatus.Approved, ApprovedBy = Checker }]),
+            _ => (f.Service with { Version = 3, Lines = [line with { AcceptedQuantity = 1m }, f.Service.Lines[1]],
+                Acceptances = [new(Guid.NewGuid(), line.LineId, 1m, f.Service.BusinessDate, "SENTETIK-receiver", "SENTETIK", Now, 3)] }, []),
+        };
+        order.BindServiceOrderLines([now], history);
+        Classify(f, line.LineId);
+
+        Assert.Equal(PurchasingRuleCodes.LineServiceStarted, Assert.Throws<PurchasingRuleException>(() => Decide(f, line.LineId, false)).Code);
+
+        Assert.Empty(order.LineDecisions);
+        Decide(f, line.LineId, true);
+    }
+
+    /// <summary>ALS-D158: the refusal decides the undecided sibling too, and the sibling is in no limit total any more.</summary>
+    [Fact]
+    public void Refusing_a_subcontract_line_whose_sibling_still_waits_drops_both_and_can_return_the_order()
+    {
+        var f = Fixture(subcontract: true); Bind(f); var order = f.Parent.Order; order.BindServiceOrderLines([f.Service]);
+        var (refused, waiting) = (f.Service.Lines[0].LineId, f.Service.Lines[1].LineId);
+        Classify(f, refused); Classify(f, waiting);
+        Assert.Equal(16m, order.LineApprovalAmount(PurchaseOrderLineApprovalKind.Department, order.Money!.CurrencyId));
+        Decide(f, order.Lines[0].Id, false);
+
+        Assert.Equal(PurchaseOrderLineDecisionOutcome.OrderRejected, Decide(f, refused, false));
+
+        Assert.Equal(0m, order.LineApprovalAmount(PurchaseOrderLineApprovalKind.Department, order.Money.CurrencyId));
+        Assert.True(order.IsRejected(order.FindApprovalLine(waiting)!));
+        Assert.Equal(Checker, order.Rejection!.RejectedBy);
+    }
+
+    private static void Classify(MixedFixture f, Guid line) => f.Parent.Order.ClassifyLine(f.Parent.Order.Version, line,
+        PurchaseOrderLineApprovalKind.Department, Guid.NewGuid(), ParentMaker, Now);
+    private static PurchaseOrderLineDecisionOutcome Decide(MixedFixture f, Guid line, bool approved, string actor = Checker) => f.Parent.Order.DecideLine(
+        f.Parent.Order.Version, line, PurchaseOrderLineApprovalStep.Owner, approved, actor, approved ? null : "SENTETIK gerek yok", Now, Limits,
+        f.Service.Money.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>());
+    private static IReadOnlyList<PurchaseServiceOrderState> Complete(MixedFixture f, string actor = Checker) => f.Parent.Order.ApproveWithServiceOrders(
+        f.Parent.Order.Version, f.Parent.CompanyAccountId, [f.Service], actor, Now, f.Service.Money.CurrencyId, new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>());
+
     private sealed class UnconfiguredParticipant : IPurchaseMixedOrderApprovalParticipantV1 { }
     private static PurchaseOrderServiceSelection Selection(PurchaseServiceOrderState service) => new(service.OrderId, service.Version, service.Lines.Select(x => x.LineId).ToArray());
     private static void Bind(MixedFixture f, IReadOnlyList<PurchaseOrderServiceSelection>? selections = null) =>
@@ -214,16 +419,18 @@ public sealed class PurchaseMixedOrderApprovalTests
         f.Parent.Order.ApproveWithServiceOrders(3, f.Parent.CompanyAccountId, [f.Service], actor, Now, f.Service.Money.CurrencyId,
             new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms>());
     private sealed record MixedFixture(StoredPurchaseOrder Parent, PurchaseServiceOrderState Service);
-    private static MixedFixture Fixture()
+    private static MixedFixture Fixture(bool subcontract = false)
     {
         var company = Guid.NewGuid(); var supplier = Guid.NewGuid(); var account = Guid.NewGuid(); var currency = Guid.NewGuid();
         var money = PurchaseOrderMoney.Of(currency, "TRY", Guid.NewGuid(), 1, 2, 4);
         var parent = PurchaseOrder.Create(Guid.NewGuid(), company, supplier, money, Now, ParentMaker);
         parent.AddLine(1, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Quantity.Of(4m, QuantityUnit.Kilogram), Now);
-        PurchaseServiceLine Line() => new(Guid.NewGuid(), Guid.NewGuid(), 1, "SENTETIK service", Guid.NewGuid(), "kg", Guid.NewGuid(), 1, 3, 4m, 2m, 0m);
-        var service = PurchaseServiceOrder.Create(new(company, Guid.NewGuid(), 1, PurchaseServiceOrderKind.ServicePurchase,
+        PurchaseServiceLine Line() => new(Guid.NewGuid(), Guid.NewGuid(), 1, "SENTETIK service", Guid.NewGuid(), "kg", Guid.NewGuid(), 1, 3, 4m, 2m, 0m,
+            subcontract ? new(true, 20m, null, false, null, null, 1) : null);
+        var service = PurchaseServiceOrder.Create(new(company, Guid.NewGuid(), 1, subcontract ? PurchaseServiceOrderKind.OwnMaterialSubcontract : PurchaseServiceOrderKind.ServicePurchase,
             PurchaseServiceOrderStatus.Draft, supplier, account, "1", "1", new(2026, 11, 28), ServiceMaker, null, Now, Now,
-            new(currency, "TRY", money.ProfileId, 1, 2, 4), [Line(), Line()], [], [], [], "SENTETIK-SERVICE-1"));
+            new(currency, "TRY", money.ProfileId, 1, 2, 4), [Line(), Line()],
+            subcontract ? [new(Guid.NewGuid(), "1", Guid.NewGuid(), "1", 10m)] : [], subcontract ? [new(Guid.NewGuid(), "1", 9m)] : [], [], "SENTETIK-SERVICE-1"));
         return new(new(parent, account, service.BusinessDate, new Dictionary<Guid, string>()), service);
     }
 }

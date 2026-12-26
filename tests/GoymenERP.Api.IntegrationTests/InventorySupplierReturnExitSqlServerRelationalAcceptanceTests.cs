@@ -276,11 +276,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// and documents): a merge joins only labels of one lot, so a lineage of two receipts is built from one lot.
     /// </summary>
     private static async Task<InventoryGoodsReceiptRequestV1> ReceiveForSupplierReturnAsync(Run run, BlockState block, Guid? lotId = null,
-        int? pieces = null)
+        int? pieces = null, string? costClass = null)
     {
         var location = await run.LocationOfAsync(CompanyA);
         var seed = await SeedGoodsReceiptPurchaseOrderAsync(run);
-        var receipt = Receipt(seed, Guid.NewGuid(), "4", location) with { InitialBlock = block, PieceCount = pieces };
+        var receipt = Receipt(seed, Guid.NewGuid(), "4", location) with { InitialBlock = block, PieceCount = pieces, CostClass = costClass };
         if (lotId is { } lot) receipt = receipt with { LotId = lot };
         return await StageGoodsReceiptAndCommitAsync(run, seed, receipt, "4",
             $"supplier-return-receipt-{Guid.NewGuid():N}", $"supplier-return-receipt-{Guid.NewGuid():N}");

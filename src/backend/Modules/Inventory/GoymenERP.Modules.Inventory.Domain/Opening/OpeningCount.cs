@@ -12,7 +12,9 @@ namespace GoymenERP.Modules.Inventory.Domain.Opening;
 /// product's label also counts its pieces (adet, positive); null = the label does not track pieces (KLN-D119: decided at
 /// the label's first stock).
 /// </summary>
-public sealed record OpeningCountLine(Guid Id, MaterialLot Lot, MaterialLabel Label, Kilograms Quantity, PieceCount? Pieces = null);
+/// <param name="AccountClass">URT-D128: the accounting class the goods are averaged in; null when nobody chose one.</param>
+public sealed record OpeningCountLine(Guid Id, MaterialLot Lot, MaterialLabel Label, Kilograms Quantity, PieceCount? Pieces = null,
+    string? AccountClass = null);
 
 /// <summary>
 /// A company's opening stock as physically counted at one of its locations (INV-OPEN-1). The count

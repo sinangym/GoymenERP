@@ -8,6 +8,7 @@ using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Domain.Common;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
+using GoymenERP.Modules.Organization.Application.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ internal sealed class ManufacturingInventoryInputIssueHost(
     ICompanyContext companyContext,
     IErpAuthorityRevalidationService authority,
     ISettingsPrerequisiteProvider settings,
+    IOrganizationTransferDestinationSourceV1 places,
     Func<ManufacturingInventoryIssueStage, CancellationToken, Task>? observer = null,
     IInventoryLabelDetailsV1? labelDetails = null,
     IInventoryNegativeStockAttemptRecorderV1? negativeStockAttempts = null)
@@ -195,6 +197,11 @@ internal sealed class ManufacturingInventoryInputIssueHost(
                     ManufacturingCustomerOwnedInputGuardV1.RefusalCode);
             }
 
+            if (!inventoryResult.IsReplay)
+            {
+                await RequireInsideAsync(companyId, parentPosition.LocationId, cancellationToken);
+            }
+
             if (observer is not null)
             {
                 await observer(ManufacturingInventoryIssueStage.BeforeCommit, cancellationToken);
@@ -248,6 +255,35 @@ internal sealed class ManufacturingInventoryInputIssueHost(
             {
                 manufacturing.ChangeTracker.Clear();
             }
+        }
+    }
+
+    /// <summary>
+    /// URT-D126: an order of our own consumes only what came back to our own places and was accepted there with its document. The guard
+    /// above refuses goods another party holds; this refuses goods that lie in an outside warehouse whoever is written as the holder.
+    /// </summary>
+    private async Task RequireInsideAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken)
+    {
+        OrganizationTransferDestinationV1? place;
+        try
+        {
+            place = await places.ReadAsync(companyId, locationId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw InventoryManufacturingRealizationException.Refused(StatusCodes.Status503ServiceUnavailable,
+                InventoryManufacturingRealizationCodesV1.Unavailable, exception);
+        }
+
+        if (place is null || place.LocationId != locationId)
+        {
+            throw InventoryManufacturingRealizationException.Refused(StatusCodes.Status503ServiceUnavailable,
+                InventoryManufacturingRealizationCodesV1.Unavailable);
+        }
+
+        if (place.IsExternal)
+        {
+            throw new ManufacturingInventoryInputIssueHostException(ManufacturingCustomerOwnedInputGuardV1.RefusalCode);
         }
     }
 

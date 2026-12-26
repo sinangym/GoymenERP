@@ -8,7 +8,7 @@ import type {
   OfficialInvoicePendingDetail,
   OfficialInvoicePendingPage,
 } from './officialInvoiceImportApprovalContract'
-import { OfficialInvoiceTaxWarningList } from './OfficialInvoiceImportPanel'
+import { OfficialInvoiceDateMissingNote, OfficialInvoiceTaxWarningList } from './OfficialInvoiceImportPanel'
 import styles from './OfficialInvoiceImportApprovals.module.css'
 
 export interface OfficialInvoiceApprovalClient {
@@ -349,6 +349,7 @@ function OfficialInvoiceImportApprovalsPageState({ client, context,
               <td data-label="Vade">{row.dueOn ?? 'Yok'}</td>
             </tr>)}</tbody></table>
           </div>
+          <OfficialInvoiceDateMissingNote templateVersion={detail.preview.templateVersion} />
           <OfficialInvoiceTaxWarningList warnings={detail.preview.taxWarnings ?? []} />
           {detail.batch.uploadedBy === context.actorId ? <p role="status">Bu kaynağı siz yüklediniz; başka bir yetkili onaylamalı.</p> : null}
           {phase === 'unknown' ? <div role="status"><p>Sonuç bilinmiyor. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden gönderin. Böylece işlem iki kez kaydedilmez.</p>

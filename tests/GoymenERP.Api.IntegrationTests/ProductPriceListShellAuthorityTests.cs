@@ -52,7 +52,7 @@ public sealed class ProductPriceListShellAuthorityTests
         IShellCapabilityProvider[] providers = [new ProductShellCapabilityProvider(), provider];
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
-        Assert.Equal(8, registry.Registrations.Count(row => row.Owner == ProductShellCapabilityProvider.OwnerId));
+        Assert.Equal(10, registry.Registrations.Count(row => row.Owner == ProductShellCapabilityProvider.OwnerId));
         Assert.All(registry.Registrations.Where(row => row.Owner == ProductShellCapabilityProvider.OwnerId),
             row => Assert.NotNull(row.Declaration.GlobalProductOperation));
         Assert.Equal(new[] { "price-lists.create", "price-lists.detail", "price-lists.edit", "price-lists.list",
@@ -84,6 +84,6 @@ public sealed class ProductPriceListShellAuthorityTests
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal([ProductPriceListPermissionsV1.Read, ProductPriceListPermissionsV1.Publish], purpose.RequiredPermissions);
         Assert.Null(purpose.ParentCapabilityId); Assert.Null(purpose.GlobalProductOperation); Assert.True(purpose.ImplementationAvailable);
-        Assert.Equal(8, new ProductShellCapabilityProvider().GetDeclarations().Count);
+        Assert.Equal(10, new ProductShellCapabilityProvider().GetDeclarations().Count);
     }
 }

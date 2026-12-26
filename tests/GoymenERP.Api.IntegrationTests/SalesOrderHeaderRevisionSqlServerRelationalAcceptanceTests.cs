@@ -492,7 +492,8 @@ public sealed class SalesOrderHeaderRevisionSqlServerRelationalAcceptanceTests
         public static async Task<Run> StartAsync()
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            // Soru 11 fixture exception: these real-route facts store priceless synthetic orders (SalesPricelessSubmissionFixture).
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, SalesPricelessSubmissionFixture.Apply);
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

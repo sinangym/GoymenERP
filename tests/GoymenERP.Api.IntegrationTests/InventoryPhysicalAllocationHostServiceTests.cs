@@ -375,6 +375,22 @@ public sealed partial class InventoryPhysicalAllocationHostServiceTests
     }
 
     [Fact]
+    public async Task A_users_choice_of_a_different_product_reaches_the_writer_alone_and_never_beside_the_similar_flag()
+    {
+        // SAT-D564: absent means the ordinary create; the two flags together say two different things.
+        var (chosen, plain, both) = (Fixture(), Fixture(), Fixture());
+        await chosen.Service.CreateAsync(CreateRequest() with { ChoosesDifferentProduct = true }, Metadata(), CancellationToken.None);
+        await plain.Service.CreateAsync(CreateRequest(), Metadata(), CancellationToken.None);
+        var refused = await Assert.ThrowsAsync<InventoryPhysicalAllocationHostException>(() => both.Service.CreateAsync(
+            CreateRequest() with { ChoosesDifferentProduct = true, IsSubstitute = true }, Metadata(), CancellationToken.None));
+
+        Assert.Equal((true, false), (chosen.Writer.CreateRequest!.ChoosesDifferentProduct, chosen.Writer.CreateRequest.IsSubstitute));
+        Assert.False(plain.Writer.CreateRequest!.ChoosesDifferentProduct);
+        Assert.Equal((400, InventoryAllocationCodesV1.ValidationFailed), (refused.Status, refused.Code));
+        Assert.Null(both.Writer.CreateRequest);
+    }
+
+    [Fact]
     public async Task The_piece_count_of_a_create_and_a_change_reaches_the_writer_and_an_absent_one_stays_absent()
     {
         // KLN-D119 / SAT-D434 (AK-4b): the host only forwards the count; the stock owner decides whether the label needs it.

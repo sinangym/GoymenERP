@@ -139,6 +139,64 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Pending_stock_scrap_lists_a_kilogram_and_a_piece_request_each_in_its_own_unit_for_the_authorized_company_only()
+    {
+        await using var run = await Run.StartAsync();
+        var source = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-D05-SCRAP-KG", 100m);
+        // One product at one location is stocked in one unit, so the pieces lie at the second location.
+        var pieces = await NativeBaseReceiptAsync(run, "D05-PIECES", locationId: await TransferLocationAsync(run, CompanyA, 2));
+        var kilogramId = Guid.NewGuid();
+        var pieceId = Guid.NewGuid();
+        await using (var scope = run.Store(CompanyA))
+        {
+            await scope.Store.RecordStockScrapAsync(
+                new(kilogramId, source.LabelId, source.LabelVersion.ToString(), "6", At.AddHours(2), "D05 kg hurda"),
+                Metadata(run), static _ => Task.CompletedTask);
+        }
+        await using (var scope = run.Store(CompanyA))
+        {
+            await scope.Store.RecordBaseStockScrapAsync(
+                new RecordInventoryStockScrapV2(pieceId, pieces.Request.LabelId, pieces.Result.LabelVersion, "1",
+                    BaseReceiptTime.AddHours(1), "D05 adet hurda"),
+                Metadata(run), static _ => Task.CompletedTask);
+        }
+
+        await using var readScope = run.Store(CompanyA);
+        var approver = Guid.NewGuid().ToString("D");
+        var service = (IInventoryStockScrapPendingApprovalReadServiceV1)new InventoryPendingApprovalReadServiceV1(
+            readScope.Store, new PendingCompany(CompanyA), new PendingUser(approver, CompanyA), new PendingAuthority());
+        var before = await PendingReadEffects(run);
+
+        var page = await service.ListAsync(new(CompanyA, approver), null, default);
+
+        Assert.Equal(InventoryPendingApprovalReadOutcomeV1.Found, page.Outcome);
+        Assert.Equal(2, page.Resource!.Items.Count);
+        var kilogram = Assert.Single(page.Resource.Items, item => item.ScrapId == kilogramId);
+        Assert.Equal(("100", "6", "94", null), (kilogram.BookKg, kilogram.ScrapKg, kilogram.RemainingKg, kilogram.BaseQuantity));
+        var piece = Assert.Single(page.Resource.Items, item => item.ScrapId == pieceId);
+        Assert.Equal((null, null, null), (piece.BookKg, piece.ScrapKg, piece.RemainingKg));
+        Assert.Equal(("3", "1", "2"),
+            (piece.BaseQuantity!.BookQuantity, piece.BaseQuantity.ScrapQuantity, piece.BaseQuantity.RemainingQuantity));
+        Assert.Equal(await run.ScalarAsync<Guid>("SELECT UnitId FROM inventory.StockScraps WHERE Id=@id", ("@id", pieceId)), piece.BaseQuantity.UnitId);
+        Assert.Equal(piece, (await service.GetAsync(new(CompanyA, approver), pieceId, default)).Resource!.Item);
+
+        // Without the approve permission, and for another company, nothing is disclosed.
+        var denied = (IInventoryStockScrapPendingApprovalReadServiceV1)new InventoryPendingApprovalReadServiceV1(
+            readScope.Store, new PendingCompany(CompanyA), new PendingUser(approver, CompanyA), new PendingAuthority(granted: false));
+        Assert.Equal((InventoryPendingApprovalReadOutcomeV1.Denied, null), Answer(await denied.ListAsync(new(CompanyA, approver), null, default)));
+        Assert.Equal(InventoryPendingApprovalReadOutcomeV1.Denied, (await denied.GetAsync(new(CompanyA, approver), pieceId, default)).Outcome);
+        await using var foreignScope = run.Store(CompanyB);
+        var foreign = (IInventoryStockScrapPendingApprovalReadServiceV1)new InventoryPendingApprovalReadServiceV1(
+            foreignScope.Store, new PendingCompany(CompanyB), new PendingUser(approver, CompanyB), new PendingAuthority());
+        Assert.Empty((await foreign.ListAsync(new(CompanyB, approver), null, default)).Resource!.Items);
+        Assert.Equal(InventoryPendingApprovalReadOutcomeV1.NotFound, (await foreign.GetAsync(new(CompanyB, approver), pieceId, default)).Outcome);
+        Assert.Equal(before, await PendingReadEffects(run));
+
+        static (InventoryPendingApprovalReadOutcomeV1, InventoryStockScrapPendingApprovalPageV1?) Answer(
+            InventoryPendingApprovalReadResultV1<InventoryStockScrapPendingApprovalPageV1> result) => (result.Outcome, result.Resource);
+    }
+
+    [SqlServerFact]
     public async Task Real_pending_read_fails_closed_for_malformed_result_and_post_await_context_drift()
     {
         await using var run = await Run.StartAsync();
@@ -196,13 +254,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         public bool CanAccessCompany(Guid companyId) => AllowedCompanyIds.Contains(companyId);
     }
 
-    private sealed class PendingAuthority : IErpAuthorityRevalidationService
+    private sealed class PendingAuthority(bool granted = true) : IErpAuthorityRevalidationService
     {
         public Task<PermissionScope> RevalidatePermissionScopeAsync(
             string permission,
             Guid companyId,
             CancellationToken cancellationToken = default) => Task.FromResult(new PermissionScope(
-            true, true, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
+            granted, granted, new HashSet<string>(), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()));
     }
 
     private sealed class PendingReaderDecorator(IInventoryPendingApprovalReaderV1 inner)

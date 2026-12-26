@@ -54,6 +54,13 @@ export const ORDER_COST_TEXT = {
     'Maliyet yalnız sunucudaki maliyet hesaplayıcısından gelir. Hesaplanamadığında sıfır gösterilmez; neden yazılır.',
 } as const
 
+/** URT-D127: every production cost figure says what it holds. No labour, energy or subcontract service is in it, and no fixed rate stands in for them. */
+export const COST_SCOPE_TEXT = {
+  label: 'Maliyet kapsamı',
+  materialOnly: 'Yalnız malzeme maliyeti',
+  help: 'İşçilik, enerji, genel gider ve fason hizmet bedeli bu rakamlarda yoktur; kesin kâr hesabı için yeterli değildir.',
+} as const
+
 export const ORDER_COST_STATUS_TEXT: Record<OrderCostStatus, string> = {
   available: 'Maliyet hesaplandı',
   pending: 'Maliyet bekliyor — kesinleşmedi',

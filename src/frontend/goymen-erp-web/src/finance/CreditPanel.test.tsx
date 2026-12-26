@@ -52,6 +52,8 @@ const panel = (over: Record<string, unknown> = {}) => ({
   weightedCollateral: notShown('Unavailable', 'finance_collateral_type_rate_unavailable'),
   collateralUtilization: notShown('Unavailable', 'finance_collateral_utilization_source_unavailable'),
   documentaryRisk: available(),
+  workingTerms: { state: 'Available', terms: 'Credit', revision: '1', reasonCode: null },
+  pendingCashReceipts: available(),
   ...over,
 })
 
@@ -72,14 +74,15 @@ function install(handler: () => Response | Promise<Response>) {
   return calls
 }
 
-function renderPanel(links: { readonly limits?: boolean; readonly collaterals?: boolean } = {}) {
+function renderPanel(links: { readonly limits?: boolean; readonly collaterals?: boolean; readonly chooseTerms?: boolean } = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } })
   const router = createMemoryRouter([
     {
       path: '*',
       element: (
         <CreditPanel partyId={PARTY} companyAccountId={ACCOUNT} companyId={COMPANY} namespace="ns-test"
-          canOpenCreditLimits={links.limits ?? false} canOpenCollaterals={links.collaterals ?? false} />
+          canOpenCreditLimits={links.limits ?? false} canOpenCollaterals={links.collaterals ?? false}
+          canChooseWorkingTerms={links.chooseTerms ?? false} />
       ),
     },
   ])
@@ -124,6 +127,29 @@ describe('CreditPanel', () => {
     expect(screen.getByTestId('credit-panel-heldCollateral').textContent).toContain('1.000')
     expect(screen.getByTestId('credit-panel-documentaryRisk').textContent).toBe(T.zero)
     expect(screen.getByTestId('credit-panel-as-of').textContent).toContain('2026-11-15')
+  })
+
+  it('2A: shows the pending cash receipts on their own row as "not in the limit", as the server sent them', async () => {
+    install(() => json(panel({ pendingCashReceipts: available([TRY, '100000.00']) })))
+    renderPanel()
+
+    const pending = await screen.findByTestId('credit-panel-pendingCashReceipts')
+    expect(pending.getAttribute('data-figure-state')).toBe('Available')
+    expect(pending.textContent).toContain('100.000,00')
+    expect(pending.textContent).toContain(`; ${T.pendingNotCounted}`)
+    expect(screen.getByText('Onay bekleyen tahsilat')).toBeTruthy()
+    // The open receivables stay as the server answered them: nothing is added or subtracted on the screen.
+    expect(screen.getByTestId('credit-panel-openReceivables').textContent).toContain('1.500,00')
+  })
+
+  it('2A: no pending cash receipt is a recorded zero, and a withheld one discloses no amount', async () => {
+    install(() => json(panel({ pendingCashReceipts: notShown('Withheld', 'finance_pending_cash_receipts_withheld') })))
+    renderPanel()
+
+    const pending = await screen.findByTestId('credit-panel-pendingCashReceipts')
+    expect(pending.getAttribute('data-figure-state')).toBe('Withheld')
+    expect(pending.textContent).toContain(CREDIT_PANEL_REASON.finance_pending_cash_receipts_withheld)
+    expect(pending.textContent).not.toContain(T.pendingNotCounted)
   })
 
   it('says "hesaplanamadı" with the reason when the collateral cannot be computed, never a zero or a partial sum', async () => {
@@ -253,5 +279,29 @@ describe('CreditPanel', () => {
     await screen.findByTestId('credit-panel-figures')
     expect(screen.getByRole('link', { name: T.openCreditLimits }).getAttribute('href')).toBe(FINANCE_ROUTE.creditLimitsList)
     expect(screen.queryByRole('link', { name: T.openCollaterals })).toBeNull()
+  })
+
+  it('shows the working terms beside the limit and offers "Çalışma şeklini seç" only for NotSelected and an authorized person', async () => {
+    install(() => json(panel({ workingTerms: { state: 'Available', terms: 'NotSelected', revision: '0', reasonCode: null } })))
+    renderPanel({ chooseTerms: true })
+    const terms = await screen.findByTestId('credit-panel-workingTerms')
+    expect(terms.getAttribute('data-working-terms')).toBe('NotSelected')
+    expect(terms.textContent).toBe('Seçilmedi')
+    const shortcut = await screen.findByTestId('credit-panel-choose-working-terms')
+    expect(shortcut.getAttribute('href')).toBe(
+      `${FINANCE_ROUTE.creditLimitsList}?calismaSekliCari=${PARTY}&calismaSekliHesap=${ACCOUNT}`)
+    expect(shortcut.textContent).toBe(T.chooseWorkingTerms)
+  })
+
+  it('draws no shortcut without the authority or once the terms are chosen', async () => {
+    install(() => json(panel({ workingTerms: { state: 'Available', terms: 'NotSelected', revision: '0', reasonCode: null } })))
+    renderPanel({ chooseTerms: false })
+    expect((await screen.findByTestId('credit-panel-workingTerms')).textContent).toBe('Seçilmedi')
+    expect(screen.queryByTestId('credit-panel-choose-working-terms')).toBeNull()
+    cleanup()
+    install(() => json(panel({ workingTerms: { state: 'Available', terms: 'Cash', revision: '2', reasonCode: null } })))
+    renderPanel({ chooseTerms: true })
+    expect((await screen.findByTestId('credit-panel-workingTerms')).textContent).toBe('Peşin')
+    expect(screen.queryByTestId('credit-panel-choose-working-terms')).toBeNull()
   })
 })

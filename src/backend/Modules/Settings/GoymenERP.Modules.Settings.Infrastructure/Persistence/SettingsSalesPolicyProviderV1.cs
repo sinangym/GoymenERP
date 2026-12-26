@@ -2,6 +2,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Settings.Infrastructure.Persistence;
 
@@ -181,6 +182,48 @@ public sealed class SettingsSalesPolicyProviderV1 : ISettingsSalesPolicyProvider
             _ => throw new SettingsPrerequisiteException("settings_profile_invalid"),
         };
     }
+
+    /// <summary>
+    /// Peşin müşteri kuralı: the latest recorded cash shipment weighbridge difference cap
+    /// (TL) of the server-resolved company. No recorded version answers version 0 with amount "0" — never a permissive
+    /// default; no access is <c>settings_access_denied</c>; a store that cannot answer is <c>settings_provider_unavailable</c>.
+    /// </summary>
+    public async Task<SettingsCashShipmentWeighingDifferenceCapV1> GetCashShipmentWeighingDifferenceCapAsync(
+        CancellationToken cancellationToken)
+    {
+        RequireAccess(cancellationToken);
+        var companyId = _companyContext.CompanyId;
+
+        CashShipmentWeighingDifferenceCapVersionRow? latest;
+        try
+        {
+            latest = await _database.CashShipmentWeighingDifferenceCapVersions.AsNoTracking()
+                .OrderByDescending(row => row.Version).FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException and not SettingsPrerequisiteException)
+        {
+            throw new SettingsPrerequisiteException("settings_provider_unavailable");
+        }
+
+        if (latest is null)
+        {
+            return new SettingsCashShipmentWeighingDifferenceCapV1(companyId, SettingsCurrencyIdentitiesV1.TurkishLira, "0",
+                VatIncluded: true, 0, CapVersionText(0));
+        }
+
+        if (latest.CompanyId != companyId || latest.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira
+            || latest.CapAmount <= 0 || latest.CapAmountScale > SalesPolicyInputLimitsV1.AmountMaximumScale)
+        {
+            throw new SettingsPrerequisiteException("settings_profile_invalid");
+        }
+
+        return new SettingsCashShipmentWeighingDifferenceCapV1(companyId, latest.CurrencyId,
+            SalesPolicyTimelineV1.FormatAmount(latest.CapAmount, latest.CapAmountScale), VatIncluded: true, latest.Version,
+            CapVersionText(latest.Version));
+    }
+
+    private static string CapVersionText(long version) =>
+        CashShipmentWeighingDifferenceCapV1.PolicyKey + ":" + version.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>Cancelled → <see cref="OperationCanceledException"/>; no access → <c>settings_access_denied</c> (the catalog's order).</summary>
     private void RequireAccess(CancellationToken cancellationToken)

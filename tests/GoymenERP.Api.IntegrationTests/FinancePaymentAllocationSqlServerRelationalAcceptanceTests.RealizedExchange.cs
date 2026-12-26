@@ -99,10 +99,10 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 EconomicDate: economicDate);
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"fx-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"fx-admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);

@@ -25,6 +25,7 @@ const row = (patch: Record<string, unknown> = {}) => ({ proposalId: source, comp
     signedAmount: '600', moneyProfileId: source, moneyProfileVersion: 1, moneyScale: 2,
     classification: { classification: 1, accountId: cogs, origin: 'Product', productVersion: '1', classificationVersion: '1', mappingVersion: 1, invoiceLineRevision: 0 },
     counterAccount: { accountId: counter, code: '153', name: 'SENTETIK karşı hesap' },
+    stockAccount: { role: '153', basis: 'group-template', ruleId: null, ruleVersion: 4, accountVerified: false },
     accountPlanPackageId: source, accountPlanPackageVersion: 1, accountPlanCatalogVersion: 1, accountPlanSourceVersion: 'SENTETIK-plan',
     accountPlanSha256: 'b'.repeat(64), preparedBy: maker, preparedAtUtc: '2026-11-17T09:01:00Z', reason: 'SENTETIK gerçek kaynak' },
   approvedBy: null, approvedAtUtc: null, journalId: null, cancellationId: null, reversalProposal: null, ...patch })
@@ -52,6 +53,36 @@ describe('inventory cost human approval flow', () => {
     expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
     expect(fetch.mock.calls).toHaveLength(1)
   })
+  it.each([['mikroOwned', 'Resmî fişi Mikro\'da; ERP yalnız yönetim maliyetini gösterir'], ['ownerUnknown', 'Resmî defter sahibi tanımlı değil']])(
+    'says %s instead of a waiting state and offers neither preparation nor approval', async (mark, label) => {
+      for (const value of [row({ [mark]: true }), row({ [mark]: true, status: 'AwaitingPreparation', version: 1, preparation: null }), { ...stale(), [mark]: true }]) {
+        vi.stubGlobal('fetch', vi.fn(async () => json({ companyId: state.company, items: [value] })))
+        const view = mount(true, true); fireEvent.click(await screen.findByRole('button', { name: T.choose }))
+        expect(screen.getAllByText(label, { exact: false })).toHaveLength(2)
+        expect(screen.queryByText(/Hazırlık bekliyor/)).toBeNull()
+        for (const name of [T.prepare, T.approve, T.prepareRenewal]) expect(screen.queryByRole('button', { name })).toBeNull()
+        view.unmount()
+      }
+      for (const patch of [{ [mark]: false }, { mikroOwned: true, ownerUnknown: true }, { [mark]: true, status: 'Posted', version: 3,
+        approvedBy: state.actor, approvedAtUtc: '2026-11-17T09:02:00Z', journalId: counter }])
+        expect(decodeInventoryCost(row(patch), state.company, 1)).toBeNull()
+    })
+  it.each([['Trade', 'Ticari mal (153)', false], ['Production', 'Üretimde kullanılacak (150)', true], ['Mixed', 'Birden çok sınıf', true], ['toString', 'Sınıf tanınmadı, bekliyor', true]])(
+    'names the class %s of the goods and offers no preparation when no rule exists for it', async (costClass, label, waits) => {
+      const component = { ...row().component, invoiceLineId: null, invoiceLineNumber: null, locationId: counter, componentKey: `product-location:${source}:${counter}:${costClass}`, costClass }
+      const value = row({ kind: 2, status: 'AwaitingPreparation', version: 1, preparation: null, component })
+      const fetch = vi.fn(async () => json({ companyId: state.company, items: [value] })); vi.stubGlobal('fetch', fetch)
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
+      render(<MemoryRouter><QueryClientProvider client={client}><InventoryCostProposalsPage kind={2} canPrepare canApprove canProposeReversal={false} /></QueryClientProvider></MemoryRouter>)
+      fireEvent.click(await screen.findByRole('button', { name: T.choose }))
+      expect(screen.getByText(`${T.costClass}: ${label}`)).toBeTruthy()
+      expect(screen.queryByText(T.costClassWaits) !== null).toBe(waits)
+      // The preparation form is the only reader of the choices on this page.
+      await waitFor(() => expect(fetch.mock.calls).toHaveLength(waits ? 1 : 2))
+      for (const patch of [{ costClass: null }, { costClass: 'a:b' }, { costClass: undefined }]) {
+        expect(decodeInventoryCost({ ...value, component: { ...component, ...patch } }, state.company, 2)).toBeNull()
+      }
+    })
   const successorId = 'e0431000-0000-4000-8000-000000000900'
   const renewalRequest = { expectedVersion: 3, periodId: source, accountingDate: '2026-11-18', transactionDate: '2026-11-18', counterAccountId: counter, reason: 'SENTETIK güncel hazırlık' }
   const successor = () => row({ proposalId: successorId, version: 4, officialInvoiceNumber: 'SENTETIK-SUCCESSOR',
@@ -384,5 +415,22 @@ describe('inventory cost human approval flow', () => {
       approvedBy: originalActor, approvedAtUtc: '2026-11-17T09:02:00Z', journalId: source })))
     expect(screen.queryByText(T.done)).toBeNull(); expect(screen.queryByText(T.unknown)).toBeNull()
     expect(screen.queryByText('SENTETIK-OLD-CONTEXT')).toBeNull(); expect(writes).toBe(1)
+  })
+})
+describe('FNS-D265 General Manager hold', () => {
+  it('shows why the approval waits and keeps the prepared proposal and its amount', async () => {
+    let writes = 0
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { writes++; return json({ code: 'accounting_cost_correction_general_manager_pending' }, 422) }
+      return json({ companyId: state.company, items: [row()] })
+    }))
+    mount(); fireEvent.click(await screen.findByRole('button', { name: T.choose }))
+    fireEvent.click(await screen.findByRole('button', { name: T.approve }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Genel Müdür onayı gerekiyor')
+    expect(alert.textContent).toContain('fiş yazılmaz')
+    expect(alert.textContent).toContain('Öneri ve tutar korunur')
+    expect(writes).toBe(1); expect(screen.queryByText(T.done)).toBeNull(); expect(screen.queryByText(T.unknown)).toBeNull()
+    expect(screen.getAllByText('600').length).toBeGreaterThan(0)
   })
 })

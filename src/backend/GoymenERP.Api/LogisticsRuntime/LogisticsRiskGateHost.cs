@@ -1,3 +1,5 @@
+using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Application.Outbox;
 using GoymenERP.Modules.Logistics.Infrastructure.Outbox;
 using GoymenERP.Modules.Work.Infrastructure;
@@ -14,6 +16,8 @@ internal static class LogisticsRiskGateHost
     public static IServiceCollection AddLogisticsDefiniteShipmentOutbox(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<ILogisticsWeighingDifferencePolicyReadPortV1, SettingsWeighingDifferencePolicyAdapter>();
+        services.AddScoped<IInventoryShipmentWeigherReadPortV1, InventoryShipmentWeigherAdapter>();
         return services.AddWorkOutboxEventSource<LogisticsDefiniteShipmentOutboxEventSource>(
             LogisticsDefiniteShipmentOutboxV1.SourceName,
             new(LogisticsDefiniteShipmentOutboxV1.RecordedEventType, LogisticsDefiniteShipmentOutboxV1.Version),

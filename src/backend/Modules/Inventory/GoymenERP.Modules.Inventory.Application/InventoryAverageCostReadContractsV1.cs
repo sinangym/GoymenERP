@@ -51,11 +51,19 @@ public static class InventoryAverageCostUnreadableCodesV1
     public const string TransferSourceUnreadable = "transfer_source_unreadable";
     public const string LedgerStockMismatch = "uncosted_stock_on_hand";
     public const string ZeroCostReceipt = "zero_cost_receipt";
+    /// <summary>URT-D128: the stock is of several accounting classes, each with its own average. The label decides; no common average is given.</summary>
+    public const string CostClassUndecided = "cost_class_undecided";
+    /// <summary>
+    /// URT-D128: nobody chose the accounting class of the goods. They are averaged for the stock's own bookkeeping, but that average is not a
+    /// cost to count a profit with.
+    /// </summary>
+    public const string CostClassNotChosen = "cost_class_not_chosen";
 
     public static IReadOnlyList<string> All { get; } =
     [
         NegativeStock, UnitConversion, ForeignCurrency, LandedOrAdditionalCost, Return, ProductionSource,
-        TransferSourceUnreadable, LedgerStockMismatch, ZeroCostReceipt,
+        TransferSourceUnreadable, LedgerStockMismatch, ZeroCostReceipt, CostClassUndecided,
+        CostClassNotChosen,
     ];
 }
 

@@ -20,9 +20,10 @@ internal sealed partial class AccountingSourceVoucherWorkInboxSourceV1 : IWorkAp
             throw new InvalidOperationException("Source voucher decision facts unavailable.");
         if(item.Excludes(context.UserId))throw new UnauthorizedAccessException();
         var v=detail.Voucher;
-        return new(context.CompanyId,item,v.Version.ToString(CultureInfo.InvariantCulture),!detail.SourceCancelled&&v.Status is "AwaitingApproval" or "PeriodWaiting")
+        var held=await GoymenERP.Modules.Accounting.Application.Contracts.AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners,context.CompanyId,v.DocumentKind,v.DocumentDate,token) is not null;await Fence(token);
+        return new(context.CompanyId,item,v.Version.ToString(CultureInfo.InvariantCulture),!held&&(!detail.SourceCancelled&&v.Status is "AwaitingApproval" or "PeriodWaiting"))
         {SourceVoucherProof=new(context.CompanyId,itemId,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,detail.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,
-            v.PartyId,v.DocumentCurrencyId,v.Status,detail.SourceCancelled,detail.PeriodOpen,detail.SourceFactsDigest,detail.PreviewDigest,v.OfficialInvoiceNo)};
+            v.PartyId,v.DocumentCurrencyId,v.Status,detail.SourceCancelled,detail.PeriodOpen,detail.SourceFactsDigest,detail.PreviewDigest,v.OfficialInvoiceNo,v.EmployeeId)};
         async Task Fence(CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();if(context.GrantScope is not null)throw new UnauthorizedAccessException();

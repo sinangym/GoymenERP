@@ -32,7 +32,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// physical Inventory receipt. The test uses no synthetic Product provider and proves the receipt replay
 /// through fresh public reads and the stored single-effect rows.
 /// </summary>
-public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcceptanceTests
+public sealed partial class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcceptanceTests
 {
     private static readonly Guid ActorId = Guid.Parse("20000000-0000-0000-0000-000000000003");
     private static readonly Guid ActorExternalId = Guid.Parse("21000000-0000-0000-0000-000000000003");
@@ -168,7 +168,7 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
                 new CreatePurchaseOrderRequest(supplierPartyId, supplierAccountId,
                     approvedPurchaseRequest.Detail.Request.Id, effectiveOn,
                     [new(orderLineId, active.Card.Product.Id, active.Card.Product.Version,
-                        SettingsUnitIdentitiesV1.Kilogram, "10", requestLineId)]),
+                        SettingsUnitIdentitiesV1.Kilogram, "10", requestLineId, PriceLater: true)]),
                 "purchase-genuine-order-create");
             Assert.Equal(HttpStatusCode.Created, createdOrder.StatusCode);
             var order = (await createdOrder.Content.ReadFromJsonAsync<PurchaseOrderResponse>())!;
@@ -184,6 +184,24 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
             var approved = (await approvedOrder.Content.ReadFromJsonAsync<PurchaseOrderResponse>())!;
             Assert.Equal("Approved", approved.Detail.Order.Status);
             var approvedLine = Assert.Single(approved.Detail.Lines);
+
+            // AG-010: the request line is fully ordered; another company does not learn that the request exists.
+            var sourcingPath = $"/api/v1/purchasing/requests/{purchaseRequest.Detail.Request.Id:D}/sourcing";
+            using (var sourcingResponse = await companyA.GetAsync(sourcingPath))
+            {
+                Assert.Equal(HttpStatusCode.OK, sourcingResponse.StatusCode);
+                var sourced = Assert.Single((await sourcingResponse.Content.ReadFromJsonAsync<PurchaseRequestSourcingViewV1>())!.Lines);
+                Assert.Equal((requestLineId, "10", "10", "0", "0"),
+                    (sourced.LineId, sourced.RequestedQuantity, sourced.OrderedQuantity, sourced.DraftQuantity, sourced.RemainingQuantity));
+                Assert.Equal(approved.Detail.Order.Id, Assert.Single(sourced.Orders).OrderId);
+                // UX (23 Dec 2026): the real Product owner names the line's product and answers today's purchasable version.
+                Assert.Equal((active.Card.Product.Code, active.Card.Product.Name), (sourced.ProductCode, sourced.ProductName));
+                Assert.Equal((active.Card.Product.Version, (string?)null), (sourced.PurchasableProductVersion, sourced.ProductUnavailableReason));
+            }
+            using (var refusedQuery = await companyA.GetAsync(sourcingPath + "?x=1"))
+                Assert.Equal(HttpStatusCode.BadRequest, refusedQuery.StatusCode);
+            using (var foreignSourcing = await companyB.GetAsync(sourcingPath))
+                Assert.Contains(foreignSourcing.StatusCode, new[] { HttpStatusCode.NotFound, HttpStatusCode.Forbidden });
 
             using var optionsResponse = await companyA.GetAsync(
                 $"/api/v1/purchasing/orders/{approved.Detail.Order.Id:D}/lines/{approvedLine.LineId:D}/goods-receipt-options");
@@ -203,6 +221,14 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
                 "HEAT-GENUINE-1", "COIL-GENUINE-1", Guid.NewGuid(),
                 new DateTimeOffset(2026, 10, 7, 9, 0, 0, TimeSpan.Zero));
             var receiptPath = $"/api/v1/purchasing/orders/{approved.Detail.Order.Id:D}/lines/{approvedLine.LineId:D}/goods-receipts";
+            // AG-177 (ALS-D114 (4)): a kilogram delivery is refused with its reason until the thresholds are in Ayarlar; nothing is stored.
+            using (var withoutThresholds = await SendCommandAsync(companyA, HttpMethod.Post, receiptPath, receipt, "purchase-genuine-goods-receipt"))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, withoutThresholds.StatusCode);
+                Assert.Contains("purchasing_goods_receipt_overdelivery_policy_missing", await withoutThresholds.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+            Assert.Equal(new StoredEffects(0, 0, 0, 0, 0), await StoredEffectsAsync(factory.DatabaseConnectionString, receipt));
+            await PublishOverdeliveryThresholdsAsync(factory.DatabaseConnectionString);
             using var recordedResponse = await SendCommandAsync(companyA, HttpMethod.Post, receiptPath, receipt,
                 "purchase-genuine-goods-receipt");
             Assert.Equal(HttpStatusCode.Created, recordedResponse.StatusCode);
@@ -278,6 +304,69 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
             Assert.Equal(HttpStatusCode.OK, foreignTimelineResponse.StatusCode);
             var foreignTimeline = (await foreignTimelineResponse.Content.ReadFromJsonAsync<InventoryMovementTimelinePageV1>())!;
             Assert.DoesNotContain(foreignTimeline.Items, item => item.MovementId == receipt.MovementId);
+
+            // AG-177: half a kilogram more on the fully received line. The single receipt records nothing; the one-label batch waits for
+            // both separate approvals and enters the stock once.
+            var orderPath = $"/api/v1/purchasing/orders/{approved.Detail.Order.Id:D}";
+            var extra = receipt with
+            {
+                ExpectedPurchaseOrderVersion = recorded.Receipt.PurchaseOrderVersion, AcceptanceId = Guid.NewGuid(), AcceptedQuantity = "0.5", MeasuredQuantityKg = "0.5",
+                LotId = Guid.NewGuid(), LabelId = Guid.NewGuid(), LabelCode = "SAC-PURCHASE-GENUINE-2", MovementId = Guid.NewGuid(),
+            };
+            using (var single = await SendCommandAsync(companyA, HttpMethod.Post, receiptPath, extra, "purchase-genuine-extra-single"))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, single.StatusCode);
+                Assert.Contains(PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired, await single.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+            // A refused overdelivery needs its reason, ends the batch, enters no stock and leaves the order for the next delivery.
+            var refused = extra with { AcceptanceId = Guid.NewGuid(), LotId = Guid.NewGuid(), LabelId = Guid.NewGuid(), LabelCode = "SAC-PURCHASE-GENUINE-R", MovementId = Guid.NewGuid() };
+            var refusedBatchPath = $"{orderPath}/goods-receipt-batches/{Guid.NewGuid():D}";
+            using (var refusedBatch = await SendCommandAsync(companyA, HttpMethod.Post, $"{orderPath}/lines/{approvedLine.LineId:D}/goods-receipt-batches",
+                       new SubmitPurchaseGoodsReceiptBatchV1(refused.ExpectedPurchaseOrderVersion, refused.ExpectedProductVersion, Guid.Parse(refusedBatchPath[^36..]),
+                           refused.LocationId, refused.OccurredAtUtc, false, [new(refused.AcceptanceId, refused.LotId, refused.LabelId, refused.MovementId, null,
+                               refused.LabelCode, "0.5", null, null)]), "purchase-genuine-refused-batch"))
+                Assert.Equal(HttpStatusCode.Created, refusedBatch.StatusCode);
+            using (var withoutReason = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/overdelivery-rejection",
+                       new DecidePurchaseGoodsReceiptBatchV1("1", null), "purchase-genuine-refused-no-reason"))
+                Assert.Equal(HttpStatusCode.UnprocessableEntity, withoutReason.StatusCode);
+            foreach (var replayedRejection in new[] { false, true })
+            {
+                using var rejection = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/overdelivery-rejection",
+                    new DecidePurchaseGoodsReceiptBatchV1("1", "SENTETIK fazla mal istenmedi"), "purchase-genuine-refused-over");
+                Assert.Equal(HttpStatusCode.OK, rejection.StatusCode);
+                var ended = (await rejection.Content.ReadFromJsonAsync<PurchaseGoodsReceiptBatchResponseV1>())!;
+                Assert.Equal(("Rejected", replayedRejection), (ended.Batch.Status, ended.IsReplay));
+            }
+            using (var late = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{refusedBatchPath}/approval",
+                       new DecidePurchaseGoodsReceiptBatchV1("2", null), "purchase-genuine-refused-late"))
+                Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+            Assert.Equal(new StoredEffects(0, 0, 0, 0, 0), await StoredEffectsAsync(factory.DatabaseConnectionString, refused));
+
+            var batchId = Guid.NewGuid();
+            using var extraBatch = await SendCommandAsync(companyA, HttpMethod.Post, $"{orderPath}/lines/{approvedLine.LineId:D}/goods-receipt-batches",
+                new SubmitPurchaseGoodsReceiptBatchV1(extra.ExpectedPurchaseOrderVersion, extra.ExpectedProductVersion, batchId, extra.LocationId, extra.OccurredAtUtc, false,
+                    [new(extra.AcceptanceId, extra.LotId, extra.LabelId, extra.MovementId, null, extra.LabelCode, "0.5", null, null)]), "purchase-genuine-extra-batch");
+            Assert.Equal(HttpStatusCode.Created, extraBatch.StatusCode);
+            Assert.Equal(["Variance", "Overdelivery"], (await extraBatch.Content.ReadFromJsonAsync<PurchaseGoodsReceiptBatchResponseV1>())!.Batch.PendingDecisions);
+            using (var overdelivery = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{orderPath}/goods-receipt-batches/{batchId:D}/overdelivery-approval",
+                       new DecidePurchaseGoodsReceiptBatchV1("1", null), "purchase-genuine-extra-over"))
+            {
+                Assert.Equal(HttpStatusCode.OK, overdelivery.StatusCode);
+                Assert.Equal("PendingApproval", (await overdelivery.Content.ReadFromJsonAsync<PurchaseGoodsReceiptBatchResponseV1>())!.Batch.Status);
+            }
+            Assert.Equal(new StoredEffects(0, 0, 0, 0, 0), await StoredEffectsAsync(factory.DatabaseConnectionString, extra));
+            foreach (var replayedApproval in new[] { false, true })
+            {
+                using var variance = await SendCommandAsync(requestApprover, HttpMethod.Post, $"{orderPath}/goods-receipt-batches/{batchId:D}/approval",
+                    new DecidePurchaseGoodsReceiptBatchV1("2", null), "purchase-genuine-extra-variance");
+                Assert.Equal(HttpStatusCode.OK, variance.StatusCode);
+                var posted = (await variance.Content.ReadFromJsonAsync<PurchaseGoodsReceiptBatchResponseV1>())!;
+                Assert.Equal(("Posted", replayedApproval), (posted.Batch.Status, posted.IsReplay));
+                Assert.Equal(new StoredEffects(1, 1, 1, 1, 1), await StoredEffectsAsync(factory.DatabaseConnectionString, extra));
+            }
+
+            await AWaitingReceiptIsNeverPostedForAnotherSupplierAsync(factory.DatabaseConnectionString, companyA, requestApprover, (supplierPartyId, supplierAccountId),
+                active.Card.Product.Id, active.Card.Product.Version, effectiveOn, extra);
         }
         finally
         {
@@ -324,6 +413,9 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
         role.AddPermission(SettingsDocumentNumberSeriesPermissionsV1.Manage);
         role.AddPermission(PurchasingPermissionManifestV1.OrdersRead);
         role.AddPermission(PurchasingPermissionManifestV1.OrdersApprove);
+        role.AddPermission(PurchasingPermissionManifestV1.OrdersRevise);
+        role.AddPermission(PurchasingPermissionManifestV1.OrdersCancel);
+        role.AddPermission(PurchasingPermissionManifestV1.OrdersClose);
         role.AddPermission(PurchasingPermissionManifestV1.GoodsReceiptsRecord);
         role.AddPermission(ErpPermissions.InventoryLabelsRead);
         role.AddPermission(ErpPermissions.InventoryBalancesRead);
@@ -352,6 +444,8 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
             "Disposable Company A purchase-request and order approver (A1-1, A2a-5a maker-checker); not a production grant", true);
         approverRole.AddPermission(PurchasingPermissionManifestV1.RequestsApprove);
         approverRole.AddPermission(PurchasingPermissionManifestV1.OrdersApprove);
+        approverRole.AddPermission(PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance);
+        approverRole.AddPermission(PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery);
         var approverAssignment = new RoleAssignment(Guid.NewGuid(), RequestApproverId, approverRoleId, CompanyA,
             DateTimeOffset.UtcNow.AddMinutes(-1), null, approvedByUserId: null);
         approverAssignment.AddScope(AccessScopeType.Company, CompanyA);
@@ -360,11 +454,23 @@ public sealed class PurchasingGenuineProductReceiptJourneySqlServerRelationalAcc
         await identity.SaveChangesAsync();
     }
 
-    private static async Task<(Guid PartyId, Guid AccountId)> CreateSupplierAsync(HttpClient client)
+    /// <summary>SENTETIK thresholds; not a proposal for the real ones, which kural enters.</summary>
+    private static async Task PublishOverdeliveryThresholdsAsync(string connectionString)
+    {
+        await using var connection = new SqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "INSERT INTO [settings].[GoodsReceiptOverdeliveryPolicies] ([CompanyId],[Version],[PolicyId],[WarningPercent],[ApprovalPercent],[PublishedBy],[PublishedAtUtc],[Reason]) "
+            + "VALUES (@company, 1, NEWID(), 10, 20, N'SENTETIK', SYSUTCDATETIME(), N'SENTETIK');";
+        command.Parameters.AddWithValue("@company", CompanyA);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<(Guid PartyId, Guid AccountId)> CreateSupplierAsync(HttpClient client, string suffix = "")
     {
         using var response = await SendCommandAsync(client, HttpMethod.Post, "/api/v1/counterparties",
-            new CreateCounterparty(PartyKind.LegalEntity, "Gerçek SAC Tedarikçisi A.Ş.",
-                "Gerçek SAC Tedarikçisi", PartyRole.Supplier), "purchase-genuine-supplier-create");
+            new CreateCounterparty(PartyKind.LegalEntity, $"Gerçek SAC Tedarikçisi{suffix} A.Ş.",
+                $"Gerçek SAC Tedarikçisi{suffix}", PartyRole.Supplier), $"purchase-genuine-supplier-create{suffix}");
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var account = Assert.Single(json.RootElement.GetProperty("companyAccounts").EnumerateArray());

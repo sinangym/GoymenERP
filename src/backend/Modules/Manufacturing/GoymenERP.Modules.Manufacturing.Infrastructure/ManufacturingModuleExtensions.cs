@@ -44,6 +44,7 @@ public static class ManufacturingModuleExtensions
             configureDbContext?.Invoke(serviceProvider, options);
         });
         services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<IManufacturingShiftSourceV1, ManufacturingShiftSourceV1>();
         services.AddScoped<ManufacturingStore>();
         services.AddScoped<IManufacturingPlanStore>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
         services.AddScoped<IManufacturingPlanListStore>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
@@ -53,6 +54,10 @@ public static class ManufacturingModuleExtensions
         services.AddScoped<IManufacturingPlanLifecycleStore>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
         // Üretim U2-b / API-16: the plan's sales order link and Sales's linked-supply read, the same DbContext as the plan.
         services.AddScoped<IManufacturingPlanSalesOrderLinkStore>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
+        // URT-D113: what waits for a planner after its sales order was cancelled, and the write Sales's cancellation asks for.
+        services.AddScoped<IManufacturingShiftRecordStoreV1>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
+        services.AddScoped<IManufacturingSalesCancellationStoreV1>(serviceProvider => serviceProvider.GetRequiredService<ManufacturingStore>());
+        services.AddScoped<IManufacturingSalesCancellationParticipantV1, ManufacturingSalesCancellationParticipant>();
         services.AddScoped<IManufacturingSalesOrderSupplyReadPortV1, ManufacturingSalesOrderSupplyReadPort>();
         services.AddScoped<IManufacturingSubcontractCompletionReadPortV1, ManufacturingSubcontractCompletionReadPort>();
         services.AddScoped<IManufacturingSubcontractCompletionReadPortV2, ManufacturingSubcontractCompletionReadPortV2>();

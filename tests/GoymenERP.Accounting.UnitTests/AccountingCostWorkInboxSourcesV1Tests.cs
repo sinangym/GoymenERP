@@ -72,7 +72,7 @@ public sealed class AccountingManufacturingCostDifferenceWorkInboxSourceV1Tests
     private static AccountingManufacturingCostDifferenceWorkInboxSourceV1 Source(Kit kit, Guid? company = null)
     {
         var fence = kit.Fence(company);
-        return new AccountingManufacturingCostDifferenceWorkInboxSourceV1(kit.Db, fence);
+        return new AccountingManufacturingCostDifferenceWorkInboxSourceV1(kit.Db, fence, voucherOwners: new SyntheticVoucherOwner());
     }
 
     private static ManufacturingCostDifferenceRow Difference(DateTimeOffset preparedAt, Guid preparedBy, string amount,
@@ -207,6 +207,13 @@ public sealed class AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1Tests
 /// </summary>
 public sealed class AccountingInventoryCostWorkInboxSourcesV1Tests
 {
+    internal static AccountingPurchaseCostReversalRow Reversal(Guid difference) => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = Kit.Company, InvoiceId = Guid.NewGuid(), CancellationId = Guid.NewGuid(), ReversedDifferenceEventId = difference,
+        SourceHash = new string('f', 64), SourceJson = "{}", SourceOccurredAtUtc = Kit.Start.ToUniversalTime(), SourceCorrelationId = "SENTETIK-correlation",
+        ReceivedAtUtc = Kit.Start.ToUniversalTime(),
+    };
+
     [Fact]
     public async Task Only_latest_prepared_shipment_proposals_of_uncancelled_invoices_are_listed_oldest_first()
     {
@@ -217,6 +224,9 @@ public sealed class AccountingInventoryCostWorkInboxSourcesV1Tests
         var (olderFirst, older) = Versions(shipment, Kit.Start, Kit.Caller, "-12.3400", "SENTETIK-FTR-1");
         var (_, newer) = Versions(shipment, Kit.Start.AddHours(1), Kit.Maker, "5", null);
         var (_, cancelled) = Versions(cancelledShipment, Kit.Start.AddMinutes(-30), Kit.Maker, "6", null);
+        // SAT-D544: Inventory took this difference back; its approval would always be refused, so nobody is asked.
+        var takenBack = Source(2, Guid.NewGuid());
+        var (_, takenBackRow) = Versions(takenBack, Kit.Start.AddMinutes(-25), Kit.Maker, "7", null);
         var (_, purchaseRow) = Versions(purchase, Kit.Start.AddMinutes(-20), Kit.Maker, "7", null);
         // A proposal whose latest version is posted is no longer pending, even though an older version was Prepared.
         var (_, superseded) = Versions(shipment, Kit.Start.AddMinutes(-10), Kit.Maker, "8", null);
@@ -226,8 +236,9 @@ public sealed class AccountingInventoryCostWorkInboxSourcesV1Tests
         posted.JournalId = Guid.NewGuid();
         await kit.SeedAsync(Kit.Company, db =>
         {
-            db.InventoryCostSources.AddRange(shipment, cancelledShipment, purchase);
-            db.InventoryCostProposals.AddRange(olderFirst, older, newer, cancelled, purchaseRow, superseded, posted);
+            db.InventoryCostSources.AddRange(shipment, cancelledShipment, purchase, takenBack);
+            db.PurchaseCostReversals.Add(Reversal(takenBack.EventId));
+            db.InventoryCostProposals.AddRange(olderFirst, older, newer, cancelled, purchaseRow, takenBackRow, superseded, posted);
             db.SourceInvoiceCancellations.Add(new AccountingSourceInvoiceCancellationRow
             {
                 CompanyId = Kit.Company,
@@ -323,13 +334,13 @@ public sealed class AccountingInventoryCostWorkInboxSourcesV1Tests
     private static AccountingInvoicedShipmentCostWorkInboxSourceV1 ShipmentSource(Kit kit, Guid? company = null)
     {
         var fence = kit.Fence(company);
-        return new AccountingInvoicedShipmentCostWorkInboxSourceV1(kit.Db, fence);
+        return new AccountingInvoicedShipmentCostWorkInboxSourceV1(kit.Db, fence, voucherOwners: new SyntheticVoucherOwner());
     }
 
     private static AccountingPurchaseCostDifferenceWorkInboxSourceV1 PurchaseSource(Kit kit)
     {
         var fence = kit.Fence();
-        return new AccountingPurchaseCostDifferenceWorkInboxSourceV1(kit.Db, fence);
+        return new AccountingPurchaseCostDifferenceWorkInboxSourceV1(kit.Db, fence, voucherOwners: new SyntheticVoucherOwner());
     }
 
     private static AccountingInventoryCostSourceRow Source(int kind, Guid invoice, Guid? company = null) =>

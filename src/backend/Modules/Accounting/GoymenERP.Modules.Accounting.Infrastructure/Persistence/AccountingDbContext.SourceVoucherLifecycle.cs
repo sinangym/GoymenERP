@@ -40,12 +40,14 @@ public sealed partial class AccountingDbContext
     [nameof(AccountingSourceDocumentVoucherDraftRow.Status), nameof(AccountingSourceDocumentVoucherDraftRow.PeriodId),
      nameof(AccountingSourceDocumentVoucherDraftRow.ApprovedBy), nameof(AccountingSourceDocumentVoucherDraftRow.ApprovedAtUtc),
      nameof(AccountingSourceDocumentVoucherDraftRow.JournalId), nameof(AccountingSourceDocumentVoucherDraftRow.UpdatedAtUtc),
-     nameof(AccountingSourceDocumentVoucherDraftRow.FiscalClassificationVersionsJson)];
+     nameof(AccountingSourceDocumentVoucherDraftRow.FiscalClassificationVersionsJson), nameof(AccountingSourceDocumentVoucherDraftRow.ReturnReason)];
 
     private static void ValidateSourceVoucherChange(EntityEntry<IAccountingTenantRow> entry, AccountingSourceDocumentVoucherDraftRow row)
     {
         var before = (int)entry.Property(nameof(row.Status)).OriginalValue!;
         var version = (long)entry.Property(nameof(row.Version)).OriginalValue!;
+        if (entry.Property(nameof(row.ReturnReason)).IsModified && (before != 1 || row.Status != 3))
+            throw new InvalidOperationException("Geri gönderme gerekçesi yalnız açık fiş kapanırken yazılır.");
         // An unposted classification advances only the retained effective-line pointer and the same native CAS token.
         // It cannot alter source rows, amounts, approval, period or journal identity.
         if (before == 1 && row.Status == 1 && row.Version == checked(version + 1)

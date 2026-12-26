@@ -1,3 +1,6 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
+import { RECEIPT_OVERDELIVERY_PROBLEM_TEXT } from './receiptOverdeliveryText'
+
 export const GOODS_RECEIPT_TEXT = {
   heading: 'Mal kabulü',
   history: 'Kaydedilmiş mal kabulleri',
@@ -6,11 +9,15 @@ export const GOODS_RECEIPT_TEXT = {
   comparisonMeasured: 'Kantar ölçümü',
   comparisonDifference: 'Kantar eksi ticari kabul',
   comparisonUnavailable: 'Birim/dönüşüm doğrulanmadığı için kıyaslanmadı.',
+  certificateSeparate: 'Bu, siparişte istenen sertifikadır; gelen belge ayrıca kaydedilir.',
   note: 'Kabul miktarı ve tartılan kilogram ayrı kaydedilir. Fiilen kabul edilen miktar bir kez stoğa alınır; ek kalite onayı beklenmez. İrsaliye veya kantar fişi (görsel/PDF) şimdilik zorunlu değildir. Tahsis ve diğer kullanım kısıtları korunur.',
   line: 'Sipariş satırı',
   location: 'Kabul lokasyonu',
   accepted: 'Kabul miktarı (sipariş birimi)',
   measured: 'Tartılan miktar (kg)',
+  countedPieces: 'Sayılan adet',
+  countedPiecesNote: 'Bu ürünün kartında adet birimi var. Malı sayıp adedi girin; adet kilogramdan hesaplanmaz. Fiyat ve fatura kilogramla kalır; adetle teorik kg arasındaki fark yalnız uyarıdır.',
+  countedPiecesRequired: 'Sayılan adedi tam ve pozitif sayı olarak girin. Mal kabul gönderilmedi.',
   label: 'Etiket kodu',
   heat: 'Döküm numarası (isteğe bağlı)',
   coil: 'Rulo numarası (isteğe bağlı)',
@@ -22,7 +29,7 @@ export const GOODS_RECEIPT_TEXT = {
   saved: 'Mal kabulü kaydedildi. Sipariş ve kabul kayıtları yeniden okunuyor.',
   replayed: 'Önceki mal kabulü yeniden gösterildi; ikinci stok girişi oluşturulmadı.',
   failed: 'Mal kabulü reddedildi. Güncel kaydı ve kaynak seçeneklerini kontrol edin.',
-  invalid: 'Geçerli lokasyon, etiket kodu ve iki pozitif miktar girin. Miktarlar en fazla 3 ondalık içerebilir.',
+  invalid: `Geçerli lokasyon, etiket kodu ve iki pozitif miktar girin. Miktarlar en fazla 3 ondalık içerebilir. ${AMBIGUOUS_NUMBER_HINT}`,
   initialFree: 'İlk kayıt durumu: Serbest',
   initialBlocked: 'İlk kayıt durumu: Blokeli',
   empty: 'Bu sipariş için kaydedilmiş mal kabulü yok.',
@@ -59,7 +66,7 @@ export const GOODS_RECEIPT_TEXT = {
     'owner-not-company': 'etiket şirketin mülkiyetinde ve elinde değil',
   },
   // AK-3b (BS-16/BS-17): a piece receipt's theoretical vs weighed kilograms, exactly as the server recorded them.
-  pieceHeading: 'Teorik ve tartılan kg karşılaştırması (adetli satır)',
+  pieceHeading: 'Teorik ve tartılan kg karşılaştırması (adede göre)',
   pieceCount: 'Kabul edilen adet',
   pieceKilogramsPerUnit: 'Teorik kg/adet',
   pieceTheoreticalKg: 'Teorik kg',
@@ -81,6 +88,9 @@ export const GOODS_RECEIPT_TEXT = {
 
 /** AK-3b: the piece-line refusals of a goods receipt in user words; any other code keeps the generic refusal text. */
 export const GOODS_RECEIPT_PROBLEM_TEXT: Readonly<Record<string, string>> = {
+  ...RECEIPT_OVERDELIVERY_PROBLEM_TEXT,
   purchasing_receipt_piece_count_invalid: 'Adetli satırda kabul miktarı tam ve pozitif bir adet olmalıdır. Mal kabul kaydedilmedi.',
+  purchasing_receipt_piece_count_required: 'Bu ürünün kartında adet birimi var; sayılan adet girilmeden mal kabul kaydedilmez. Seçenekleri yenileyip adedi girin.',
+  purchasing_receipt_piece_count_not_expected: 'Bu satırda ayrıca adet girilmez: ürün kartında adet birimi yok ya da satır zaten adetle alınıyor. Mal kabul kaydedilmedi.',
   purchasing_receipt_theoretical_kilograms_missing: 'Adetli satırda kayıtlı teorik kg/adet yok; mal kabul kaydedilemedi. Sipariş satırının kg/adet kaynağı tamamlanmalıdır.',
 }

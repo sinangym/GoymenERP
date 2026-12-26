@@ -828,7 +828,8 @@ describe('technical card: fixed family facts and the three open unit roles (P03.
       renderProductApp(`/urun/${String(loaded.product.id)}/duzenle`)
       await screen.findByLabelText('Nominal boy (mm) *')
       expect([valueOf('Nominal kalınlık (mm) *'), valueOf('Nominal en (mm) *'), valueOf('Nominal boy (mm) *')])
-        .toEqual(['3', '1500', '2500.125'])
+        // proje kuralı: a stored measure is shown the Turkish way, so "2500.125" never reads as two and a half million.
+        .toEqual(['3', '1500', '2500,125'])
       expect(screen.queryByText(/length-mm/)).toBeNull()
 
       await userEvent.type(screen.getByLabelText('Ürün adı', { exact: false }), ' A')

@@ -701,6 +701,7 @@ public sealed class CounterpartyEDocumentProfileSqlServerRelationalAcceptanceTes
         // The profile migration's own fence is tested directly, without traversing newer tax/history fences.
         var error = await Assert.ThrowsAnyAsync<SqlException>(() => test.ExecuteAsync(guard));
         Assert.Equal(51122, error.Number);
+        await CounterpartyDraftFixture.LeaveDraftAsync(test.Factory.DatabaseConnectionString);
         var newerFence = await Assert.ThrowsAnyAsync<SqlException>(
             () => test.MigrateCounterpartyToAsync("20261027202534_AddCounterpartyCustomerGroups"));
         Assert.Equal(51799, newerFence.Number);

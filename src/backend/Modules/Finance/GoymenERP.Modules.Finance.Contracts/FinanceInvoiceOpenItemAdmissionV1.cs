@@ -51,7 +51,22 @@ public sealed record FinanceInvoiceOpenItemAdmissionV1(
     IReadOnlyList<FinanceInvoiceInstallmentV1> Installments,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? OfficialInvoiceNo = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Ettn = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    // ALS-D99 (3): a passive party gets no new document, but a document opened before it was made passive still closes (its
+    // invoice continues). Only the producer knows its order/shipment/receipt and when it was opened, so the producer states it
+    // here after checking it; Finance then admits the invoice of a passive account. Absent (false): the passive refusal stands.
+    // Not part of the V1 payload hash (the historical shape is preserved).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ClosesEarlierDocument = false,
+    // AG-043 (FNS-D144): the purchase orders a Purchasing invoice belongs to; Finance proposes the offset of the advances
+    // linked to them in this admission's save. Absent or empty: nothing is proposed. Not part of the V1 payload hash.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? PurchaseOrderIds = null,
+    // YOL-D259: the invoice's own document date, compared with the opening cut-off and stored on the admission receipt.
+    // Separate from EconomicDate. Not part of the V1 payload hash; a replay of the same key must carry the stored value.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? DocumentDate = null,
+    // YOL-D259: the document number as written on the invoice (Purchasing: the supplier's number; Sales: when absent, the
+    // official number). At most 64 characters; stored normalised (trimmed, no whitespace, upper case invariant) on the
+    // receipt, not unique. Not part of the V1 payload hash; a replay of the same key must carry the stored value.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceDocumentNo = null);
 
 /// <summary>
 /// The Finance side of MOD-04. It writes open items only. The producing module measures its own finalisation authority

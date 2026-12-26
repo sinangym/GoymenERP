@@ -40,7 +40,7 @@ public sealed class InventoryTrackedCostPoolIsolationTests
         if (foreignCurrency) context.CurrencyAverageCostLedger.AddRange(foreignFx, ownFx);
         else context.AverageCostLedger.AddRange(foreignTl, ownTl);
 
-        var before = await InventoryStore.ReadCostPoolAsync(context, company, location, product, currency, default);
+        var before = await InventoryStore.ReadCostPoolAsync(context, company, location, product, currency, 0, default);
         Assert.True(before.IsConsistent);
         Assert.Same(own, before.ExactRow);
         Assert.Equal(10m, before.ExactPosition!.AverageCostPerKg);
@@ -78,7 +78,7 @@ public sealed class InventoryTrackedCostPoolIsolationTests
             CompanyId = otherCompany, Id = generation, ManufacturingOrderId = Guid.NewGuid(),
             State = (int)InventoryManufacturingCostGenerationStateV1.Recognized });
 
-        var pool = await InventoryStore.ReadCostPoolAsync(context, company, location, product, currency, default);
+        var pool = await InventoryStore.ReadCostPoolAsync(context, company, location, product, currency, 0, default);
         Assert.False(pool.SourceReadable);
         Assert.False(pool.IsConsistent);
         Assert.Null(pool.ExactPosition);

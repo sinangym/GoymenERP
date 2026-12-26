@@ -182,6 +182,50 @@ public static class SettingsSalesPolicyEndpoints
             .ProducesErpServiceUnavailable(SalesPolicyProblemCodesV1.ProviderUnavailable)
             .ProducesErpAuthenticatedProblems();
 
+        // Peşin müşteri kuralı: the cash shipment weighbridge difference cap (TL, per
+        // company, on the shipment total including VAT), managed under the approval threshold's name.
+        group.MapGet("/cash-shipment-weighing-difference-cap", async (
+                HttpContext httpContext,
+                ISettingsSalesPolicyAdministrationV1 service,
+                CancellationToken cancellationToken) =>
+            await ReadAsync(httpContext, () => service.GetCashShipmentWeighingDifferenceCapAsync(cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsSalesPolicyPermissionManifestV1.ApprovalThresholdManage)
+            .WithName("GetSettingsCashShipmentWeighingDifferenceCapV1")
+            .Produces<CashShipmentWeighingDifferenceCapViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(SalesPolicyProblemCodesV1.RequestInvalid)
+            .ProducesErpServiceUnavailable(SalesPolicyProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/cash-shipment-weighing-difference-cap/versions", async (
+                RecordCashShipmentWeighingDifferenceCapRequestV1 request,
+                ISettingsSalesPolicyAdministrationV1 service,
+                ICurrentUser currentUser,
+                ICompanyContext companyContext,
+                ICorrelationContext correlationContext,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await CommandAsync(httpContext, currentUser, companyContext, correlationContext,
+                metadata => service.RecordCashShipmentWeighingDifferenceCapAsync(request, metadata, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(SettingsSalesPolicyPermissionManifestV1.ApprovalThresholdManage)
+            .WithName("RecordSettingsCashShipmentWeighingDifferenceCapV1")
+            .WithIdempotencyContract(StatusCodes.Status204NoContent, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RecordCashShipmentWeighingDifferenceCapRequestV1>("application/json")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesErpBadRequest(CommandBadRequestCodes)
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpConflict(
+                SalesPolicyProblemCodesV1.IdempotencyConflict,
+                SalesPolicyProblemCodesV1.VersionConflict)
+            .ProducesErpUnprocessableEntity(
+                SalesPolicyProblemCodesV1.CurrencyNotServed,
+                SalesPolicyProblemCodesV1.AmountScaleExceeded)
+            .ProducesErpServiceUnavailable(SalesPolicyProblemCodesV1.ProviderUnavailable)
+            .ProducesErpAuthenticatedProblems();
+
         return endpoints;
     }
 

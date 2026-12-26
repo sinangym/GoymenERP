@@ -13,6 +13,7 @@ const trace = {
   labelId: LABEL, labelCode: 'SYN-LBL-1', direction: 'backward',
   labels: [{ labelId: LABEL, code: 'SYN-LBL-1', depth: 0 }], links: [], events: [], parties: [],
   productionStatus: 'Answered', partyStatus: 'Answered', partyNameStatus: 'Answered', windowFull: false,
+  invoices: [], invoiceStatus: 'Answered',
 }
 
 function json(body: unknown, status = 200): Response {

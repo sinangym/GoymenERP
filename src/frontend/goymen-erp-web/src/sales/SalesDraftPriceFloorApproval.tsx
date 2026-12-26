@@ -112,7 +112,9 @@ export function SalesDraftPriceFloorApproval({ shell, detail, companyId, onRecor
       ? ('reason' in attempt && attempt.reason === 'service-unavailable' ? T.floorApproval.unavailable : T.floorApproval.unknown)
       : attempt.phase === 'failed'
         ? (attempt.failure === 'conflict' ? T.floorApproval.conflict
-          : attempt.failure === 'forbidden' ? T.floorApproval.forbidden : T.floorApproval.failed)
+          : attempt.failure === 'forbidden' ? T.floorApproval.forbidden
+            : attempt.problem?.errors.some((error) => error.code === 'sales_price_floor_exception_same_actor') === true
+              ? T.floorApproval.sameActor : T.floorApproval.failed)
         : null
 
   return (

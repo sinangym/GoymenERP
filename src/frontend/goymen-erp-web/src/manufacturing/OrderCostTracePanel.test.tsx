@@ -82,6 +82,7 @@ describe('order cost trace', () => {
     const cost = await within(panel).findByTestId('cost-trace-cost')
     expect(cost.getAttribute('data-cost-status')).toBe('available')
     expect(within(cost).getByTestId('cost-per-kg').textContent).toBe('31.4159')
+    expect(within(cost).getByTestId('cost-scope').textContent).toContain('Yalnız malzeme maliyeti')
     expect(within(cost).getByTestId('raw-material-cost-per-kg').textContent).toBe('30.5')
     expect(within(cost).getByTestId('cost-notes').textContent).toContain('Boya maliyeti dahil değil')
     expect(within(cost).queryByTestId('cost-reason')).toBeNull()

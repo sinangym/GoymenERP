@@ -17,7 +17,20 @@ public enum SalesCustomerReturnState
     Finalized = 4,
     Rejected = 5,
     Cancelled = 6,
+
+    /// <summary>
+    /// KT-16 / YOL-D153: an approved return Finance permanently refused, closed in Sales with a reason by a second person
+    /// ("Finans reddetti, kapatıldı"). Terminal; the record stays; like Rejected and Cancelled it never counts as a prior return,
+    /// holds no capacity and moves no balance.
+    /// </summary>
+    FinanceRefusedClosed = 7,
 }
+
+/// <summary>
+/// KT-16: the Finance refusal a closure answers — Finance's refusal identity and code and the return version it refused. The
+/// caller has read it from Finance (permanent, this return, this company); the aggregate checks the version again.
+/// </summary>
+public sealed record SalesCustomerReturnFinanceRefusal(Guid RefusalId, string Code, long ReturnVersion);
 
 /// <summary>One requested return line: the original invoice line and the returned quantity (everything else is copied).</summary>
 public sealed record SalesCustomerReturnLineInput(Guid OriginalInvoiceLineId, decimal Quantity);
@@ -71,7 +84,12 @@ public sealed record SalesCustomerReturnFacts(
     string? RejectionReason = null,
     string? CancelledBy = null,
     DateTimeOffset? CancelledAtUtc = null,
-    string? CancellationReason = null)
+    string? CancellationReason = null,
+    string? FinanceClosedBy = null,
+    DateTimeOffset? FinanceClosedAtUtc = null,
+    string? FinanceClosureReason = null,
+    Guid? FinanceRefusalId = null,
+    string? FinanceRefusalCode = null)
 {
     public static SalesCustomerReturnFacts None { get; } = new(null, null, null, null, null, null);
 }
@@ -284,11 +302,53 @@ public sealed class SalesCustomerReturn
         Advance(now);
     }
 
+    /// <summary>The technical bound of a Finance refusal code kept on the closure (Finance's code, never shortened).</summary>
+    public const int MaximumFinanceRefusalCodeLength = 128;
+
+    /// <summary>
+    /// KT-16 / YOL-D153: <c>Approved → FinanceRefusedClosed</c> — the smallest safe exit for an approved return Finance refused for
+    /// good. The reason is required; the closer is none of the preparer, the submitter and the approver; the refusal must be of THIS
+    /// version (a refusal of an earlier content does not close a corrected one). Nothing is consumed: the return never counted as a
+    /// prior return, so the invoice's capacity and the customer's balance do not move. The record stays.
+    /// </summary>
+    public void CloseAfterFinanceRefusal(long expectedVersion, string actorId, string? reason, SalesCustomerReturnFinanceRefusal refusal,
+        DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(refusal);
+        RequireVersion(expectedVersion);
+        var actor = RequireActor(actorId);
+        RequireState(SalesCustomerReturnState.Approved, "Yalnız onaylı iade Finans reddiyle kapatılır.");
+        var text = RequireReason(reason) ?? throw new SalesRuleException(SalesRuleCodes.CustomerReturnFinanceClosureReasonRequired,
+            "Finans reddiyle kapatmanın gerekçesi zorunludur.");
+        if (string.Equals(actor, CreatedBy, StringComparison.Ordinal) || string.Equals(actor, Facts.SubmittedBy, StringComparison.Ordinal)
+            || string.Equals(actor, Facts.ApprovedBy, StringComparison.Ordinal))
+        {
+            throw new SalesRuleException(SalesRuleCodes.CustomerReturnSelfApproval,
+                "İadeyi hazırlayan, onaya gönderen ya da onaylayan kapatamaz; başkası karar verir.");
+        }
+
+        if (refusal.RefusalId == Guid.Empty || string.IsNullOrWhiteSpace(refusal.Code) || refusal.Code.Length > MaximumFinanceRefusalCodeLength
+            || refusal.ReturnVersion != Version)
+        {
+            throw new SalesRuleException(SalesRuleCodes.CustomerReturnFinanceRefusalNotPermanent,
+                "Finans'ın bu iade sürümü için kalıcı reddi yok; iade kapatılmadı.");
+        }
+
+        State = SalesCustomerReturnState.FinanceRefusedClosed;
+        Facts = Facts with
+        {
+            FinanceClosedBy = actor, FinanceClosedAtUtc = now.ToUniversalTime(), FinanceClosureReason = text,
+            FinanceRefusalId = refusal.RefusalId, FinanceRefusalCode = refusal.Code,
+        };
+        Advance(now);
+    }
+
     /// <summary>The lowest version a stored return in <paramref name="state"/> can carry (one per command that reached it).</summary>
     public static int MinimumVersion(SalesCustomerReturnState state) => state switch
     {
         SalesCustomerReturnState.Rejected => 3,
         SalesCustomerReturnState.Cancelled => 2,
+        SalesCustomerReturnState.FinanceRefusedClosed => 4,
         _ => (int)state,
     };
 
@@ -375,6 +435,14 @@ public sealed class SalesCustomerReturn
     private static SalesCustomerReturnLine Compute(int lineNo, SalesInvoiceLine original, decimal quantity,
         IReadOnlyList<SalesCustomerReturnPrior> priors, bool isShipmentLinked)
     {
+        // SAT-D541 (a): a share priced in another unit than its own (a piece line priced per kg) is credited on the returned goods'
+        // weighed kg, which is not read yet — the return waits (its net unit price is per kg; pieces × it would be a wrong amount).
+        if (original.Share.Commercial.PriceUnitId is { } priceUnit && priceUnit != original.Share.UnitId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.CustomerReturnWeighingMissing,
+                "Kg fiyatlı adet satırının iadesi, iade edilen malın depoda tartılan kilosu okunana kadar bekler.", original.Id);
+        }
+
         var result = SalesCustomerReturnCalculator.Calculate(SalesCustomerReturnOriginalLine.Of(original), priors, quantity);
 
         // Invoice lines take whole shipped shares (SAT-D94), so the line's shipped quantity is its invoiced quantity.
@@ -413,15 +481,27 @@ public sealed class SalesCustomerReturn
         var cancelled = facts.CancelledBy is not null && facts.CancelledAtUtc is not null
             && facts.CancellationReason is not { Length: 0 or > MaximumReasonLength };
         var cancelledNone = facts.CancelledBy is null && facts.CancelledAtUtc is null && facts.CancellationReason is null;
-        var open = rejectedNone && cancelledNone;
+        var financeClosed = facts.FinanceClosedBy is not null && facts.FinanceClosedAtUtc is not null
+            && facts.FinanceClosureReason is { Length: > 0 and <= MaximumReasonLength }
+            && facts.FinanceRefusalId is { } refusalId && refusalId != Guid.Empty
+            && facts.FinanceRefusalCode is { Length: > 0 and <= MaximumFinanceRefusalCodeLength }
+            && !string.Equals(facts.FinanceClosedBy, createdBy, StringComparison.Ordinal)
+            && !string.Equals(facts.FinanceClosedBy, facts.SubmittedBy, StringComparison.Ordinal)
+            && !string.Equals(facts.FinanceClosedBy, facts.ApprovedBy, StringComparison.Ordinal);
+        var financeNone = facts.FinanceClosedBy is null && facts.FinanceClosedAtUtc is null && facts.FinanceClosureReason is null
+            && facts.FinanceRefusalId is null && facts.FinanceRefusalCode is null;
+        var open = rejectedNone && cancelledNone && financeNone;
         return state switch
         {
             SalesCustomerReturnState.Draft => submittedNone && approvedNone && finalizedNone && open,
             SalesCustomerReturnState.PendingApproval => submitted && approvedNone && finalizedNone && open,
             SalesCustomerReturnState.Approved => submitted && approved && finalizedNone && open,
             SalesCustomerReturnState.Finalized => submitted && approved && finalized && open,
-            SalesCustomerReturnState.Rejected => submitted && approvedNone && finalizedNone && rejected && cancelledNone,
-            SalesCustomerReturnState.Cancelled => (submitted || submittedNone) && approvedNone && finalizedNone && rejectedNone && cancelled,
+            SalesCustomerReturnState.Rejected => submitted && approvedNone && finalizedNone && rejected && cancelledNone && financeNone,
+            SalesCustomerReturnState.Cancelled => (submitted || submittedNone) && approvedNone && finalizedNone && rejectedNone && cancelled
+                && financeNone,
+            SalesCustomerReturnState.FinanceRefusedClosed => submitted && approved && finalizedNone && rejectedNone && cancelledNone
+                && financeClosed,
             _ => false,
         };
     }

@@ -90,6 +90,7 @@ public sealed partial class ManufacturingStore : IManufacturingOrderCancellation
         plan.Reapprove(expectedVersion, reapprovedByUserId, reapprovedAt, currentSettings,
             SlittingPlanParameters.FromCaptured(plan.Inputs, plan.ParameterSnapshot ?? currentSettings, labelUsable));
         var reapproval = plan.Reapprovals[^1];
+        await RequireSalesCancellationDecidedAsync(planId, cancellationToken);
 
         dbContext.PlanReapprovals.Add(new PlanReapprovalRow
         {

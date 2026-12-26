@@ -37,6 +37,24 @@ public interface IWorkInboxFollowUpSourceV1 : IWorkInboxSourceV1
         CancellationToken cancellationToken);
 }
 
+/// <summary>
+/// AG-006 (Q-14, ROL-D60): a followed-up source whose records are separated by who may see them. The cycle asks no person, so it asks
+/// the owner instead: somebody whose own decision read would answer "no such record" is neither told, reminded nor escalated to.
+/// A source that does not implement it separates nothing.
+/// </summary>
+public interface IWorkInboxFollowUpVisibilitySourceV1 : IWorkInboxFollowUpSourceV1
+{
+    /// <summary>The owner's "all records" name. Until it is catalogued the separation is not in force and nobody is narrowed.</summary>
+    string RecordsAllReadPermission { get; }
+
+    /// <summary>
+    /// The asked records that are <paramref name="userId"/>'s own to see (for a user who does not hold
+    /// <see cref="RecordsAllReadPermission"/>); null when the owner could not answer, and then no step is taken.
+    /// </summary>
+    Task<IReadOnlySet<Guid>?> OwnItemsAsync(Guid companyId, Guid userId, IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken);
+}
+
 public enum WorkInboxDecisionOutcomeV1
 {
     /// <summary>The owner could not answer now; Work asks again on its next cycle.</summary>

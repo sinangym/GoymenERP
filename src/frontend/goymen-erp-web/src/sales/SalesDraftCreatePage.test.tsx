@@ -4,6 +4,7 @@
  * example bodies, not a server.
  */
 
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -614,7 +615,11 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
     await fillExample()
     const failed = screen.getByTestId('sales-customer-search-failed')
     expect(failed.getAttribute('role')).toBe('alert')
-    expect(failed.textContent).toContain(T.references.accountsSearchFailed('http-503'))
+    expect(failed.textContent).toContain(T.references.accountsSearchFailed)
+    // Personel kullanımı (e): the status is not in the sentence; it is folded under the support detail.
+    expect(failed.querySelector('details code')?.textContent).toBe('http-503')
+    expect(failed.childNodes[0].textContent).toBe(T.references.accountsSearchFailed)
+    expect(T.references.accountsSearchFailed).not.toMatch(/503|http/)
     expect(screen.queryByTestId('sales-customer-more-status')).toBeNull()
     expect(customerBox()).toBeTruthy()
     await userEvent.click(within(failed).getByRole('button', { name: T.references.accountsSearchRetry }))
@@ -676,11 +681,11 @@ describe('SALES-A2a — delivery address, contact and the currencies list', () =
 
     expect(screen.getByTestId('sales-lines-withheld').textContent).toContain(T.references.linesWithheld)
     expect(screen.getByTestId('sales-references-missing').textContent).toContain(
-      'satışa uygun ürünler ve birimler (liste kaynağı yayımlanmadı)',
+      'satışa uygun ürünler ve birimler (bu ekrana henüz bağlanmadı)',
     )
     expect(screen.queryByRole('button', { name: T.save })).toBeNull()
     expect(screen.queryByLabelText(T.field.product)).toBeNull()
-    expect(screen.getByLabelText(T.field.customer)).toBeTruthy()
+    expect(customerBox()).toBeTruthy()
 
     // The date starts as today; with no date the currencies are not read yet.
     fireEvent.change(screen.getByLabelText(T.field.businessDate), { target: { value: '' } })
@@ -746,7 +751,7 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
 
   const headerMore = () => screen.getByRole('button', { name: 'Termin ve not' })
   const lineMore = () => screen.getByRole('button', { name: 'Termin ve açıklama' })
-  const pageForm = () => screen.getByLabelText(T.field.customer).closest('form') as HTMLFormElement
+  const pageForm = () => customerBox().closest('form') as HTMLFormElement
   const labelsInOrder = () => Array.from(pageForm().querySelectorAll('label')).map((label) => label.textContent)
 
   it('has one title, short named sections and the required choices before anything optional', async () => {
@@ -755,6 +760,12 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
     await formVisible()
 
     expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([T.heading])
+    // Personel kullanımı (e): "Satış siparişi" with its status in words, the customer called a customer.
+    expect(T.heading).toBe('Satış siparişi')
+    expect(document.querySelector('header [data-tone]')?.textContent).toBe('Taslak')
+    expect(T.field.customer).toBe('Müşteri')
+    expect([T.addLine, T.save]).toEqual(['Ürün ekle', 'Taslağı kaydet'])
+    expect(screen.queryByText(/Cari ve şirket hesabı/)).toBeNull()
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
       'Müşteri', 'Sipariş ve teslimat', T.field.lines, T.summary.heading,
     ])
@@ -766,6 +777,8 @@ describe('GOY-DS layout (SALES-DS-CREATE-01)', () => {
       // SAT-D175 (EK25): the "fason hizmet" flag opens the lines section (before the product search it narrows).
       T.subcontract.toggle, T.references.productSearch,
       T.field.product, T.field.quantity, T.field.orderUnit,
+      // SAT-D556: the line's certificate request, a required-looking choice that starts on "Belirtilmedi".
+      CERTIFICATE_REQUEST_LABEL,
     ])
     expect(screen.queryByLabelText(T.field.requestedDeliveryDate)).toBeNull()
     expect(screen.queryByLabelText(T.field.note)).toBeNull()
@@ -1123,10 +1136,13 @@ describe('SAT-D123 — due terms ("vade") typed at create', () => {
 })
 
 // Native Cari form/attempt behavior is covered by CariQuickCreate.test; these cases exercise the caller's owner read.
+// proje kuralı (C review, 23 Dec): the company the created account answers for is set per case; the real component's decoder
+// already refuses a foreign account, so the form's own company check is reached only through this stub.
+const quickCompany = vi.hoisted(() => ({ id: null as string | null }))
 vi.mock('../cari/CariQuickCreate', () => ({ CariQuickCreate: ({ initialRoles, onCreated }: { initialRoles: number; onCreated: (record: import('../cari/mutationContract').CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean> }) =>
   <button type="button" onClick={() => void onCreated({
     id: 'aaaabbbb-1111-4111-8111-111111111111', code: 'CAR-NEW', kind: 1, legalName: 'Yeni Cari', tradeName: null, isActive: true, version: '1',
-    account: { id: 'aaaabbbb-2222-4222-8222-222222222222', companyId: COMPANY_A, roles: initialRoles, isActive: true, version: '1' },
+    account: { id: 'aaaabbbb-2222-4222-8222-222222222222', companyId: quickCompany.id ?? COMPANY_A, roles: initialRoles, isActive: true, version: '1' },
   }, new AbortController().signal)}>Quick test create</button> }))
 
 describe('inline customer creation owner selection', () => {
@@ -1145,6 +1161,25 @@ describe('inline customer creation owner selection', () => {
     await waitFor(() => expect(chosenAccountKey()).toBe(eligible ? 'aaaabbbb-1111-4111-8111-111111111111|aaaabbbb-2222-4222-8222-222222222222' : `${PARTY}|${ACCOUNT}`))
     expect((screen.getByLabelText(T.field.businessDate) as HTMLInputElement).value).toBe('2026-09-13')
     expect((screen.getByLabelText(T.field.quantity) as HTMLInputElement).value).toBe('420')
+  })
+
+  it('never selects or even looks up an account the create answered in another company', async () => {
+    installFetch()
+    const original = globalThis.fetch
+    const offers = vi.fn(async () => json({ companyId: COMPANY_A, accounts: [{ partyId: 'aaaabbbb-1111-4111-8111-111111111111', companyAccountId: 'aaaabbbb-2222-4222-8222-222222222222', label: 'Yeni müşteri' }], nextCursor: null }))
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => String(input).includes('q=CAR-NEW') ? offers() : original(input, init)))
+    quickCompany.id = '99999999-0000-4000-8000-0000000000bb'
+    try {
+      renderSalesApp(PATH)
+      await formVisible()
+      await chooseAccount(`${PARTY}|${ACCOUNT}`)
+      await userEvent.click(screen.getByRole('button', { name: 'Quick test create' }))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(offers).not.toHaveBeenCalled()
+      expect(chosenAccountKey()).toBe(`${PARTY}|${ACCOUNT}`)
+    } finally {
+      quickCompany.id = null
+    }
   })
 })
 

@@ -132,7 +132,7 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             Assert.Equal(ProfileId, chooser.GetProperty("ownerProfileId").GetString());
             Assert.Equal(ProfileVersion, chooser.GetProperty("ownerProfileVersion").GetString());
             Assert.Equal(CurrencyId, chooser.GetProperty("currencyId").GetGuid());
-            Assert.Equal("receipt", chooser.GetProperty("postingPurpose").GetString());
+            Assert.Equal("finance.receipt", chooser.GetProperty("postingPurpose").GetString());
             Assert.Equal("rule-v1", chooser.GetProperty("postingRuleVersion").GetString());
             Assert.Equal(package.AccountPlanSourceVersion, chooser.GetProperty("accountPlanSourceVersion").GetString());
             Assert.Equal(package.AccountsSha256, chooser.GetProperty("accountPlanSourceSha256").GetString());
@@ -581,7 +581,7 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             [
                 new CreateNormalJournalDraftLineRequestV1(DebitAccountId, "Debit", amount),
                 new CreateNormalJournalDraftLineRequestV1(CreditAccountId, "Credit", amount),
-            ]);
+            ], Reason: "SENTETIK gerekçe");
         var createKey = Key("draft-create");
         JsonElement createdBody;
         {
@@ -664,6 +664,8 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             Assert.Equal(HttpStatusCode.Forbidden, self.StatusCode);
             await run.GrantAsync(OtherActor, CompanyA, DraftApprovePermission,
                 AccountingPermissionManifestV1.JournalsRead);
+
+            // AG-078: the approval checks the receipt itself; the approver below holds no Finance permission.
         }
         {
             var approveClient = Track(run.Client(OtherActor, CompanyA));
@@ -705,7 +707,7 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             var journal = detail.GetProperty("journal");
             totalDebit = journal.GetProperty("totalDebit").GetString()!;
             totalCredit = journal.GetProperty("totalCredit").GetString()!;
-            Assert.Equal((draftId, financeSourceId, periodId, financeCurrencyId, "receipt", "rule-v1", 2),
+            Assert.Equal((draftId, financeSourceId, periodId, financeCurrencyId, "finance.receipt", "rule-v1", 2),
                 (journal.GetProperty("journalId").GetGuid(), journal.GetProperty("sourceId").GetGuid(),
                     journal.GetProperty("periodId").GetGuid(), journal.GetProperty("currencyId").GetGuid(),
                     journal.GetProperty("postingPurpose").GetString(),
@@ -1173,7 +1175,7 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
 
     private static string Mapping(FinanceSourceBinding binding, string key, string side, Guid accountId) =>
         $"{binding.SourceId:D},{binding.SourceKind},{binding.SourceVersion},"
-        + $"{binding.ProfileId},{binding.ProfileVersion},{binding.CurrencyId:D},receipt,rule-v1,{key},{side},{accountId:D}";
+        + $"{binding.ProfileId},{binding.ProfileVersion},{binding.CurrencyId:D},finance.receipt,rule-v1,{key},{side},{accountId:D}";
 
     private static string PackagePath(Guid packageId) => $"{PackagesPath}/{packageId:D}";
     private static string Key(string purpose) => $"SENTETIK-catalog-{purpose}-{Guid.NewGuid():N}";
@@ -1383,6 +1385,7 @@ public sealed partial class AccountingApprovedSourceCatalogSqlServerRelationalAc
             var permissions = new SyntheticFinancePermissionPort();
             var factory = new SqlServerRelationalApiFactory(baseConnectionString, services =>
             {
+                SyntheticJournalGeneralManagerLimit.Register(services);
                 if (useRealFinanceSource)
                 {
                     services.RemoveAll<IFinancePartyAccountPort>();

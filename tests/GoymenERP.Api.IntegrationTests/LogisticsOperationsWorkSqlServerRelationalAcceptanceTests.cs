@@ -47,7 +47,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// labelled "ref. …" reference (LOG-4b). SENTETIK / NOT_ENV.
 /// </para>
 /// </summary>
-public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
+public sealed partial class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -277,7 +277,7 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         public ValueTask DisposeAsync() => context.DisposeAsync();
     }
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
         private int purchaseSequence;
@@ -292,10 +292,10 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         public string Actor { get; } = "SENTETIK-operations-" + Guid.NewGuid().ToString("N");
         public string Correlation { get; } = $"at-025-{Guid.NewGuid():N}";
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(Action<IServiceCollection>? configureHost = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureHost);
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");
@@ -304,9 +304,9 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>A stored draft of the company, submitted and approved (version 4), through the real Sales store.</summary>
-        public async Task<SalesOrderDraft> ApprovedDraftAsync(Guid company, string keyPrefix, string quantity)
+        public async Task<SalesOrderDraft> ApprovedDraftAsync(Guid company, string keyPrefix, string quantity, string? preparedBy = null)
         {
-            var submitted = await SubmittedDraftAsync(company, keyPrefix, quantity);
+            var submitted = await SubmittedDraftAsync(company, keyPrefix, quantity, preparedBy);
             await using var scope = SalesStore(company);
             var approved = await scope.Store.UpdateDraftStateAsync(SalesEnvelope($"{keyPrefix}-approve", actor: "SENTETIK-approver"), Hash($"{keyPrefix}-approve"),
                 SalesDraftCommands.ApproveV1, submitted.Id, (d, now) => d.Approve(3, "SENTETIK-approver", now), Approved);
@@ -314,10 +314,10 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>A stored draft of the company, submitted for approval only (version 3): not an approved demand.</summary>
-        public async Task<SalesOrderDraft> SubmittedDraftAsync(Guid company, string keyPrefix, string quantity)
+        public async Task<SalesOrderDraft> SubmittedDraftAsync(Guid company, string keyPrefix, string quantity, string? preparedBy = null)
         {
             await using var scope = SalesStore(company);
-            var draft = (await scope.Store.StoreDraftAsync(SalesEnvelope($"{keyPrefix}-create"), Hash($"{keyPrefix}-create"),
+            var draft = (await scope.Store.StoreDraftAsync(SalesEnvelope($"{keyPrefix}-create", preparedBy), Hash($"{keyPrefix}-create"),
                 documentNo => Draft(company, documentNo, quantity))).Draft;
             var submitted = await scope.Store.UpdateDraftStateAsync(SalesEnvelope($"{keyPrefix}-submit"), Hash($"{keyPrefix}-submit"), SalesDraftCommands.SubmitV1,
                 draft.Id, (d, now) => d.Submit(2, Actor, now), Submitted);
@@ -349,14 +349,14 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         }
 
         /// <summary>A purchase order of the company towards a SYNTHETIC supplier with one general kg line, approved when asked, through the real Purchasing store.</summary>
-        public async Task<PurchaseLineRef> PurchaseOrderAsync(Guid company, string keyPrefix, decimal quantity, bool approve)
+        public async Task<PurchaseLineRef> PurchaseOrderAsync(Guid company, string keyPrefix, decimal quantity, bool approve, string? preparedBy = null)
         {
-            await using var scope = await PurchasingStoreAsync(company);
+            await using var scope = await PurchasingStoreAsync(company, preparedBy);
             // Each order one minute after the previous: "newest first" is then a fact of the data, never an id tie-break.
             var at = T0.AddMinutes(Interlocked.Increment(ref purchaseSequence));
             var order = PurchaseOrder.Create(Guid.NewGuid(), company, Guid.NewGuid(), at);
             order.AddLine(order.Version, Guid.NewGuid(), Product, KgUnit, PurchaseQuantity.Of(quantity, PurchaseQuantityUnit.Kilogram), null, at);
-            var stored = (await scope.Store.StoreOrderAsync(PurchasingEnvelope($"{keyPrefix}-p-create"), Hash($"{keyPrefix}-p-create"), Guid.NewGuid(), Day,
+            var stored = (await scope.Store.StoreOrderAsync(PurchasingEnvelope($"{keyPrefix}-p-create", preparedBy), Hash($"{keyPrefix}-p-create"), Guid.NewGuid(), Day,
                 () => order, order.Lines.ToDictionary(line => line.Id, _ => "7"))).Order;
             if (approve)
             {
@@ -383,11 +383,11 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
         private SalesDraftWriteEnvelope SalesEnvelope(string key, string? actor = null) =>
             new(actor ?? Actor, "SENTETIK-sales-permission", ["SENTETIK-SALES"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
 
-        private LogisticsWriteEnvelope LogisticsEnvelope(string key) =>
-            new(Actor, "SENTETIK-logistics-permission", ["SENTETIK-LOGISTICS"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
+        public LogisticsWriteEnvelope LogisticsEnvelope(string key, string? actor = null) =>
+            new(actor ?? Actor, "SENTETIK-logistics-permission", ["SENTETIK-LOGISTICS"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
 
-        private PurchasingWriteEnvelope PurchasingEnvelope(string key) =>
-            new(Actor, "SENTETIK-purchasing-permission", ["SENTETIK-PURCHASING"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
+        private PurchasingWriteEnvelope PurchasingEnvelope(string key, string? actor = null) =>
+            new(actor ?? Actor, "SENTETIK-purchasing-permission", ["SENTETIK-PURCHASING"], Correlation, null, key, "Web", "127.0.0.1", "SENTETIK-agent");
 
         private (SalesDbContext Context, SalesStore Store) SalesParts(Guid company)
         {
@@ -417,7 +417,7 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
             return new StoreScope<ILogisticsInstructionStore>(dbContext, new LogisticsStore(dbContext, companyContext, collector, TimeProvider.System));
         }
 
-        private async Task<StoreScope<IPurchasingStore>> PurchasingStoreAsync(Guid company)
+        private async Task<StoreScope<IPurchasingStore>> PurchasingStoreAsync(Guid company, string? actingAs = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -425,12 +425,12 @@ public sealed class LogisticsOperationsWorkSqlServerRelationalAcceptanceTests
             var dbContext = new PurchasingDbContext(new DbContextOptionsBuilder<PurchasingDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", PurchasingDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext)).Options, companyContext);
-            var actor = new PurchaseDocumentNumberSqlTestOwner.FixedActor(company, Actor);
+            var actor = new PurchaseDocumentNumberSqlTestOwner.FixedActor(company, actingAs ?? Actor);
             var authority = new PurchaseDocumentNumberSqlTestOwner.DirectStoreAuthority();
             var numberOwner = new PurchaseDocumentNumberSqlTestOwner(Factory.Services, company, actor, authority);
             try
             {
-                await numberOwner.ConfigurePurchaseSeriesAsync(company, Actor);
+                await numberOwner.ConfigurePurchaseSeriesAsync(company, actingAs ?? Actor);
                 return new StoreScope<IPurchasingStore>(dbContext, new PurchasingStore(dbContext, companyContext, collector,
                     TimeProvider.System, numberOwner.Numbers, actor, authority), numberOwner);
             }

@@ -21,7 +21,7 @@ vi.mock('../shell/useAuthBoundary', () => ({
 const line: DraftLine = {
   lineId: LINE, lineNo: 1, productId: PRODUCT, productVersion: '7', productCode: 'P-1', productName: 'Rulo',
   orderUnitId: '70000000-0000-4000-8000-000000000001', quantity: '10', unitPrice: null,
-  priceUnitId: null, requestedDeliveryDate: null, note: null, requestedDeliverySlices: null,
+  priceUnitId: null, requestedDeliveryDate: null, note: null, requestedDeliverySlices: null, certificateRequest: 'NotSpecified',
   discountPercent: null, priceDisclosure: 'Visible',
 }
 
@@ -468,5 +468,33 @@ describe('UI-13 allocation label picker in the panel', () => {
     expect((await within(card).findByTestId('sales-allocation-notice')).textContent)
       .toBe('Kayıt güncel sunucu durumuyla çakıştı; tahsisler yeniden okundu.')
     expect(within(card).getByTestId(`sales-allocation-label-selected-${LINE}`).textContent).toBe('Henüz etiket seçilmedi.')
+  })
+})
+
+describe('SAT-D564 a reservation of a similar product in the list', () => {
+  const OTHER_PRODUCT = '40000000-0000-4000-8000-0000000000ff'
+  const similar = { ...allocation('Active', '1'), isSubstitute: true, labelProductId: OTHER_PRODUCT, labelProductVersion: '3' }
+
+  it('shows the similar product row beside the ordered product', async () => {
+    const own = { ...allocation('Active', '1'), allocationId: '60000000-0000-4000-8000-000000000002', isSubstitute: false }
+    vi.stubGlobal('fetch', withPositions(async () =>
+      answer({ items: [{ allocation: similar, labelVersion: '11' }, { allocation: own, labelVersion: '12' }], searchWindowFull: false })))
+    mount()
+
+    expect((await screen.findByTestId(`sales-allocation-${ALLOCATION}`)).textContent).toContain('Muadil')
+    expect(screen.getByTestId(`sales-allocation-${own.allocationId}`).textContent).not.toContain('Muadil')
+  })
+
+  it.each([
+    ['only the product', { isSubstitute: true, labelProductId: OTHER_PRODUCT }],
+    ['only the version', { isSubstitute: true, labelProductVersion: '3' }],
+    ['a null product', { isSubstitute: true, labelProductId: null, labelProductVersion: null }],
+    ['an empty version', { isSubstitute: true, labelProductId: OTHER_PRODUCT, labelProductVersion: '' }],
+    ['no substitute flag', { labelProductId: OTHER_PRODUCT, labelProductVersion: '3' }],
+    ['the ordered product itself', { isSubstitute: true, labelProductId: PRODUCT, labelProductVersion: '7' }],
+  ])('fails closed on %s', (_name, overrides) => {
+    const scope = { companyId: COMPANY, salesOrderId: ORDER, salesOrderLineId: LINE, productId: PRODUCT, productVersion: '7' }
+    expect(decodePhysicalAllocation(similar, scope)).toMatchObject({ labelProductId: OTHER_PRODUCT, labelProductVersion: '3' })
+    expect(decodePhysicalAllocation({ ...allocation('Active', '1'), ...overrides }, scope)).toBeNull()
   })
 })

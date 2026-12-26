@@ -6,7 +6,7 @@ import { referenceOptions, FAMILY_FLAT, GROUP_SAC, installFetch, renderProductAp
   productCard, productCore, mutation, references } from './testHarness'
 import { PRODUCT_CAPABILITY } from './capabilities'
 import { resetPendingAttempts } from './pendingAttempt'
-import { CLOSED_UNIT_ROLES, familyFactsOf, technicalDraft, technicalWrite } from './technicalForm'
+import { CLOSED_UNIT_ROLES, familyFactsOf, TECHNICAL_TEXT, technicalDraft, technicalWrite, withDefaultSalesUnit } from './technicalForm'
 import { validateCreateForm, EMPTY_CREATE_FORM } from './createForm'
 
 export const TEMPLATE = '81000000-0000-4000-8000-000000000001'
@@ -40,6 +40,13 @@ function firstDictionaryEntry(raw: unknown): Record<string, unknown> {
 
 describe('released technical fields', () => {
   const options = decodeReferenceOptions(technicalOptionsWire(), GROUP_SAC)!
+  it('refuses typed "1.500" (1500 mm or 1,5 mm) but keeps a stored exact number', () => {
+    const write = (thickness: unknown) => technicalWrite({ ...technicalDraft(), attributes: { thickness, coating: 'NONE' },
+      attributesChanged: true, sourceTemplateId: TEMPLATE, sourceTemplateVersion: '1' }, options, FAMILY_FLAT)
+    expect(write('1.500')).toEqual({ ok: false, errors: { 'references.attributes.thickness': TECHNICAL_TEXT.invalidMeasure } })
+    expect(write('1,5')).toMatchObject({ ok: true, references: { attributes: { thickness: 1.5 } } })
+    expect(write(1.125)).toMatchObject({ ok: true, references: { attributes: { thickness: 1.125 } } })
+  })
   it('decodes actual field kinds, explicit none, candidates and Settings unit identities', () => {
     expect(options.technical?.templates[0].fields).toHaveLength(2)
     expect(options.technical?.dictionaries[0].entries[0].isExplicitNone).toBe(true)
@@ -127,6 +134,14 @@ describe('released technical fields', () => {
     const attributes = technicalWrite({ ...legacy, attributes: { thickness: '2' }, attributesChanged: true }, options, FAMILY_FLAT)
     expect(attributes.ok && attributes.references.units).toBeUndefined()
   })
+  it('prefills kilogram as a new card sales unit only when nothing was chosen and one kilogram unit is readable (KIM-D94)', () => {
+    expect(withDefaultSalesUnit(technicalDraft(), options)).toMatchObject({ sales: KG, salesChanged: true })
+    for (const chosen of [{ ...technicalDraft(), sales: PIECE, salesChanged: true }, { ...technicalDraft(), sales: '', salesChanged: true }])
+      expect(withDefaultSalesUnit(chosen, options)).toBe(chosen)
+    const empty = technicalDraft()
+    expect(withDefaultSalesUnit(empty, null)).toBe(empty)
+    expect(withDefaultSalesUnit(empty, { ...options, unavailableCatalogs: ['units'] })).toBe(empty)
+  })
   it('never erases unknown attributes while editing another attribute', () => {
     expect(technicalWrite({ ...technicalDraft(), attributes: { historicUnknown: 'old', thickness: '2' }, attributesChanged: true }, options, FAMILY_FLAT).ok).toBe(false)
   })
@@ -155,6 +170,7 @@ it('renders the released fields on the normal create screen and sends them in PO
   await userEvent.selectOptions(screen.getByLabelText(/coating/), 'NONE')
   expect((screen.getByRole('option', { name: 'Yeni kaplama (Aday)' }) as HTMLOptionElement).disabled).toBe(true)
   await userEvent.selectOptions(screen.getByLabelText('Stok birimi (kg)'), KG)
+  expect((screen.getByLabelText('Satış birimi') as HTMLSelectElement).value).toBe(KG)
   await userEvent.selectOptions(screen.getByLabelText('Satış birimi'), PIECE)
   await userEvent.selectOptions(screen.getByLabelText('Alış birimi'), PIECE)
   await userEvent.click(screen.getByRole('button', { name: 'Taslak olarak kaydet' }))

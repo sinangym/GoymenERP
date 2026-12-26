@@ -37,6 +37,15 @@ public sealed class SalesShellCapabilityProviderTests
             [
                 ("sales.contract-discount.work-decision", "/onaylarim/sales.contract-discount.v1/:approvalId",
                     SalesPermissionManifestV1.ContractsDiscountApprove, (string?)null),
+                // AG-079 / AG-108 (Sales 1.39): the S-11 contract screen on the contract read alone (amounts withheld without the price
+                // read) and its create, discount decision and increase decision CONTROLS (read + each one's own name).
+                ("sales.contracts.commitment.increase-approve", "/satis/baglantilar",
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove}", "sales.contracts.list"),
+                ("sales.contracts.create", "/satis/baglantilar",
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsWrite}", "sales.contracts.list"),
+                ("sales.contracts.discount-approve", "/satis/baglantilar",
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsDiscountApprove}", "sales.contracts.list"),
+                ("sales.contracts.list", "/satis/baglantilar", SalesPermissionManifestV1.ContractsRead, null),
                 ("sales.customer-return.work-decision", "/onaylarim/sales.customer-return.v1/:approvalId",
                     $"{SalesPermissionManifestV1.ReturnsApprove}+{SalesPermissionManifestV1.OrdersPriceRead}", (string?)null),
                 // UI-70b (Sales 1.25; SAT-D290): the S-10 customer return screens on the returns names plus the price read (the
@@ -113,6 +122,8 @@ public sealed class SalesShellCapabilityProviderTests
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersRiskExceptionApprove}", "sales.drafts.detail"),
                 ("sales.orders.risk-exception.request", "/satis/siparisler/:draftId",
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersRiskExceptionRequest}", "sales.drafts.detail"),
+                // AG-109 (Sales 1.39): the shipment request CONTROL of the detail on the order read alone.
+                ("sales.orders.shipment-requests", "/satis/siparisler/:draftId", SalesPermissionManifestV1.DraftsRead, "sales.drafts.detail"),
                 // S-2 API-11 (Sales 1.22): the source-plan CONTROL of the detail (read + its own name).
                 ("sales.orders.source-plan.write", "/satis/siparisler/:draftId",
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersSourcePlanWrite}", "sales.drafts.detail"),

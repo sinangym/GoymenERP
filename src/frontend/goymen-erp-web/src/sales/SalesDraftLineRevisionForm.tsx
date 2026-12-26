@@ -36,6 +36,7 @@ import { browserIds, type OrderDraftOptions } from './orderDraftForm'
 import { recallLineRevisionAttempt, rememberLineRevisionAttempt } from './pendingLineRevisions'
 import { SalesReferenceSourceContext } from './referenceSource'
 import { todayText } from '../product/priceLists/contract'
+import { pieceUnitNote } from './pieceUnitText'
 import { ORDER_DETAIL_TEXT as T, problemCodeText } from './salesText'
 import { hasCapability, type ShellState } from '../shell/shellState'
 import styles from './SalesPages.module.css'
@@ -196,6 +197,8 @@ export function SalesDraftLineRevisionForm({
       <h3 id={headingId}>{text.heading}</h3>
       <p className={styles.muted}>{text.description}</p>
       {detail.draft.approvalState === APPROVAL_STATE.approved ? <p className={styles.muted}>{text.approvedWarning}</p> : null}
+      {/* YOL-D259: a line added by a revision carries no old line number; the order says so here. */}
+      {detail.draft.legacyOrderNo === undefined ? null : <p className={styles.muted} data-testid="sales-line-revision-legacy-note">{text.legacyAddedLineNote} {text.legacyRemovedLineNote}</p>}
       <p className={styles.muted}>{text.linkedWarning}</p>
       {reinstatementWaits(detail) ? <p className={styles.notice} role="note" data-testid="sales-line-revision-reinstatement">{text.reinstatementNote}</p> : null}
       {subcontract ? <p className={styles.muted} data-testid="sales-line-revision-subcontract">{text.subcontractNote}</p> : null}
@@ -323,6 +326,7 @@ function NewLineFields({
 }) {
   const text = T.lineRevision
   const product = products?.find((candidate) => candidate.productId === line.productId)
+  const unitNote = pieceUnitNote(product?.orderUnits ?? [])
   return (
     <div className={styles.actions}>
       {heading === null ? null : <p className={styles.muted}>{heading}</p>}
@@ -344,6 +348,7 @@ function NewLineFields({
       <label htmlFor={`${idStem}-unit`}>{text.unit}</label>
       <select
         id={`${idStem}-unit`}
+        aria-describedby={unitNote === null ? undefined : `${idStem}-unit-note`}
         value={line.orderUnitId}
         disabled={product === undefined}
         onChange={(event) => {
@@ -356,6 +361,7 @@ function NewLineFields({
           <option key={unit.unitId} value={unit.unitId}>{unit.label}</option>
         ))}
       </select>
+      {unitNote === null ? null : <p id={`${idStem}-unit-note`} className={styles.muted}>{unitNote}</p>}
       <label htmlFor={`${idStem}-quantity`}>{text.quantity}</label>
       <input
         id={`${idStem}-quantity`}

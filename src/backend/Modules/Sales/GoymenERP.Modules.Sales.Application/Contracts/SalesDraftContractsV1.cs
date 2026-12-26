@@ -26,7 +26,11 @@ public sealed record CreateSalesOrderDraftRequest(
     // create. Omitted (or false) = a normal order; omitted from the canonical replay content when absent, so an older create's
     // attempt identity is unchanged.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? SubcontractService = null);
+    bool? SubcontractService = null,
+    // YOL-D259 (A8): the old system's order number of an order carried over on 31 December (only its unshipped part); every line
+    // then names its old line number. Omitted = a normal order; omitted from the canonical replay content when absent.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? LegacyOrderNo = null);
 
 public sealed record SalesOrderDraftLineRequest(
     Guid LineId, Guid ProductId, string ExpectedProductVersion, Guid OrderUnitId,
@@ -37,7 +41,14 @@ public sealed record SalesOrderDraftLineRequest(
     // MOD-03 → Sales (SAT-D93/D97): the line's tax basis changed with a reason (omitted = the Settings default). It changes the
     // line's amounts, so it needs the price-write name like a price. Omitted from the replay content when absent.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    SalesDraftLineTaxOverrideV1? TaxOverride = null);
+    SalesDraftLineTaxOverrideV1? TaxOverride = null,
+    // YOL-D259: the old line number of a line carried over (with the request's LegacyOrderNo). Omitted from the replay content when absent.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? LegacyLineNo = null,
+    // SAT-D556: the certificate the line asks for; omitted = "Belirtilmedi" (a quote conversion carries the quote line's).
+    // Omitted from the replay content when absent.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null);
 
 // A supplied owner reference must be authorized and snapshotted by that owner
 // at command time. This wire reference is not an eligibility result.
@@ -68,7 +79,10 @@ public sealed record SalesOrderDraftSummaryView(
     IReadOnlyList<SalesOrderDraftProductSnapshotViewV1>? ProductSnapshots = null,
     // SAT-D175 (EK25): true for an incoming subcontract service ("fason") order; omitted for every other order.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    bool? SubcontractService = null);
+    bool? SubcontractService = null,
+    // YOL-D259 (A8): the old system's order number of an order carried over; omitted for every other order.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? LegacyOrderNo = null);
 
 /// <summary>
 /// Product presentation already accepted from the Product owner and stored on the order line.
@@ -239,7 +253,10 @@ public sealed record SalesOrderDraftPriceReferencesResponse(Guid LineId, string 
 public sealed record SalesDraftCommercialRevisionRequest(string ExpectedVersion, IReadOnlyList<SalesDraftLineCommercialV1> Lines);
 
 /// <summary>DEC-SAL-002: one line's new ordered quantity in a quantity revision — the client line id and the exact decimal text (the create's shape).</summary>
-public sealed record SalesDraftLineQuantityV1(Guid LineId, string Quantity);
+public sealed record SalesDraftLineQuantityV1(Guid LineId, string Quantity,
+    // SAT-D556: the line's new certificate request in this revision; omitted = unchanged. Omitted from the replay content when absent.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null);
 
 /// <summary>
 /// DEC-SAL-002 / AT-023: POST …/{id}/quantity-revision — the expected concurrency version, the reason (required; why the order
@@ -318,7 +335,10 @@ public enum SalesPriceDisclosure { Visible, Withheld }
 /// </summary>
 public sealed record SalesDraftRevisionLineV1(
     Guid LineId, int LineNo, Guid ProductId, string ProductVersion, Guid OrderUnitId, string Quantity,
-    string? UnitPrice, Guid? PriceUnitId, string? DiscountPercent, SalesPriceDisclosure PriceDisclosure);
+    string? UnitPrice, Guid? PriceUnitId, string? DiscountPercent, SalesPriceDisclosure PriceDisclosure,
+    // SAT-D556: the certificate request as approved in this revision (omitted for an archive older than the field: "Belirtilmedi").
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null);
 
 /// <summary>
 /// An approved revision the draft left behind when its price or discount was changed (K3: the previous
@@ -353,7 +373,13 @@ public sealed record SalesOrderDraftLineDetail(
     // SAT-D474 / SAT-D477: present only when the pinned figure was taken from the card's ENTERED direction because the kg/m table
     // holds the profile measures in both directions with different values — the approver's warning, kept on the document.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    SalesKilogramsPerUnitTableConflictV1? TheoreticalKilogramsPerUnitConflict = null);
+    SalesKilogramsPerUnitTableConflictV1? TheoreticalKilogramsPerUnitConflict = null,
+    // YOL-D259 (A8): the old line number of a line carried over; omitted for every other line.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? LegacyLineNo = null,
+    // SAT-D556: the line's certificate request (always written by today's server; a stored replay older than it omits it).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null);
 
 /// <summary>
 /// SAT-D474 / SAT-D477: the kg/m table conflict a pinned kg/unit was resolved from. <c>Selection</c> is
@@ -786,6 +812,17 @@ public static class SalesDraftJson
     public static SalesDraftCloseRequest ReadClose(string json)
     {
         var request = JsonSerializer.Deserialize<SalesDraftCloseRequest>(json, Options)
+            ?? throw new JsonException("Request body is required.");
+        if (string.IsNullOrEmpty(request.ExpectedVersion) || request.ExpectedVersion.Length > 19
+            || !Regex.IsMatch(request.ExpectedVersion, "\\A[1-9][0-9]*\\z"))
+            throw new JsonException("Invalid expected version.");
+        return request;
+    }
+
+    /// <summary>SAT-D538: the conversion to cash's strict body — the version shape here; the reason's rules are the domain's (422).</summary>
+    public static SalesDraftCashConversionRequest ReadCashConversion(string json)
+    {
+        var request = JsonSerializer.Deserialize<SalesDraftCashConversionRequest>(json, Options)
             ?? throw new JsonException("Request body is required.");
         if (string.IsNullOrEmpty(request.ExpectedVersion) || request.ExpectedVersion.Length > 19
             || !Regex.IsMatch(request.ExpectedVersion, "\\A[1-9][0-9]*\\z"))

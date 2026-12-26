@@ -37,7 +37,7 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
         var result = await receipts.DetailAuthorizedAsync(
             context, new SourceDetailRequest(sourceId), cancellationToken);
         if (result is not { Outcome: ReadOutcome.Found, Resource: { } detail }
-            || !Eligible(detail, companyId, sourceId)
+            || EligibleAmount(detail, companyId, sourceId) is not { } collected
             || !TryContext(companyId, out var actorAfterRead)
             || !string.Equals(actor, actorAfterRead, StringComparison.Ordinal))
         {
@@ -74,9 +74,22 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
             context, FinanceAction.ReadSources, sourceId, cancellationToken);
         return read == PermissionDecision.Allowed && SameContext(companyId, actor)
             ? new NormalJournalDraftServerSourceV1(
-                rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version)
+                rule, source.CurrencyId, source.Version, detail.Profile.ProfileId, detail.Profile.Version,
+                // The voucher must total what was collected. For a POS collection this is the gross that closed the party's
+                // debt (DEC-FIN-014); bank net and commission are its debit parts.
+                collected,
+                // Under the mapping's own rule a POS split is Finance's, not the preparer's; a package keeps its own keys and total check.
+                rule.PostingPurpose == FinanceNormalJournalRulePlanV1.BankReceiptPurpose && detail.Pos is { } pos
+                    && FinanceNormalJournalRulePlanV1.HasCommission(pos) ? PosLines(pos, collected) : null)
             : null;
     }
+
+    private static IReadOnlyList<NormalJournalExactSourceLineV1> PosLines(PosCollectionView pos, string gross) =>
+    [
+        new(FinanceNormalJournalRulePlanV1.BankKey, "Debit", pos.BankNet.Money!.Amount),
+        new(FinanceNormalJournalRulePlanV1.CommissionKey, "Debit", pos.Commission.Money!.Amount),
+        new(FinanceNormalJournalRulePlanV1.PartyKey, "Credit", gross),
+    ];
 
     private bool TryContext(Guid companyId, out string actor)
     {
@@ -90,7 +103,8 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
         TryContext(companyId, out var currentActor)
         && string.Equals(actor, currentActor, StringComparison.Ordinal);
 
-    private static bool Eligible(SourceDetail detail, Guid companyId, Guid sourceId)
+    /// <summary>The visible collected amount of an eligible receipt; null refuses the source.</summary>
+    private static string? EligibleAmount(SourceDetail detail, Guid companyId, Guid sourceId)
     {
         var source = detail.Source;
         // E-35: a cash receipt waits for its approval and has no posting rule yet (FNS-D207); it is unavailable here.
@@ -105,7 +119,22 @@ public sealed class FinanceManualReceiptNormalJournalSourceProviderV1(
             && money.CurrencyId == source.CurrencyId
             && decimal.TryParse(money.Amount, NumberStyles.AllowDecimalPoint,
                 CultureInfo.InvariantCulture, out var amount)
-            && amount > 0m;
+            && amount > 0m
+            && PosPartsMatch(detail.Pos, money.CurrencyId, amount)
+                ? money.Amount
+                : null;
+    }
+
+    /// <summary>A POS collection is posted only while its bank net and commission are both visible and total the gross exactly.</summary>
+    private static bool PosPartsMatch(PosCollectionView? pos, Guid currencyId, decimal gross)
+    {
+        return pos is null || Part(pos.BankNet) is { } net && net > 0m && Part(pos.Commission) is { } commission && net + commission == gross;
+
+        decimal? Part(AmountView? view) =>
+            view is { Disclosure: AmountDisclosure.Visible, Money: { } money } && money.CurrencyId == currencyId
+                && decimal.TryParse(money.Amount, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+                    ? value
+                    : null;
     }
 }
 

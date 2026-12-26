@@ -37,6 +37,7 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
     private static readonly Guid Currency = Guid.Parse("8f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a01");
     private static readonly Guid Party = Guid.Parse("8f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a02");
     private static readonly Guid Account = Guid.Parse("8f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a03");
+    private static readonly Guid TermsAccount = Guid.Parse("8f2e3d4c-5b6a-4798-8a1b-2c3d4e5f6a04");
 
     [SqlServerFact]
     public async Task An_approver_sets_and_removes_a_limit_in_one_save_each_with_its_record_attempt_and_audit()
@@ -440,8 +441,21 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
             companyContext.Set(CompanyA);
             await using var context = new FinanceDbContext(Options(factory), companyContext);
             await context.Database.MigrateAsync();
+            // Peşin müşteri kuralı (22.12.2026): a limit is written only on a Credit (Vadeli) account, so the account these
+            // facts use is Credit in both companies. The working terms facts use TermsAccount (NotSelected at start).
+            await run.SeedWorkingTermsAsync(CompanyA, Account, FinancePartyWorkingTermsStore.Credit);
+            await run.SeedWorkingTermsAsync(CompanyB, Account, FinancePartyWorkingTermsStore.Credit);
             return run;
         }
+
+        /// <summary>SENTETIK: an approved working terms record written straight to the table (revision 1).</summary>
+        public Task SeedWorkingTermsAsync(Guid company, Guid account, int terms) => ExecuteAsync("""
+            INSERT INTO finance.PartyWorkingTerms (Id, CompanyId, PartyId, CompanyAccountId, Terms, Status, Source, SourceReference,
+                Reason, BaseRevision, AccountRevision, Version, LimitFence, ProposedBy, ProposedAtUtc, DecidedBy, DecidedAtUtc,
+                RejectionReason, SupersededAtUtc, UpdatedAtUtc)
+            VALUES (NEWID(), @company, @party, @account, @terms, 2, 1, NULL, N'SENTETIK çalışma şekli', 0, 1, 1, 0,
+                N'SENTETIK-seed', SYSDATETIMEOFFSET(), N'SENTETIK-seed', SYSDATETIMEOFFSET(), NULL, NULL, SYSDATETIMEOFFSET());
+            """, ("@company", company), ("@party", Party), ("@account", account), ("@terms", terms));
 
         public Scope Open(Guid company, string actor, params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] extra)
         {
@@ -451,6 +465,9 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
             var collector = new AuditEventCollector();
             var interceptors = new List<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor>
             {
+                // YOL-D259: limits and working terms move no money. The cut-off lies after every date of this suite, so a row the
+                // guard judged would turn the suite red.
+                SyntheticFinanceOpeningCutoffGuard.On(companyContext, new DateOnly(2099, 12, 31)),
                 new AuditSaveChangesInterceptor(collector, companyContext),
             };
             interceptors.AddRange(extra);
@@ -523,6 +540,8 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
         : IAsyncDisposable
     {
         public FinancePartyCreditLimitService Limits => limits;
+        public IFinancePartyWorkingTermsMaster Terms => limits;
+        public FinanceDbContext Db => dbContext;
         public FinanceContext Context => context;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
@@ -547,9 +566,9 @@ public sealed partial class FinanceCreditLimitSqlServerRelationalAcceptanceTests
     {
         public Task<ReadResult<PartyAccountEligibility>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
             Guid companyAccountId, CancellationToken cancellationToken) =>
-            Task.FromResult(partyId == Party && companyAccountId == Account
+            Task.FromResult(partyId == Party && (companyAccountId == Account || companyAccountId == TermsAccount)
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
-                    new PartyAccountEligibility(Party, Account, context.CompanyId, true, IsPartyActive: true))
+                    new PartyAccountEligibility(Party, companyAccountId, context.CompanyId, true, IsPartyActive: true))
                 : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
     }
 

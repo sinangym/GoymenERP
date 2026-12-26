@@ -147,15 +147,26 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
     /// <summary>AK-7: SQL decimal precision of the theoretical kg per piece (its scale is the domain's, 12 decimals).</summary>
     internal const int TheoreticalKgPerPiecePrecision = 28;
 
+    /// <summary>URT-D125: a fact's shift is wholly unknown, or a day with both hours or with neither (outside every shift).</summary>
+    internal const string FactShiftCheck =
+        "([ShiftCalendarVersion] IS NULL AND [ShiftDay] IS NULL AND [ShiftStart] IS NULL AND [ShiftEnd] IS NULL) OR ([ShiftCalendarVersion] IS NOT NULL "
+        + "AND [ShiftCalendarVersion] >= 0 AND [ShiftDay] IS NOT NULL AND (([ShiftStart] IS NULL AND [ShiftEnd] IS NULL) "
+        + "OR ([ShiftStart] IS NOT NULL AND [ShiftEnd] IS NOT NULL AND [ShiftStart] <> [ShiftEnd])))";
+
+    /// <summary>URT-D124: a measured width belongs to a roll that came out: an output (kind 3) that is neither scrap nor process loss.</summary>
+    internal const string FactOutputWidthCheck =
+        "[OutputWidthMm] IS NULL OR ([Kind] = 3 AND [OutputClass] IN (1, 2, 3) AND [OutputWidthMm] > 0)";
+
     /// <summary>
-    /// AK-7 (URT-D112): the piece count and the theoretical kg per piece of a counted output come together, only on an
-    /// output that is not a process loss (class 5), with a positive count and figure and a named source; every other fact
-    /// carries none of them.
+    /// AK-7 (URT-D112): the positive piece count of a counted output, only on an output that is not a process loss
+    /// (class 5). The theoretical kg per piece is a positive figure with its named source, or both are absent when the
+    /// card gives none; every other fact carries none of them.
     /// </summary>
     internal const string FactOutputPiecesCheck =
         "([OutputPieceCount] IS NULL AND [OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) "
-        + "OR ([OutputPieceCount] IS NOT NULL AND [OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 "
-        + "AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)";
+        + "OR ([OutputPieceCount] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 "
+        + "AND (([OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) "
+        + "OR ([OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)))";
 
     /// <summary>
     /// F-009 D2 (URT-D30): a fact carries no plan output line (every fact but an output, and an output stored before
@@ -279,6 +290,7 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
         ConfigurePlanRevisions(modelBuilder);
         ConfigurePlanRejections(modelBuilder);
         ConfigurePlanReapprovals(modelBuilder);
+        ConfigureSalesCancellations(modelBuilder);
         ConfigurePlanPriorityVersions(modelBuilder);
         ConfigureManualQueues(modelBuilder);
         ConfigureReopenings(modelBuilder);
@@ -864,6 +876,8 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
             table.HasCheckConstraint("CK_Facts_Text", "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
             table.HasCheckConstraint("CK_Facts_OutputLine", FactOutputLineCheck);
             table.HasCheckConstraint("CK_Facts_OutputPieces", FactOutputPiecesCheck);
+            table.HasCheckConstraint("CK_Facts_Shift", FactShiftCheck);
+            table.HasCheckConstraint("CK_Facts_OutputWidth", FactOutputWidthCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.Kind, x.Id });
         entity.Property(x => x.MassKg).HasPrecision(18, 3);
@@ -874,7 +888,11 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
         entity.Property(x => x.PayloadHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         entity.Property(x => x.RecordedBy).HasMaxLength(128).IsRequired();
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.OutputWidthMm).HasPrecision(18, 3);
+        entity.Property(x => x.ShiftStart).HasPrecision(0);
+        entity.Property(x => x.ShiftEnd).HasPrecision(0);
         entity.HasIndex(x => new { x.CompanyId, x.OrderId });
+        entity.HasIndex(x => new { x.CompanyId, x.ShiftDay });
         OrderOf(entity);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
@@ -1115,6 +1133,9 @@ public sealed partial class ManufacturingDbContext(DbContextOptions<Manufacturin
                     PlanRevisionInputRow => [],
                     PlanCutLineRow => [],
                     PlanRevisionCutLineRow => [],
+                    // URT-D113: the decision is written once.
+                    SalesCancellationRow when entry.Property<int?>(nameof(SalesCancellationRow.Decision)).OriginalValue is null =>
+                        [nameof(SalesCancellationRow.Decision), nameof(SalesCancellationRow.DecidedAtUtc), nameof(SalesCancellationRow.DecidedBy)],
                     // U2-a: a rejection is append-only too.
                     PlanRejectionRow => [],
                     // U3-a: a plan input allocation is append-only too.

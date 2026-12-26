@@ -52,6 +52,8 @@ export const DISPATCH_TEXT = {
     draftNumber: 'Numara onayda verilir',
     lineSummary: (order: string, lineNo: number, product: string, quantity: string, unit: string) =>
       `${order} / satır ${lineNo} — ${product} — ${quantity} ${unit}`,
+    /** AG-006: a page may be empty while the cursor goes on; that is not "Kayıt yok" and says nothing about what was left out. */
+    nothingYet: 'Buraya kadar gösterilecek irsaliye çıkmadı. Listenin sonuna henüz gelinmedi, devam edebilirsiniz.',
     loadMore: 'Daha fazla irsaliye yükle',
     loadingMore: 'Yükleniyor…',
     retryMore: 'Sonraki sayfayı yeniden dene',
@@ -73,6 +75,7 @@ export const DISPATCH_TEXT = {
     rateUnresolved: (shipmentDate: string) => `${shipmentDate} sevk gününden önceki iş günü TCMB kuru — kur kaydı henüz yok`,
     rateResolved: (bulletinDate: string, rate: string) => `${rate} (${bulletinDate} TCMB)`,
     dueDate: 'Vade tarihi',
+    firstInstallment: (count: number) => `İlk taksit (${count} taksit)`,
     dueDateMissing: 'Vade eksik — siparişte vade bilgisi yok; bu grup faturalanamaz.',
     invoiceType: 'Fatura tipi',
     sourceMissing: 'Kaynak yok',

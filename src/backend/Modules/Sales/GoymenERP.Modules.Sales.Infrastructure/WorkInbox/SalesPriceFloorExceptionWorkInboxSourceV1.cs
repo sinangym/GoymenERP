@@ -33,9 +33,9 @@ internal sealed partial class SalesPriceFloorExceptionWorkInboxSourceV1(
     protected override bool CarriesPriceFigures => true;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken)
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
-        var drafts = await store.ListOpenDraftsWithPricedLinesAsync(companyId, cancellationToken);
+        var drafts = await store.ListOpenDraftsWithPricedLinesAsync(companyId, visibility, cancellationToken);
         return Project(companyId, drafts, take, disclosePrices);
     }
 
@@ -47,13 +47,14 @@ internal sealed partial class SalesPriceFloorExceptionWorkInboxSourceV1(
         {
             SalesWorkInboxItemsV1.RequireCompany(companyId, draft.CompanyId);
             var belowFloor = draft.Lines
-                .Where(line => SalesOrderDraft.IsBelowPriceFloor(line.Commercial, line.IsServiceLine))
+                .Where(line => SalesOrderDraft.IsBelowPriceFloor(line.Commercial, line.IsServiceLine)
+                    && line.Commercial.FloorException?.IsApproved != true)
                 .OrderBy(line => line.LineNo)
                 .ToArray();
             if (belowFloor.Length == 0
                 || belowFloor.Any(line => line.Commercial.FloorException is not { IsApproved: false }))
             {
-                // Nothing below the floor, or a line the approval cannot take as it stands (no snapshot / already approved).
+                // Nothing below the floor, or a line the approval cannot take as it stands (no snapshot).
                 continue;
             }
 

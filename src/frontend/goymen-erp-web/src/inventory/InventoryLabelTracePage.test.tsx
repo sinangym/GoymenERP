@@ -67,6 +67,10 @@ const TRACE: InventoryLabelTrace = {
     { partyId: CUSTOMER, role: 'Customer', code: 'MUS-1', legalName: 'Sentetik Müşteri Ltd.', tradeName: 'Müşteri' },
   ],
   productionStatus: 'Answered', partyStatus: 'Answered', partyNameStatus: 'Answered', windowFull: false,
+  invoices: [{
+    movementId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', lineNumber: 1, invoiceId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    documentNo: 'FTR-1', businessDate: '2026-11-04', isFinal: false,
+  }], invoiceStatus: 'Answered',
 }
 
 const SEARCH: InventoryLabelTraceSearch = {
@@ -137,6 +141,7 @@ describe('InventoryLabelTracePage', () => {
     expect(shipmentCells[1]).toBe('Müşteriye sevk')
     expect(shipmentCells[6]).toBe('MUS-1 · Müşteri')
     expect(shipmentCells[7]).toBe('—')
+    expect([receiptCells[8], shipmentCells[8]]).toEqual(['—', 'FTR-1 · 2026-11-04 (kesinleşmedi)'])
 
     const link = screen.getAllByRole('row').find((row) => row.getAttribute('data-transformation-id') === TRANSFORMATION)!
     const linkCells = within(link).getAllByRole('cell').map((cell) => cell.textContent)
@@ -155,6 +160,7 @@ describe('InventoryLabelTracePage', () => {
       links: [{ ...TRACE.links[0], productionOrderId: null, consumedKg: null, consumedShare: null, shareStatus: null }],
       events: TRACE.events.map((item) => ({ ...item, partyId: null })),
       parties: [], productionStatus: 'Unavailable', partyStatus: 'Denied', partyNameStatus: 'NotAnswered', windowFull: true,
+      invoices: [], invoiceStatus: 'NotAnswered',
     }))
     mount(inventoryLabelTracePath(ROOT, 'forward'))
 
@@ -164,8 +170,17 @@ describe('InventoryLabelTracePage', () => {
     expect(document.querySelector('[data-enrichment="party-name"]')?.getAttribute('data-status')).toBe('NotAnswered')
     expect(screen.getByText(/sınırını aştı/)).not.toBeNull()
     expect(within(eventRows()[0]).getAllByRole('cell')[6].textContent).toBe('Bilinmiyor')
+    expect(document.querySelector('[data-enrichment="invoice"]')?.getAttribute('data-status')).toBe('NotAnswered')
+    expect(within(eventRows()[1]).getAllByRole('cell')[8].textContent).toBe('Bilinmiyor')
     const link = screen.getAllByRole('row').find((row) => row.getAttribute('data-transformation-id') === TRANSFORMATION)!
     expect(within(link).getAllByRole('cell')[6].textContent).toBe('Cevap yok')
+  })
+
+  it('says a shipment is not invoiced yet only when Sales answered', async () => {
+    api.trace.mockResolvedValue(ok<InventoryLabelTrace>({ ...TRACE, invoices: [] }))
+    mount(inventoryLabelTracePath(ROOT, 'forward'))
+    await screen.findByRole('heading', { level: 2, name: 'SYN-ROOT etiketinin izi' })
+    expect(within(eventRows()[1]).getAllByRole('cell')[8].textContent).toBe('Henüz faturalanmadı')
   })
 
   it('switches direction by URL and reads the owner again for the new direction only', async () => {

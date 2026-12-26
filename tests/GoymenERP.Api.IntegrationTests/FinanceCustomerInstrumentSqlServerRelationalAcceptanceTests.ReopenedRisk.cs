@@ -446,7 +446,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             Direction = FinanceOpenItemDirectionCodes.Receivable, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
             SourceVersion = "v1", SourceBatchId = receiptId, SourceBatchVersion = "v1", SourceBatchChecksum = new string('d', 64),
             PartyId = owners.Party, CompanyAccountId = owners.Account, CurrencyId = Currency, OriginalAmountText = amount,
-            OutstandingAmountText = amount, EconomicDate = new DateOnly(2026, 11, 1), DueOn = new DateOnly(2026, 11, 30),
+            OutstandingAmountText = amount, EconomicDate = new DateOnly(2026, 11, 1), LedgerOn = new DateOnly(2026, 11, 30),
+            OpeningCutoffOn = new DateOnly(2026, 11, 30), DueOn = new DateOnly(2026, 11, 30),
             Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "SENTETIK", CreatedAtUtc = now, UpdatedBy = "SENTETIK",
             UpdatedAtUtc = now,
         };

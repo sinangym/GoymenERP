@@ -93,6 +93,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(SupplierReturnCreateConflictCodes())
             .ProducesErpUnprocessableEntity(PurchaseSupplierReturnCodesV1.ReplacementUnsupported, PurchaseSupplierReturnCodesV1.PieceCountRequired,
+                PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported,
                 PurchaseSupplierReturnCodesV1.QuantityPriceUndecided, PurchaseSupplierReturnCodesV1.QuantityPieceQuantityMismatch,
                 PurchaseSupplierReturnCodesV1.QuantityDocumentDiscount, "validation_failed")
             .ProducesErpServiceUnavailable(SupplierReturnUnavailableCodes())
@@ -113,7 +114,8 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(SupplierReturnApprovalConflictCodes())
-            .ProducesErpUnprocessableEntity(PurchaseSupplierReturnCodesV1.PieceCountRequired, "validation_failed")
+            .ProducesErpUnprocessableEntity(PurchaseSupplierReturnCodesV1.PieceCountRequired,
+                PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported, "validation_failed")
             .ProducesErpServiceUnavailable(SupplierReturnUnavailableCodes())
             .ProducesErpAuthenticatedProblems();
 
@@ -189,6 +191,7 @@ public static partial class PurchasingEndpoints
         PurchaseAcceptanceParticipantCodes.OrderStateConflict,
         PurchaseSupplierReturnCodesV1.ReturnIdTaken,
         PurchaseSupplierReturnCodesV1.InvoiceCostAvailable,
+        PurchaseSupplierReturnCodesV1.OrderCostAvailable,
         PurchaseSupplierReturnCodesV1.CostRequired,
         PurchaseSupplierReturnCostAllocationContractV1.Required,
         PurchaseSupplierReturnCostAllocationContractV1.Stale,

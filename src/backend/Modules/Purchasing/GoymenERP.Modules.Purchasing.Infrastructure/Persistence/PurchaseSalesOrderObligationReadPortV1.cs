@@ -81,7 +81,12 @@ internal sealed class PurchaseSalesOrderObligationReadPortV1(PurchasingDbContext
                 .OrderBy(x => x.OrderId).ThenBy(x => x.OrderVersionAfter));
             var batches = await Rows(db.ReceiptAdjustmentBatches.AsNoTracking().Where(x => x.CompanyId == companyId && orderIds.Contains(x.OrderId))
                 .OrderBy(x => x.OrderId).ThenBy(x => x.OrderVersionAfter));
-            return new(requests, requestLines, orders, lines, acceptances, slices, closures, rates, adjustments, cancellations, batches);
+            var approvals = await Rows(db.LineApprovalEvents.AsNoTracking().Where(x => x.CompanyId == companyId && orderIds.Contains(x.OrderId))
+                .OrderBy(x => x.OrderId).ThenBy(x => x.OrderVersionAfter));
+            return new(requests, requestLines, orders, lines, acceptances, slices, closures, rates, adjustments, cancellations, batches)
+            {
+                LineApprovals = approvals,
+            };
         }
     }
 
@@ -91,7 +96,10 @@ internal sealed class PurchaseSalesOrderObligationReadPortV1(PurchasingDbContext
         PurchaseOrderRow[] Orders, PurchaseOrderLineRow[] Lines, PurchaseAcceptanceRow[] Acceptances,
         PurchaseOrderLineDeliverySliceRow[] Slices, PurchaseOrderLineClosureEventRow[] Closures,
         PurchaseOrderExchangeRateChangeRow[] Rates, PurchaseReceiptAdjustmentRow[] Adjustments,
-        PurchaseOrderCancellationHistoryRow[] Cancellations, PurchaseReceiptAdjustmentBatchRow[] Batches);
+        PurchaseOrderCancellationHistoryRow[] Cancellations, PurchaseReceiptAdjustmentBatchRow[] Batches)
+    {
+        public PurchaseOrderLineApprovalEventRow[] LineApprovals { get; init; } = [];
+    }
 
     internal static PurchaseSalesOrderObligationStatusV1 Project(Guid companyId, Guid salesOrderId, Snapshot snapshot)
     {
@@ -122,7 +130,8 @@ internal sealed class PurchaseSalesOrderObligationReadPortV1(PurchasingDbContext
                 snapshot.Acceptances.Where(row => row.OrderId == x.Id).ToArray(), snapshot.Slices.Where(row => row.OrderId == x.Id).ToArray(),
                 snapshot.Closures.Where(row => row.OrderId == x.Id).ToArray(), snapshot.Rates.Where(row => row.OrderId == x.Id).ToArray(),
                 snapshot.Adjustments.Where(row => row.OrderId == x.Id).ToArray(), snapshot.Cancellations.Where(row => row.OrderId == x.Id).ToArray(),
-                snapshot.Batches.Where(row => row.OrderId == x.Id).ToArray());
+                snapshot.Batches.Where(row => row.OrderId == x.Id).ToArray(),
+                lineApprovals: snapshot.LineApprovals.Where(row => row.OrderId == x.Id).ToArray());
         });
         if (ownLines.Any(x => !orders.ContainsKey(x.OrderId))) throw Invalid();
         var open = false;
@@ -159,7 +168,7 @@ internal sealed class PurchaseSalesOrderObligationReadPortV1(PurchasingDbContext
             if (sourced < source.Quantity || bound.Any(x => orders[x.OrderId].Status == PurchaseOrderStatus.Draft)) open = true;
             var rows = committed.Select(x => new PurchaseSalesLinkedSupplyRow(companyId, x.OrderId, x.LineId, x.LineNo,
                 x.Kind, x.ParentLineId, source.SourceDocumentLineId, x.UnitId, x.UnitIsKilogram,
-                x.Ordered, x.Technical, x.Accepted, x.Cancelled, x.Closed, x.DefinitiveReturned)).ToArray();
+                x.Ordered, x.Technical, x.Accepted, x.Cancelled, x.Closed, x.DefinitiveReturned, x.AcceptedExcess)).ToArray();
             if (PurchaseSalesLinkedSupplyComposer.Compose(rows, companyId).Count != 0) open = true;
         }
         return open ? PurchaseSalesOrderObligationStatusV1.Open : PurchaseSalesOrderObligationStatusV1.Complete;

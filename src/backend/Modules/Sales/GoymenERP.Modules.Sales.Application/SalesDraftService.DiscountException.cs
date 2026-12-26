@@ -54,6 +54,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.ApproveDiscountExceptionsV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -81,8 +82,8 @@ public sealed partial class SalesDraftService
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                 }, cancellationToken,
                 draft => new SalesDraftReplayResult(
-                    Detail(draft, SalesPriceDisclosure.Visible, IsOwn(scope, draft), IsOwn(scope, draft) && scope.IsSalesSupport),
-                    Detail(draft, SalesPriceDisclosure.Withheld, IsOwn(scope, draft), IsOwn(scope, draft) && scope.IsSalesSupport)));
+                    Detail(draft, SalesPriceDisclosure.Visible, IsOwn(scope, draft), IsPreparer(scope, draft)),
+                    Detail(draft, SalesPriceDisclosure.Withheld, IsOwn(scope, draft), IsPreparer(scope, draft))));
         }
         catch (SalesVersionConflictException exception)
         {

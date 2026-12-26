@@ -62,6 +62,26 @@ public sealed class SalesQuoteTests
     }
 
     [Fact]
+    public void SAT_D541_a_quote_line_priced_in_another_of_the_products_units_is_refused_like_the_order_line()
+    {
+        // The product's sales unit is a piece while the line is quoted in kg: the price unit is one of the product's bindings (so
+        // not PriceUnitUnsupported), but the order could not value it — the order's own guard refuses it on the quote too.
+        var piece = Guid.Parse("88888888-8888-4888-8888-888888888888");
+        var line = Line("12.50");
+        var kg = new UnitBindingSnapshot(Company, KgUnit, KgProfile, "4");
+        var pieceBinding = new UnitBindingSnapshot(Company, piece, KgProfile, "4");
+        var mixed = line with
+        {
+            Product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, kg, pieceBinding, kg),
+            PriceUnitId = piece,
+        };
+
+        var refused = Assert.Throws<SalesRuleException>(() => Create([mixed]));
+        Assert.Equal((SalesRuleCodes.PriceUnitNotOrderUnit, (Guid?)mixed.LineId), (refused.Code, refused.LineId));
+        Assert.Equal(KgUnit, Create([line]).Lines[0].PriceUnitId);
+    }
+
+    [Fact]
     public void A_revision_replaces_lines_and_terms_as_the_next_revision_and_a_refused_one_moves_nothing()
     {
         var quote = Create([Line("12.50")]);
@@ -218,5 +238,34 @@ public sealed class SalesQuoteTests
         var binding = new UnitBindingSnapshot(Company, KgUnit, KgProfile, "4");
         var product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, binding, binding, binding);
         return new SalesQuoteLineInput(Guid.NewGuid(), product, unit, "1.25", 1.25m, price, price is null ? null : KgUnit, discount);
+    }
+
+    [Fact]
+    public void SAT_D541_review_A_a_stored_quote_line_priced_in_another_unit_loads_and_does_not_lock_the_revision_of_the_others()
+    {
+        var piece = Guid.Parse("88888888-8888-4888-8888-888888888888");
+        var kg = new UnitBindingSnapshot(Company, KgUnit, KgProfile, "4");
+        var pieceBinding = new UnitBindingSnapshot(Company, piece, KgProfile, "4");
+        var mixed = Line("12.50") with
+        {
+            Product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, kg, pieceBinding, kg),
+            PriceUnitId = piece,
+        };
+        var other = Line("10");
+
+        // P1-1: the store's rebuild loads a quote stored before the guard; the command still refuses it.
+        Assert.Equal(SalesRuleCodes.PriceUnitNotOrderUnit, CodeOf(() => Create([mixed, other])));
+        var quote = SalesQuote.Rebuild(Guid.NewGuid(), Company, "SQ-2026-000001", new SalesQuoteHeader(Party, Account, Currency, Day), Money(),
+            [], new SalesQuoteTerms(), [mixed, other], Actor, T0);
+        Assert.Equal((Guid?)piece, quote.Lines[0].PriceUnitId);
+
+        // P2-1: a revision keeping the old line as stored passes; writing its price again in the other unit is refused.
+        quote.Revise(quote.Version, Reviser, new SalesQuoteTerms(), [mixed, other with { UnitPrice = "11" }], T0);
+        Assert.Equal("11", quote.Lines[1].UnitPrice);
+        var refused = Assert.Throws<SalesRuleException>(() => quote.Revise(quote.Version, Reviser, new SalesQuoteTerms(),
+            [mixed with { UnitPrice = "13" }, other], T0));
+        Assert.Equal((SalesRuleCodes.PriceUnitNotOrderUnit, (Guid?)mixed.LineId), (refused.Code, refused.LineId));
+        quote.Revise(quote.Version, Reviser, new SalesQuoteTerms(), [mixed with { UnitPrice = "13", PriceUnitId = KgUnit }, other], T0);
+        Assert.Equal((Guid?)KgUnit, quote.Lines[0].PriceUnitId);
     }
 }

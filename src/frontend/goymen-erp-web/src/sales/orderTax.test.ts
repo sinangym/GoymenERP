@@ -10,6 +10,7 @@ import detailResponseRaw from './examples/detail-response.json?raw'
 import { buildCommercialRevisionRequest, commercialRowsFromDetail } from './commercialRevision'
 import { decodeDraftDetail, type DraftDetail } from './contract'
 import { buildHeaderRevisionRequest, decodeDraftHeader, headerFormValues, type DraftHeader } from './headerRevision'
+import { HEADER_REVISION_TEXT, ORDER_TAX_TEXT } from './salesText'
 import {
   buildBuyerTax,
   buildLineTaxChoice,
@@ -177,6 +178,20 @@ describe('tax builders', () => {
       .toEqual({ ok: false, error: 'situation-required' })
   })
 
+  it('keeps a typed document and exemption code when the situation list can no longer be read: the save stops, nothing is dropped', () => {
+    // The user chose "İhraç kayıtlı" and typed the document; then the date changed and the Settings list could not be read.
+    const typed = { situation: 'ExportRegistered', exemptionCode: '701', documentNo: 'IK-1', documentDate: '2026-11-02' }
+    expect(buildBuyerTax(typed, undefined)).toEqual({ ok: false, error: 'situation-unverified' })
+    expect(buildBuyerTax({ ...typed, exemptionCode: '' }, undefined)).toEqual({ ok: false, error: 'situation-unverified' })
+    expect(buildBuyerTax({ ...typed, documentNo: '', documentDate: '' }, undefined)).toEqual({ ok: false, error: 'situation-unverified' })
+    expect(buildBuyerTax({ ...typed, documentNo: '', documentDate: ' ' }, undefined)).toEqual({ ok: false, error: 'situation-unverified' })
+    // Nothing typed beyond the situation: nothing can be lost; the server checks the situation code (SAT-D140 start stays).
+    expect(buildBuyerTax({ situation: 'Normal', exemptionCode: '', documentNo: '', documentDate: '' }, undefined))
+      .toEqual({ ok: true, buyerTax: { situation: 'Normal' } })
+    expect(buildBuyerTax({ situation: 'ExportRegistered', exemptionCode: ' ', documentNo: '', documentDate: '' }, undefined))
+      .toEqual({ ok: true, buyerTax: { situation: 'ExportRegistered' } })
+  })
+
   it('builds a line tax choice: keep is omitted, default carries nothing, a change needs a situation and a reason', () => {
     expect(buildLineTaxChoice(KEEP_LINE_TAX)).toEqual({ ok: true, tax: null })
     expect(buildLineTaxChoice({ ...KEEP_LINE_TAX, mode: 'default' })).toEqual({ ok: true, tax: { mode: 'Default' } })
@@ -224,6 +239,14 @@ describe('tax builders', () => {
     expect(buildHeaderRevisionRequest(header, values, {
       input: { situation: 'ExportRegistered', exemptionCode: '', documentNo: 'IK-1', documentDate: '' }, current, situation: SITUATIONS[0],
     })).toEqual({ ok: false, error: { kind: 'buyer-tax', error: 'document-incomplete' } })
+    // The list cannot be read for the revision date: the typed document is not dropped, the revision stops with its own text.
+    const unverified = buildHeaderRevisionRequest(header, values, {
+      input: { situation: 'ExportRegistered', exemptionCode: '', documentNo: 'IK-1', documentDate: '2026-11-02' }, current, situation: undefined,
+    })
+    expect(unverified).toEqual({ ok: false, error: { kind: 'buyer-tax', error: 'situation-unverified' } })
+    expect(HEADER_REVISION_TEXT.localError(unverified.ok ? { kind: '' } : unverified.error)).toBe(ORDER_TAX_TEXT.buildError['situation-unverified'])
+    expect(HEADER_REVISION_TEXT.localError({ kind: 'buyer-tax', error: 'document-incomplete' }))
+      .toBe('Alıcı vergi durumunu seçin; belge numarası ve tarihi birlikte girilir.')
   })
 })
 

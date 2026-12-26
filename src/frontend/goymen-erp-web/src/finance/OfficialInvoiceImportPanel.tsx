@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import styles from './Finance.module.css'
-import { OFFICIAL_INVOICE_IMPORT_TEXT, officialInvoiceIssueLine } from './officialInvoiceImportText'
+import { OFFICIAL_INVOICE_IMPORT_TEXT, officialInvoiceIssueLine, officialInvoiceTemplateLacksDate } from './officialInvoiceImportText'
 import type { OfficialInvoiceTaxWarning } from './officialSalesInvoiceApi'
 
 export interface OfficialInvoiceImportSourceSelection {
@@ -42,6 +42,11 @@ export function OfficialInvoiceTaxWarningList({ warnings }: { readonly warnings:
       {' · '}{T.taxWarningCode}: {warning.code}
     </li>)}
   </ul></aside>
+}
+
+/** Said at the preview, before anyone approves: the server will refuse this file's admission for lack of an invoice date. */
+export function OfficialInvoiceDateMissingNote({ templateVersion }: { readonly templateVersion: string }) {
+  return officialInvoiceTemplateLacksDate(templateVersion) ? <p role="alert">{OFFICIAL_INVOICE_IMPORT_TEXT.dateMissing}</p> : null
 }
 
 export interface OfficialInvoiceOpenItem {
@@ -400,6 +405,7 @@ function OfficialInvoiceImportPanelState({
           <p>Şablon: {current.preview.templateVersion}</p>
           <p>Satır: {current.preview.rowCount}</p>
           <p>SHA-256: {current.preview.sourceSha256}</p>
+          <OfficialInvoiceDateMissingNote templateVersion={current.preview.templateVersion} />
           <OfficialInvoiceTaxWarningList warnings={current.preview.taxWarnings} />
         </article>
       )}
@@ -408,7 +414,7 @@ function OfficialInvoiceImportPanelState({
           <p>Dosya uygulanmadı.</p>
           {current.issues.map((issue, index) => (
             <p key={`${issue.rowNumber}-${issue.field}-${issue.code}-${index}`}>
-              Satır {issue.rowNumber}, {officialInvoiceIssueLine(issue.field, issue.code)}
+              {issue.rowNumber > 0 ? `Satır ${issue.rowNumber}, ` : ''}{officialInvoiceIssueLine(issue.field, issue.code)}
             </p>
           ))}
         </div>

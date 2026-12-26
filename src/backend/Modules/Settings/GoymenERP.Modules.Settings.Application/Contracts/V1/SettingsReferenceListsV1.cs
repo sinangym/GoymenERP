@@ -19,6 +19,12 @@ public static class SettingsReferenceListPermissionManifestV1
     /// registered so the list can be granted once decided, and until then nobody holds it.
     /// </summary>
     public const string ProductionListsManage = "settings.production-reference-lists.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D152 (YOL-D72): the fixed asset class list ("demirbaş sınıfı"), extended from Ayarlar. Who edits it is not
+    /// decided (NEEDS-SINAN); registered so it can be granted once decided, until then nobody holds it.
+    /// </summary>
+    public const string FixedAssetClassesManage = "settings.fixed-asset-classes.manage";
 }
 
 /// <summary>
@@ -42,6 +48,9 @@ public enum SettingsReferenceListKindV1
 
     /// <summary>Hurda türü (B-14).</summary>
     ScrapKind = 5,
+
+    /// <summary>Demirbaş sınıfı (İP-15 / FNS-D152: starts empty, no seed; each class maps to a Mikro fixed asset group).</summary>
+    FixedAssetClass = 6,
 }
 
 /// <summary>
@@ -54,11 +63,13 @@ public static class SettingsReferenceListKindsV1
     public const string ServiceTypeCode = "ServiceType";
     public const string PaintColorCode = "PaintColor";
     public const string ScrapKindCode = "ScrapKind";
+    public const string FixedAssetClassCode = "FixedAssetClass";
 
     public const string ExpenseTypeSlug = "expense-types";
     public const string ServiceTypeSlug = "service-types";
     public const string PaintColorSlug = "paint-colors";
     public const string ScrapKindSlug = "scrap-kinds";
+    public const string FixedAssetClassSlug = "fixed-asset-classes";
 
     /// <summary>The enabled kinds in a stable order.</summary>
     public static IReadOnlyList<SettingsReferenceListKindV1> Enabled { get; } =
@@ -67,6 +78,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType,
         SettingsReferenceListKindV1.PaintColor,
         SettingsReferenceListKindV1.ScrapKind,
+        SettingsReferenceListKindV1.FixedAssetClass,
     ];
 
     public static bool IsEnabled(SettingsReferenceListKindV1 kind) => Enabled.Contains(kind);
@@ -78,6 +90,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType => ServiceTypeCode,
         SettingsReferenceListKindV1.PaintColor => PaintColorCode,
         SettingsReferenceListKindV1.ScrapKind => ScrapKindCode,
+        SettingsReferenceListKindV1.FixedAssetClass => FixedAssetClassCode,
         _ => null,
     };
 
@@ -88,6 +101,7 @@ public static class SettingsReferenceListKindsV1
         SettingsReferenceListKindV1.ServiceType => ServiceTypeSlug,
         SettingsReferenceListKindV1.PaintColor => PaintColorSlug,
         SettingsReferenceListKindV1.ScrapKind => ScrapKindSlug,
+        SettingsReferenceListKindV1.FixedAssetClass => FixedAssetClassSlug,
         _ => null,
     };
 
@@ -98,6 +112,7 @@ public static class SettingsReferenceListKindsV1
             SettingsReferenceListPermissionManifestV1.PurchasingListsManage,
         SettingsReferenceListKindV1.PaintColor or SettingsReferenceListKindV1.ScrapKind =>
             SettingsReferenceListPermissionManifestV1.ProductionListsManage,
+        SettingsReferenceListKindV1.FixedAssetClass => SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage,
         _ => null,
     };
 
@@ -108,6 +123,7 @@ public static class SettingsReferenceListKindsV1
         ServiceTypeCode => SettingsReferenceListKindV1.ServiceType,
         PaintColorCode => SettingsReferenceListKindV1.PaintColor,
         ScrapKindCode => SettingsReferenceListKindV1.ScrapKind,
+        FixedAssetClassCode => SettingsReferenceListKindV1.FixedAssetClass,
         _ => null,
     };
 }
@@ -133,6 +149,7 @@ public static class SettingsReferenceListProblemCodesV1
     public const string ReasonRequired = "settings_reference_list_reason_required";
     public const string ReasonTooLong = "settings_reference_list_reason_too_long";
     public const string CodeConflict = "settings_reference_list_code_conflict";
+    public const string PurposeConflict = "settings_reference_list_purpose_conflict";
     public const string EntryNotFound = "settings_reference_list_entry_not_found";
     public const string IdempotencyConflict = "settings_reference_list_idempotency_conflict";
     public const string VersionConflict = "settings_reference_list_version_conflict";
@@ -147,7 +164,35 @@ public static class SettingsReferenceListProblemCodesV1
 /// once created. <c>Name</c>: mandatory display name, trimmed, 1…200 characters, no control characters. <c>Reason</c>: the
 /// mandatory reason (≤ 4000). The entry is created active at version 1.
 /// </summary>
-public sealed record CreateSettingsReferenceListEntryRequestV1(string? Code, string? Name, string? Reason);
+public sealed record CreateSettingsReferenceListEntryRequestV1(string? Code, string? Name, string? Reason, string? Purpose = null);
+
+/// <summary>
+/// FNS-D201: the one reserved use an expense type may carry, set only when the entry
+/// is created and never changed afterwards. <see cref="CardStatementPayment"/> marks the single expense type the company card
+/// statement payment is made with: Finance links only an expense payment of this type to a card statement, and accounting
+/// counts it as the card debt closing, not as an expense (the expense stays on the card slips). At most one entry of the
+/// company's expense type list carries it.
+/// </summary>
+public static class SettingsReferenceListPurposesV1
+{
+    public const string CardStatementPayment = "CardStatementPayment";
+
+    public static bool IsKnown(string? purpose) => purpose is CardStatementPayment;
+
+    public static bool AllowedFor(SettingsReferenceListKindV1 kind, string purpose) =>
+        kind == SettingsReferenceListKindV1.ExpenseType && purpose == CardStatementPayment;
+
+    /// <summary>
+    /// The permission a reserved use needs on top of the list's own: the card
+    /// statement payment mark is given only by a person who also approves company cards. A shared permission name, not a
+    /// Finance dependency; no new permission and no grant.
+    /// </summary>
+    public static string AuthorityOf(string purpose) => purpose switch
+    {
+        CardStatementPayment => GoymenERP.BuildingBlocks.Security.ErpPermissions.FinanceCompanyCardsApprove,
+        _ => throw new ArgumentOutOfRangeException(nameof(purpose)),
+    };
+}
 
 /// <summary>
 /// A new version of an entry: rename, deactivate or reactivate (the code never changes). <c>ExpectedVersion</c> is the entry's
@@ -167,7 +212,12 @@ public sealed record SettingsReferenceListEntryViewV1(
     bool Active,
     string Version,
     string RecordedBy,
-    DateTimeOffset RecordedAtUtc);
+    DateTimeOffset RecordedAtUtc)
+{
+    /// <summary>The entry's reserved use (<see cref="SettingsReferenceListPurposesV1"/>); absent for an entry without one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Purpose { get; init; }
+}
 
 /// <summary>Every entry of one list of the company (active and inactive), ordered by code (ordinal).</summary>
 public sealed record SettingsReferenceListViewV1(string Kind, IReadOnlyList<SettingsReferenceListEntryViewV1> Entries);
@@ -201,7 +251,11 @@ public interface ISettingsReferenceListAdministrationV1
 }
 
 /// <summary>One entry as a consuming module sees it (its latest version).</summary>
-public sealed record SettingsReferenceListEntryV1(Guid Id, string Code, string Name, bool Active, long Version);
+public sealed record SettingsReferenceListEntryV1(Guid Id, string Code, string Name, bool Active, long Version)
+{
+    /// <summary>The entry's reserved use (<see cref="SettingsReferenceListPurposesV1"/>), or null.</summary>
+    public string? Purpose { get; init; }
+}
 
 /// <summary>
 /// One list of the company. <c>Enabled</c> is false for a kind that is not opened (its <c>Entries</c> are empty); an enabled

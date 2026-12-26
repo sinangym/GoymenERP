@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
@@ -63,7 +64,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var rebuilt = await a.Store.FindRequestAsync(requestId);
             Assert.Equal((PurchaseRequestStatus.Approved, 4L, run.Actor, Manager), (rebuilt!.Request.Status, rebuilt.Request.Version,
                 rebuilt.Request.SubmittedBy, rebuilt.Request.Approval!.DecidedBy));
-            Assert.Equal(requestId, Assert.Single((await a.Store.ListRequestsAsync(10, null, PurchaseRequestStatus.Approved)).Items).Request.Id);
+            Assert.Equal(requestId, Assert.Single((await a.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All, PurchaseRequestStatus.Approved)).Items).Request.Id);
         }
 
         // The checks refuse what the domain refuses, on a direct write too (547: CHECK constraint).
@@ -221,7 +222,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await using (StoreScope b = run.Store(CompanyB))
         {
             Assert.Null(await b.Store.FindRequestAsync(requestId));
-            Assert.Empty((await b.Store.ListRequestsAsync(10, null, PurchaseRequestStatus.Submitted)).Items);
+            Assert.Empty((await b.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All, PurchaseRequestStatus.Submitted)).Items);
             Assert.Null(await b.Store.MutateRequestAsync(run.Envelope("k-b-approve", actor: Manager), Hash("b-approve"), PurchasingCommands.RequestApproveV1, requestId,
                 (r, _, now) => r.Approve(3, Manager, now), RequestApproved));
             Assert.Null(await b.Store.MutateRequestAsync(run.Envelope("k-b-reject", actor: Manager), Hash("b-reject"), PurchasingCommands.RequestRejectV1, requestId,

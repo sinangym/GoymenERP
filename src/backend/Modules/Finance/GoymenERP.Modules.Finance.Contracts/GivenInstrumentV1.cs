@@ -84,7 +84,10 @@ public sealed record GivenInstrumentIssueRequest(
     DateOnly DueOn,
     DateOnly IssuedOn,
     MoneyText Money,
-    string? Description);
+    string? Description,
+    // FNS-D166: what the instrument pays (required on a new one; null in the wire only from a client that predates it).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    FinanceOutgoingPurposeV1? Purpose = null);
 
 /// <summary>Pay the instrument at maturity from its own bank account: one bank outflow at the face value.</summary>
 public sealed record GivenInstrumentPayRequest(
@@ -255,6 +258,16 @@ public static class GivenInstrumentRules
             && (!IsCanonical(description) || description.Length > DescriptionMaximumLength))
         {
             issues.Add(new ValidationIssue("description", ValueDoesNotFit));
+        }
+
+        // FNS-D166: the purpose is chosen on every new instrument.
+        if (request.Purpose is not { } purpose)
+        {
+            issues.Add(new ValidationIssue("purpose", FinanceOutgoingPurposeCodesV1.Required));
+        }
+        else if (!Enum.IsDefined(purpose))
+        {
+            issues.Add(new ValidationIssue("purpose", FinanceOutgoingPurposeCodesV1.Invalid));
         }
 
         if (request.DueOn == default || request.IssuedOn == default)

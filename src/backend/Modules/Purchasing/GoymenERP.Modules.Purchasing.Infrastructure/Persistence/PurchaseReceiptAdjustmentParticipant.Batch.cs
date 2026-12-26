@@ -175,7 +175,7 @@ public sealed partial class PurchaseReceiptAdjustmentParticipant
             var current = order.Lines.Single(line => line.Id == item.LineId);
             item.Accepted = current.AcceptedQuantity.Value; item.Cancelled = current.CancelledQuantity.Value;
             item.Closed = current.ClosedQuantity.Value; item.DefinitiveReturned = current.DefinitiveReturnQuantity.Value;
-            item.ReceiptClosureRevived = current.ReceiptClosureRevived;
+            item.ReceiptClosureRevived = current.ReceiptClosureRevived; item.AcceptedExcess = current.AcceptedExcessQuantity.Value;
         }
         var correlation = envelope.CorrelationId.Trim();
         var results = change.Adjustments.Select(item =>
@@ -206,10 +206,13 @@ public sealed partial class PurchaseReceiptAdjustmentParticipant
                 RecordedAtUtc = occurred, CorrelationId = correlation, ResultJson = JsonSerializer.Serialize(response, Json) });
             if (item.NewAcceptanceId is { } newId)
             {
+                // AG-177: the corrected receipt keeps the original's slice link; it is no new delivery, so it is not judged again.
+                var corrected = shares.Single(share => share.AcceptanceId == item.AcceptanceId);
                 var acceptance = new PurchaseAcceptanceStageResultV1(company.CompanyId, newId, order.Id, item.LineId, Text(order.Version),
                     Text(item.NewAcceptedQuantity.Value), Text(order.Lines.Single(line => line.Id == item.LineId).RemainingQuantity.Value),
                     false, correlation, response.GeneralLineId);
                 database.Acceptances.Add(new() { CompanyId = company.CompanyId, AcceptanceId = newId, OrderId = order.Id, LineId = item.LineId,
+                    DeliverySliceId = corrected.DeliverySliceId, DeliveryScheduleVersion = corrected.DeliveryScheduleVersion,
                     Quantity = item.NewAcceptedQuantity.Value, OrderVersionAfter = order.Version, RecordedAtUtc = occurred,
                     ActorId = envelope.ActorId.Trim(), CorrelationId = correlation, RequestHash = request.RequestHash,
                     IdempotencyKeyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.CommandName + ":" + key + ":replacement:" + newId))),

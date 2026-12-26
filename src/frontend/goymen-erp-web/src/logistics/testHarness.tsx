@@ -69,6 +69,9 @@ export function instructionSummary(overrides: Record<string, unknown> = {}): Rec
     cancelledBy: null,
     cancelledAtUtc: null,
     cancelReason: null,
+    closedBy: null,
+    closedAtUtc: null,
+    closeReason: null,
     unloadRecord: 'NotApplicable',
     ...overrides,
   }
@@ -214,6 +217,8 @@ export interface HarnessConfig {
   readonly onDispatchNoteLifecycle?: (kind: string, dispatchNoteId: string, call: RecordedCall) => Response | Promise<Response>
   /** F-020: cancelling the loading instruction itself. */
   readonly onCancel?: (call: RecordedCall) => Response | Promise<Response>
+  /** SAT-D539: closing the unshipped remainder. */
+  readonly onCloseRemainder?: (call: RecordedCall) => Response | Promise<Response>
   readonly onAllocations?: (call: RecordedCall) => Response | Promise<Response>
   /** The price-free approved-order-lines read the picker uses. */
   readonly onApprovedLines?: (url: string, companyId: string | null) => Response | Promise<Response>
@@ -280,6 +285,10 @@ export function installFetch(config: HarnessConfig = {}) {
         if (call.method === 'POST' && lifecycle !== null) {
           if (config.onDispatchNoteLifecycle === undefined) throw new Error('unexpected dispatch-note lifecycle command')
           return config.onDispatchNoteLifecycle(lifecycle[2], decodeURIComponent(lifecycle[1]), call)
+        }
+        if (call.method === 'POST' && /\/logistics\/loading-instructions\/[^/?]+\/close-remainder$/.test(url)) {
+          if (config.onCloseRemainder === undefined) throw new Error('unexpected remainder close')
+          return config.onCloseRemainder(call)
         }
         if (call.method === 'POST' && /\/logistics\/loading-instructions\/[^/?]+\/cancel$/.test(url)) {
           if (config.onCancel === undefined) throw new Error('unexpected instruction cancel')

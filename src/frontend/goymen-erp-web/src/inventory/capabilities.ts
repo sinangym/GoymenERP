@@ -1,6 +1,8 @@
 export const INVENTORY_OPENING_CAPABILITY = 'inventory.opening-stock.record' as const
 /** P2-b (YOL-D51): the opening batch approver's own route capability (the server re-measures the name). */
 export const INVENTORY_OPENING_BATCH_APPROVE_CAPABILITY = 'inventory.opening-stock.approve' as const
+/** Z-05 (YOL-D92): the opening cost file preview, under the existing opening cost submit permission; stores nothing. */
+export const INVENTORY_OPENING_COST_FILE_CAPABILITY = 'inventory.opening-cost-files.preview' as const
 export const INVENTORY_STOCK_POSITIONS_CAPABILITY = 'inventory.stock-positions.list' as const
 export const INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY = 'inventory.physical-allocation.write' as const
 export const INVENTORY_FUTURE_ALLOCATION_READ_CAPABILITY = 'inventory.future-allocation.read' as const
@@ -124,6 +126,8 @@ export const INVENTORY_OPENING_ROUTE = {
   batchStatus: '/stok/acilis/toplu/:batchId',
   /** P2-b: the approver's queue, under its own approve capability. */
   batchApprovals: '/stok/acilis/toplu-onaylar',
+  /** Z-05: the opening cost file preview (static, ranked before the count detail). */
+  costFile: '/stok/acilis/maliyet-dosyasi',
 } as const
 
 export function inventoryOpeningBatchPath(batchId: string): string {
@@ -132,6 +136,26 @@ export function inventoryOpeningBatchPath(batchId: string): string {
 
 export function inventoryOpeningDetailPath(countId: string): string {
   return `/stok/acilis/${encodeURIComponent(countId)}`
+}
+
+/** URT-D38 (AG-042): the customer goods receipts; recording and undoing are controls under their own grants. */
+export const CUSTOMER_RECEIPTS_CAPABILITY = 'inventory.customer-goods-receipts.list' as const
+export const CUSTOMER_RECEIPT_RECORD_CAPABILITY = 'inventory.customer-goods-receipt.record' as const
+export const CUSTOMER_RECEIPT_REVERSE_CAPABILITY = 'inventory.customer-goods-receipt.reverse' as const
+export const CUSTOMER_RECEIPT_ROUTE = {
+  list: '/stok/musteri-mali',
+  create: '/stok/musteri-mali/yeni',
+  arrival: '/stok/musteri-mali/bekleme',
+  detail: '/stok/musteri-mali/:receiptId',
+} as const
+
+/** The receipt form that completes one waiting record. */
+export function customerArrivalReceiptPath(arrivalId: string): string {
+  return `${CUSTOMER_RECEIPT_ROUTE.create}?bekleme=${encodeURIComponent(arrivalId)}`
+}
+
+export function customerReceiptPath(receiptId: string): string {
+  return `/stok/musteri-mali/${encodeURIComponent(receiptId)}`
 }
 
 export const INVENTORY_SUBCONTRACT_RELEASE_CAPABILITY = 'inventory.subcontract-allocations.release-unused' as const

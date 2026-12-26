@@ -19,7 +19,7 @@ public sealed partial class WorkDecisionHostV1
             && request.SupplierReturnCostException is null && request.LogisticsCustomerReturn is null;
     private static bool ValidSourceVoucherProof(string kind, WorkApprovalDecisionSnapshotV1 snapshot) => kind != SourceVoucher
         ? snapshot.SourceVoucherProof is null
-        : snapshot.SourceVoucherProof is { } p && p.CompanyId == snapshot.CompanyId && p.VoucherId == snapshot.Item.ItemId
+        : snapshot.SourceVoucherProof is { } p && p.CompanyId == snapshot.CompanyId && p.VoucherId == snapshot.Item.ItemId && p.HasOneCounterpart
             && SourceVoucherVersion(snapshot.SourceVersion)
             && (p.Status is not ("AwaitingApproval" or "PeriodWaiting") || snapshot.SourceVersion == "1")
             && (p.Status is not ("Posted" or "CancellationReversalPending" or "CancelledByReversal") || snapshot.SourceVersion != "1")
@@ -48,7 +48,7 @@ public sealed partial class WorkDecisionHostV1
             || !AccountingSourceVoucherDecisionBindingV1.ValidDetail(d) || d.Voucher is not { } v
             || v.CompanyId != snapshot.CompanyId || v.Id != p.VoucherId || v.SourceDocumentId != p.SourceDocumentId
             || v.InvoiceId != p.InvoiceId || v.SourceActorId != p.SourceActorId || d.CreatedAtUtc != p.CreatedAtUtc
-            || v.DocumentKind != p.DocumentKind || v.FinalizedVersion != p.FinalizedVersion || v.PartyId != p.PartyId
+            || v.DocumentKind != p.DocumentKind || v.FinalizedVersion != p.FinalizedVersion || v.PartyId != p.PartyId || v.EmployeeId != p.EmployeeId
             || v.DocumentCurrencyId != p.CurrencyId || v.Status != p.Status || v.OfficialInvoiceNo != p.OfficialInvoiceNo
             || v.Version.ToString(CultureInfo.InvariantCulture) != snapshot.SourceVersion
             || d.SourceCancelled != p.SourceCancelled || d.PeriodOpen != p.PeriodOpen
@@ -75,7 +75,7 @@ public sealed partial class WorkDecisionHostV1
                 Code: null, Field: null, ExpectedVersion: null, CurrentVersion: null }
             || v.CompanyId != snapshot.CompanyId || v.Id != id || v.Status != "Posted" || v.Version != 2
             || v.SourceDocumentId != p.SourceDocumentId || v.InvoiceId != p.InvoiceId || v.SourceActorId != p.SourceActorId
-            || v.DocumentKind != p.DocumentKind || v.FinalizedVersion != p.FinalizedVersion || v.PartyId != p.PartyId
+            || v.DocumentKind != p.DocumentKind || v.FinalizedVersion != p.FinalizedVersion || v.PartyId != p.PartyId || v.EmployeeId != p.EmployeeId
             || v.DocumentCurrencyId != p.CurrencyId || v.OfficialInvoiceNo != p.OfficialInvoiceNo
             || v.PeriodId is not { } originalPeriod || originalPeriod == Guid.Empty || v.ApprovedAtUtc is not { Offset: var offset } || offset != TimeSpan.Zero
             || v.CancellationId is not null || v.CancellationReason is not null || v.ReversalProposal is not null

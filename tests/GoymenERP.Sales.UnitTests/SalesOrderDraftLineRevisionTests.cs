@@ -141,6 +141,170 @@ public sealed class SalesOrderDraftLineRevisionTests
         Assert.Equal([first.Id, second.Id], rebuilt.DeliveryScheduleHistory[0].Lines.Select(line => line.LineId));
     }
 
+    private static SalesDraftLineInput Priced(SalesDraftLineInput line, string price = "12.50") => line with
+    {
+        Commercial = SalesOrderDraft.WithDiscountLimitCheck(new CommercialDraftFields(price, KgUnit, null), SalesDiscountLimit.Undefined,
+            "SENTETIK-writer", T0),
+    };
+
+    [Fact]
+    public void A2_finding_4_the_exception_approval_names_only_the_over_limit_lines_not_yet_approved()
+    {
+        // Rev.0: A at a list-less price, its exception approved by another person, then approved.
+        var draft = Draft();
+        var a = draft.AddLine(draft.Version, Priced(Line()), T0);
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK liste dışı")], "SENTETIK-manager", T0);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+
+        // Rev.1 adds X at a list-less price: only X waits; A (approved, unchanged) is not asked again.
+        var x = Priced(Line(ProductB, "5"));
+        draft.ReviseLines(draft.Version, [x], [], "SENTETIK-writer", "SENTETIK ek satır", T0, Day);
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, "SENTETIK-writer", T0)));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version, [], "SENTETIK-manager", T0)));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(a.Id, "SENTETIK")], "SENTETIK-manager", T0)));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(a.Id, "SENTETIK"), new(x.LineId, "SENTETIK")], "SENTETIK-manager", T0)));
+        var approvedA = a.Commercial.DiscountCheck;
+        draft.ApproveDiscountExceptions(draft.Version, [new(x.LineId, "SENTETIK ek satır fiyatı")], "SENTETIK-manager", T0.AddMinutes(1));
+        Assert.Equal(approvedA, draft.Lines.Single(line => line.Id == a.Id).Commercial.DiscountCheck);
+        Assert.True(draft.Lines.Single(line => line.Id == x.LineId).Commercial.DiscountCheck!.IsApproved);
+        // Everything approved: naming an approved line again is "already approved", as before.
+        Assert.Equal(SalesRuleCodes.RevisionNoChange, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(x.LineId, "SENTETIK")], "SENTETIK-other-manager", T0)));
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+    }
+
+    [Fact]
+    public void A2_finding_4_a_changed_price_is_asked_again_and_SAT_D553_a_quantity_increase_drops_the_approval()
+    {
+        var draft = Draft();
+        var a = draft.AddLine(draft.Version, Priced(Line()), T0);
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK liste dışı")], "SENTETIK-manager", T0);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+
+        // Rev.1 adds X and gives A a new price: A's check is new and unapproved, so both are named.
+        var x = Priced(Line(ProductB, "5"));
+        draft.ReviseLines(draft.Version, [x], [], "SENTETIK-writer", "SENTETIK ek satır", T0, Day);
+        draft.ReviseCommercial(draft.Version, [new(a.Id, Priced(Line(), "12.60").Commercial!), new(x.LineId, x.Commercial!)],
+            "SENTETIK-writer", T0);
+        Assert.False(a.Commercial.DiscountCheck!.IsApproved);
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(x.LineId, "SENTETIK")], "SENTETIK-manager", T0)));
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK yeni fiyat"), new(x.LineId, "SENTETIK ek satır")],
+            "SENTETIK-manager", T0);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+
+        var approvedRevision = draft.Revision;
+        Assert.Equal(("10", (int?)approvedRevision), (a.Commercial.DiscountCheck!.ApprovedQuantityText, a.Commercial.DiscountCheck.ApprovedRevision));
+
+        // SAT-D553 (a): a quantity increase drops the approval of an over-limit line (the price stays, the check is asked again);
+        // the line whose quantity did not grow keeps its approval (e: other approvals untouched).
+        draft.ReviseQuantities(draft.Version, [new LineQuantityInput(a.Id, "15", 15m), new LineQuantityInput(x.LineId, "5", 5m)], "SENTETIK-writer",
+            "SENTETIK artış", T0);
+        Assert.False(a.Commercial.DiscountCheck!.IsApproved);
+        Assert.Equal(("12.60", "SENTETIK-writer"), (a.Commercial.UnitPrice, a.Commercial.DiscountCheck.CheckedBy));
+        Assert.Null(a.Commercial.DiscountCheck.ApprovedQuantityText);
+        Assert.True(draft.Lines.Single(l => l.Id == x.LineId).Commercial.DiscountCheck!.IsApproved);
+        Assert.Equal(SalesRuleCodes.DiscountExceptionLinesMismatch, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(a.Id, "SENTETIK"), new(x.LineId, "SENTETIK")], "SENTETIK-manager", T0)));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, "SENTETIK-writer", T0)));
+        // SAT-D555: the writer of the price never approves it again.
+        Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+            [new(a.Id, "SENTETIK")], "SENTETIK-writer", T0)));
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK 15 adet")], "SENTETIK-manager", T0);
+        Assert.Equal(("15", (int?)draft.Revision), (a.Commercial.DiscountCheck!.ApprovedQuantityText, a.Commercial.DiscountCheck.ApprovedRevision));
+        // SAT-D3 / DEC-SAL-002: the quantity revision itself goes back to the internal approval (Rev.2 Preparing), and the order
+        // runs on the new quantity only after the approver's decision.
+        Assert.Equal((InternalApprovalState.Preparing, 2), (draft.ApprovalState, draft.Revision));
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.Approve(draft.Version, "SENTETIK-approver", T0)));
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        Assert.Equal(InternalApprovalState.PendingApproval, draft.ApprovalState);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+        Assert.Equal((InternalApprovalState.Approved, "15"), (draft.ApprovalState, a.QuantityText));
+
+        // SAT-D553 (a): a decrease keeps the approval; the approval granted for 15 covers 12.
+        draft.ReviseQuantities(draft.Version, [new LineQuantityInput(a.Id, "12", 12m), new LineQuantityInput(x.LineId, "5", 5m)], "SENTETIK-writer",
+            "SENTETIK azalış", T0);
+        Assert.True(a.Commercial.DiscountCheck!.IsApproved);
+        Assert.Equal("15", a.Commercial.DiscountCheck.ApprovedQuantityText);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+    }
+
+    [Fact]
+    public void SAT_D553_the_preparer_and_every_writer_of_the_line_in_any_revision_never_approve_its_discount()
+    {
+        var draft = Draft();
+        draft.RestoreCreator("SENTETIK-preparer");
+        var a = draft.AddLine(draft.Version, Priced(Line()), T0);
+        var b = draft.AddLine(draft.Version, Priced(Line(ProductB, "5")), T0);
+        Assert.Equal(["SENTETIK-preparer", "SENTETIK-writer"], draft.DiscountWorkers(a));
+        Assert.False(draft.MayApproveDiscount(" ", a)); // an unknown person is never independent
+        foreach (var person in new[] { "SENTETIK-preparer", " sentetik-preparer ", "SENTETIK-writer" })
+        {
+            Assert.False(draft.MayApproveDiscount(person, a));
+            Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+                [new(a.Id, "SENTETIK"), new(b.Id, "SENTETIK")], person, T0)));
+        }
+
+        // A refused decision records nothing: neither line is approved (a valid approver is still needed; the order waits).
+        Assert.False(a.Commercial.DiscountCheck!.IsApproved);
+        Assert.False(b.Commercial.DiscountCheck!.IsApproved);
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, "SENTETIK-writer", T0)));
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK"), new(b.Id, "SENTETIK")], "SENTETIK-manager", T0);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+
+        // Rev.1: another person writes A's new price. The Rev.0 writer still never decides it (the archived revision names them),
+        // nor does the new writer or the preparer; the manager who approved Rev.0 may, as nobody else wrote the line.
+        var repriced = SalesOrderDraft.WithDiscountLimitCheck(new CommercialDraftFields("12.60", KgUnit, null), SalesDiscountLimit.Undefined,
+            "SENTETIK-second-writer", T0);
+        draft.ReviseCommercial(draft.Version, [new(a.Id, repriced), new(b.Id, b.Commercial with { DiscountCheck = null })],
+            "SENTETIK-second-writer", T0);
+        Assert.Equal(["SENTETIK-preparer", "SENTETIK-second-writer", "SENTETIK-writer"], draft.DiscountWorkers(a).Order().ToArray());
+        foreach (var person in new[] { "SENTETIK-preparer", "SENTETIK-writer", "SENTETIK-second-writer" })
+        {
+            Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+                [new(a.Id, "SENTETIK"), new(b.Id, "SENTETIK")], person, T0)));
+        }
+
+        draft.ApproveDiscountExceptions(draft.Version, [new(a.Id, "SENTETIK"), new(b.Id, "SENTETIK")], "SENTETIK-manager", T0);
+        Assert.Equal(("SENTETIK-manager", "10", (int?)1), (a.Commercial.DiscountCheck!.ApprovedBy, a.Commercial.DiscountCheck.ApprovedQuantityText,
+            a.Commercial.DiscountCheck.ApprovedRevision));
+        Assert.Equal(("5", (int?)1), (b.Commercial.DiscountCheck!.ApprovedQuantityText, b.Commercial.DiscountCheck.ApprovedRevision));
+    }
+
+    [Fact]
+    public void SAT_D550_review_C_P2_the_cash_conversion_locks_every_line_of_the_order_and_of_its_last_approved_revision()
+    {
+        // Rev.0 approved with A and B; Rev.1 replaces A by C (another product) and is rejected. Shipments run on the last approved
+        // revision; the conversion takes the F-017 lock of A, B and C — each once, in a fixed order — so it meets every writer.
+        var (draft, first, second) = Approved();
+        var replacement = Line(ProductB, "10");
+        draft.ReviseLines(draft.Version, [replacement], [new LineRemovalInput(first.Id, replacement.LineId)], "SENTETIK-writer", "r", T0, Day);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Reject(draft.Version, "SENTETIK-approver", "SENTETIK ret", T0);
+
+        var expected = new[] { first.Id, second.Id, replacement.LineId }.Order().ToArray();
+        Assert.Equal(expected, draft.CashConversionLockLineIds);
+        Assert.Subset(draft.CashConversionLockLineIds.ToHashSet(), draft.ArchivedRevisions[^1].Lines.Select(line => line.LineId).ToHashSet());
+        Assert.Subset(draft.CashConversionLockLineIds.ToHashSet(), draft.AllLines.Select(line => line.Id).ToHashSet());
+        // The active lines alone (the old lock set) miss the rejected revision's replacement.
+        Assert.DoesNotContain(replacement.LineId, draft.Lines.Select(line => line.Id));
+
+        // An approved change keeps the replaced line in the set too: a shipment begun on it still meets the conversion.
+        var (approved, a, b) = Approved();
+        var c = Line(ProductB, "10");
+        approved.ReviseLines(approved.Version, [c], [new LineRemovalInput(a.Id, c.LineId)], "SENTETIK-writer", "r", T0, Day);
+        approved.Submit(approved.Version, "SENTETIK-writer", T0);
+        approved.Approve(approved.Version, "SENTETIK-approver", T0);
+        Assert.Equal(new[] { a.Id, b.Id, c.LineId }.Order().ToArray(), approved.CashConversionLockLineIds);
+        Assert.DoesNotContain(a.Id, approved.Lines.Select(line => line.Id));
+    }
+
     [Fact]
     public void A_rejection_reverts_its_removals_in_the_order_and_the_rebuild_keeps_the_reinstatement()
     {

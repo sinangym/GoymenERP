@@ -60,6 +60,28 @@ public sealed class PurchaseOrderPdfHttpAcceptanceTests(GoymenErpApiFactory fact
         Assert.Contains("PO-2026-000007 · sürüm 3 · Bilgi amaçlı teknik çıktıdır; resmî belge değildir.", text, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("NotSpecified", null)]
+    [InlineData("NotRequired", "İstenen sertifika: İstenmiyor")]
+    [InlineData("Type31", "İstenen sertifika: 3.1")]
+    [InlineData("Type32", "İstenen sertifika: 3.2")]
+    public async Task The_supplier_reads_the_certificate_a_line_asks_for_and_nothing_while_nobody_chose(string code, string? printed)
+    {
+        var orderId = Guid.NewGuid();
+        var order = Order(orderId, visible: false);
+        order = order with { Lines = [order.Lines[0] with { CertificateRequest = code }, order.Lines[1]] };
+        using var host = CreateHost(new Orders(_ => order), Totals(_ => TotalsOf(orderId, visible: false)));
+        using var client = CreateClient(host);
+
+        using var response = await client.GetAsync(PdfPath(orderId));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var text = await TextAsync(response);
+        Assert.Contains("Sentetik sac", text, StringComparison.Ordinal);
+        if (printed is null) Assert.DoesNotContain("sertifika", text, StringComparison.OrdinalIgnoreCase);
+        else Assert.Contains(printed, text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Without_the_price_read_no_price_column_currency_or_total_is_drawn_and_the_text_is_deterministic()
     {

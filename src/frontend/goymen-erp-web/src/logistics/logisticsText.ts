@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * User-facing Logistics texts. Turkish, in one place, so they stay localizable. No price, currency
  * or finance word appears on these screens (Business 5743412166, the Sevkiyatçı rule).
@@ -14,11 +15,20 @@ import {
   type ShareKind,
 } from './contract'
 
+/**
+ * AG-006: rows outside the actor's own records are left out after the source page is read, so a page may be empty while a cursor
+ * goes on. That is not "no record": the list has not ended. It says nothing about what was left out.
+ */
+export const NOTHING_YET_TEXT = 'Buraya kadar gösterilecek satır çıkmadı. Listenin sonuna henüz gelinmedi, devam edebilirsiniz.'
+
 export const INSTRUCTION_STATUS_TEXT: Record<InstructionStatus, string> = {
   [INSTRUCTION_STATUS.draft]: 'Taslak',
-  [INSTRUCTION_STATUS.issued]: 'Yayımlandı',
+  [INSTRUCTION_STATUS.issued]: 'Yükleme talimatı verildi',
   [INSTRUCTION_STATUS.cancelled]: 'İptal edildi',
 }
+
+/** An issued instruction whose goods physically left and are not all delivered yet. */
+export const INSTRUCTION_ON_THE_ROAD = 'Araç yolda'
 
 export const MEASUREMENT_TEXT: Record<Measurement, string> = {
   [MEASUREMENT.measured]: 'Tartıldı',
@@ -29,6 +39,7 @@ export const SHARE_KIND_TEXT: Record<ShareKind, string> = {
   [SHARE_KIND.loaded]: 'Yüklendi',
   [SHARE_KIND.shipped]: 'Sevk edildi',
   [SHARE_KIND.delivered]: 'Teslim edildi',
+  [SHARE_KIND.shipmentCancelled]: 'Sevk iptal edildi',
 }
 
 export const INSTRUCTION_LIST_TEXT = {
@@ -70,6 +81,7 @@ export const INSTRUCTION_CREATE_TEXT = {
   moreLines: 'Daha fazla satır göster',
   moreLinesFailed: 'Sonraki satırlar alınamadı. Gösterilen satırlar geçerli.',
   noApprovedDrafts: 'Bu şirkette onaylı sipariş satırı yok. Talimat yalnız onaylı bir satıra açılır.',
+  noApprovedDraftsYet: 'Okunan satırlarda onaylı sipariş satırı çıkmadı. Listenin sonuna henüz gelinmedi, daha fazla satır gösterebilirsiniz.',
   noLinesForCustomer: 'Seçilen müşterinin onaylı siparişinde satır bulunamadı.',
   /** KLN-D117: the label narrowing found nothing in the lines read so far (more may follow) or at all. */
   noLabelProductLinesLoaded:
@@ -87,12 +99,26 @@ export const INSTRUCTION_CREATE_TEXT = {
     requestedDeliveryDate: 'Termin',
     instructed: 'Talimat miktarı',
     note: 'Satır kaynağı Sipariş modülünün onaylı satırıdır; ürün ve müşteri sunucuda Sipariş sahibinden okunur. Bu okuma yalnız kimlik, ad, birim ve miktar taşır.',
+    shipmentRequest: 'Sevk talebi',
+    shipmentRequestNote: 'Bu satırda açık sevk talebi var. Talimatın hangi talebi karşıladığını seçin ya da bağımsız sevk olarak işaretleyin; seçim sonradan değişmez.',
+    chooseRequest: 'Seçin…',
+    independentShipment: 'Bağımsız sevk (hiçbir talebi karşılamaz)',
+    requestExcess: (open: string, excess: string, unitCode: string) =>
+      `Talebin açık kalanı ${open} ${unitCode}; talimat bunu ${excess} ${unitCode} aşıyor. Talep en çok ${open} ${unitCode} ile karşılanır, fazlası bağımsız sevk sayılır.`,
+    requestOption: (revision: number, openQuantity: string, unitCode: string, date: string, address: string | null) =>
+      `Talep (rev. ${revision}) — açık ${openQuantity} ${unitCode}, ${date}${address === null ? '' : `, ${address}`}`,
   },
+  /** S29: the server's field answers on the request link. */
+  requestLinkCode: {
+    shipment_request_required: 'Bu satırda açık sevk talebi var; bir talep seçin ya da bağımsız sevk olarak işaretleyin.',
+    shipment_request_mismatch: 'Seçilen sevk talebi bu sipariş satırına ait değil ya da artık açık değil; listeyi yenileyin.',
+  } as Record<string, string>,
   save: 'Talimatı oluştur',
   errorSummary: 'Talimat gönderilmedi. Şu alanları düzeltin:',
   errorSummaryUnresolved:
     'Şu alanları düzeltin. Önceki gönderimin sonucu hâlâ bilinmiyor; talimat oluşturulmuş olabilir.',
   validation: {
+    requestChoiceRequired: 'Bu satırda açık sevk talebi var; bir talep seçin ya da bağımsız sevk olarak işaretleyin.',
     effectiveOnRequired: 'İş tarihini girin.',
     dateInvalid: 'Takvimde var olan bir tarih girin.',
     customerRequired: 'Müşteriyi seçin.',
@@ -101,7 +127,7 @@ export const INSTRUCTION_CREATE_TEXT = {
     tooManyLines: 'Bir talimatta en fazla 500 satır olabilir.',
     quantityRequired: 'Talimat miktarını girin.',
     quantityInvalid: 'Miktar yalnız rakam ve tek ondalık ayırıcı içerebilir.',
-    quantityAmbiguous: 'Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. 1000 ya da 1,5 biçiminde yazın.',
+    quantityAmbiguous: `Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. ${AMBIGUOUS_NUMBER_HINT}`,
     quantityNotPositive: 'Miktar sıfırdan büyük olmalı.',
     quantityScale: 'Kilogram en fazla 3 ondalık taşıyabilir.',
     quantityTooWide: 'Miktar en fazla 15 tam sayı basamağı taşıyabilir.',
@@ -167,6 +193,8 @@ export const INSTRUCTION_DETAIL_TEXT = {
   shippedNotDelivered: 'Sevk edilmiş, teslim bekleyen',
   /** AK-4 (KLN-D119): a piece line's physical kilograms beside its piece figure; the kg is the server's. */
   physicalKg: (kg: string) => ` (${kg} kg)`,
+  toleratedWeighing: (kg: string) => ` (kantar farkı toleransı: ${kg} kg, onay istemedi)`,
+  pieces: (count: number) => ` (${count} adet)`,
   blocked: 'Bloklu',
   sharesHeading: 'Paylar',
   noShares: 'Henüz pay kaydedilmedi.',
@@ -232,6 +260,22 @@ export const INSTRUCTION_CANCEL_TEXT = {
   dismiss: 'Vazgeç',
 } as const
 
+export const INSTRUCTION_CLOSE_TEXT = {
+  heading: 'Kalanı kapatma',
+  note:
+    'Kısmen sevk edilmiş talimatın sevk edilmeyen kalanı gerekçeyle kapatılır. Sevk edilen mal ve belgeleri değişmez; bu talimatta ' +
+    'artık yükleme ve sevk yapılamaz, siparişin açık miktarı yeni talimata yazılabilir. İşlem geri alınmaz. Araca yüklenmiş mal varsa indirip yerine koyun; rezerv siparişte kalır.',
+  cancel: 'Kalanı kapat',
+  reasonLabel: 'Kapatma gerekçesi (zorunlu)',
+  reasonRequired: 'Kapatma gerekçesi girin (en fazla 500 karakter).',
+  confirm: 'Kapatmayı kaydet',
+  dismiss: 'Vazgeç',
+  closedNotice: 'Bu talimatın sevk edilmeyen kalanı kapatıldı; yükleme ve sevk yapılamaz.',
+  closedBy: 'Kalanı kapatan kullanıcı',
+  closedAt: 'Kapatma zamanı',
+  closeReason: 'Kapatma gerekçesi',
+} as const
+
 /** Messages for the stable codes the routes answer (`LogisticsProblemCodesV1`). Never parsed from `title`. */
 export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.validationFailed]: 'Gönderilen bilgi geçerli değil.',
@@ -239,7 +283,7 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
   [LOGISTICS_PROBLEM_CODE.invalidCursor]: 'Liste sayfası imleci geçersiz; listeyi baştan açın.',
   [LOGISTICS_PROBLEM_CODE.accountState]: 'Seçilen müşteri hesabı bu carinin değil, bu şirkette değil ya da pasif.',
   [LOGISTICS_PROBLEM_CODE.orderLineState]:
-    'Seçilen sipariş satırı onaylı değil, bu müşterinin değil ya da bu şirkette bulunamadı.',
+    'Sipariş satırı onaylı değil, iptal edilmiş ya da kapanmış, talimat hazırlandıktan sonra değişmiş veya bu müşterinin değil.',
   [LOGISTICS_PROBLEM_CODE.versionConflict]: 'Talimat siz okuduktan sonra değişti; güncel durum gösteriliyor.',
   [LOGISTICS_PROBLEM_CODE.instructionState]:
     'Bu işlem talimatın şu anki durumunda yapılamaz (taslak pay almaz; yayımlanmış talimat yeniden yayımlanmaz).',
@@ -279,7 +323,10 @@ export const PROBLEM_CODE_TEXT: Record<LogisticsProblemCode, string> = {
     'Bu sevk sipariş satırını toleransın blok bandına taşıyor; fazla teslim onaylanamaz ve kesin sevk kaydedilmez.',
   [LOGISTICS_PROBLEM_CODE.sameKeyPayloadMismatch]:
     'Bu işlem daha önce farklı içerikle gönderilmiş; bu gönderim uygulanmadı.',
+  [LOGISTICS_PROBLEM_CODE.salesOrderLineBusy]: 'Sipariş satırında başka bir işlem sürüyor; aynı gönderimi tekrar deneyin.',
   [LOGISTICS_PROBLEM_CODE.concurrentChange]: 'Aynı anda başka bir kayıt öne geçti; aynı gönderimi tekrar deneyin.',
+  [LOGISTICS_PROBLEM_CODE.physicalStockInsufficient]:
+    'Tartılan miktar bu bağdaki stoktan fazla ve fazlası bu bağa eklenemiyor. Bağ birden çok yerde, sahipte ya da blokede ise sevki bağ bazında ayırın veya depoya kontrol ettirin.',
   [LOGISTICS_PROBLEM_CODE.unsupportedUnit]:
     'Bu birim bu şirkette iş tarihinde onaylı bir kilogram profili değil ya da miktar ondalığı profili aşıyor.',
   [LOGISTICS_PROBLEM_CODE.serviceUnavailable]: 'Sunucu şu anda yanıt veremiyor; işlem uygulanmış olabilir.',
@@ -310,6 +357,8 @@ export const REALIZATION_TEXT = {
   allocationReference: 'Tahsis ref.',
   /** KLN-D119: the pieces a piece-line allocation still holds, beside its remaining kg; the count is the server's. */
   remainingPieces: (count: number) => ` · ${count} adet`,
+  shippedPieces: 'Sevk edilen adet',
+  invalidShippedPieces: 'Kaynak, pozitif miktar (kg) ve kaynakta kalandan fazla olmayan tam sayı adet girin.',
   shipmentReference: 'Sevk ref.',
   choose: 'Seçin',
   invalid: 'Listeden geçerli bir kaynak seçin ve pozitif miktar girin.',
@@ -484,3 +533,120 @@ export const PURCHASE_LINE_KIND_TEXT: Readonly<Record<string, string>> = {
   General: 'Genel',
   Technical: 'Teknik',
 }
+
+export const UNCREDITED_RETURNS_TEXT = {
+  heldHeading: 'Stokta olmayan iadeler (karar bekleyen veya reddedilen)',
+  heldStatus: 'Durum',
+  heldStatuses: { Pending: 'Karar bekliyor', Rejected: 'Reddedildi; akıbeti açık' },
+  location: 'Konum',
+  reason: 'Ret nedeni',
+  responsible: 'Sorumlu',
+  waitingDays: 'Bekleme (gün)',
+  sendBack: 'Geri gönderme',
+  notEntered: 'Girilmedi',
+  heading: 'Alacağı düşmemiş iade girişleri',
+  note: 'Malı geri gelen ama müşterinin alacağından henüz düşülmeyen girişler. Satış iadesi durumu okunamazsa "Bilinmiyor" yazar.',
+  load: 'Listeyi getir',
+  loading: 'Liste okunuyor…',
+  failed: 'Liste şu anda okunamadı. Yeniden deneyin.',
+  forbidden: 'Bu listeyi görme yetkiniz yok.',
+  empty: 'Alacağı düşmemiş iade girişi yok.',
+  entry: 'Giriş no',
+  customer: 'Müşteri',
+  product: 'Ürün',
+  quantity: 'Miktar',
+  enteredAt: 'Giriş tarihi',
+  status: 'Satış iadesi',
+  kilogram: 'kg',
+  piece: 'adet',
+  hasMore: 'Yalnız en yeni 200 giriş gösteriliyor.',
+  statuses: {
+    NoDocument: 'İade belgesi yok',
+    AwaitingInspection: 'Depo kararı bekliyor',
+    SubcontractDelivery: 'Fason teslimden dönen mal; iade faturası burada izlenmez',
+    RejectedGoods: 'Depo kabul etmedi, geri gönderilecek',
+    Unknown: 'Bilinmiyor',
+    Draft: 'Taslak',
+    PendingApproval: 'Onay bekliyor',
+    Approved: 'Onaylandı, finansa işlenmedi',
+    Finalized: 'Kesinleşti, tamamı düşülmedi',
+    Rejected: 'Reddedildi',
+    Cancelled: 'İptal edildi',
+  },
+} as const
+
+export const CUSTOMER_RETURN_SEND_BACK_TEXT = {
+  open: 'Geri gönderme belgeleri',
+  loading: 'Geri gönderme belgeleri yükleniyor…',
+  failed: 'Geri gönderme belgeleri okunamadı.',
+  forbidden: 'Bu işlem için yetkiniz yok.',
+  empty: 'Geri gönderme belgesi yok.',
+  kilogram: 'kg',
+  piece: 'adet',
+  totals: (returned: string, sent: string, unit: string) => `İade: ${returned} ${unit} · Geri gönderilen: ${sent} ${unit}`,
+  financeNote: 'Bu belge yalnız malın fiziksel çıkışını kaydeder. Müşterinin cari hesabını ve iade faturasını değiştirmez.',
+  recorded: 'Gönderildi',
+  cancelled: 'İptal edildi',
+  cancelledBecause: (reason: string) => `İptal nedeni: ${reason}`,
+  cancelReason: 'İptal nedeni',
+  cancel: 'Geri göndermeyi iptal et',
+  quantity: (unit: string) => `Geri gönderilen miktar (${unit})`,
+  pieces: 'Parça sayısı',
+  measuredKg: 'Tartılan kg',
+  numberAmbiguous: `Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. ${AMBIGUOUS_NUMBER_HINT}`,
+  numberInvalid: 'Sıfırdan büyük bir sayı yazın.',
+  reason: 'Geri gönderme nedeni',
+  occurredAt: 'Çıkış tarihi ve saati',
+  submit: 'Geri göndermeyi kaydet',
+  saved: 'Kaydedildi.',
+  refused: 'İşlem kabul edilmedi; bilgileri kontrol edip belgeleri yeniden açın.',
+  unknown: 'Sonuç doğrulanamadı. Aynı işlemi yeniden deneyin; ikinci bir çıkış yazılmaz.',
+  retry: 'Aynı işlemi yeniden dene',
+  refusals: {
+    logistics_customer_return_send_back_not_rejected: 'Yalnız reddedilmiş iade malı geri gönderilebilir.',
+    logistics_customer_return_send_back_exceeds_rejected: 'Miktar, reddedilen ve henüz gönderilmemiş miktarı aşıyor.',
+    logistics_customer_return_send_back_already_cancelled: 'Bu belge zaten iptal edilmiş.',
+    logistics_customer_return_version_conflict: 'Belge değişmiş; belgeleri yeniden açın.',
+    inventory_customer_return_send_back_not_rejected: 'Bu iadenin stokta reddedilmiş malı yok.',
+    inventory_customer_return_send_back_exceeds_rejected: 'Miktar, stokta reddedilmiş olarak bekleyen maldan fazla.',
+    inventory_customer_return_send_back_stock_missing: 'Sayım sonrası bekleyen mal eksik; bu miktar gönderilemez.',
+    inventory_customer_return_send_back_returned_again: 'Gönderilen mal yeniden iade gelmiş; bu belge iptal edilemez.',
+  } as Readonly<Record<string, string>>,
+} as const
+
+export const DISPATCH_TRANSPORT_TEXT = {
+  open: 'Araç, şoför ve nakliyeci',
+  loading: 'Taşıma bilgisi yükleniyor…',
+  failed: 'Taşıma bilgisi okunamadı.',
+  forbidden: 'Bu işlem için yetkiniz yok.',
+  empty: 'Taşıma bilgisi girilmemiş.',
+  missing: (labels: readonly string[]) => `Eksik taşıma bilgisi: ${labels.join(', ')}. İrsaliye onaylandıktan sonra eklenemez.`,
+  closed: 'Taşıma bilgisi yalnız irsaliye taslakken değiştirilebilir. Düzeltmek için irsaliyeyi iptal edip yeniden hazırlayın.',
+  note: 'Kaydettikten sonra telefon ve TC kimlik numarasının yalnız son dört hanesi görünür.',
+  fields: {
+    vehiclePlate: 'Araç plakası',
+    trailerPlate: 'Dorse plakası',
+    carrierName: 'Nakliyeci',
+    driverName: 'Şoför adı soyadı',
+    driverPhone: 'Şoför telefonu',
+    driverNationalId: 'Şoför TC kimlik numarası',
+  },
+  keep: (label: string, masked: string) => `${label}: kayıtlı değeri koru (${masked})`,
+  recordedBy: 'Kaydeden',
+  recordedAt: 'Kayıt zamanı',
+  submit: 'Taşıma bilgisini kaydet',
+  saved: 'Kaydedildi.',
+  refused: 'Bilgi kabul edilmedi; kontrol edip yeniden deneyin.',
+  unknown: 'Sonuç doğrulanamadı. Aynı kaydı yeniden deneyin; ikinci bir kayıt yazılmaz.',
+  retry: 'Aynı kaydı yeniden dene',
+  refusals: {
+    logistics_dispatch_transport_empty: 'En az bir bilgi girin.',
+    logistics_dispatch_transport_plate_invalid: 'Plaka yalnız harf ve rakamdan oluşur (2-15 karakter).',
+    logistics_dispatch_transport_phone_invalid: 'Telefon numarası geçerli değil.',
+    logistics_dispatch_transport_national_id_invalid: 'TC kimlik numarası geçerli değil.',
+    logistics_dispatch_transport_identity_number_in_text: 'Plaka ve ad alanlarına TC kimlik numarası yazılamaz; numarayı kendi alanına girin.',
+    logistics_dispatch_transport_name_invalid: 'Ad en çok 200 karakter olabilir.',
+    logistics_dispatch_transport_note_not_draft: 'İrsaliye artık taslak değil; taşıma bilgisi değiştirilemez.',
+    logistics_dispatch_transport_version_conflict: 'Bilgi başka biri tarafından değiştirilmiş; yeniden açın.',
+  } as Readonly<Record<string, string>>,
+} as const

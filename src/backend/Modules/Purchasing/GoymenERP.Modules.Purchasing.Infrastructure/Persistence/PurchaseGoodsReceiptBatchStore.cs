@@ -1,5 +1,7 @@
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -195,18 +197,22 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         return largest is { } value ? checked(value + 1) : 1;
     }
 
-    public async Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<PurchaseGoodsReceiptLabelMatchV1>> SearchLabelsAsync(string text, int take, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         RequireTake(take);
         RequireResolvedCompany();
         var trimmed = text.Trim();
+        // AG-006: a label is seen with its order, before the page is taken.
+        var orders = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
         // KLN-D41: our code and the supplier's original number are both searchable; a prefix keeps the company index usable.
         var rows = await (
                 from label in dbContext.GoodsReceiptBatchLabels.AsNoTracking()
                 join batch in dbContext.GoodsReceiptBatches.AsNoTracking()
                     on new { label.CompanyId, label.BatchId } equals new { batch.CompanyId, batch.BatchId }
-                where label.LabelCode.StartsWith(trimmed) || (label.SupplierLabelNumber != null && label.SupplierLabelNumber.StartsWith(trimmed))
+                where orders.Any(order => order.CompanyId == batch.CompanyId && order.Id == batch.OrderId)
+                    && (label.LabelCode.StartsWith(trimmed) || (label.SupplierLabelNumber != null && label.SupplierLabelNumber.StartsWith(trimmed)))
                 orderby batch.OccurredAtUtc descending, label.BatchId descending, label.LineNo
                 select new
                 {
@@ -244,6 +250,8 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             throw Refused(PurchasingStoreCodes.ConcurrentChange, "Bu anahtar zaten bir deneme taşıyor; tekrar onu alır.");
         }
 
+        await using var owned = draft.Status == PurchaseGoodsReceiptBatchStatus.PendingApproval && draft.SupplierPartyId is { } supplier
+            ? await HoldOrderAsync(companyId, draft, supplier, cancellationToken) : null;
         var now = timeProvider.GetUtcNow();
         var actorId = envelope.ActorId.Trim();
         var row = new PurchaseGoodsReceiptBatchRow
@@ -265,6 +273,15 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             TolerancePercent = draft.TolerancePercent,
             VarianceAcknowledged = draft.VarianceAcknowledged,
             KilogramsPerUnit = draft.KilogramsPerUnit,
+            DeliverySliceId = draft.Overdelivery?.SliceLink?.SliceId,
+            DeliveryScheduleVersion = draft.Overdelivery?.SliceLink?.ScheduleVersion,
+            OverdeliveryOutcome = (int?)draft.Overdelivery?.Outcome,
+            OverdeliveryExpectedQuantity = draft.Overdelivery?.ExpectedQuantity,
+            OverdeliveryExcessQuantity = draft.Overdelivery?.ExcessQuantity,
+            LineExcessQuantity = draft.Overdelivery?.LineExcessQuantity,
+            OverdeliveryWarningPercent = draft.Overdelivery?.Policy?.WarningPercent,
+            OverdeliveryApprovalPercent = draft.Overdelivery?.Policy?.ApprovalPercent,
+            OverdeliveryPolicyVersion = draft.Overdelivery?.Policy?.Version,
             PreparedBy = actorId,
             PreparedAtUtc = now,
             CorrelationId = envelope.CorrelationId.Trim(),
@@ -285,6 +302,7 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             SupplierLabelNumber = label.SupplierLabelNumber,
             MeasuredQuantityKg = RequireFits(label.MeasuredQuantityKg),
             PieceCount = label.PieceCount,
+            CostClass = label.CostClass,
             HeatNumber = label.HeatNumber,
             CoilNumber = label.CoilNumber,
             Released = false,
@@ -295,7 +313,36 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         var reason = draft.Status == PurchaseGoodsReceiptBatchStatus.Posted ? "Toplu mal kabul kaydedildi" : "Toplu mal kabul onaya gönderildi";
         Audit(envelope, companyId, draft.BatchId, "purchasing.goods-receipt-batch.submitted.v1", "Create", null, 1, "{}", Snapshot(stored), reason);
         await SaveAsync(cancellationToken);
+        if (owned is not null) await owned.CommitAsync(cancellationToken);
         return stored;
+    }
+
+    /// <summary>
+    /// A waiting receipt is written under the line's lock, which a supplier change, a cancellation and a closure also take: either they see the
+    /// receipt and are refused, or the receipt sees the changed order here and is not written: nobody could approve it any more.
+    /// </summary>
+    private async Task<IDbContextTransaction?> HoldOrderAsync(Guid companyId, PurchaseGoodsReceiptBatchDraft draft, Guid supplier, CancellationToken cancellationToken)
+    {
+        var owned = dbContext.Database.CurrentTransaction is null ? await dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            // No command breaks a line into technical ones today, so this is a general line; the first one that does must take the general line's lock and closure here.
+            await PurchaseLineSerializationLock.Bind(dbContext.Database.GetDbConnection(), dbContext.Database.CurrentTransaction!.GetDbTransaction(), companyId)
+                .AcquireAsync(draft.PurchaseOrderLineId, cancellationToken);
+            var order = await dbContext.Orders.AsNoTracking().Where(row => row.Id == draft.PurchaseOrderId).Select(row => new { row.SupplierPartyId, row.Status }).SingleAsync(cancellationToken);
+            if (order.SupplierPartyId != supplier)
+                throw Refused(PurchasingStoreCodes.ConcurrentChange, "Siparişin tedarikçisi değişti; mal kabul kaydedilmedi.");
+            if (order.Status != (int)PurchaseOrderStatus.Approved || (draft.OrderVersion is { } seen && await dbContext.LineClosureEvents.AsNoTracking()
+                    .AnyAsync(row => row.OrderId == draft.PurchaseOrderId && row.LineId == draft.PurchaseOrderLineId && row.Closed && row.OrderVersionAfter > seen, cancellationToken)))
+                throw Refused(PurchasingStoreCodes.ConcurrentChange, "Siparişin kalanı iptal edildi ya da satırı kapandı; mal kabul kaydedilmedi.");
+            return owned;
+        }
+        catch (Exception failure)
+        {
+            if (owned is not null) await owned.DisposeAsync();
+            if (failure is PurchaseLineBusyException) throw Refused(PurchasingStoreCodes.LineBusy, "Sipariş satırı başka bir işlem tarafından kilitli; hiçbir şey kaydedilmedi.", failure);
+            throw;
+        }
     }
 
     public async Task<StoredPurchaseGoodsReceiptBatch> SaveDecisionAsync(Guid orderId, PurchaseGoodsReceiptBatch decided, long expectedVersion,
@@ -306,7 +353,9 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         RequireHash(requestHash);
         RequireCommand(commandName);
         var companyId = RequireResolvedCompany();
-        if (decided.Status is not (PurchaseGoodsReceiptBatchStatus.Posted or PurchaseGoodsReceiptBatchStatus.Rejected)
+        // AG-177: with two separate decisions the first approval leaves the batch pending; only the last one posts it.
+        var overdelivery = decided.DecisionKind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery;
+        if (decided.DecisionKind is null || (overdelivery ? decided.OverdeliveryApprovalPending : decided.VarianceApprovalPending)
             || string.IsNullOrWhiteSpace(decided.DecidedBy) || decided.Version != expectedVersion + 1
             || (decided.Status == PurchaseGoodsReceiptBatchStatus.Rejected) == string.IsNullOrWhiteSpace(decided.Reason))
         {
@@ -338,17 +387,31 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             .OrderBy(label => label.LineNo)
             .ToListAsync(cancellationToken);
         var before = Restore(row, companyId, labels);
+        if (!(overdelivery ? before.OverdeliveryApprovalPending : before.VarianceApprovalPending)
+            || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected
+                && (decided.OverdeliveryApprovalPending != (!overdelivery && before.OverdeliveryApprovalPending)
+                    || decided.VarianceApprovalPending != (overdelivery && before.VarianceApprovalPending)))
+        {
+            throw new ArgumentException("Karar kaydın bekleyen onayına ait değil.", nameof(decided));
+        }
+
         var now = timeProvider.GetUtcNow();
         if (rejectionDecisionFence is not null)
         {
-            if (commandName != PurchaseGoodsReceiptBatchCommandsV1.RejectV1 || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected)
+            if (commandName is not (PurchaseGoodsReceiptBatchCommandsV1.RejectV1 or PurchaseGoodsReceiptBatchCommandsV1.RejectOverdeliveryV1) || decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected)
                 throw new InvalidOperationException("The owned rejection cannot post stock or approve a batch.");
             await rejectionDecisionFence(cancellationToken);
         }
         row.Status = (int)decided.Status;
-        row.DecidedBy = actorId;
-        row.DecidedAtUtc = now;
-        row.DecisionReason = decided.Reason;
+        if (overdelivery)
+        {
+            (row.OverdeliveryDecidedBy, row.OverdeliveryDecidedAtUtc, row.OverdeliveryDecisionReason) = (actorId, now, decided.Reason);
+        }
+        else
+        {
+            (row.DecidedBy, row.DecidedAtUtc, row.DecisionReason) = (actorId, now, decided.Reason);
+        }
+
         row.Version = decided.Version;
         if (decided.Status == PurchaseGoodsReceiptBatchStatus.Rejected)
         {
@@ -364,11 +427,24 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         {
             Batch = before.Batch with { Status = decided.Status },
             Version = decided.Version,
-            DecidedBy = actorId,
-            DecidedAtUtc = now,
-            DecisionReason = decided.Reason,
+            DecidedBy = row.DecidedBy,
+            DecidedAtUtc = row.DecidedAtUtc,
+            DecisionReason = row.DecisionReason,
+            OverdeliveryDecidedBy = row.OverdeliveryDecidedBy,
+            OverdeliveryDecidedAtUtc = row.OverdeliveryDecidedAtUtc,
+            OverdeliveryDecisionReason = row.OverdeliveryDecisionReason,
         };
-        var approved = decided.Status == PurchaseGoodsReceiptBatchStatus.Posted;
+        var approved = decided.Status != PurchaseGoodsReceiptBatchStatus.Rejected;
+        if (overdelivery)
+        {
+            Audit(envelope, companyId, row.BatchId,
+                approved ? "purchasing.goods-receipt-batch.overdelivery-approved.v1" : "purchasing.goods-receipt-batch.overdelivery-rejected.v1",
+                approved ? "ApproveOverdelivery" : "RejectOverdelivery", expectedVersion, decided.Version, Snapshot(before), Snapshot(after),
+                approved ? "Fazla teslim onaylandı" : "Fazla teslim reddedildi");
+            await SaveAsync(cancellationToken);
+            return after;
+        }
+
         Audit(envelope, companyId, row.BatchId,
             approved ? "purchasing.goods-receipt-batch.approved.v1" : "purchasing.goods-receipt-batch.rejected.v1",
             approved ? "Approve" : "Reject", expectedVersion, decided.Version, Snapshot(before), Snapshot(after),
@@ -435,7 +511,7 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
                     ? (GoodsReceiptLabelCodeSource)label.CodeSource
                     : throw new InvalidOperationException("Kayıtlı etiket kodu kaynağı tanınmıyor."),
                 label.GeneratedNumber, label.SupplierLabelNumber, label.MeasuredQuantityKg, label.HeatNumber, label.CoilNumber,
-                label.PieceCount))
+                label.PieceCount, label.CostClass))
             .ToArray();
         if (labels.Length == 0 || labels.Select((label, index) => label.LineNo == index + 1).Any(ordered => !ordered)
             || labels.Sum(label => label.MeasuredQuantityKg) != row.ReceivedQuantityKg
@@ -447,9 +523,35 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
 
         var draft = new PurchaseGoodsReceiptBatchDraft(row.BatchId, row.OrderId, row.LineId, row.ProductId, row.ProductVersion, row.UnitId,
             row.LocationId, row.OccurredAtUtc, status, row.ExpectedQuantityKg, row.ReceivedQuantityKg, outcome, row.TolerancePercent,
-            row.VarianceAcknowledged, labels, row.KilogramsPerUnit);
+            row.VarianceAcknowledged, labels, row.KilogramsPerUnit) { Overdelivery = JudgementOf(row) };
         return new StoredPurchaseGoodsReceiptBatch(companyId, draft, row.Version, row.PreparedBy, row.PreparedAtUtc, row.DecidedBy, row.DecidedAtUtc,
-            row.DecisionReason);
+            row.DecisionReason)
+        {
+            OverdeliveryDecidedBy = row.OverdeliveryDecidedBy,
+            OverdeliveryDecidedAtUtc = row.OverdeliveryDecidedAtUtc,
+            OverdeliveryDecisionReason = row.OverdeliveryDecisionReason,
+        };
+    }
+
+    /// <summary>AG-177: the judgement recorded at submission; null on an older row (unknown, never inferred). Half a judgement is a corrupt record.</summary>
+    private static GoodsReceiptOverdeliveryJudgement? JudgementOf(PurchaseGoodsReceiptBatchRow row)
+    {
+        if (row.OverdeliveryOutcome is null)
+        {
+            return null;
+        }
+
+        if (!Enum.IsDefined((GoodsReceiptOverdeliveryOutcome)row.OverdeliveryOutcome.Value) || row.OverdeliveryExpectedQuantity is not { } expected
+            || row.OverdeliveryExcessQuantity is not { } excess || row.LineExcessQuantity is not { } lineExcess
+            || (row.DeliverySliceId is null) != (row.DeliveryScheduleVersion is null))
+        {
+            throw new InvalidOperationException("Kayıtlı fazla teslim değerlendirmesi okunamadı.");
+        }
+
+        return new((GoodsReceiptOverdeliveryOutcome)row.OverdeliveryOutcome.Value, expected, excess, lineExcess,
+            row.DeliverySliceId is { } sliceId ? new(sliceId, row.DeliveryScheduleVersion!.Value) : null,
+            row is { OverdeliveryWarningPercent: { } warning, OverdeliveryApprovalPercent: { } approval, OverdeliveryPolicyVersion: { } version }
+                ? new(warning, approval, version) : null);
     }
 
     private static PurchaseGoodsReceiptBatchStatus StatusOf(int value) =>
@@ -469,7 +571,7 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             || draft.Labels.Select((label, index) => label.LineNo == index + 1).Any(ordered => !ordered)
             || draft.Labels.Sum(label => label.MeasuredQuantityKg) != draft.ReceivedQuantityKg
             || !PieceFactsAgree(draft.KilogramsPerUnit, draft.ExpectedQuantityKg, draft.Labels)
-            || draft.IsPieceBatch && draft.Status != PurchaseGoodsReceiptBatchStatus.Posted)
+            || (draft.Status == PurchaseGoodsReceiptBatchStatus.PendingApproval) != (draft.VarianceApprovalRequired || draft.OverdeliveryApprovalRequired))
         {
             throw new ArgumentException("Yeni toplu mal kabul kimlikli, 1..n numaralı etiketli ve etiket toplamı kadardır.", nameof(draft));
         }
@@ -482,13 +584,13 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
     }
 
     /// <summary>
-    /// AK-3b: a kilogram batch has no piece fact at all; a piece batch has a positive kg per piece, a positive whole piece count on
+    /// AK-3b: a kilogram batch has no kg per piece, and its labels carry counted pieces (KIM-D128) all together or not at all; a piece batch has a positive kg per piece, a positive whole piece count on
     /// every label and an expected kg equal to the theoretical kg of its pieces (Σ pieces × kg per piece, URN-D9).
     /// </summary>
     private static bool PieceFactsAgree(decimal? kilogramsPerUnit, decimal expectedQuantityKg,
         IReadOnlyCollection<PurchaseGoodsReceiptBatchLabelRecord> labels)
     {
-        if (kilogramsPerUnit is not { } perUnit) return labels.All(label => label.PieceCount is null);
+        if (kilogramsPerUnit is not { } perUnit) return labels.All(label => label.PieceCount is null) || labels.All(label => label.PieceCount is > 0);
         if (perUnit <= 0m || labels.Any(label => label.PieceCount is not > 0)) return false;
         var pieces = labels.Sum(label => (long)label.PieceCount!.Value);
         return PurchasePieceKilograms.TheoreticalKilograms(pieces, perUnit) == expectedQuantityKg;
@@ -558,6 +660,9 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
         stored.PreparedBy,
         stored.DecidedBy,
         stored.DecisionReason,
+        Overdelivery = PurchaseReceiptOverdeliveryV1.Of(stored.Batch.Overdelivery),
+        stored.OverdeliveryDecidedBy,
+        stored.OverdeliveryDecisionReason,
         Labels = stored.Batch.Labels.Select(label => new
         {
             label.LineNo,
@@ -567,6 +672,7 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
             label.SupplierLabelNumber,
             label.MeasuredQuantityKg,
             label.PieceCount,
+            label.CostClass,
         }),
     }, Json);
 
@@ -626,7 +732,8 @@ public sealed class PurchaseGoodsReceiptBatchStore(PurchasingDbContext dbContext
     private static void RequireCommand(string commandName)
     {
         if (commandName is not (PurchaseGoodsReceiptBatchCommandsV1.SubmitV1 or PurchaseGoodsReceiptBatchCommandsV1.ApproveV1
-            or PurchaseGoodsReceiptBatchCommandsV1.RejectV1))
+            or PurchaseGoodsReceiptBatchCommandsV1.RejectV1 or PurchaseGoodsReceiptBatchCommandsV1.ApproveOverdeliveryV1
+            or PurchaseGoodsReceiptBatchCommandsV1.RejectOverdeliveryV1))
         {
             throw new ArgumentException("Bilinmeyen toplu mal kabul komutu.", nameof(commandName));
         }

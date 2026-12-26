@@ -292,8 +292,9 @@ public sealed partial class SalesDraftServiceTests
         world.FutureAllocations = new FakeFutureAllocations(order => new(Company, order,
             [new SalesOrderLineAllocationV2(line, SalesOrderAllocationKindsV2.FutureSupply, 1, 1m, FuturePurchaseUnit)]));
 
-        var blocked = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
-            world.Service().ApproveDraftAsync(approved.Id, Command("7"), Metadata("k-sat-d373-approve")));
+        // An independent approver.
+        var blocked = await Assert.ThrowsAsync<SalesDraftServiceException>(() => WithIndependentApproverAsync(world,
+            () => world.Service().ApproveDraftAsync(approved.Id, Command("7"), Metadata("k-sat-d373-approve"))));
 
         Assert.Equal((409, SalesDraftProblemCodesV1.RevisionFutureAllocationPresent), Status(blocked));
         Assert.Equal("futureSupplyAllocations", Assert.Single(blocked.Errors).Field);

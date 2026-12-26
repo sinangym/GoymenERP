@@ -13,7 +13,7 @@ public static class ProductCardPresentation
 {
     /// <summary>Resolve assigned unit roles through Settings identities, without a fallback or conversion.</summary>
     public static ProductReferenceLabels WithUnitLabels(ProductReferenceLabels labels, ProductUnitReferences? units,
-        IReadOnlyDictionary<Guid, string> codes)
+        IReadOnlyDictionary<Guid, string> codes, Guid pieceUnitId)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
         (string Role, Guid? Id)[] assignments = [("stock", units?.Stock), ("sales", units?.Sales),
@@ -22,7 +22,12 @@ public static class ProductCardPresentation
         {
             if (id is { } assigned && codes.TryGetValue(assigned, out var code)) names[role] = code;
         }
-        return labels with { PrimaryStockUnit = names.GetValueOrDefault("stock"), Units = names.Count == 0 ? null : names };
+        return labels with
+        {
+            PrimaryStockUnit = names.GetValueOrDefault("stock"),
+            Units = names.Count == 0 ? null : names,
+            HasPieceUnit = assignments.Any(assignment => assignment.Id == pieceUnitId),
+        };
     }
 
     /// <summary>The released templates with their own fields, in the release's order.</summary>

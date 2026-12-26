@@ -143,6 +143,10 @@ describe('inbox text', () => {
     expect(formatInvariantDecimal('12345678901234567890.123456789')).toBe('12.345.678.901.234.567.890,123456789')
     expect(formatWithUnit('12.5', '%')).toBe('%12,5')
     expect(formatWithUnit('1500', 'kg')).toBe('1.500 kg')
+    // A piece or metre scrap rule names its unit by the fixed id (ebe9bb5b): the name is shown, never the id.
+    expect(formatWithUnit('4', '5e0cbe45-61cc-541a-834a-366355de36e5')).toBe('4 adet')
+    expect(formatWithUnit('3.25', '564B68B4-02A8-5E72-AF2A-4F5CB9B91702')).toBe('3,25 m')
+    expect(formatWithUnit('4', '6a6a6a6a-0000-4000-8000-0000000000a9')).toBe('4 temel birim')
   })
 
   it('names known codes and leaves unknown ones to the generic text', () => {

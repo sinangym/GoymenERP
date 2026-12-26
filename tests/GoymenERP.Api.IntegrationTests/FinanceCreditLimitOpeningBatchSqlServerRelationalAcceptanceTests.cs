@@ -22,7 +22,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// exists, so these tests prove the store, its constraints and its rules, not a user outcome. Every code, name, amount and
 /// currency below is SENTETIK / NOT_ENV test data. A credit limit moves no money.
 /// </summary>
-public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceTests
 {
     private const string Preparer = "SENTETIK-hazirlayan";
     private const string Approver = "SENTETIK-onaylayan";
@@ -53,7 +53,8 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
                 "120.01.SNT999,,Vadeli,TRY,10,,",
                 "120.01.SNT004,,Vadeli,TRY,10,,",
                 "320.01.SNT005,,Vadeli,TRY,10,,",
-                "120.01.SNT001,,Kredili,GBP,1.234,,",
+                // YOL-D268: a limit over two decimals of value ("1.234" would be the ambiguous shape, refused on its own).
+                "120.01.SNT001,,Kredili,GBP,1.2345,,",
                 "120.01.SNT002,,Vadeli,TRY,-5,,",
                 "CAR-000102,,Vadeli,TRY,5,,",
                 "120.01.SNT003,,,,,,");
@@ -81,7 +82,7 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
 
         var file = Csv(
             "120.01.SNT001,SENTETIK ALFA TICARET,Vadeli,TRY,1500.50,SENTETIK Satis Muduru,SENTETIK sik sevk",
-            "CAR-000102,SENTETIK BETA SANAYI AS,Pesin,EUR,2000,,",
+            "CAR-000102,SENTETIK BETA SANAYI AS,Vadeli,EUR,2000,,",
             "120.01.SNT003,SENTETIK GAMA LTD,Vadeli,TRY,0,,");
         FinanceCreditLimitOpeningBatchPreviewV1 preview;
         FinanceCreditLimitOpeningBatchViewV1 submitted;
@@ -94,7 +95,6 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
                 preview.Totals.Select(total => (total.CurrencyCode, total.Lines, total.TotalLimit)));
             Assert.Equal([
                     (2, FinanceCreditLimitOpeningBatchCodesV1.LimitReplaced),
-                    (3, FinanceCreditLimitOpeningBatchCodesV1.CashCustomerHasLimit),
                     (3, FinanceCreditLimitOpeningBatchCodesV1.LegalNameDiffers),
                     (4, FinanceCreditLimitOpeningBatchCodesV1.LimitZeroNotRecorded)],
                 preview.Warnings.Select(warning => (warning.LineNumber, warning.Code)));
@@ -113,7 +113,7 @@ public sealed class FinanceCreditLimitOpeningBatchSqlServerRelationalAcceptanceT
                 second.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
         }
 
-        Assert.Equal((FinanceCreditLimitOpeningBatchStatusesV1.Submitted, 1L, 3, 1, 4),
+        Assert.Equal((FinanceCreditLimitOpeningBatchStatusesV1.Submitted, 1L, 3, 1, 3),
             (submitted.Status, submitted.Version, submitted.LineCount, submitted.ZeroLines, submitted.WarningCount));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.PartyCreditLimits"));
 

@@ -67,6 +67,18 @@ interface LabelMovement {
 }
 
 /** Binds `actor` to every API request of this context and records which requests it rewrote. */
+/**
+ * URT-D30: an output declaration is tied to the plan's output product line. These orders' plans carry no slit or cut
+ * detail, so the form offers exactly one class line; the test names it explicitly (the screen preselects nothing).
+ */
+async function choosePlanOutputLine(page: Page): Promise<void> {
+  const line = page.getByRole('combobox', { name: 'Plan çıktı satırı', exact: true })
+  const offered = line.locator('option:not([value=""])')
+  await expect(offered).toHaveCount(1)
+  await expect(offered).toHaveText('Çıktı sınıfı satırı')
+  await line.selectOption((await offered.getAttribute('value'))!)
+}
+
 async function asActor(
   context: BrowserContext,
   actor: string,
@@ -255,7 +267,7 @@ test.describe('MFG order screen (real API, real SQL)', () => {
 
     for (const process of MFG_PROCESSES) {
       const workCenter = workCenters.get(process)!
-      const arranged = await arrangeOpenOrder(env, env.seed.rolls.process[process], workCenter.id)
+      const arranged = await arrangeOpenOrder(env, env.seed.rolls.process[process], workCenter.id, process)
 
       await openOrder(page, arranged.orderId)
       await expect(page.getByText(process, { exact: true })).toBeVisible()
@@ -295,9 +307,10 @@ test.describe('MFG order screen (real API, real SQL)', () => {
       expect((await products).status()).toBe(200)
       expect((await locations).status()).toBe(200)
       await page.getByRole('combobox', { name: 'Çıktı sınıfı', exact: true }).selectOption('GoodProduct')
+      await choosePlanOutputLine(page)
       await page.getByRole('combobox', { name: 'Ürün', exact: true }).selectOption(env.seed.output.productId)
       await page.getByRole('combobox', { name: 'Lokasyon', exact: true }).selectOption(env.seed.output.locationId)
-      await page.getByLabel('Yeni etiket kodu', { exact: true })
+      await page.getByLabel('Yeni etiket kodu (opsiyonel)', { exact: true })
         .fill(`SYN-MFG-${process.toUpperCase()}-${arranged.orderId.replaceAll('-', '')}`)
       await page.getByRole('combobox', { name: 'İlk stok durumu', exact: true })
         .selectOption(env.seed.output.initialBlock)
@@ -473,9 +486,10 @@ test.describe('MFG order screen (real API, real SQL)', () => {
     expect((await locations).status()).toBe(200)
 
     await page.getByRole('combobox', { name: 'Çıktı sınıfı', exact: true }).selectOption('GoodProduct')
+    await choosePlanOutputLine(page)
     await page.getByRole('combobox', { name: 'Ürün', exact: true }).selectOption(env.seed.output.productId)
     await page.getByRole('combobox', { name: 'Lokasyon', exact: true }).selectOption(env.seed.output.locationId)
-    await page.getByLabel('Yeni etiket kodu', { exact: true })
+    await page.getByLabel('Yeni etiket kodu (opsiyonel)', { exact: true })
       .fill(`SYN-MFG-UI-OUT-${arranged.orderId.replaceAll('-', '')}`)
     await page.getByRole('combobox', { name: 'İlk stok durumu', exact: true })
       .selectOption(env.seed.output.initialBlock)
@@ -606,10 +620,11 @@ test.describe('MFG order screen (real API, real SQL)', () => {
     expect((await products).status()).toBe(200)
     expect((await locations).status()).toBe(200)
     await page.getByRole('combobox', { name: 'Çıktı sınıfı', exact: true }).selectOption('GoodProduct')
+    await choosePlanOutputLine(page)
     await page.getByRole('combobox', { name: 'Ürün', exact: true }).selectOption(env.seed.output.productId)
     await page.getByRole('combobox', { name: 'Lokasyon', exact: true }).selectOption(env.seed.output.locationId)
     const outputCode = `SYN-MFG-FASON-OUT-${arranged.orderId.replaceAll('-', '')}`
-    await page.getByLabel('Yeni etiket kodu', { exact: true })
+    await page.getByLabel('Yeni etiket kodu (opsiyonel)', { exact: true })
       .fill(outputCode)
     await page.getByRole('combobox', { name: 'İlk stok durumu', exact: true })
       .selectOption(env.seed.output.initialBlock)

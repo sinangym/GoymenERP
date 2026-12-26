@@ -191,7 +191,11 @@ public sealed partial class SalesRemainderChangeSqlServerRelationalAcceptanceTes
     }
     private static void AssertOwnedRemainderClean(RemainderSafetyScope safe)
     { Assert.False(safe.Db.ChangeTracker.HasChanges()); Assert.False(safe.Writer.HasPendingDrafts); Assert.Null(safe.Db.Database.CurrentTransaction); }
-    private static RemainderSafetyScope RemainderScope(Run run, params IInterceptor[] interceptors)
+    private static RemainderSafetyScope RemainderScope(Run run, params IInterceptor[] interceptors) => RemainderScopeWith(run, null, interceptors);
+    /// <summary>S15: the native service composed with the REAL host future-demand participant (the remainder approval releases the
+    /// future supply its reduction no longer needs); <paramref name="releases"/> replaces the DI Inventory release port when given.</summary>
+    private static RemainderSafetyScope RemainderScopeWith(Run run, GoymenERP.Modules.Inventory.Application.IInventoryFutureAllocationReleasePortV1? releases,
+        params IInterceptor[] interceptors)
     {
         var scope = run.Factory.Services.CreateAsyncScope(); var p = scope.ServiceProvider; var company = p.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         var collector = p.GetRequiredService<AuditEventCollector>(); Assert.Same(collector, p.GetRequiredService<IAuditEventCollector>()); var writer = p.GetRequiredService<IAuditTransactionWriterV1>();
@@ -201,7 +205,12 @@ public sealed partial class SalesRemainderChangeSqlServerRelationalAcceptanceTes
         var correlation = new CorrelationContext(); correlation.Set("SENTETIK-remainder-original", null, "Web", null, null);
         var service = new SalesDraftService(company, user, authority, roles, correlation,
             p.GetRequiredService<ISalesPartyAccountPortV1>(), p.GetRequiredService<ISettingsPrerequisiteProvider>(), p.GetService<IProductSalesEligibilityV1>(), store, new(), TimeProvider.System,
-            allocations: p.GetRequiredService<ISalesOrderAllocationReadPortV1>(), loadings: p.GetRequiredService<ISalesOrderLoadingReadPortV1>(), requests: store).WithRemainderDecisionSafety();
+            allocations: p.GetRequiredService<ISalesOrderAllocationReadPortV1>(), loadings: p.GetRequiredService<ISalesOrderLoadingReadPortV1>(), requests: store,
+            futureDemandReduction: new GoymenERP.Api.Endpoints.SalesFutureDemandReductionHostParticipant(
+                new GoymenERP.Api.Endpoints.SalesOrderLineSerializationLockHostBinder(company),
+                new GoymenERP.Api.Endpoints.PurchaseLineSerializationLockHostBinder(company),
+                releases ?? p.GetRequiredService<GoymenERP.Modules.Inventory.Application.IInventoryFutureAllocationReleasePortV1>(),
+                company, user, authority)).WithRemainderDecisionSafety();
         return new(scope, db, service, authority, writer, collector, roles, company, user);
     }
     private sealed class RemainderSafetyScope(AsyncServiceScope scope, SalesDbContext db, SalesDraftService service, RemainderAuthority authority, IAuditTransactionWriterV1 writer, AuditEventCollector collector, RemainderRoles roles, ICompanyContext company, RemainderUser user) : IAsyncDisposable

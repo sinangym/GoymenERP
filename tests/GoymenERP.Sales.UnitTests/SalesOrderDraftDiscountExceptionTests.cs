@@ -199,15 +199,42 @@ public sealed class SalesOrderDraftDiscountExceptionTests
     }
 
     [Fact]
-    public void A_no_list_line_may_be_self_approved_but_an_over_limit_listed_line_never_by_its_discount_writer()
+    public void SAT_D553_a_stored_approval_covers_only_the_quantity_it_was_given_for()
     {
-        // SAT-D45: without a list price the line's only reason is SAT-D43; its own writer may approve the whole line,
-        // with or without a discount field.
+        // The line holds 1 kg. An approval stored for 0.5 kg does not cover it (the order waits); one for 1 kg or more does.
+        var check = SalesOrderDraft.WithDiscountLimitCheck(Manual("100", "5"), TenPercent, Preparer, T0).DiscountCheck!;
+        foreach (var (approvedFor, covered) in new[] { ("0.5", false), ("1", true), ("2", true) })
+        {
+            var draft = Draft(Manual("100", "5") with
+            {
+                DiscountCheck = check with { ApprovedBy = Manager, ApprovedAtUtc = T0, Reason = "x", ApprovedQuantityText = approvedFor, ApprovedRevision = 0 },
+            });
+            if (covered) draft.Submit(draft.Version, Preparer, T0);
+            else Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, Preparer, T0)));
+        }
+
+        // An approved quantity or revision without an approval is not a stored fact.
+        Assert.Equal(SalesRuleCodes.InternalInvariant, CodeOf(() => Draft(Manual("100", "5") with { DiscountCheck = check with { ApprovedQuantityText = "1" } })));
+        Assert.Equal(SalesRuleCodes.InternalInvariant, CodeOf(() => Draft(Manual("100", "5") with { DiscountCheck = check with { ApprovedRevision = 0 } })));
+    }
+
+    [Fact]
+    public void SAT_D555_no_writer_approves_own_price_listed_or_not_and_another_person_may()
+    {
+        // SAT-D555 replaces SAT-D45: without a list price the line's own writer may no longer approve it,
+        // with or without a discount field; another person may (SAT-D553 also binds the approval to quantity and revision).
         foreach (var commercial in new[] { Manual("100"), Manual("100", "5"), Manual("100", null, "1") })
         {
             var draft = Draft(SalesOrderDraft.WithDiscountLimitCheck(commercial, TenPercent, Preparer, T0));
-            draft.ApproveDiscountExceptions(draft.Version, [new(draft.Lines[0].Id, "SENTETIK kendi fiyatım")], Preparer, T0);
-            Assert.Equal(Preparer, draft.Lines[0].Commercial.DiscountCheck!.ApprovedBy);
+            Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+                [new(draft.Lines[0].Id, "SENTETIK kendi fiyatım")], Preparer, T0)));
+            Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, CodeOf(() => draft.ApproveDiscountExceptions(draft.Version,
+                [new(draft.Lines[0].Id, "SENTETIK")], " " + Preparer.ToUpperInvariant() + " ", T0)));
+            Assert.False(draft.Lines[0].Commercial.DiscountCheck!.IsApproved);
+            draft.ApproveDiscountExceptions(draft.Version, [new(draft.Lines[0].Id, "SENTETIK")], Manager, T0);
+            var approved = draft.Lines[0].Commercial.DiscountCheck!;
+            Assert.Equal((Manager, draft.Lines[0].QuantityText, (int?)draft.Revision),
+                (approved.ApprovedBy, approved.ApprovedQuantityText, approved.ApprovedRevision));
             draft.Submit(draft.Version, Preparer, T0);
         }
 
@@ -219,7 +246,8 @@ public sealed class SalesOrderDraftDiscountExceptionTests
         listed.ApproveDiscountExceptions(listed.Version, [new(listed.Lines[0].Id, "SENTETIK")], Manager, T0);
         listed.Submit(listed.Version, Preparer, T0);
 
-        // Stored facts follow the same rule: a self-approved no-list line restores; a self-approved listed discount is corrupt.
+        // Stored facts: a no-list line self-approved before SAT-D555 still restores (history is not rewritten); a self-approved
+        // listed discount is corrupt.
         var check = SalesOrderDraft.WithDiscountLimitCheck(Manual("100", "5"), TenPercent, Preparer, T0).DiscountCheck!;
         Assert.True(Draft(Manual("100", "5") with { DiscountCheck = check with { ApprovedBy = Preparer, ApprovedAtUtc = T0, Reason = "x" } })
             .Lines[0].Commercial.DiscountCheck!.IsApproved);

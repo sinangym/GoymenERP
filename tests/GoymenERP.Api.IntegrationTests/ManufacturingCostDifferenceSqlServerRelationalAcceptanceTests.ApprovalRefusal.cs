@@ -9,6 +9,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_late_attribution_business_refusals_keep_native_422_after_owned_abort_and_same_key_valid_retry_once()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "before-plan", "missing-owner", "source", "domain", "amount" })
         {
             await using var run = await Run.StartAsync(); var source = await PrepareLineageSource(run); var id = source.CostDifferenceEventId!.Value;
@@ -43,6 +45,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_late_business_refusal_cleanup_fault_is_not_reported_as_a_completed_native_422()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var dispose in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var source = await PrepareLineageSource(run);
@@ -58,6 +62,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_business_answer_release_rechecks_authority_and_completed_cancellation_after_owned_cleanup()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var cancel in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var source = await PrepareLineageSource(run); var id = source.CostDifferenceEventId!.Value;
@@ -78,6 +84,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_saved_terminal_version_receipt_replays_original_versions_and_maker_refusal_is_unchanged()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run);
         await using var scope = new CostApprovalScope(run); scope.User.Actor = Maker;
         var maker = await scope.Approve(id, "maker"); Assert.Equal(AccountingApiStatus.Denied, maker.Status);

@@ -5,6 +5,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using GoymenERP.Modules.Purchasing.Domain.Returns;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,7 +14,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 /// <summary>
 /// SAT-D306/D392: an official, finalized invoice line's net TL amount divided by the original measured stock kilograms.
 /// A whole line must bill exactly one whole acceptance: no tax, price, exchange rate or partial-share allocation is invented.
-/// SAT-D393 keeps missing, unfinished and non-unique invoice-cost evidence on the existing manual/approval path. Corrupt
+/// ALS-D157: with no invoice bound at all, the order's price is the temporary cost.
+/// SAT-D393 keeps unfinished and non-unique invoice-cost evidence on the existing manual/approval path. Corrupt
 /// evidence and a proven cost that cannot fit the return contract fail with InvoiceCostInvalid instead. This read writes nothing.
 /// The consumer retains its command permission fence; this owner additionally binds every await to the original actor/company.
 /// </summary>
@@ -37,7 +39,7 @@ public sealed class PurchaseSupplierReturnInvoiceCostReadPort(PurchasingDbContex
             if (goodsAcceptanceId == Guid.Empty) return Missing();
             var share = await database.Acceptances.AsNoTracking().Where(row => row.CompanyId == companyId
                     && row.AcceptanceId == goodsAcceptanceId)
-                .Select(row => new { row.OrderId, row.LineId, row.Quantity }).SingleOrDefaultAsync(cancellationToken);
+                .Select(row => new { row.OrderId, row.LineId, row.Quantity, row.MeasuredQuantityKg }).SingleOrDefaultAsync(cancellationToken);
             CheckScope(companyId, actor);
             if (share is null) return Missing(); // Foreign and unknown acceptances are indistinguishable.
             var acceptance = await new PurchaseAcceptanceSource(database, company).ReadAsync(share.OrderId,
@@ -73,7 +75,7 @@ public sealed class PurchaseSupplierReturnInvoiceCostReadPort(PurchasingDbContex
                 && row.AcceptanceId == goodsAcceptanceId, cancellationToken);
             CheckScope(companyId, actor);
             if (bindingCount != sources.Length) throw Invalid();
-            if (sources.Length == 0) return Missing();
+            if (sources.Length == 0) return await OrderCostAsync();
             decimal covered = 0m;
             PurchaseInvoiceLine? exactLine = null;
             PurchaseIncomingInvoice? exactInvoice = null;
@@ -123,6 +125,25 @@ public sealed class PurchaseSupplierReturnInvoiceCostReadPort(PurchasingDbContex
                 || !decimal.TryParse(physical.MeasuredQuantityKg, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
                 || kg <= 0m || PurchaseAcceptanceParticipantContractV1.FormatQuantity(kg) != physical.MeasuredQuantityKg) throw Invalid();
             return new PurchaseSupplierReturnInvoiceCostV1(ExactUnitCost(netTl, kg));
+
+            // ALS-D157: the cost the goods entered stock with before any invoice (PurchasingOwnerInventoryReceiptCostSource): the order's
+            // price after discount, and for a piece line the price of the received pieces over their weighed kilograms. A price in another
+            // currency has no rate yet, and a line in another unit has no weight per unit; both keep the exception path.
+            async Task<PurchaseSupplierReturnInvoiceCostV1> OrderCostAsync()
+            {
+                var answer = await new PurchaseOrderLineCostReadPort(database, company).GetAsync(companyId, share.OrderId, share.LineId, cancellationToken);
+                CheckScope(companyId, actor);
+                if (answer is not { Outcome: PurchaseOrderLineCostOutcomeV1.Known, Price: { MovingAverageUnitCost: > 0m } price }
+                    || price.UnitPrice.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira || price.PriceUnitId != purchaseLine.UnitId) return Missing();
+                ExactRatio cost;
+                if (price.PriceUnitIsKilogram) cost = price.MovingAverageUnitCost;
+                else if (price.PriceUnitId == SettingsUnitIdentitiesV1.Piece && share.MeasuredQuantityKg is > 0m and var weighed)
+                    cost = (ExactRatio)price.MovingAverageUnitCost * share.Quantity / weighed;
+                else return Missing();
+                // ASSUMPTION-ALS-D157-2: four decimals, half away from zero, like every order price a return records (SAT-D453).
+                var rounded = cost.Round(UnitCostScale);
+                return rounded > 0m && rounded < UnitCostUpperBound ? new(null, rounded) : Missing();
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception)

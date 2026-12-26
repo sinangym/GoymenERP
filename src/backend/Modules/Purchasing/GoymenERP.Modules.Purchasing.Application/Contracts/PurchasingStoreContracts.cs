@@ -2,6 +2,7 @@ using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
 
@@ -52,6 +53,12 @@ public static class PurchasingCommands
 
     /// <summary>KLN-D130: the preparer clears the rejection mark of an unchanged Draft, under the order create permission.</summary>
     public const string OrderResubmitV1 = "purchasing.purchase-order.resubmit.v1";
+
+    /// <summary>AG-031 (ALS-D141): the preparer chooses the kind of a Draft order's service/expense line, under the order create permission.</summary>
+    public const string OrderLineClassifyV1 = "purchasing.purchase-order.line-classify.v1";
+
+    /// <summary>AG-031 (ALS-D140): one approver's decision on one line; the last one also approves or returns the order.</summary>
+    public const string OrderLineDecideV1 = "purchasing.purchase-order.line-decide.v1";
     public const string OrderSupplierReviseV1 = "purchasing.purchase-order.supplier-revise.v1";
     public const string OrderSupplierRevisionPriceV1 = "purchasing.purchase-order.supplier-revision-price.v1";
 
@@ -75,7 +82,7 @@ public static class PurchasingCommands
 
     /// <summary>
     /// ALC-SC33 (FNS-D79/D80/D91): a Draft foreign-currency order's exchange rate is changed by its preparer before approval, with an
-    /// optional reason; the order's version moves by one. Locked at approval (no revision with re-approval is built).
+    /// optional reason; the order's version moves by one. Locked at approval; then only <see cref="OrderRevisionRequestV1"/> changes it.
     /// </summary>
     public const string OrderExchangeRateChangeV1 = "purchasing.purchase-order.exchange-rate-change.v1";
 
@@ -92,13 +99,33 @@ public static class PurchasingCommands
     /// <summary>F-017 §3.6: the confirmed allocations of the line are released with <c>purchase-line-closed</c> and the line is closed, in one transaction.</summary>
     public const string OrderLineCloseWithAllocationReleaseV1 = "purchasing.purchase-order.line-close-with-allocation-release.v1";
 
+    /// <summary>ALS-D167: a proposal to close bought goods and the service bound to them together; it changes nothing until somebody else approves it.</summary>
+    public const string OrderJointClosureRequestV1 = "purchasing.purchase-order.joint-closure-request.v1";
+
+    /// <summary>ALS-D167: the approval or the refusal of such a proposal; the approval closes the goods line and the service lines in one save.</summary>
+    public const string OrderJointClosureDecideV1 = "purchasing.purchase-order.joint-closure-decide.v1";
+
+    /// <summary>ALS-D9/ALS-D18: a proposal to revise an approved order; the approved revision stays in force until somebody else approves it.</summary>
+    public const string OrderRevisionRequestV1 = "purchasing.purchase-order.revision-request.v1";
+
+    /// <summary>ALS-D9: the approval or the refusal of such a proposal; the approval puts the new values in force in one save.</summary>
+    public const string OrderRevisionDecideV1 = "purchasing.purchase-order.revision-decide.v1";
+
+    /// <summary>ALS-D170: both parts of a supplier return written from its documents; nothing reads them until somebody else approves.</summary>
+    public const string ReturnShareRequestV1 = "purchasing.supplier-return-share.request.v1";
+
+    /// <summary>ALS-D170: the approval or the refusal of such a record; it changes neither the order nor the stock.</summary>
+    public const string ReturnShareDecideV1 = "purchasing.supplier-return-share.decide.v1";
+
     public static bool IsRequestCommand(string commandName) =>
         commandName is RequestCreateV1 or RequestSubmitV1 or RequestApproveV1 or RequestRejectV1 or RequestWithdrawV1;
 
     public static bool IsOrderCommand(string commandName) =>
         commandName is OrderCreateV1 or OrderApproveV1 or OrderCancelV1 or OrderLineScheduleV1 or OrderLineCloseV1 or OrderLineReopenV1
             or OrderExchangeRateChangeV1 or OrderFutureAllocationReleaseV1 or OrderCancelWithAllocationReleaseV1
-            or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1 or OrderRejectV1 or OrderResubmitV1;
+            or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1 or OrderRejectV1 or OrderResubmitV1
+            or OrderLineClassifyV1 or OrderLineDecideV1 or OrderJointClosureRequestV1 or OrderJointClosureDecideV1
+            or OrderRevisionRequestV1 or OrderRevisionDecideV1 or ReturnShareRequestV1 or ReturnShareDecideV1;
 
     public static bool IsRequestMutation(string commandName) =>
         commandName is RequestSubmitV1 or RequestApproveV1 or RequestRejectV1 or RequestWithdrawV1;
@@ -106,11 +133,11 @@ public static class PurchasingCommands
     public static bool IsOrderMutation(string commandName) =>
         commandName is OrderApproveV1 or OrderCancelV1 or OrderLineScheduleV1 or OrderLineCloseV1 or OrderLineReopenV1 or OrderExchangeRateChangeV1
             or OrderCancelWithAllocationReleaseV1 or OrderLineCloseWithAllocationReleaseV1 or OrderSupplierReviseV1 or OrderSupplierRevisionPriceV1
-            or OrderRejectV1 or OrderResubmitV1;
+            or OrderRejectV1 or OrderResubmitV1 or OrderLineClassifyV1 or OrderLineDecideV1 or OrderJointClosureDecideV1 or OrderRevisionDecideV1;
 
     /// <summary>API-11: the line closure commands (all take the §3.4 line lock and write a closure event + outbox message).</summary>
     public static bool IsLineClosure(string commandName) =>
-        commandName is OrderLineCloseV1 or OrderLineReopenV1 or OrderLineCloseWithAllocationReleaseV1;
+        commandName is OrderLineCloseV1 or OrderLineReopenV1 or OrderLineCloseWithAllocationReleaseV1 or OrderJointClosureDecideV1;
 
     /// <summary>A1-3 / ALS-D85: the remainder cancellation commands (both take every general line lock of the order).</summary>
     public static bool IsOrderCancellation(string commandName) => commandName is OrderCancelV1 or OrderCancelWithAllocationReleaseV1;
@@ -137,6 +164,9 @@ public static class PurchasingStoreCodes
     public const string ConcurrentChange = "purchasing_concurrent_change";
     public const string ValueDoesNotFit = "purchasing_value_does_not_fit";
     public const string InvalidCursor = "purchasing_invalid_cursor";
+
+    /// <summary>The company has recorded no purchase order number format; nothing was stored and the same request passes once it has.</summary>
+    public const string DocumentNumberFormatMissing = "purchasing_document_number_format_missing";
 
     /// <summary>
     /// F-017 F17-1 (§3.4): a purchase general line's serialization lock was not granted in time (another module's or Purchasing's
@@ -179,6 +209,9 @@ public sealed record StoredPurchaseOrder(PurchaseOrder Order, Guid CompanyAccoun
     IReadOnlyDictionary<Guid, string> ProductVersionsByLineId)
 {
     public string? DocumentNumber { get; init; }
+
+    /// <summary>AG-006: the actor who first prepared the order; it stays its owner after a supplier revision moved <c>Order.PreparedBy</c>. Set by the stored reads.</summary>
+    public string? CreatedBy { get; init; }
 
     /// <summary>
     /// AK-3b (SAT-D436 TK6): the receipt shares of the order's finalised supplier invoices, read for the order READ only
@@ -255,8 +288,12 @@ public interface IPurchasingStore
 
     Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
+    /// <summary>AG-010: the company's order shares bound to the request's lines (a line without one is absent). A store that cannot measure them refuses, never answers "none".</summary>
+    Task<IReadOnlyList<StoredRequestLineSourcing>> ListRequestSourcingAsync(Guid requestId, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default) =>
+        Task.FromException<IReadOnlyList<StoredRequestLineSourcing>>(new PurchasingServiceException(503, "service_unavailable"));
+
     /// <summary>The company's requests, newest first, by opaque company-bound cursor; <paramref name="status"/> narrows to one status.</summary>
-    Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null,
+    Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Stores a new order the caller built (Draft, ≥1 general line, no acceptance), or answers the same attempt again. Draft orders reserve nothing (ASSUMPTION-PUR4-2).</summary>
@@ -313,6 +350,10 @@ public interface IPurchasingStore
 
     Task<StoredPurchaseOrder?> FindOrderAsync(Guid orderId, CancellationToken cancellationToken = default);
 
+    /// <summary>AG-031: the order with the current lines of the service orders bound to it, so that every line that needs a decision is known.</summary>
+    Task<StoredPurchaseOrder?> FindOrderWithServiceLinesAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+        FindOrderAsync(orderId, cancellationToken);
+
     /// <summary>
     /// #1293 B review 3 P2-1 (SINAN-CEVAP 7581557712): the order as <see cref="FindOrderAsync"/> reads it, with each service (HZM)
     /// line's current invoiced quantity bound, so <see cref="GoymenERP.Modules.Purchasing.Domain.Orders.PurchaseOrderLine.UninvoicedRemainder"/>
@@ -340,7 +381,7 @@ public interface IPurchasingStore
         CancellationToken cancellationToken = default);
 
     /// <summary>The company's orders, newest first, by opaque company-bound cursor; status and supplier are optional exact filters.</summary>
-    Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+    Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
         CancellationToken cancellationToken = default);
 
     Task<PurchasingReplay?> FindReplayAsync(PurchasingWriteEnvelope envelope, string requestHash, string commandName,

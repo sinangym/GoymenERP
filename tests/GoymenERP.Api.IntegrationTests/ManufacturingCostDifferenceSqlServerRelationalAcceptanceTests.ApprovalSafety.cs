@@ -22,6 +22,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_owned_approval_preserves_native_amounts_audit_wire_and_original_key_after_posting()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run);
         await using var scope = new CostApprovalScope(run);
         var first = await scope.Approve(id, "cost-original"); var replay = await scope.Approve(id, "cost-original");
@@ -43,6 +45,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_entry_refusals_preserve_actual_caller_transaction_tracker_and_audit()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "borrowed", "ambient", "dirty", "pending", "await-dirty", "await-pending", "missing-writer", "other-context", "other-collector" })
         {
             await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run);
@@ -72,6 +76,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_audit_save_precommit_and_release_fences_roll_back_or_suppress_exactly_one_effect()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "before-audit", "after-audit", "after-journal-save", "after-decision-save", "precommit", "company", "actor", "member", "delegation", "cancel", "postcommit" })
         {
             await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run);
@@ -111,6 +117,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_failed_owned_attempt_gets_one_readonly_original_key_winner_without_a_mutation_retry()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
@@ -139,6 +147,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_cleanup_fault_never_skips_tracker_or_collector_cleanup_or_reads_a_winner()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var dispose in new[] { false, true })
         {
             await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run);
@@ -155,6 +165,8 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     [SqlServerFact]
     public async Task Cost_difference_exact_read_boundaries_stop_the_next_owner_read_after_normally_completed_revocation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var boundary in new[] { "row", "period", "plan", "currency" })
         {
             await using var run = await Run.StartAsync(); var id = await SafetyPrepare(run); var before = await SafetyCounts(run); var allowed = true; var reached = false;
@@ -185,6 +197,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
     private sealed class CostApprovalScope : IAsyncDisposable
     {
         private readonly IServiceScope auditScope; private readonly AccountingDbContext other;
+        public SyntheticVoucherOwner Owners { get; } = new();
         public CostApprovalCompany Company { get; } = new(); public CostApprovalUser User { get; } = new(); public CostApprovalAuthority Authority { get; } = new();
         public CostApprovalPlan CurrentPlan { get; } = new(); public CostApprovalCurrencies Currencies { get; } = new();
         public string CorrelationId { get; } = Guid.NewGuid().ToString("N"); public AccountingDbContext Db { get; }
@@ -207,7 +220,7 @@ public sealed partial class ManufacturingCostDifferenceSqlServerRelationalAccept
                 normalApprovalAuditWriter: entryFault == "missing-writer" ? null : Writer);
             var attribution = lineage is null ? null : new ManufacturingPostedCostAttributionStoreV1(Db, Company, lineage,
                 new AccountingAmountScaleVerifier(attributionMoney ?? new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(ManufacturingCostDifferenceSqlServerRelationalAcceptanceTests.Company)), TimeProvider.System);
-            var store = new ManufacturingCostDifferenceStoreV1(Db, core, Company, CurrentPlan, Currencies, Collector, TimeProvider.System, attribution);
+            var store = new ManufacturingCostDifferenceStoreV1(Db, core, Company, CurrentPlan, Currencies, Collector, TimeProvider.System, attribution, voucherOwners: Owners);
             var correlation = new CorrelationContext(); correlation.Set(CorrelationId, null, "Web", null, null);
             Service = new(store, core, Authority, Company, User, correlation);
         }

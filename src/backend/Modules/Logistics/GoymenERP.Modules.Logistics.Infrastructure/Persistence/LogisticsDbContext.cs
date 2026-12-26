@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
@@ -49,7 +50,11 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
 
     internal DbSet<DispatchNoteSeriesRow> DispatchNoteSeries => Set<DispatchNoteSeriesRow>();
 
+    internal DbSet<ShipmentCancellationRow> ShipmentCancellations => Set<ShipmentCancellationRow>();
+
     internal DbSet<CustomerReturnRow> CustomerReturns => Set<CustomerReturnRow>();
+
+    internal DbSet<CustomerReturnSendBackRow> CustomerReturnSendBacks => Set<CustomerReturnSendBackRow>();
 
     internal DbSet<CustomerReturnAttemptRow> CustomerReturnAttempts => Set<CustomerReturnAttemptRow>();
 
@@ -87,6 +92,9 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         ConfigureUnloadWeighings(modelBuilder);
         ConfigureDispatchNotes(modelBuilder);
         ConfigureCustomerReturns(modelBuilder);
+        ConfigureCustomerReturnSendBacks(modelBuilder);
+        ConfigureDispatchTransports(modelBuilder);
+        ConfigureShipmentCancellations(modelBuilder);
         ConfigureTransferOutgoingDocuments(modelBuilder);
         ConfigureTransferDepartures(modelBuilder);
         ConfigureWeighingDifferences(modelBuilder);
@@ -118,11 +126,18 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         + "AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0) "
         + "OR ([Status] <> 3 AND [CancelledBy] IS NULL AND [CancelledAtUtc] IS NULL AND [CancelReason] IS NULL)";
 
+    /// <summary>SAT-D539: the close marks come together and only on an Issued (2) instruction.</summary>
+    internal const string InstructionCloseCheck =
+        "([ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL AND [CloseReason] IS NULL) "
+        + "OR ([Status] = 2 AND [ClosedBy] IS NOT NULL AND LEN([ClosedBy]) > 0 AND [ClosedAtUtc] IS NOT NULL "
+        + "AND [CloseReason] IS NOT NULL AND LEN([CloseReason]) > 0)";
+
     private void ConfigureInstructions(ModelBuilder modelBuilder)
     {
         var entity = modelBuilder.Entity<LoadingInstructionRow>();
         entity.ToTable("LoadingInstructions", Schema, table =>
         {
+            table.HasCheckConstraint("CK_LoadingInstructions_Close", InstructionCloseCheck);
             table.HasCheckConstraint("CK_LoadingInstructions_Identity",
                 $"[Id] <> {EmptyGuid} AND [CompanyId] <> {EmptyGuid} AND [CustomerPartyId] <> {EmptyGuid} AND [CompanyAccountId] <> {EmptyGuid}");
             table.HasCheckConstraint("CK_LoadingInstructions_Status", InstructionStatusCheck);
@@ -141,6 +156,8 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         entity.Property(x => x.CreatedBy).HasMaxLength(128).IsRequired();
         entity.Property(x => x.CancelledBy).HasMaxLength(128);
         entity.Property(x => x.CancelReason).HasMaxLength(500);
+        entity.Property(x => x.ClosedBy).HasMaxLength(128);
+        entity.Property(x => x.CloseReason).HasMaxLength(500);
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         entity.HasIndex(x => new { x.CompanyId, x.CreatedAtUtc, x.Id }).HasDatabaseName("IX_LoadingInstructions_CompanyId_CreatedAtUtc_Id");
         entity.HasIndex(x => new { x.CompanyId, x.Status, x.CreatedAtUtc, x.Id }).HasDatabaseName("IX_LoadingInstructions_CompanyId_Status_CreatedAtUtc_Id");
@@ -158,16 +175,18 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 $"[LineId] <> {EmptyGuid} AND [SourceOrderId] <> {EmptyGuid} AND [SourceOrderLineId] <> {EmptyGuid} "
                 + $"AND [ProductId] <> {EmptyGuid} AND [UnitId] <> {EmptyGuid} AND ([AllocationId] IS NULL OR [AllocationId] <> {EmptyGuid})");
             table.HasCheckConstraint("CK_LoadingInstructionLines_Revision", "[SourceOrderRevision] >= 0");
+            // S29 recorded link: a request id is never empty and never stands beside the independent-shipment declaration.
+            table.HasCheckConstraint("CK_LoadingInstructionLines_RequestLink", RequestLinkCheck);
             // §7.4 / §13: instructed ≥ loaded ≥ shipped ≥ delivered ≥ 0, never counted twice.
             table.HasCheckConstraint("CK_LoadingInstructionLines_Shares",
                 "[Instructed] > 0 AND [Loaded] >= 0 AND [Shipped] >= 0 AND [Delivered] >= 0 "
-                + "AND [ApprovedPlanExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
+                + "AND [ApprovedPlanExcess]>=0 AND [ToleratedWeighingExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess]+[ToleratedWeighingExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
         });
         entity.HasKey(x => new { x.CompanyId, x.InstructionId, x.LineNo });
         entity.HasIndex(x => new { x.CompanyId, x.InstructionId, x.LineId }).IsUnique().HasDatabaseName("UX_LoadingInstructionLines_LineId");
         entity.HasIndex(x => new { x.CompanyId, x.SourceOrderId, x.SourceOrderLineId }).HasDatabaseName("IX_LoadingInstructionLines_SourceOrderLine");
         foreach (var quantity in new[] { nameof(LoadingInstructionLineRow.Instructed), nameof(LoadingInstructionLineRow.Loaded),
-                     nameof(LoadingInstructionLineRow.ApprovedPlanExcess),
+                     nameof(LoadingInstructionLineRow.ApprovedPlanExcess), nameof(LoadingInstructionLineRow.ToleratedWeighingExcess),
                      nameof(LoadingInstructionLineRow.Shipped), nameof(LoadingInstructionLineRow.Delivered) })
         {
             entity.Property<decimal>(quantity).HasPrecision(18, 3);
@@ -180,8 +199,23 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    /// <summary>S29: a linked request id is not empty and is never set together with the independent declaration.</summary>
+    internal const string RequestLinkCheck =
+        $"[SalesShipmentRequestId] IS NULL OR ([SalesShipmentRequestId] <> {EmptyGuid} AND [IsIndependentShipment] = 0)";
+
     /// <summary>AK-4 (KLN-D119): a piece line's load / shipment physical kg is positive; a delivery never carries one.</summary>
-    internal const string ShareQuantityKgCheck = "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2))";
+    internal const string ShareQuantityKgCheck = "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2, 4))";
+
+    /// <summary>AG-081: only a cancelled shipment share says when it was cancelled, and never before its own position.</summary>
+    internal const string ShareCancelledCheck =
+        "([Kind] = 4 AND [CancelledSharesBefore] IS NOT NULL AND [CancelledSharesBefore] >= [ShareNo]) "
+        + "OR ([Kind] <> 4 AND [CancelledSharesBefore] IS NULL)";
+
+    /// <summary>KIM-D66: pieces only on a kg line's shipment share (a piece line's quantity is already the pieces).</summary>
+    internal const string SharePieceCountCheck = "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] IN (2, 4) AND [QuantityKg] IS NULL)";
+
+    /// <summary>KIM-D66: a dispatch note line's or a customer return's copied pieces are positive when present.</summary>
+    internal const string CopiedPieceCountCheck = "[PieceCount] IS NULL OR [PieceCount] > 0";
 
     /// <summary>AK-4: a dispatch note line's copied physical kg is positive when present.</summary>
     internal const string DispatchNoteLineQuantityKgCheck = "[QuantityKg] IS NULL OR [QuantityKg] > 0";
@@ -198,10 +232,13 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
             table.HasCheckConstraint("CK_LoadingShares_Kind",
                 "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) "
                 + "OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) "
-                + $"OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> {EmptyGuid})");
+                + $"OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> {EmptyGuid}) "
+                + "OR ([Kind] = 4 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL)");
+            table.HasCheckConstraint("CK_LoadingShares_Cancelled", ShareCancelledCheck);
             table.HasCheckConstraint("CK_LoadingShares_RecordedBy", ShareRecordedByCheck);
             // AK-4 (KLN-D119): a piece line's load / shipment carries positive physical kg; a delivery never does.
             table.HasCheckConstraint("CK_LoadingShares_QuantityKg", ShareQuantityKgCheck);
+            table.HasCheckConstraint("CK_LoadingShares_PieceCount", SharePieceCountCheck);
         });
         entity.HasKey(x => new { x.CompanyId, x.InstructionId, x.ShareNo });
         // SAT-D216: the recording actor, compared ordinally by Sales (binary collation); null only for pre-column shares.
@@ -374,6 +411,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 + $"AND [SourceOrderLineId] <> {EmptyGuid} AND [ProductId] <> {EmptyGuid} AND [UnitId] <> {EmptyGuid}");
             table.HasCheckConstraint("CK_DispatchNoteLines_Quantity", "[Quantity] > 0");
             table.HasCheckConstraint("CK_DispatchNoteLines_QuantityKg", DispatchNoteLineQuantityKgCheck);
+            table.HasCheckConstraint("CK_DispatchNoteLines_PieceCount", CopiedPieceCountCheck);
         });
         line.HasKey(x => new { x.CompanyId, x.InstructionId, x.DispatchNoteId, x.LineNo });
         // AT-055: "Aynı sevkiyat gerçekleşmesi iki kez irsaliyeye bağlanamaz" — one ACTIVE dispatch-note line per shipment; a
@@ -399,11 +437,55 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         series.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    internal const string ShipmentCancellationStateCheck =
+        "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [ReturnVerifiedOn] IS NULL) "
+        + "OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL "
+        + "AND [ReturnVerifiedOn] IS NOT NULL AND [ReturnReference] IS NOT NULL) "
+        + "OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL)";
+
+    /// <summary>AG-081: nobody decides their own request (ordinal comparison).</summary>
+    internal const string ShipmentCancellationDeciderCheck =
+        "[DecidedBy] IS NULL OR [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2";
+
+    private void ConfigureShipmentCancellations(ModelBuilder modelBuilder)
+    {
+        var item = modelBuilder.Entity<ShipmentCancellationRow>();
+        item.ToTable("ShipmentCancellations", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_ShipmentCancellations_Identity",
+                $"[CancellationId] <> {EmptyGuid} AND [InstructionId] <> {EmptyGuid} AND [ShipmentId] <> {EmptyGuid} "
+                + "AND LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1");
+            table.HasCheckConstraint("CK_ShipmentCancellations_State", ShipmentCancellationStateCheck);
+            table.HasCheckConstraint("CK_ShipmentCancellations_Decider", ShipmentCancellationDeciderCheck);
+            table.HasCheckConstraint("CK_ShipmentCancellations_Document",
+                "([OfficialDocumentNumber] IS NULL AND [OfficialDocumentIssuedOn] IS NULL) "
+                + "OR ([OfficialDocumentNumber] IS NOT NULL AND [OfficialDocumentIssuedOn] IS NOT NULL)");
+        });
+        item.HasKey(x => new { x.CompanyId, x.CancellationId });
+        item.Property(x => x.Version).IsConcurrencyToken();
+        item.Property(x => x.RowVersion).IsRowVersion();
+        item.Property(x => x.Reason).HasMaxLength(500).IsRequired();
+        item.Property(x => x.RequestedBy).HasMaxLength(128).IsRequired();
+        item.Property(x => x.DecidedBy).HasMaxLength(128);
+        item.Property(x => x.DecisionNote).HasMaxLength(500);
+        item.Property(x => x.ReturnReference).HasMaxLength(128);
+        item.Property(x => x.OfficialDocumentNumber).HasMaxLength(128);
+        // One open or approved cancellation per shipment; a rejected one does not block a new request.
+        item.HasIndex(x => new { x.CompanyId, x.ShipmentId }).IsUnique().HasFilter("[Status] <> 3")
+            .HasDatabaseName("UX_ShipmentCancellations_Shipment");
+        item.HasOne<LoadingInstructionRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.InstructionId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        item.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
     private void ConfigureCustomerReturns(ModelBuilder modelBuilder)
     {
         var item = modelBuilder.Entity<CustomerReturnRow>();
         item.ToTable("CustomerReturns", Schema, table =>
         {
+            table.HasCheckConstraint("CK_CustomerReturns_PieceCount", CopiedPieceCountCheck);
             table.HasCheckConstraint("CK_CustomerReturns_Identity",
                 $"[CustomerReturnId] <> {EmptyGuid} AND [LoadingInstructionId] <> {EmptyGuid} AND [LoadingInstructionLineId] <> {EmptyGuid} "
                 + $"AND [SourceDeliveryId] <> {EmptyGuid} AND [SourceShipmentId] <> {EmptyGuid} AND [SourceOrderId] <> {EmptyGuid} "
@@ -421,6 +503,8 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         item.Property(x => x.SourceDeliveredQuantity).HasPrecision(18, 3);
         item.Property(x => x.Reason).IsRequired();
         item.Property(x => x.RequestedBy).HasMaxLength(128).IsRequired();
+        item.Property(x => x.HeldLocation).HasMaxLength(200);
+        item.Property(x => x.HeldResponsible).HasMaxLength(200);
         item.Property(x => x.DecidedBy).HasMaxLength(128);
         item.Property(x => x.WeighingRecordedBy).HasMaxLength(128);
         item.Property(x => x.FirstWeighingKg).HasPrecision(18, 3);
@@ -598,7 +682,8 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 "
                 + "AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] "
                 + "AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] "
-                + "AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END");
+                + "AND [EnteredKg] >= 0 AND [EnteredKg] <= [NoteKg] "
+                + "AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END + [EnteredKg]");
             table.HasCheckConstraint("CK_WeighingDifferenceProducts_Target",
                 "([ExcessKg] = 0 AND [TargetLineNo] IS NULL) OR ([ExcessKg] > 0 AND [TargetLineNo] >= 1)");
         });
@@ -611,6 +696,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         product.Property(x => x.RemainingPhysicalKg).HasPrecision(18, 3);
         product.Property(x => x.PhysicallyCoveredKg).HasPrecision(18, 3);
         product.Property(x => x.ExcessKg).HasPrecision(18, 3);
+        product.Property(x => x.EnteredKg).HasPrecision(18, 3).HasDefaultValue(0m);
         product.HasOne<WeighingDifferenceRecordRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.RecordId }).OnDelete(DeleteBehavior.Restrict);
         product.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -743,6 +829,10 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                 && (decimal)entry.CurrentValues[nameof(LoadingInstructionLineRow.ApprovedPlanExcess)]!
                     < (decimal)entry.OriginalValues[nameof(LoadingInstructionLineRow.ApprovedPlanExcess)]!)
                 throw new InvalidOperationException("Approved exception capacity cannot decrease.");
+            if (entry.Entity is LoadingInstructionLineRow && entry.State == EntityState.Modified
+                && (decimal)entry.CurrentValues[nameof(LoadingInstructionLineRow.ToleratedWeighingExcess)]!
+                    < (decimal)entry.OriginalValues[nameof(LoadingInstructionLineRow.ToleratedWeighingExcess)]!)
+                throw new InvalidOperationException("Tolerated weighing capacity cannot decrease.");
             if (entry.Entity is LoadingAttemptRow && entry.State == EntityState.Modified
                 && (Database.CurrentTransaction is not { } commandTransaction
                     || commandTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable))
@@ -754,15 +844,25 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     // F-020: the status, the update stamp and the set-once cancel marks.
                     LoadingInstructionRow =>
                     [
-                        nameof(LoadingInstructionRow.Status), nameof(LoadingInstructionRow.UpdatedAtUtc), .. InstructionCancelMarks,
+                        nameof(LoadingInstructionRow.Status), nameof(LoadingInstructionRow.UpdatedAtUtc), .. InstructionCancelMarks, .. InstructionCloseMarks,
                     ],
                     LoadingInstructionLineRow =>
                     [
                         nameof(LoadingInstructionLineRow.Loaded), nameof(LoadingInstructionLineRow.Shipped),
                         nameof(LoadingInstructionLineRow.Delivered), nameof(LoadingInstructionLineRow.IsBlocked),
-                        nameof(LoadingInstructionLineRow.ApprovedPlanExcess),
+                        nameof(LoadingInstructionLineRow.ApprovedPlanExcess), nameof(LoadingInstructionLineRow.ToleratedWeighingExcess),
                     ],
                     LoadingAttemptRow => [nameof(LoadingAttemptRow.ResultJson)],
+                    // AG-081: a cancelled definite shipment changes its share's kind (RequireForwardOnly: that one way only).
+                    LoadingShareRow => [nameof(LoadingShareRow.Kind), nameof(LoadingShareRow.CancelledSharesBefore)],
+                    ShipmentCancellationRow =>
+                    [
+                        nameof(ShipmentCancellationRow.Status), nameof(ShipmentCancellationRow.Version),
+                        nameof(ShipmentCancellationRow.DecidedBy), nameof(ShipmentCancellationRow.DecidedAtUtc),
+                        nameof(ShipmentCancellationRow.DecisionNote), nameof(ShipmentCancellationRow.ReturnVerifiedOn),
+                        nameof(ShipmentCancellationRow.ReturnReference), nameof(ShipmentCancellationRow.OfficialDocumentNumber),
+                        nameof(ShipmentCancellationRow.OfficialDocumentIssuedOn), nameof(ShipmentCancellationRow.InventoryMovementId),
+                    ],
                     LogisticsPlanExcessRow => [nameof(LogisticsPlanExcessRow.Status), nameof(LogisticsPlanExcessRow.ApprovedBy), nameof(LogisticsPlanExcessRow.ApprovedAtUtc)],
                     // AT-055 lifecycle: the status and each set-once group (approval + number, cancellation, e-İrsaliye number).
                     DispatchNoteRow => [nameof(DispatchNoteRow.Status), .. DispatchNoteSchema.SetOnceColumns],
@@ -771,10 +871,18 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     CustomerReturnRow =>
                     [
                         nameof(CustomerReturnRow.Status), nameof(CustomerReturnRow.Version), nameof(CustomerReturnRow.DecidedBy),
+                        nameof(CustomerReturnRow.HeldLocation), nameof(CustomerReturnRow.HeldResponsible),
                         nameof(CustomerReturnRow.DecidedAtUtc), nameof(CustomerReturnRow.DecisionNote),
                         nameof(CustomerReturnRow.InventoryMovementId), nameof(CustomerReturnRow.OriginalLabelId),
                         nameof(CustomerReturnRow.OriginalShipmentMovementId),
                         .. CustomerReturnWeighingColumns,
+                    ],
+                    CustomerReturnSendBackRow =>
+                    [
+                        nameof(CustomerReturnSendBackRow.Status), nameof(CustomerReturnSendBackRow.Version),
+                        nameof(CustomerReturnSendBackRow.CancelledBy), nameof(CustomerReturnSendBackRow.CancelledAtUtc),
+                        nameof(CustomerReturnSendBackRow.CancellationReason), nameof(CustomerReturnSendBackRow.CancelKeyHash),
+                        nameof(CustomerReturnSendBackRow.CancelRequestHash), nameof(CustomerReturnSendBackRow.CancelCorrelationId),
                     ],
                     TransferOutgoingDocumentRow =>
                     [
@@ -817,6 +925,12 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         nameof(LoadingInstructionRow.CancelledBy), nameof(LoadingInstructionRow.CancelledAtUtc), nameof(LoadingInstructionRow.CancelReason),
     ];
 
+    /// <summary>SAT-D539: the remainder close marks, also written from empty exactly once.</summary>
+    private static readonly string[] InstructionCloseMarks =
+    [
+        nameof(LoadingInstructionRow.ClosedBy), nameof(LoadingInstructionRow.ClosedAtUtc), nameof(LoadingInstructionRow.CloseReason),
+    ];
+
     /// <summary>
     /// F-020: an instruction cancel mark is written from empty exactly once (never cleared or rewritten).
     /// AT-055: a dispatch note only moves forward — a set-once column is written from empty exactly once (never cleared or
@@ -828,7 +942,7 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
         switch (entry.Entity)
         {
             case LoadingInstructionRow:
-                foreach (var column in InstructionCancelMarks)
+                foreach (var column in InstructionCancelMarks.Concat(InstructionCloseMarks))
                 {
                     var property = entry.Property(column);
                     if (property.IsModified && (property.OriginalValue is not null || property.CurrentValue is null))
@@ -837,6 +951,15 @@ public sealed partial class LogisticsDbContext(DbContextOptions<LogisticsDbConte
                     }
                 }
 
+                break;
+            case LoadingShareRow:
+                var kind = entry.Property(nameof(LoadingShareRow.Kind));
+                if ((int)kind.OriginalValue! != (int)LoadingShareKind.Shipped || (int)kind.CurrentValue! != (int)LoadingShareKind.ShipmentCancelled)
+                    throw new InvalidOperationException("A recorded share changes only when a definite shipment is cancelled.");
+                break;
+            case ShipmentCancellationRow:
+                if ((int)entry.Property(nameof(ShipmentCancellationRow.Status)).OriginalValue! != (int)ShipmentCancellationStatus.Pending)
+                    throw new InvalidOperationException("A shipment cancellation is decided once.");
                 break;
             case LoadingAttemptRow:
                 var result = entry.Property(nameof(LoadingAttemptRow.ResultJson));

@@ -131,6 +131,11 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         Assert.Equal(pending.InputFingerprint, recognized.InputFingerprint);
         Assert.Equal(pending.GenerationId, recognized.GenerationId);
         Assert.Equal(pending.Revision + 1, recognized.Revision);
+        // The closing that waited sent nothing; the recognition sent Accounting its balanced figures once.
+        Assert.Equal("Recognized|200.00|200.00|1", await run.ScalarAsync<string>(
+            "SELECT CONCAT(MAX(JSON_VALUE(PayloadJson,'$.state')),'|',MAX(JSON_VALUE(PayloadJson,'$.inputTotalTl')),'|',"
+            + "MAX(JSON_VALUE(PayloadJson,'$.outputs[0].tlAmount')),'|',COUNT(*)) FROM inventory.OutboxMessages "
+            + "WHERE EventType='inventory.production-output-cost.recorded.v1' AND AggregateId=@generation", ("@generation", recognized.GenerationId)));
         var movementsBeforeStaleDispatch = await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM inventory.Movements WHERE CompanyId=@company", ("@company", CompanyA));
         await using (var stale = GenerationTransitScope.Create(run))
@@ -157,7 +162,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE TargetId=@id AND CommandName=N'inventory.manufacturing-cost.stage.v1'", ("@id", pending.GenerationId)));
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.ManufacturingCostGenerationHistory WHERE GenerationId=@id", ("@id", pending.GenerationId)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.MovementCostRecognitions WHERE GenerationId=@id", ("@id", pending.GenerationId)));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OutboxMessages WHERE AggregateId=@id", ("@id", pending.GenerationId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OutboxMessages WHERE AggregateId=@id "
+            + "AND EventType<>'inventory.production-output-cost.recorded.v1'", ("@id", pending.GenerationId)));
         Assert.Equal(100m, await run.ScalarAsync<decimal>("SELECT QuantityKg FROM inventory.AverageCostLedger WHERE CompanyId=@company AND ProductId=@product AND LocationId=@location",
             ("@company", CompanyA), ("@product", InventoryHostProduct), ("@location", targetLocation)));
         Assert.Equal(2m, await run.ScalarAsync<decimal>("SELECT AverageCostPerKg FROM inventory.AverageCostLedger WHERE CompanyId=@company AND ProductId=@product AND LocationId=@location",

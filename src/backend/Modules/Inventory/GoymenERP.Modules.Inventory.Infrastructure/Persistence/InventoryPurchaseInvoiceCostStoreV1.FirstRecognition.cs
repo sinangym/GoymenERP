@@ -29,6 +29,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             throw Unavailable("purchase_invoice_cost_first_source_unavailable");
         var lineage = await InventoryCostLineageReader.ReadAsync(db, source.CompanyId, share.ProductId, rootLabelId, token);
         RequireCompany(source.CompanyId);
+        if (await new LateDifferenceParts(db, company).IsAwayAsync([.. lineage.Labels.Where(x => x.RootShare.Sign > 0).Select(x => x.LabelId).Append(rootLabelId).Distinct()], token))
+            throw new LateDifferenceParts.GoodsAwayException(share.ProductId);
         if (lineage.Outcome != InventoryCostLineageOutcome.Value || lineage.RemainingKg is null
             || lineage.NetShippedKg is null || lineage.NetShippedKg.Sign < 0
             || lineage.RemainingKg.Add(lineage.NetShippedKg).CompareTo(basis.EligibleKg) != 0)
@@ -48,6 +50,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 actual.UpdatedAtUtc = clock.GetUtcNow();
             }
         }
+        var costClasses = await InventoryCostClasses.ReadAsync(db, source.CompanyId, lineage.Labels.Select(x => x.LabelId), token);
         var physical = lineage.Labels.Where(x => x.RootShare.Sign > 0)
             .SelectMany(label => label.Positions.Where(x => x.QuantityKg > 0m).Select(x => new
             {
@@ -55,12 +58,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 Included = x.Owner.Kind == StockPartyKind.Company && x.Owner.Id == source.CompanyId
                     && x.Custodian.Kind == StockPartyKind.Company && x.Custodian.Id == source.CompanyId,
                 Quantity = label.RootShare.Multiply(x.QuantityKg)
-            })).GroupBy(x => (x.LocationId, x.Included)).ToArray();
+            }).Select(x => new { At = new FirstCostPlace(x.LocationId, x.Included ? costClasses[label.LabelId] : InventoryCostClasses.NotChosen), x.Included, x.Quantity }))
+            .GroupBy(x => (x.At, x.Included)).ToArray();
         // Separate custody classes at one location cannot be conflated into a cost-pool share.
-        if (physical.Select(x => x.Key.LocationId).Distinct().Count() != physical.Length)
+        var places = physical.Select(x => x.Key.At.LocationId).Distinct().ToArray();
+        if (physical.Select(x => (x.Key.At.LocationId, x.Key.Included)).Distinct().Count() != places.Length)
             throw Unavailable("purchase_invoice_cost_first_position_ambiguous");
         var prerequisites = await firstCostPrerequisites.ReadAsync(source.CompanyId, source.InvoiceDate,
-            physical.Select(x => x.Key.LocationId).ToArray(), token);
+            places, token);
         RequireCompany(source.CompanyId);
         if (prerequisites is null) throw Unavailable("purchase_invoice_cost_first_profile_unavailable");
         var profile = prerequisites.Profile;
@@ -68,8 +73,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             || profile.Operation != "accounting.journal-amount.v1" || profile.Profile is not { Version: > 0 } identity
             || identity.ProfileId == Guid.Empty || profile.Scale is < 0 or > 28 || !profile.IsActive
             || profile.EffectiveFrom > source.InvoiceDate || profile.EffectiveThrough is { } through && through < source.InvoiceDate
-            || prerequisites.LocationCodes.Count != physical.Length
-            || physical.Any(x => !prerequisites.LocationCodes.ContainsKey(x.Key.LocationId)))
+            || prerequisites.LocationCodes.Count != places.Length
+            || places.Any(place => !prerequisites.LocationCodes.ContainsKey(place)))
             throw Unavailable("purchase_invoice_cost_first_profile_unavailable");
         var rootKg = basis.Cohort?.PendingRootKg ?? basis.EligibleKg;
         var purchaseQuantity = basis.Cohort?.PendingQuantity ?? basis.EligibleQuantity;
@@ -77,8 +82,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
         if (rootKg.Sign <= 0 || purchaseQuantity.Sign <= 0) throw Unavailable("purchase_invoice_cost_first_pending_source_unavailable");
         var stockFraction = lineage.RemainingKg.Sign == 0 ? ExactCostRatio.Of(0m) : remainingKg.Divide(lineage.RemainingKg);
         var netShippedKg = rootKg.Subtract(remainingKg);
-        var stockShares = physical.Select(x => new PurchaseFirstCostStockShare(x.Key.LocationId.ToString("D"),
-            prerequisites.LocationCodes[x.Key.LocationId], share.InvoiceLineNo,
+        var stockShares = physical.Select(x => new PurchaseFirstCostStockShare(x.Key.At.Key,
+            prerequisites.LocationCodes[x.Key.At.LocationId], share.InvoiceLineNo,
             x.Aggregate(ExactCostRatio.Of(0m), (sum, position) => sum.Add(position.Quantity)).Multiply(stockFraction)))
             .Where(x => x.RootQuantityKg.Sign > 0).ToArray();
         // ALS-D122/D123/D124 (switch on, piece share without an explicit return source): the current remaining share; otherwise as before.
@@ -91,12 +96,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 .Select(label => new InventoryPurchaseFirstCostLabelV1(label.LabelId, label.Version, checked(label.Version + 1),
                     label.ProductVersion, Ratio(label.RootShare), label.Positions.Select(position =>
                         new InventoryPurchaseFirstCostPhysicalPositionV1(position.Owner.Kind, position.Owner.Id,
-                            position.Custodian.Kind, position.Custodian.Id, position.LocationId, position.Block, position.QuantityKg)).ToArray())).ToArray(),
+                            position.Custodian.Kind, position.Custodian.Id, position.LocationId, position.Block, position.QuantityKg)).ToArray(),
+                    InventoryCostClasses.NameOf(costClasses[label.LabelId]))).ToArray(),
             lineage.Shipments.Select(shipment => new InventoryPurchaseFirstCostShipmentV1(shipment.ShipmentId, shipment.MovementId,
                 shipment.LineNumber, shipment.LoadingInstructionLineId, shipment.LabelId, shipment.ProductId, shipment.ProductVersion,
                 shipment.LocationId, shipment.QuantityKg, Ratio(shipment.RootShare), Ratio(shipment.NetRootQuantityKg),
                 shipment.Returns.Select(item => new InventoryPurchaseFirstCostReturnV1(item.ReturnId, item.MovementId,
-                    item.LineNumber, item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray(), shipment.RecordedAtUtc)).ToArray(),
+                    item.LineNumber, item.SourceIssueMovementId, item.QuantityKg, item.RecordedAtUtc)).ToArray(), shipment.RecordedAtUtc,
+                WeighingEntryKg: shipment.WeighingEntryKg)).ToArray(),
             basis.Reversals.Count == 0 ? null : basis.Reversals,
             basis.Cohort is null ? null : new(Ratio(rootKg), Ratio(remainingKg), Ratio(purchaseQuantity), basis.Cohort.Preview));
         var physicalJson = JsonSerializer.Serialize(physicalSource, Json);
@@ -107,7 +114,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             share.TlNetShare, Ratio(consumedKg), Ratio(consumedExact), physicalJson,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(physicalJson)))),
             new(share.TlNetShare.Value(), rootKg, invoicedKg, netShippedKg, stockShares),
-            physical.ToDictionary(x => x.Key.LocationId, x => x.Key.Included), HasFullyReturnedShipmentWitness(lineage));
+            physical.ToDictionary(x => x.Key.At.Key, x => (x.Key.At, x.Key.Included)), HasFullyReturnedShipmentWitness(lineage));
     }
 
     // The input is the owner reader's reconciled snapshot, not a client-supplied quantity or inferred shipment.
@@ -119,7 +126,13 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
 
     private sealed record FirstCostReceiptPlan(InventoryPurchaseInvoiceCostReceiptV1 Share, MoneyProfileV1 Profile,
         InventoryPurchaseFirstCostReceiptV1 Receipt, PurchaseFirstCostReceiptShare Allocation,
-        IReadOnlyDictionary<Guid, bool> Included, bool HasFullyReturnedShipmentWitness);
+        IReadOnlyDictionary<string, (FirstCostPlace At, bool Included)> Included, bool HasFullyReturnedShipmentWitness);
+
+    /// <summary>One cost pool of the product; goods of ours held by others have none and count without a class.</summary>
+    private sealed record FirstCostPlace(Guid LocationId, int CostClass)
+    {
+        public string Key => CostClass == InventoryCostClasses.NotChosen ? LocationId.ToString("D") : FormattableString.Invariant($"{LocationId:D}/{CostClass}");
+    }
 
     private async Task<InventoryPurchaseFirstCostRecognitionV1> RecognizeFirstCostLineAsync(
         InventoryPurchaseInvoiceCostProjectionV1 source, IReadOnlyList<FirstCostReceiptPlan> plans, CancellationToken token)
@@ -138,12 +151,12 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
         var positions = new List<InventoryPurchaseFirstCostPositionV1>();
         foreach (var allocated in split.Stock)
         {
-            var location = Guid.Parse(allocated.Key);
-            var included = includedByLocation[location];
+            var (place, included) = includedByLocation[allocated.Key];
+            var location = place.LocationId;
             var actualEffect = ExactCostRatio.Of(0m); long version = 0;
             if (included)
             {
-                var pool = await InventoryStore.ReadCostPoolAsync(db, company, location, first.Share.ProductId, Tl, token);
+                var pool = await InventoryStore.ReadCostPoolAsync(db, company, location, first.Share.ProductId, Tl, place.CostClass, token);
                 RequireCompany(source.CompanyId);
                 if (!pool.IsConsistent) throw Unavailable("purchase_invoice_cost_first_pool_unavailable");
                 var before = pool.ExactPosition ?? new ExactAverageCostPool(ExactCostRatio.Of(0m), 0m);
@@ -153,7 +166,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 actualEffect = after.Value.Subtract(before.Value);
             }
             positions.Add(new(location, codes[allocated.Key], Ratio(allocated.InvoicedQuantityKg), Ratio(allocated.TlValue),
-                Ratio(actualEffect), Ratio(included ? actualEffect.Subtract(allocated.TlValue) : ExactCostRatio.Of(0m)), version, included));
+                Ratio(actualEffect), Ratio(included ? actualEffect.Subtract(allocated.TlValue) : ExactCostRatio.Of(0m)), version, included,
+                InventoryCostClasses.NameOf(place.CostClass)));
         }
         var invoiceValue = plans.Aggregate(ExactCostRatio.Of(0m), (sum, x) => sum.Add(x.Allocation.InvoiceTlValue));
         return new(PurchaseFirstCostAllocationCalculator.Version, first.Share.InvoiceLineId, first.Share.InvoiceLineNo,

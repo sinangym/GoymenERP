@@ -15,12 +15,14 @@ public sealed partial class PurchasingService
         ArgumentNullException.ThrowIfNull(metadata);
         var permission = bindings.GoodsReceiptPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || lineId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptJsonV1.Validate(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
         var runner = goodsReceipts ?? throw ReceiptUnavailable();
         var envelope = Envelope(scope, metadata, permission!);
-        var piece = await PieceReceiptAsync(scope, permission, orderId, lineId, request, cancellationToken);
+        var sliceLink = SliceLinkOf(request.DeliverySliceId, request.DeliveryScheduleVersion);
+        var (piece, countedLine) = await PieceReceiptAsync(scope, permission, orderId, lineId, request, cancellationToken);
         // AK-3b: the comparison is evaluated once, for a first attempt, with the Ayarlar tolerance in force now. A replay answers
         // the comparison recorded with the acceptance, so an unusable policy read is only raised when a first attempt needs it.
         PurchaseGoodsReceiptPieceKilogramsV1? comparison = null;
@@ -28,6 +30,20 @@ public sealed partial class PurchasingService
         if (piece is not null)
         {
             try { comparison = piece.Compare(await ReadReceiptPolicyAsync(scope, permission, cancellationToken)); }
+            catch (PurchasingServiceException exception) when (exception.Status != 403) { comparisonFailure = exception; }
+        }
+        else if (countedLine is { } kilogramLine)
+        {
+            // KIM-D128: the card decides whether this kilogram delivery also names its pieces. Like the comparison above, only a
+            // first attempt needs the answer: a receipt recorded before the card got its ADET unit still replays without a count.
+            try
+            {
+                comparisonFailure = PieceCountRefusal(await PieceCountRequiredAsync(scope, permission, kilogramLine.ProductId, cancellationToken),
+                    (request.PieceCount, "pieceCount"));
+                if (comparisonFailure is null && request.PieceCount is { } counted)
+                    comparison = await CompareCountedPiecesAsync(scope, permission, kilogramLine.ProductId, kilogramLine.EffectiveOn, counted,
+                        ParseKg(request.MeasuredQuantityKg), cancellationToken);
+            }
             catch (PurchasingServiceException exception) when (exception.Status != 403) { comparisonFailure = exception; }
         }
 
@@ -39,29 +55,50 @@ public sealed partial class PurchasingService
                 var original = await GuardedAsync(scope, permission,
                     () => participants.ReadOriginalAsync(request.AcceptanceId, envelope, token), token);
                 PurchaseReceiptSourceV1 source;
+                GoodsReceiptOverdeliveryJudgement? judgement = null;
                 if (original is not null)
                 {
                     // Do not silently replay a different physical request by blindly forwarding OriginalRequest.
                     RequireOriginalReceipt(scope.CompanyId, orderId, lineId, request, original);
+                    if (piece is null && original.PieceCount != request.PieceCount)
+                        throw new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch);
                     source = new(scope.CompanyId, orderId, lineId, request.ExpectedPurchaseOrderVersion,
                         original.ProductId, original.ExpectedProductVersion, original.PurchaseUnitId, default);
                 }
                 else
                 {
-                    source = await ReceiptSourceAsync(scope, permission, orderId, lineId, token);
+                    (source, var order) = await ReceiptSourceAsync(scope, permission, orderId, lineId, token);
                     if (comparisonFailure is not null) throw comparisonFailure;
+                    // AG-177: judged once, against the order version the user saw; an outdated version is the participant's conflict.
+                    if (source.PurchaseOrderVersion == request.ExpectedPurchaseOrderVersion && source.ProductVersion == request.ExpectedProductVersion)
+                    {
+                        judgement = await JudgeOverdeliveryAsync(scope, permission, order.Order, order.Order.Lines.Single(candidate => candidate.Id == lineId),
+                            ParseKg(request.AcceptedQuantity), sliceLink, token);
+                        if (judgement.ApprovalRequired)
+                        {
+                            throw new PurchasingServiceException(409, PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired,
+                                [new("acceptedQuantity", PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired)]);
+                        }
+                    }
                 }
 
                 var purchase = await GuardedAsync(scope, permission, () => participants.StagePurchaseAsync(
                     new(scope.CompanyId, request.AcceptanceId, orderId, lineId, request.ExpectedPurchaseOrderVersion,
                         source.ProductId, request.ExpectedProductVersion, source.UnitId, request.AcceptedQuantity, request.OccurredAtUtc,
-                        piece is null ? null : request.MeasuredQuantityKg) { PieceKilograms = original is null ? comparison : null },
+                        piece is null ? null : request.MeasuredQuantityKg)
+                    {
+                        PieceKilograms = original is null ? comparison : null,
+                        SliceLink = sliceLink,
+                        Overdelivery = judgement,
+                        PermittedLineExcess = judgement?.LineExcessQuantity ?? 0m,
+                    },
                     envelope, token), token);
                 if (purchase is null || purchase.CompanyId != scope.CompanyId || purchase.AcceptanceId != request.AcceptanceId
                     || purchase.PurchaseOrderId != orderId || purchase.PurchaseOrderLineId != lineId
                     || purchase.AcceptedQuantity != request.AcceptedQuantity || !ReceiptVersion(purchase.PurchaseOrderVersion)
                     || purchase.IsReplay != (original is not null) || string.IsNullOrWhiteSpace(purchase.OriginalCorrelationId)
-                    || !PieceReceiptFacts.Describes(piece, purchase.PieceKilograms) || !purchase.IsReplay && purchase.PieceKilograms != comparison)
+                    || !(piece is null ? DescribesCount(request, purchase.PieceKilograms) : PieceReceiptFacts.Describes(piece, purchase.PieceKilograms))
+                    || !purchase.IsReplay && purchase.PieceKilograms != comparison)
                 {
                     throw ReceiptSourceInvalid();
                 }
@@ -69,7 +106,7 @@ public sealed partial class PurchasingService
                 PurchaseReceiptStockRequestV1 stockRequest;
                 if (original is not null)
                 {
-                    if (original.PurchaseOrderVersionAfter != purchase.PurchaseOrderVersion || original.PieceCount != piece?.PieceCount)
+                    if (original.PurchaseOrderVersionAfter != purchase.PurchaseOrderVersion || original.PieceCount != (piece?.PieceCount ?? request.PieceCount))
                         throw ReceiptSourceInvalid();
                     stockRequest = original;
                 }
@@ -83,7 +120,8 @@ public sealed partial class PurchasingService
                         source.ProductId, request.ExpectedProductVersion, source.UnitId, request.LotId, request.LabelId,
                         request.LabelCode, request.HeatNumber, request.CoilNumber, PurchaseGoodsReceiptDocumentPolicyV1.RequiredForNewReceipt,
                         facts.OwnerKind, facts.OwnerId, facts.CustodianKind, facts.CustodianId, facts.LocationId,
-                        request.MovementId, request.MeasuredQuantityKg, request.OccurredAtUtc) { PieceCount = piece?.PieceCount };
+                        request.MovementId, request.MeasuredQuantityKg, request.OccurredAtUtc)
+                        { PieceCount = piece?.PieceCount ?? request.PieceCount, CostClass = request.CostClass };
                 }
 
                 var inventory = await GuardedAsync(scope, permission,
@@ -104,11 +142,14 @@ public sealed partial class PurchasingService
                     purchase.PurchaseOrderVersion, source.ProductId, inventory.ProductVersion, source.UnitId,
                     purchase.AcceptedQuantity, purchase.RemainingQuantity, inventory.LotId, inventory.LabelId,
                     request.LabelCode, inventory.LabelVersion, inventory.MovementId, request.LocationId,
-                    inventory.QuantityKg, stockRequest.InitialBlock, request.OccurredAtUtc), purchase.IsReplay, purchase.OriginalCorrelationId)
+                    inventory.QuantityKg, stockRequest.InitialBlock, request.OccurredAtUtc)
+                    { PieceCount = stockRequest.PieceCount, CostClass = stockRequest.CostClass },
+                    purchase.IsReplay, purchase.OriginalCorrelationId)
                 {
                     FutureSupplyReleases = releases,
                     // First attempt: the comparison just recorded. Replay: the recorded one (null for an acceptance older than AK-3b).
                     PieceKilograms = purchase.PieceKilograms,
+                    Overdelivery = purchase.Overdelivery,
                 };
             }, token => RequireStillAsync(scope, permission, token), cancellationToken);
         }
@@ -136,7 +177,8 @@ public sealed partial class PurchasingService
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.GoodsReceiptPermission, cancellationToken);
-        var source = await ReceiptSourceAsync(scope, bindings.GoodsReceiptPermission, orderId, lineId, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.GoodsReceiptPermission, orderId, cancellationToken);
+        var (source, order) = await ReceiptSourceAsync(scope, bindings.GoodsReceiptPermission, orderId, lineId, cancellationToken);
         var reads = receiptReads ?? throw ReceiptUnavailable();
         var answer = await GuardedAsync(scope, bindings.GoodsReceiptPermission,
             () => reads.GetOptionsAsync(source, cancellationToken), cancellationToken);
@@ -151,7 +193,15 @@ public sealed partial class PurchasingService
         {
             throw ReceiptSourceInvalid();
         }
-        return answer;
+        var slices = SliceOptions(order.Order, lineId);
+        var unit = order.Order.Lines.Single(line => line.Id == lineId).Quantity.Unit;
+        return answer with
+        {
+            DeliverySlices = slices.Length == 0 ? null : slices,
+            LineUnitKind = unit.ToString(),
+            PieceCountRequired = unit == QuantityUnit.Kilogram
+                ? await PieceCountRequiredAsync(scope, bindings.GoodsReceiptPermission, source.ProductId, cancellationToken) : null,
+        };
     }
 
     public async Task<PurchaseGoodsReceiptDetailV1> GetGoodsReceiptAsync(Guid orderId, Guid acceptanceId,
@@ -159,6 +209,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || acceptanceId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -211,6 +262,7 @@ public sealed partial class PurchasingService
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         if (limit is < 1 or > 100) throw new PurchasingServiceException(400, "validation_failed");
         var order = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new PurchasingServiceException(404, "not_found");
@@ -234,7 +286,7 @@ public sealed partial class PurchasingService
         return new(receipts, order.Order.Acceptances.Count > limit);
     }
 
-    private async Task<PurchaseReceiptSourceV1> ReceiptSourceAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
+    private async Task<(PurchaseReceiptSourceV1 Source, StoredPurchaseOrder Order)> ReceiptSourceAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
         CancellationToken cancellationToken)
     {
         var stored = await GuardedAsync(scope, permission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
@@ -242,7 +294,7 @@ public sealed partial class PurchasingService
         var line = stored.Order.Lines.SingleOrDefault(candidate => candidate.Id == lineId)
             ?? throw new PurchasingServiceException(404, "not_found");
         if (stored.Order.Status != PurchaseOrderStatus.Approved) throw new PurchasingServiceException(409, PurchaseAcceptanceParticipantCodes.OrderStateConflict);
-        return new(scope.CompanyId, orderId, lineId, stored.Order.Version.ToString(CultureInfo.InvariantCulture),
+        return (new(scope.CompanyId, orderId, lineId, stored.Order.Version.ToString(CultureInfo.InvariantCulture),
             line.ProductId, VersionOf(stored.ProductVersionsByLineId, lineId), line.UnitId, stored.EffectiveOn)
         {
             PurchaseOrderGeneralLineId = line.Kind switch
@@ -251,7 +303,7 @@ public sealed partial class PurchasingService
                 PurchaseOrderLineKind.Technical when line.ParentLineId is { } parent && parent != Guid.Empty => parent,
                 _ => throw ReceiptSourceInvalid(),
             },
-        };
+        }, stored);
     }
 
     /// <summary>
@@ -259,16 +311,20 @@ public sealed partial class PurchasingService
     /// accepted quantity must be a whole piece count; the line (a technical slice reads its general line) must carry the theoretical
     /// kg per piece recorded at approval (fail-closed 409 otherwise). The theoretical kilograms (pieces × kg/piece, URN-D9) are
     /// compared with the weighed kilograms against the Ayarlar tolerance by <see cref="PieceReceiptFacts.Compare"/>; the outcome is
-    /// a warning, never a block, and the cost uses the weighed kilograms (ALS-D119).
+    /// a warning, never a block, and the cost uses the weighed kilograms (ALS-D119). A kilogram line answers its product and order
+    /// day instead, for the counted-pieces rule (KIM-D128); any other line takes no separate count.
     /// </summary>
-    private async Task<PieceReceiptFacts?> PieceReceiptAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
+    private async Task<(PieceReceiptFacts? Piece, (Guid ProductId, DateOnly EffectiveOn)? KilogramLine)> PieceReceiptAsync(Scope scope, string? permission, Guid orderId, Guid lineId,
         RecordPurchaseGoodsReceiptV1 request, CancellationToken cancellationToken)
     {
-        if (orderId == Guid.Empty || lineId == Guid.Empty) return null;
+        if (orderId == Guid.Empty || lineId == Guid.Empty) return default;
         var stored = await GuardedAsync(scope, permission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken);
         var line = stored?.Order.Lines.SingleOrDefault(candidate => candidate.Id == lineId);
-        if (stored is null || line is null || line.Quantity.Unit != QuantityUnit.Piece) return null;
-        return PieceReceiptFacts.Of(stored.Order, line, request.AcceptedQuantity, request.MeasuredQuantityKg, "acceptedQuantity");
+        if (stored is null || line is null) return default;
+        if (line.Quantity.Unit == QuantityUnit.Kilogram) return (null, (line.ProductId, stored.EffectiveOn));
+        if (PieceCountRefusal(required: false, (request.PieceCount, "pieceCount")) is { } unexpected) throw unexpected;
+        return line.Quantity.Unit != QuantityUnit.Piece ? default
+            : (PieceReceiptFacts.Of(stored.Order, line, request.AcceptedQuantity, request.MeasuredQuantityKg, "acceptedQuantity"), null);
     }
 
     /// <summary>
@@ -327,7 +383,7 @@ public sealed partial class PurchasingService
             || original.LabelId != request.LabelId || original.LabelCode != request.LabelCode || original.HeatNumber != request.HeatNumber
             || original.CoilNumber != request.CoilNumber || original.LocationId != request.LocationId
             || original.MovementId != request.MovementId || original.QuantityKg != request.MeasuredQuantityKg
-            || original.OccurredAtUtc != request.OccurredAtUtc)
+            || original.OccurredAtUtc != request.OccurredAtUtc || original.CostClass != request.CostClass)
         {
             throw new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch);
         }

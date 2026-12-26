@@ -46,9 +46,10 @@ public sealed class C01E2eShellCapabilityActivationTests
         var declarations = provider.GetDeclarations();
         // Counterparty 1.9: four routes, the two closed FNS-D121 IBAN controls, the closed merge entry (1fbc4123) and the
         // two closed paired Work decision routes (609ff89b); Counterparty 1.10 adds the two closed P2-c opening batch
-        // screens and Counterparty 1.11 the closed KIM-D72 integration code control. The C01 envelope still opens only the
+        // screens and Counterparty 1.11 the closed KIM-D72 integration code control; Counterparty 1.12 the closed KLN-D158 list export
+        // control. The C01 envelope still opens only the
         // list.
-        Assert.Equal(12, declarations.Count);
+        Assert.Equal(15, declarations.Count); // AG-034 (Counterparty 1.12): the IBAN decision control stays closed here; KLN-D158 (1.13) the list export control; KIM-D63 (1.14) the closed draft activation.
         var list = Assert.Single(
             declarations,
             item => item.CapabilityId

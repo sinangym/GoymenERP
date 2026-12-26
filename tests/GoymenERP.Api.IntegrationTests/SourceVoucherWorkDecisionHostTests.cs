@@ -195,6 +195,51 @@ public sealed class SourceVoucherWorkDecisionHostTests
         Assert.Equal(fault is "actor" or "hash"?409:503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>r.Decide())).Status);
         Assert.Equal(1,r.Port.Effects);Assert.Single(r.Port.Commands);
     }
+    // KLN-D124/KLN-D129: an employee voucher (EmployeeId, no PartyId) goes through the same Work path and the same approve command.
+    private static readonly Guid Employee=Guid.Parse("e0000000-0000-4000-8000-0000000129d1");
+    internal static AccountingSourceVoucherDecisionSourceV1 EmployeeFacts()
+    {var s=Facts();var v=s.StoredVoucher with{DocumentKind="employee-advance",PartyId=null,EmployeeId=Employee,OfficialInvoiceNo=null};return s with{StoredVoucher=v,CurrentVoucher=v};}
+    [Fact]
+    public async Task An_employee_voucher_is_previewed_with_its_employee_and_approved_once_through_the_existing_approve_command()
+    {
+        using var rig=new Rig(facts:EmployeeFacts());
+        var preview=await rig.Preview();var human=Assert.IsType<WorkSourceVoucherPreviewV1>(preview.SourceVoucher);
+        Assert.True(preview.Pending);Assert.False(preview.RejectionSupported);Assert.Equal("Personel "+Employee.ToString("D")[..8],preview.DocumentLabel);
+        Assert.Equal(((Guid?)null,(Guid?)Employee),(human.Voucher.PartyId,human.Voucher.EmployeeId));
+        var wire=JsonSerializer.Serialize(human.Voucher,Json);Assert.Contains("\"partyId\":null",wire,StringComparison.Ordinal);
+        Assert.Contains($"\"employeeId\":\"{Employee:D}\"",wire,StringComparison.Ordinal);
+        var first=await rig.Decide();Assert.Equal("Posted",first.State);Assert.False(first.Replayed);Assert.Equal(1,rig.Port.Effects);Assert.Equal(1,rig.Port.Calls);
+        rig.RestartOwner();var replay=await rig.Decide();Assert.True(replay.Replayed);Assert.Equal("Posted",replay.State);
+        Assert.Equal(1,rig.Port.Effects);Assert.Equal(1,rig.Port.Calls);Assert.Single(rig.Port.Commands);
+        Assert.All(rig.Authority.Permissions,p=>Assert.Equal(NormalJournalPermissionNamesV1.DraftApprove,p));
+    }
+    [Fact]
+    public async Task A_party_voucher_preview_carries_no_employee_field()
+    {
+        using var rig=new Rig();var human=Assert.IsType<WorkSourceVoucherPreviewV1>((await rig.Preview()).SourceVoucher);
+        var wire=JsonSerializer.Serialize(human.Voucher,Json);Assert.DoesNotContain("employeeId",wire,StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"\"partyId\":\"{human.Voucher.PartyId:D}\"",wire,StringComparison.Ordinal);
+    }
+    [Fact]
+    public async Task An_employee_voucher_refuses_its_maker_and_a_rejection_before_any_native_call()
+    {
+        using var rig=new Rig(facts:EmployeeFacts());
+        Assert.Equal(400,(await Assert.ThrowsAsync<WorkDecisionException>(()=>rig.Decide(rig.Request with{Approve=false}))).Status);
+        Assert.Equal(0,rig.Source.Reads);Assert.Equal(0,rig.Port.Calls);
+        rig.User.Actor=Maker;
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>rig.Preview())).Status);
+        Assert.Equal(403,(await Assert.ThrowsAsync<WorkDecisionException>(()=>rig.Decide())).Status);
+        Assert.Equal(0,rig.Port.Calls);Assert.Equal(0,rig.Port.Effects);Assert.Empty(rig.Port.Commands);
+    }
+    [Theory] [InlineData("both")] [InlineData("neither")] [InlineData("other-employee")]
+    public async Task An_employee_proof_without_exactly_one_matching_counterpart_is_unavailable(string fault)
+    {
+        using var rig=new Rig(facts:EmployeeFacts());
+        rig.Source.Change=s=>s with{SourceVoucherProof=fault switch{"both"=>s.SourceVoucherProof! with{PartyId=Guid.NewGuid()},
+            "neither"=>s.SourceVoucherProof! with{EmployeeId=null},_=>s.SourceVoucherProof! with{EmployeeId=Guid.NewGuid()}}};
+        Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>rig.Preview())).Status);
+        Assert.Equal(503,(await Assert.ThrowsAsync<WorkDecisionException>(()=>rig.Decide())).Status);Assert.Equal(0,rig.Port.Calls);
+    }
     internal static AccountingSourceVoucherDecisionSourceV1 Facts(long finalized=4,long mapping=1)
     {
         var v=new AccountingSourceVoucherViewV1(Id,Company,"sales-invoice",Guid.NewGuid(),Guid.NewGuid(),finalized,Maker,Guid.NewGuid(),Guid.NewGuid(),null,new(2026,11,28),null,"AwaitingApproval",1,mapping,null,null,null,null,null,
@@ -203,12 +248,12 @@ public sealed class SourceVoucherWorkDecisionHostTests
     }
     private sealed class Rig:IDisposable
     {
-        public MutableCompany Company{get;}=new();public MutableUser User{get;}=new();public Authority Authority{get;}=new();public Delegations Delegations{get;}=new();public Protocol Port{get;}=new(Facts());
+        public MutableCompany Company{get;}=new();public MutableUser User{get;}=new();public Authority Authority{get;}=new();public Delegations Delegations{get;}=new();public Protocol Port{get;}
         public SourceProxy Source{get;private set;}=null!;public WorkDecisionHostV1 Host{get;private set;}=null!;
         private readonly AccountingDbContext db;private readonly CorrelationContext correlation=new();private readonly WorkDecisionExecutionFenceV1 execution=new();private readonly WorkDecisionAuthorityV1 authority;private readonly bool inject;
-        public Rig(bool inject=true){this.inject=inject;Company.Set(InventoryCostWorkDecisionHostTests.Company);correlation.Set(Correlation,null,"Web",null,null);authority=new(Authority,execution);
+        public Rig(bool inject=true,AccountingSourceVoucherDecisionSourceV1? facts=null){this.inject=inject;Port=new(facts??Facts());Company.Set(InventoryCostWorkDecisionHostTests.Company);correlation.Set(Correlation,null,"Web",null,null);authority=new(Authority,execution);
             db=new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("SENTETIK-voucher-host-"+Guid.NewGuid()).Options,Company);RestartOwner();}
-        public void RestartOwner(){var owner=new AccountingSourceVoucherServiceV1(Port,Port,authority,Company,User,correlation);Source=new(new AccountingSourceVoucherWorkInboxSourceV1(db,new(Company,User,authority),owner));Host=Make(Source,inject?owner:null);}
+        public void RestartOwner(){var owner=new AccountingSourceVoucherServiceV1(Port,Port,authority,Company,User,correlation);Source=new(new AccountingSourceVoucherWorkInboxSourceV1(db,new(Company,User,authority),owner, voucherOwners: new SyntheticVoucherOwner()));Host=Make(Source,inject?owner:null);}
         private WorkDecisionHostV1 Make(IWorkInboxSourceV1 source,AccountingSourceVoucherServiceV1? owner)=>new(Company,User,correlation,authority,[source],Delegations,execution,null!,null!,sourceVouchers:owner,
             delegationLeases:new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations,()=>Delegations.Live));
         public WorkDecisionHostV1 WithSource(IWorkInboxSourceV1 source)=>Make(source,new(Port,Port,authority,Company,User,correlation));

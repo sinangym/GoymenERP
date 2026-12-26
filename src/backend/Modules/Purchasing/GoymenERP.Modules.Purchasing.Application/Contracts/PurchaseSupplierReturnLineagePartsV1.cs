@@ -35,7 +35,9 @@ public sealed record PurchaseSupplierReturnLineagePartV1(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? SupplierUnitPriceTry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SupplierPieceQuantity = null,
     // SAT-D453/SAT-D456: the kuruş-rounded amount the document bills (quantity × the rounded net price).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? SupplierAmountTry = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? SupplierAmountTry = null,
+    // SAT-D536: which document the price came from when the return was recorded; null on every earlier return, never derived later.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SupplierPriceSource = null);
 
 /// <summary>One receipt's part as it is shown; the unit cost is withheld without a fresh price-read grant (ALS-D70).</summary>
 public sealed record PurchaseSupplierReturnLineagePartViewV1(
@@ -46,7 +48,15 @@ public sealed record PurchaseSupplierReturnLineagePartViewV1(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseSupplierReturnInvoicedSelectionV1>? Invoiced = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SupplierUnitPriceTry = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SupplierPieceQuantity = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SupplierAmountTry = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SupplierAmountTry = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SupplierPriceSource = null);
+
+/// <summary>Where the price of a quantity return came from (SAT-D536).</summary>
+public static class PurchaseSupplierReturnPriceSourcesV1
+{
+    public const string PurchaseInvoice = "PurchaseInvoice";
+    public const string PurchaseOrder = "PurchaseOrder";
+}
 
 /// <summary>The order, order line and supplier a recorded goods acceptance counts on.</summary>
 public sealed record PurchaseSupplierReturnAcceptanceOwnerV1(Guid PurchaseOrderId, Guid PurchaseOrderLineId, Guid SupplierPartyId);
@@ -70,6 +80,9 @@ public static class PurchaseSupplierReturnCostSourceV1
 {
     /// <summary>SAT-D392: the invoice unit cost of the receipt is readable.</summary>
     public const string InvoiceUnitCost = "InvoiceUnitCost";
+
+    /// <summary>ALS-D157: no invoice bills the receipt yet; the order's price is the temporary cost.</summary>
+    public const string OrderUnitCost = "OrderUnitCost";
 
     /// <summary>SAT-D393: it cannot be read; a manual cost and another person's approval are needed.</summary>
     public const string ManualCostException = "ManualCostException";
@@ -139,6 +152,8 @@ public static class PurchaseSupplierReturnLineagePartsV1
                 || part.SupplierPieceQuantity is not null && part.SupplierUnitPriceTry is null
                 || (part.SupplierAmountTry is null) != (part.SupplierUnitPriceTry is null)
                 || part.SupplierAmountTry is { } billed && (billed <= 0m || decimal.Round(billed, 2) != billed)
+                || part.SupplierPriceSource is not (null or PurchaseSupplierReturnPriceSourcesV1.PurchaseInvoice or PurchaseSupplierReturnPriceSourcesV1.PurchaseOrder)
+                || part.SupplierPriceSource is not null && part.SupplierUnitPriceTry is null
                 || part.SupplierUnitPriceTry is not null && draft.LineageMode != PurchaseSupplierReturnLineageModeV1.Quantity)
             || parts.Select(part => part.GoodsAcceptanceId).Distinct().Count() != parts.Count
             || parts.Select(part => part.ReturnLineId).Distinct().Count() != parts.Count
@@ -150,9 +165,14 @@ public static class PurchaseSupplierReturnLineagePartsV1
             && anchor.UnitCostTryPerKg == draft.UnitCostTryPerKg
             && parts.Sum(part => part.QuantityKg) == draft.QuantityKg
             && (draft.PieceCount is null || parts.Sum(part => part.PieceCount ?? 0) == draft.PieceCount)
-            && parts.Any(part => part.CostBasis == PurchaseSupplierReturnCostBasis.ManualCostWithException)
-                == (draft.CostBasis == PurchaseSupplierReturnCostBasis.ManualCostWithException);
+            && HeaderBasis(parts) == draft.CostBasis;
     }
+
+    /// <summary>A manual part makes the whole return an exception; otherwise one part at the order's price makes the cost temporary.</summary>
+    public static PurchaseSupplierReturnCostBasis HeaderBasis(IReadOnlyCollection<PurchaseSupplierReturnLineagePartV1> parts) =>
+        parts.Any(part => part.CostBasis == PurchaseSupplierReturnCostBasis.ManualCostWithException) ? PurchaseSupplierReturnCostBasis.ManualCostWithException
+        : parts.Any(part => part.CostBasis == PurchaseSupplierReturnCostBasis.OrderUnitCost) ? PurchaseSupplierReturnCostBasis.OrderUnitCost
+        : PurchaseSupplierReturnCostBasis.InvoiceUnitCost;
 
     /// <summary>The explicit selection of a part adds up to exactly its kilograms.</summary>
     public static bool SelectionAddsUp(PurchaseSupplierReturnLineagePartV1 part) =>

@@ -57,6 +57,9 @@ public static partial class AccountingEndpoints
         NormalJournalDraftPreparationCodesV1.VersionConflict,
         NormalJournalDraftStoreCodesV1.NotPending,
         NormalJournalDraftStoreCodesV1.PostingConflict,
+        NormalJournalDraftStoreCodesV1.AwaitingGeneralManager,
+        // Q-19: an opening draft's approval gate (409, nothing recorded).
+        .. AccountingOpeningJournalCodesV1.ApprovalConflicts,
     ];
 
     private static readonly string[] JournalReversalConflictCodes =
@@ -66,6 +69,14 @@ public static partial class AccountingEndpoints
         AccountingJournalReversalPolicyCodesV1.VersionConflict,
         AccountingJournalReversalStoreCodesV1.ContentConflict,
         AccountingJournalReversalStoreCodesV1.PostingConflict,
+    ];
+
+    // FNS-D238 (S26b): a second Accounting Manager approval of a proposal waiting for the General Manager is refused.
+    private static readonly string[] JournalReversalApproveConflictCodes =
+    [
+        .. JournalReversalConflictCodes,
+        AccountingJournalReversalStoreCodesV1.AwaitingGeneralManager,
+        AccountingFinanceRejectionCodesV1.CorrectionLinked,
     ];
 
     // Route-exact 422 catalogs are owned by Accounting (AccountingJournalReversalUnprocessableCodesV1).
@@ -100,6 +111,7 @@ public static partial class AccountingEndpoints
         ApprovedAccountingSourcePackageCodesV1.TextInvalid,
         ApprovedAccountingSourcePackageCodesV1.DuplicateAccount,
         ApprovedAccountingSourcePackageCodesV1.SourceKindUnknown,
+        ApprovedAccountingSourcePackageCodesV1.OpeningPurposeMismatch,
         ApprovedAccountingSourcePackageCodesV1.SideUnknown,
         ApprovedAccountingSourcePackageCodesV1.MappedAccountUnknown,
         ApprovedAccountingSourcePackageCodesV1.BindingAmbiguous,
@@ -114,6 +126,7 @@ public static partial class AccountingEndpoints
         AccountingStoreCodes.ConcurrentChange,
         AccountingPostingAccountMappingCodesV1.SequenceConflict,
         AccountingPostingAccountMappingCodesV1.AccountPlanUnavailable,
+        .. ProductAccountRuleCodes,
     ];
 
     private static readonly string[] PostingAccountMappingActivateConflictCodes =
@@ -124,6 +137,8 @@ public static partial class AccountingEndpoints
         AccountingPostingAccountMappingCodesV1.SequenceConflict,
         AccountingPostingAccountMappingCodesV1.AccountPlanUnavailable,
         AccountingPostingAccountMappingCodesV1.AccountNotInActivePlan,
+        AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished,
+        .. ProductAccountRuleCodes,
         AccountingPostingAccountMappingCodesV1.NotPrepared,
     ];
 
@@ -154,6 +169,9 @@ public static partial class AccountingEndpoints
         AccountingErrorCodes.JournalUnbalanced,
         AccountingErrorCodes.PeriodClosed,
         AccountingErrorCodes.PeriodDoesNotCover,
+        AccountingStoreCodes.AccountClosed,
+        AccountingErrorCodes.ReopenedPeriodGeneralManagerPending,
+        AccountingStoreCodes.TlEquivalentMissing,
     ];
 
     public static IEndpointRouteBuilder MapAccountingEndpoints(this IEndpointRouteBuilder endpoints)
@@ -164,6 +182,8 @@ public static partial class AccountingEndpoints
 
         MapManufacturingCostDifferences(group);
         MapFinanceJournalSources(group);
+        MapProductAccounts(group);
+        MapCostComparison(group);
         MapPeriodLifecycle(group);
 
         group.MapGet("/periods", async (
@@ -449,7 +469,9 @@ public static partial class AccountingEndpoints
             .WithName("CreateAccountingNormalJournalDraftV1")
             .Accepts<CreateNormalJournalDraftRequestV1>("application/json")
             .Produces<NormalJournalDraftViewV1>(StatusCodes.Status201Created)
-            .WithWriteProblems(notFound: false, normalJournal: true);
+            // FNS-D264 C: a manual draft without a supporting document needs a reason (400 reason_required, field reason).
+            .WithWriteProblems(notFound: false, normalJournal: true,
+                extraBadRequestCodes: [NormalJournalDraftStoreCodesV1.ReasonRequired]);
 
         group.MapGet("/normal-journal-drafts/{draftId:guid}", async (
                 Guid draftId,
@@ -496,7 +518,11 @@ public static partial class AccountingEndpoints
             .WithName("ApproveAccountingNormalJournalDraftV1")
             .Accepts<ApproveNormalJournalDraftRequestV1>("application/json")
             .Produces<NormalJournalDraftViewV1>(StatusCodes.Status200OK)
-            .WithWriteProblems(notFound: true, normalJournal: true);
+            // FNS-D248: the virman's Finance recorder is refused with the maker/checker code (field excluded_actor:recorder).
+            // FNS-D264 C: a draft that needs the General Manager step (known here: the limit, the reopened period) needs a reason.
+            .WithWriteProblems(notFound: true, normalJournal: true,
+                normalJournalExtraUnprocessableCodes: [NormalJournalDraftStoreCodesV1.GeneralManagerMakerChecker],
+                extraBadRequestCodes: [NormalJournalDraftStoreCodesV1.ReasonRequired], openingJournalConflict: true);
 
         group.MapPost("/journal-reversal-proposals", async (
                 ProposeAccountingJournalReversalRequestV1 request,
@@ -530,7 +556,8 @@ public static partial class AccountingEndpoints
             .Accepts<ApproveAccountingJournalReversalRequestV1>("application/json")
             .Produces<AccountingJournalReversalProposalViewV1>(StatusCodes.Status200OK)
             .WithWriteProblems(notFound: true, journalReversal: true,
-                journalReversalUnprocessableCodes: JournalReversalApproveUnprocessableCodes);
+                journalReversalUnprocessableCodes: JournalReversalApproveUnprocessableCodes,
+                journalReversalConflictCodes: JournalReversalApproveConflictCodes);
 
         group.MapGet("/posting-queues", async (
                 AccountingApiService service,
@@ -560,20 +587,32 @@ public static partial class AccountingEndpoints
 
     private static RouteHandlerBuilder WithWriteProblems(this RouteHandlerBuilder builder, bool notFound,
         bool normalJournal = false, bool journalReversal = false,
-        string[]? journalReversalUnprocessableCodes = null)
+        string[]? journalReversalUnprocessableCodes = null, string[]? journalReversalConflictCodes = null,
+        string[]? normalJournalExtraUnprocessableCodes = null, string[]? extraBadRequestCodes = null,
+        bool openingJournalConflict = false)
     {
         var conflictCodes = journalReversal
-            ? JournalReversalConflictCodes
+            ? journalReversalConflictCodes ?? JournalReversalConflictCodes
             : normalJournal ? NormalJournalConflictCodes : PeriodConflictCodes;
         var unprocessableCodes = journalReversal
             ? journalReversalUnprocessableCodes
                 ?? throw new InvalidOperationException("A journal reversal route must name its exact 422 codes.")
-            : normalJournal ? NormalJournalUnprocessableCodes : PeriodUnprocessableCodes;
+            : normalJournal ? [.. NormalJournalUnprocessableCodes, .. normalJournalExtraUnprocessableCodes ?? []] : PeriodUnprocessableCodes;
         builder
-            .ProducesErpBadRequest(BadRequestCodes)
+            .ProducesErpBadRequest([.. BadRequestCodes, .. extraBadRequestCodes ?? []])
             .AllowsCodeLessErpBadRequestBody()
-            .ProducesErpUnsupportedMediaType()
-            .ProducesErpConflict(conflictCodes)
+            .ProducesErpUnsupportedMediaType();
+        // Q-19 v2: the normal draft approval's 409 may carry the optional openingJournal member (an opening draft's gate).
+        if (openingJournalConflict)
+        {
+            builder.ProducesAccountingOpeningJournalApprovalConflict(conflictCodes);
+        }
+        else
+        {
+            builder.ProducesErpConflict(conflictCodes);
+        }
+
+        builder
             .ProducesErpUnprocessableEntity(unprocessableCodes)
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -801,7 +840,7 @@ public static partial class AccountingEndpoints
                 detail: "İstenen kayıt bulunamadı veya bu bağlamda kullanılamıyor.",
                 statusCode: StatusCodes.Status404NotFound),
             AccountingApiStatus.Conflict => Problem(StatusCodes.Status409Conflict, result.Code!, result.Field,
-                result.ExpectedVersion, result.CurrentVersion),
+                result.ExpectedVersion, result.CurrentVersion, result.OpeningRefusal, result.OpeningCutoffDependence),
             AccountingApiStatus.Unprocessable => Problem(StatusCodes.Status422UnprocessableEntity, result.Code!,
                 result.Field),
             AccountingApiStatus.Unavailable => Problem(StatusCodes.Status503ServiceUnavailable,
@@ -811,9 +850,22 @@ public static partial class AccountingEndpoints
     }
 
     private static IResult Problem(int statusCode, string code, string? field, long? expectedVersion = null,
-        long? currentVersion = null)
+        long? currentVersion = null, AccountingOpeningJournalRefusalV1? openingJournal = null,
+        AccountingOpeningCutoffDependenceV1? openingCutoffDependence = null)
     {
         var extensions = new Dictionary<string, object?> { ["code"] = code };
+        if (openingJournal is not null)
+        {
+            // Q-19 v2: an opening approval's 409 names what stops it (never stored or replayed).
+            extensions["openingJournal"] = openingJournal;
+        }
+
+        if (openingCutoffDependence is not null)
+        {
+            // Q-19 küçük paket (a): the Finance invoices that stop a change of the cutoff date (never stored or replayed).
+            extensions["openingCutoffDependence"] = openingCutoffDependence;
+        }
+
         if (field is not null)
         {
             extensions["field"] = field;

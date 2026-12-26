@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.SalesContracts;
 
@@ -13,12 +14,14 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
         {
             scope = await RequireAsync(ApprovePermission, cancellationToken); await Fence(cancellationToken);
             if (contractId == Guid.Empty) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
+            if (await IsHiddenAsync(scope, contractId, cancellationToken)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (contracts is not ISalesContractDiscountDecisionReadStoreV1 reader) return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
             var supplied = await reader.ReadContractDiscountDecisionSourceAsync(contractId, Fence, cancellationToken);
             var source = supplied is null ? null : SalesContractDiscountDecisionDigestsV1.Freeze(supplied);
             await Fence(cancellationToken);
             if (source is null) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (!ValidContractDecisionSource(source, scope.CompanyId, contractId)) return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
+            if (!(await RecordVisibilityAsync(scope, cancellationToken)).Sees(source.Contract.CreatedBy)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (source.Contract.CreatedBy == scope.ActorId) return new(SalesContractDiscountDecisionReadStateV1.Denied, null);
             var first = await DiscloseAmountsAsync(scope, cancellationToken); await Fence(cancellationToken);
             // Price disclosure is the LAST asynchronous release measurement. A later approve/consumer await could revoke PriceRead.
@@ -54,6 +57,7 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
             if (contractId == Guid.Empty || !SalesContractDiscountDecisionDigestsV1.TryVersion(expectedVersion, out var version) || version == long.MaxValue)
                 return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
             if (contracts is not ISalesContractDiscountDecisionReadStoreV1 reader) return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
+            if (await IsHiddenAsync(scope, contractId, cancellationToken)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             var result = await reader.ReadContractDiscountOriginalVersionAsync(contractId, version, scope.ActorId, Fence, cancellationToken); await Fence(cancellationToken);
             if (result is { State: SalesContractDiscountDecisionReadStateV1.Denied, Receipt: null }) return result;
             if (result is { State: SalesContractDiscountDecisionReadStateV1.NotFound, Receipt: null }) return result;
@@ -63,6 +67,7 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
                 || receipt.ExpectedVersion != expectedVersion || receipt.ResultVersion != (version + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
                 || receipt.OriginalDecisionDigest != SalesContractDiscountDecisionDigestsV1.OriginalDecisionDigest(receipt))
                 return new(SalesContractDiscountDecisionReadStateV1.Unavailable, null);
+            if (!(await RecordVisibilityAsync(scope, cancellationToken)).Sees(current.Contract.CreatedBy)) return new(SalesContractDiscountDecisionReadStateV1.NotFound, null);
             if (current.Contract.CreatedBy == scope.ActorId) return new(SalesContractDiscountDecisionReadStateV1.Denied, null);
             return result;
         }
@@ -82,6 +87,11 @@ public sealed partial class SalesContractService : ISalesContractDiscountDecisio
             ct.ThrowIfCancellationRequested(); await RequireStillAsync(scope!, ApprovePermission, ct); ct.ThrowIfCancellationRequested();
         }
     }
+    /// <summary>AG-006: asked before any state or receipt of the contract is judged, so nothing but "not found" is told of a hidden one.</summary>
+    private async Task<bool> IsHiddenAsync(Scope scope, Guid contractId, CancellationToken cancellationToken) =>
+        (await RecordVisibilityAsync(scope, cancellationToken)).Kind != RecordVisibilityKindV1.All
+        && await FindVisibleContractAsync(scope, contractId, cancellationToken) is null;
+
     public static SalesContractDiscountDecisionDetailV1 ProjectContractDiscountDecision(SalesContractDiscountDecisionSourceV1 source, DateOnly today, SalesPriceDisclosure disclosure)
     {
         source = SalesContractDiscountDecisionDigestsV1.Freeze(source);

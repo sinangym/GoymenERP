@@ -20,6 +20,9 @@ import { ORDER_DETAIL_TEXT as T, problemCodeText, reinstatementPendingText } fro
 import { hasCapability, type ShellState } from '../shell/shellState'
 import styles from './SalesPages.module.css'
 import { Button } from '../ui/Button'
+import { Field } from '../ui/Field'
+import { CertificateRequestSelect } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL, CERTIFICATE_REQUEST_TEXT } from '../ui/certificateRequest'
 
 type RevisionAttempt = OrderAttemptState<DraftQuantityRevisionRequest, DraftMutation>
 
@@ -161,6 +164,19 @@ export function SalesDraftQuantityRevisionForm({
             onChange={(event) => change(row.lineId, event.target.value)}
           />
           <span id={`sales-quantity-current-${row.lineId}`} className={styles.muted}>{text.current(row.current)}</span>
+          {/* SAT-D556: the certificate request changes only here — in a new revision, with the reason below. */}
+          <Field label={CERTIFICATE_REQUEST_LABEL}>
+            {(control) => (
+              <CertificateRequestSelect
+                control={control}
+                value={row.certificate}
+                onChange={(next) => setRows((current) => current.map((item) => (item.lineId === row.lineId ? { ...item, certificate: next } : item)))}
+              />
+            )}
+          </Field>
+          {row.certificate === row.currentCertificate ? null : (
+            <span className={styles.muted}>{text.certificateWas(CERTIFICATE_REQUEST_TEXT[row.currentCertificate])}</span>
+          )}
         </fieldset>
       ))}
       <label htmlFor={reasonId}>{text.reason}</label>

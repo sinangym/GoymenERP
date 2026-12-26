@@ -158,6 +158,7 @@ export const CARI_OPENING_ISSUE_TEXT: Readonly<Record<string, string>> = {
   counterparty_opening_batch_apply_refused: 'Bu grup uygulanırken engel çıktı.',
   required: 'Zorunlu alan boş.',
   too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
+  source_system_not_ascii: 'Kaynak sistem adında Türkçe harf olamaz (ör. MİKRO değil, MIKRO yazın).',
   value_invalid: 'Değer şablonun izin verdiği değerlerden biri değil.',
   duplicate_in_file: 'Dosyada tekrar ediyor.',
   source_already_loaded: 'Bu kaynak kaydı daha önce yüklendi.',

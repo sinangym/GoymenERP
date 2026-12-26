@@ -101,11 +101,46 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Shell;
 /// <para>1.38 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a record-first expense payment is decided after its record in
 /// Onaylarım at <c>/onaylarim/finance.recorded-expense-payment.v1/:approvalId</c> under the existing
 /// <c>finance.expense-payment.approve</c> (no new name; no role or user receives it here).</para>
+/// <para>1.39 (FNS-D208, FNS-D210, FNS-D213, FNS-D215): a recorded virman is decided in Onaylarım at
+/// <c>/onaylarim/finance.cash-transfer.v1/:approvalId</c> under the new <c>finance.cash-transfers.approve</c> (registered, not
+/// granted; no role or user receives it here). The rejection's reversal is dated by the server; the route sends no date.</para>
+/// <para>1.40 (FNS-D142): the expense claim opens at <c>/finans/masraf-beyanlarim</c> under
+/// <c>finance.expense-claims.submit-own</c> (the caller's own claims) and at <c>/finans/masraf-beyanlari</c> under
+/// <c>finance.expense-claims.manage</c> (finance enters for any active employee). Both names are registered, not granted;
+/// no role or user receives them here.</para>
+/// <para>1.41: a submitted expense claim is decided in Onaylarım at
+/// <c>/onaylarim/finance.expense-claim.v1/:approvalId</c> under <c>finance.expense-claims.approve</c> (registered, not granted;
+/// no role or user receives it here). The second step and each step's roles come from the Settings approval matrix.</para>
+/// <para>1.42 (İP-15 3b-2; proje kuralı decision (a), 22 Aralık 2026; S28.1): the employee work advance page, one page on
+/// three routes because a route needs all its names (no "any of" in the shell): <c>/finans/is-avanslari</c> under
+/// <c>finance.expense-claims.manage</c> (drafts, offset, cash movements), <c>/finans/is-avanslari/onay</c> under
+/// <c>finance.expense-claims.approve</c> (the independent approver: approves, never drafts or pays) and
+/// <c>/finans/is-avanslari/odeme-onayi</c> under <c>finance.expense-payment.draft.read</c> + <c>finance.expense-payment.approve</c>
+/// (the cash movement and claim payment approver, as the expense payment workspace's approve control). No new name; no role
+/// or user receives any of them here. The server refuses every command the route does not allow.</para>
+/// <para>1.43 (FNS-D201): the DBS workspace opens at <c>/finans/dbs</c> under
+/// the existing <c>finance.dbs.read</c> with the party-ledger read and amount names its read fence measures. Proposing a line
+/// (open, limit change, close), assigning, settling and cancelling are one control under <c>finance.dbs.propose</c>; approving
+/// or rejecting another user's proposal is one control under <c>finance.dbs.approve</c>. No new name; no role or user receives
+/// any of these names here.</para>
+/// <para>1.44 (FNS-D201): the company card workspace opens at
+/// <c>/finans/sirket-kartlari</c> under the existing <c>finance.company-cards.read</c>. Proposing a card (open, limit change,
+/// close) is one control under <c>finance.company-cards.propose</c>; approving or rejecting another user's proposal one under
+/// <c>finance.company-cards.approve</c>; recording slips, statements and statement payments one under
+/// <c>finance.company-cards.record</c>. No new name; no role or user receives any of these names here.</para>
+/// <para>1.45 (Q-04, YOL-D93): the credit accounts workspace (<c>/finans/krediler</c>) is published. It was staged in
+/// tren-1 (#1201) until its own acceptance evidence was reviewed; the account proposal, the independent approval and the
+/// opening-balance carry-over now have real-SQL evidence. Publishing grants nothing: the finance.credits.* names stay
+/// registered without a grant and approve stays Critical (human gate).</para>
+/// <para>1.46 (AG-043; FNS-D144/D157): the supplier advance workspace opens at <c>/finans/tedarikci-avanslari</c> under the
+/// party-ledger read and amount names its fences measure. Linking an advance payment to its purchase order is one control
+/// under <c>finance.supplier-advances.link</c>; the pending offset list and approving or rejecting an offset are one control
+/// under <c>finance.supplier-advance-offsets.approve</c>. Both names are registered only; no role or user receives them.</para>
 /// </summary>
 public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/FINANCE";
-    public const string OwnerContractVersion = "1.38";
+    public const string OwnerContractVersion = "1.46";
     public const string BankStatementCapabilityId = "finance.bank-statements.read";
     public const string BankStatementImportCapabilityId = "finance.bank-statements.import";
     public const string BankStatementMatchCapabilityId = "finance.bank-statements.match";
@@ -116,6 +151,16 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string ExchangeBookValuePreparePath = "/finans/doviz-defter-degeri-hazirla";
     public const string ExchangeBookValueApprovePath = "/finans/doviz-defter-degeri-onaylari";
     public const string PartyBalanceTransferCapabilityId = "finance.party-balance-transfers.record";
+    public const string OwnExpenseClaimsCapabilityId = "finance.expense-claims.submit-own";
+    public const string OwnExpenseClaimsPath = "/finans/masraf-beyanlarim";
+    public const string ExpenseClaimsCapabilityId = "finance.expense-claims.manage";
+    public const string ExpenseClaimsPath = "/finans/masraf-beyanlari";
+    public const string EmployeeAdvancesCapabilityId = "finance.employee-advances.manage";
+    public const string EmployeeAdvancesPath = "/finans/is-avanslari";
+    public const string EmployeeAdvanceApprovalCapabilityId = "finance.employee-advances.approve";
+    public const string EmployeeAdvanceApprovalPath = "/finans/is-avanslari/onay";
+    public const string EmployeeAdvancePaymentApprovalCapabilityId = "finance.employee-advances.payment-approve";
+    public const string EmployeeAdvancePaymentApprovalPath = "/finans/is-avanslari/odeme-onayi";
     public const string PartyBalanceTransferPath = "/finans/cari-bakiye-devri";
     public const string OfficialInvoiceRecordCapabilityId = "finance.official-sales-invoices.record";
     public const string OfficialInvoiceApproveCapabilityId = "finance.official-sales-invoices.approve";
@@ -188,7 +233,9 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string ExpensePaymentWorkDecisionCapabilityId = "finance.expense-payment.work-decision";
     public const string ManualReceiptReversalWorkDecisionCapabilityId = "finance.manual-receipt-reversal.work-decision";
     public const string CashReceiptWorkDecisionCapabilityId = "finance.cash-receipt.work-decision";
+    public const string ExpenseClaimWorkDecisionCapabilityId = "finance.expense-claim.work-decision";
     public const string RecordedExpensePaymentWorkDecisionCapabilityId = "finance.recorded-expense-payment.work-decision";
+    public const string CashTransferWorkDecisionCapabilityId = "finance.cash-transfer.work-decision";
     public const string BankAccountApproveCapabilityId = "finance.bank-accounts.approve";
 
     public const string ManualBankPaymentListScreenId = "F-02-PAYMENTS";
@@ -267,6 +314,19 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
     public const string CashAccountReactivationProposeCapabilityId = "finance.cash-accounts.reactivation.propose";
     public const string TreasuryDeskScreenId = "F-05-TREASURY-DESK";
     public const string TreasuryDeskCapabilityId = "finance.treasury-desk.view";
+    public const string DbsCapabilityId = "finance.dbs.workspace";
+    public const string DbsProposeCapabilityId = "finance.dbs.propose";
+    public const string DbsApproveCapabilityId = "finance.dbs.approve";
+    public const string DbsPath = "/finans/dbs";
+    public const string CompanyCardCapabilityId = "finance.company-cards.workspace";
+    public const string CompanyCardProposeCapabilityId = "finance.company-cards.propose";
+    public const string CompanyCardApproveCapabilityId = "finance.company-cards.approve";
+    public const string CompanyCardRecordCapabilityId = "finance.company-cards.record";
+    public const string CompanyCardPath = "/finans/sirket-kartlari";
+    public const string SupplierAdvanceCapabilityId = "finance.supplier-advances.workspace";
+    public const string SupplierAdvanceLinkCapabilityId = "finance.supplier-advances.link";
+    public const string SupplierAdvanceApproveCapabilityId = "finance.supplier-advance-offsets.approve";
+    public const string SupplierAdvancePath = "/finans/tedarikci-avanslari";
     public const string TreasuryDeskRouteId = "finance.treasury-desk.view";
     public const string TreasuryDeskRoutePath = "/finans/hazine-masasi";
 
@@ -300,16 +360,43 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             OpeningBalanceListRoutePath, OpeningBalanceListScreenId, ShellCapabilityRoutePrecedence.Static,
             [ErpPermissions.FinanceOpeningBalancesRead]);
         var credits = Declaration(CreditAccountsCapabilityId, CreditAccountsRouteId, CreditAccountsRoutePath,
-            CreditAccountsScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCreditsRead])
-            with { ImplementationAvailable = false };
+            CreditAccountsScreenId, ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceCreditsRead]);
         // 1.18 (WP12; FNS-D13/D52/D113): the bank statement workspace; import and match are its controls.
         var bankStatements = Declaration(BankStatementCapabilityId, BankStatementCapabilityId, BankStatementPath,
             BankStatementScreenId, ShellCapabilityRoutePrecedence.Static, [FinanceBankStatementPermissionsV1.Read]);
         var officialRecord = Declaration(OfficialInvoiceRecordCapabilityId, OfficialInvoiceRecordCapabilityId,
             OfficialInvoiceRecordPath, "F-005-OFFICIAL", ShellCapabilityRoutePrecedence.Static,
             [FinanceOfficialSalesInvoicePermissionNamesV1.Record]) with { ImplementationAvailable = false };
+        var dbs = Declaration(DbsCapabilityId, DbsCapabilityId, DbsPath, "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+            [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]);
+        var cards = Declaration(CompanyCardCapabilityId, CompanyCardCapabilityId, CompanyCardPath, "F-42-COMPANY-CARDS",
+            ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read]);
+        var advances = Declaration(SupplierAdvanceCapabilityId, SupplierAdvanceCapabilityId, SupplierAdvancePath,
+            "F-43-SUPPLIER-ADVANCES", ShellCapabilityRoutePrecedence.Static,
+            [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]);
         return
         [
+            advances,
+            advances with { CapabilityId = SupplierAdvanceLinkCapabilityId, ParentCapabilityId = SupplierAdvanceCapabilityId,
+                RequiredPermissions = [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    FinanceSupplierAdvancePermissionsV1.Link] },
+            advances with { CapabilityId = SupplierAdvanceApproveCapabilityId, ParentCapabilityId = SupplierAdvanceCapabilityId,
+                RequiredPermissions = [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    FinanceSupplierAdvancePermissionsV1.ApproveOffset] },
+            cards,
+            cards with { CapabilityId = CompanyCardProposeCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Propose] },
+            cards with { CapabilityId = CompanyCardApproveCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Approve] },
+            cards with { CapabilityId = CompanyCardRecordCapabilityId, ParentCapabilityId = CompanyCardCapabilityId,
+                RequiredPermissions = [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Record] },
+            dbs,
+            dbs with { CapabilityId = DbsProposeCapabilityId, ParentCapabilityId = DbsCapabilityId,
+                RequiredPermissions = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead,
+                    FinancePermissionNames.PartyLedgerAmountRead, ErpPermissions.FinanceDbsPropose] },
+            dbs with { CapabilityId = DbsApproveCapabilityId, ParentCapabilityId = DbsCapabilityId,
+                RequiredPermissions = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead,
+                    FinancePermissionNames.PartyLedgerAmountRead, ErpPermissions.FinanceDbsApprove] },
             // Separate entries express either existing Accounting purpose without adding a Finance read grant.
             // Their staged status is retained until their own acceptance evidence is reviewed.
             Declaration(ExchangeBookValuePrepareCapabilityId, ExchangeBookValuePrepareCapabilityId,
@@ -323,6 +410,17 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
                 RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Import] },
             bankStatements with { CapabilityId = BankStatementMatchCapabilityId, ParentCapabilityId = BankStatementCapabilityId,
                 RequiredPermissions = [FinanceBankStatementPermissionsV1.Read, FinanceBankStatementPermissionsV1.Match] },
+            Declaration(OwnExpenseClaimsCapabilityId, OwnExpenseClaimsCapabilityId, OwnExpenseClaimsPath,
+                "F-IP15-EXPENSE-CLAIMS-OWN", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.SubmitOwn]),
+            Declaration(ExpenseClaimsCapabilityId, ExpenseClaimsCapabilityId, ExpenseClaimsPath,
+                "F-IP15-EXPENSE-CLAIMS", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.Manage]),
+            Declaration(EmployeeAdvancesCapabilityId, EmployeeAdvancesCapabilityId, EmployeeAdvancesPath,
+                "F-IP15-EMPLOYEE-ADVANCES", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.Manage]),
+            Declaration(EmployeeAdvanceApprovalCapabilityId, EmployeeAdvanceApprovalCapabilityId, EmployeeAdvanceApprovalPath,
+                "F-IP15-EMPLOYEE-ADVANCES-APPROVAL", ShellCapabilityRoutePrecedence.Static, [FinanceExpenseClaimPermissionsV1.Approve]),
+            Declaration(EmployeeAdvancePaymentApprovalCapabilityId, EmployeeAdvancePaymentApprovalCapabilityId,
+                EmployeeAdvancePaymentApprovalPath, "F-IP15-EMPLOYEE-ADVANCES-PAYMENT-APPROVAL", ShellCapabilityRoutePrecedence.Static,
+                [FinancePermissionNames.ExpensePaymentDraftRead, FinancePermissionNames.ExpensePaymentApprove]),
             Declaration(PartyBalanceTransferCapabilityId, PartyBalanceTransferCapabilityId, PartyBalanceTransferPath,
                 "F-32-PARTY-BALANCE-TRANSFER", ShellCapabilityRoutePrecedence.Static,
                 [FinancePartyBalanceTransferPermissionsV1.Record, FinancePermissionNames.PartyLedgerRead,
@@ -401,9 +499,15 @@ public sealed class FinanceShellCapabilityProvider : IShellCapabilityProvider
             Declaration(CashReceiptWorkDecisionCapabilityId, "finance-cash-receipt-work-decision",
                 "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
+            Declaration(ExpenseClaimWorkDecisionCapabilityId, "finance-expense-claim-work-decision",
+                "/onaylarim/finance.expense-claim.v1/:approvalId", "F-EXPENSE-CLAIM-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceExpenseClaimPermissionsV1.Approve]),
             Declaration(RecordedExpensePaymentWorkDecisionCapabilityId, "finance-recorded-expense-payment-work-decision",
                 "/onaylarim/finance.recorded-expense-payment.v1/:approvalId", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),
+            Declaration(CashTransferWorkDecisionCapabilityId, "finance-cash-transfer-work-decision",
+                "/onaylarim/finance.cash-transfer.v1/:approvalId", "F-CASH-TRANSFER-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.CashTransferApprove]),
             Declaration(CreditMovementWorkDecisionCapabilityId, "finance-credit-movement-work-decision",
                 "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceCreditsApprove]),

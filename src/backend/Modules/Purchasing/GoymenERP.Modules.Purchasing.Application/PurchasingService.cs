@@ -1,4 +1,5 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Certificates;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -64,7 +65,12 @@ public sealed partial class PurchasingService(
     IPurchaseSupplierReturnCostSourceReadPortV1? returnCostSources = null,
     IPurchaseTheoreticalKilogramsPerUnitPortV1? theoreticalKilograms = null,
     IPurchaseSupplierReturnLineageReadPortV1? returnLineage = null,
-    IPurchaseServiceOrderApprovalPreparationV1? serviceApprovalPreparation = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
+    IPurchaseServiceOrderApprovalPreparationV1? serviceApprovalPreparation = null,
+    ISettingsGoodsReceiptOverdeliveryPolicyProviderV1? overdeliveryPolicies = null,
+    IPurchaseProductPieceUnitPortV1? productPieceUnits = null,
+    IPurchaseOrderLineApprovalPolicyPortV1? lineApprovalPolicies = null,
+    IPurchaseOrderApproverListPortV1? orderApprovers = null,
+    IPurchaseUnreturnedMaterialReadPortV1? unreturnedMaterials = null) : IPurchasingService, IPurchasingOrderRecordReadSourceV1,
     IPurchaseGoodsReceiptServiceV1, IPurchaseGoodsReceiptQuantityComparisonServiceV1, IPurchaseGoodsReceiptBatchServiceV1,
     IPurchaseSupplierReturnServiceV1, IPurchaseReceiptReversalServiceV1, IPurchaseReceiptReversalBatchServiceV1
 {
@@ -125,7 +131,8 @@ public sealed partial class PurchasingService(
                 var purchaseRequest = PurchaseRequest.Create(Guid.NewGuid(), scope.CompanyId, scope.ActorId.Trim(), now);
                 foreach (var (line, _, quantity) in lines)
                 {
-                    purchaseRequest.AddLine(purchaseRequest.Version, line.LineId, line.ProductId, line.UnitId, quantity, now, SourceOf(line.Source, salesLineVerified: true));
+                    purchaseRequest.AddLine(purchaseRequest.Version, line.LineId, line.ProductId, line.UnitId, quantity, now, SourceOf(line.Source, salesLineVerified: true),
+                        line.CertificateRequest ?? MaterialCertificateRequestsV1.NotSpecified);
                 }
 
                 return purchaseRequest;
@@ -159,6 +166,7 @@ public sealed partial class PurchasingService(
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.CreatePermission, cancellationToken);
+        await RequireVisibleRequestAsync(scope, bindings.CreatePermission, requestId, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         var requestHash = PurchasingRequestHash.Compute(PurchasingCommands.RequestSubmitV1, requestId, request);
         var envelope = Envelope(scope, metadata, bindings.CreatePermission!);
@@ -220,6 +228,7 @@ public sealed partial class PurchasingService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleRequestAsync(scope, bindings.ReadPermission, requestId, cancellationToken);
         if (requestId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -248,8 +257,8 @@ public sealed partial class PurchasingService(
         PurchasingRequestPage page;
         try
         {
-            page = await GuardedAsync(scope, bindings.ReadPermission, () => store.ListRequestsAsync(pageSize, query.Cursor, status, cancellationToken),
-                cancellationToken);
+            page = await GuardedAsync(scope, bindings.ReadPermission, () => VisibleListAsync(scope,
+                visibility => store.ListRequestsAsync(pageSize, query.Cursor, visibility, status, cancellationToken), cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -277,6 +286,12 @@ public sealed partial class PurchasingService(
         {
             return ReplayedOrder(replay, disclosure);
         }
+
+        // ALS-D172: a forgotten price is refused, a price that is said to come later is not. After the replay: an older order keeps its answer.
+        var unsaid = request.Lines.Select((line, index) => (line, index)).Where(pair => pair.line.Price is null != (pair.line.PriceLater is true))
+            .Select(pair => new PurchasingFieldError($"lines[{pair.index}].price",
+                pair.line.Price is null ? PurchasingRuleCodes.PriceRequired : PurchasingRuleCodes.PriceLaterWithPrice)).ToArray();
+        if (unsaid.Length > 0) throw new PurchasingServiceException(422, "validation_failed", unsaid);
 
         // A2a-1 (TEK-01): a priced line needs the order's currency; refused before any owner is asked.
         var unpricedCurrency = request.CurrencyId is null
@@ -338,7 +353,11 @@ public sealed partial class PurchasingService(
                     var (line, _, quantity, price, isService) = lines[index];
                     try
                     {
-                        order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId, price, isService, now);
+                        var asked = line.CertificateRequest is null
+                            ? source?.Request.Lines.SingleOrDefault(item => item.Id == line.SourceRequestLineId)?.CertificateRequest : null;
+                        order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId, price, isService, now,
+                            line.CertificateRequest ?? asked ?? MaterialCertificateRequestsV1.NotSpecified,
+                            certificateFromRequest: asked is not null and not MaterialCertificateRequestsV1.NotSpecified);
                     }
                     catch (PurchasingRuleException exception) when (price is not null && IsPriceRule(exception.Code))
                     {
@@ -378,8 +397,11 @@ public sealed partial class PurchasingService(
         cancellationToken.ThrowIfCancellationRequested();
         if (request.MixedServices is not null) return await ApproveMixedOrderAsync(orderId, request, metadata, cancellationToken);
         var scope = await RequireAsync(bindings.ApprovePermission, cancellationToken);
-        var disclosure = await DiscloseAsync(scope, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ApprovePermission, orderId, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
+        if (await ReadDecidedServicesAsync(scope, orderId, expectedVersion, cancellationToken) is { } decided)
+            return await ApproveMixedOrderAsync(orderId, request with { MixedServices = decided }, metadata, cancellationToken);
+        var disclosure = await DiscloseAsync(scope, cancellationToken);
         var requestHash = PurchasingRequestHash.Compute(PurchasingCommands.OrderApproveV1, orderId, request);
         var envelope = Envelope(scope, metadata, bindings.ApprovePermission!);
         var replay = await FindReplayAsync(scope, bindings.ApprovePermission, envelope, requestHash, PurchasingCommands.OrderApproveV1, cancellationToken);
@@ -393,16 +415,31 @@ public sealed partial class PurchasingService(
             throw new PurchasingServiceException(404, "not_found");
         }
 
+        await GuardedAsync(scope, bindings.ApprovePermission, async () => { await RequireWholeOrderApprovalAsync(scope, cancellationToken); return true; }, cancellationToken);
         var kilograms = await ReadTheoreticalKilogramsAsync(scope, orderId, expectedVersion, cancellationToken);
         await RequireStillAsync(scope, bindings.ApprovePermission, cancellationToken);
         var actor = scope.ActorId.Trim();
         PurchasingOrderStoreResult? result;
+        IReadOnlyList<string> authors = [];
         try
         {
             result = await store.MutateOrderGuardedAsync(envelope, requestHash, PurchasingCommands.OrderApproveV1, orderId,
-                (order, now) => order.Approve(expectedVersion, actor, now, SettingsCurrencyIdentitiesV1.TurkishLira, kilograms),
+                (order, now) =>
+                {
+                    if (order.Version == expectedVersion)
+                    {
+                        authors = order.Authors();
+                        order.RequireNotOneOfItsAuthors(actor);
+                    }
+
+                    order.Approve(expectedVersion, actor, now, SettingsCurrencyIdentitiesV1.TurkishLira, kilograms);
+                },
                 new PurchasingMutationAudit("purchasing.purchase-order.approved.v1", "Approve", "Satınalma siparişi onaylandı"),
-                token => RequireStillAsync(scope, bindings.ApprovePermission, token), cancellationToken);
+                async token =>
+                {
+                    await RequireStillAsync(scope, bindings.ApprovePermission, token);
+                    await RequireWholeOrderApprovalAsync(scope, token);
+                }, cancellationToken);
         }
         catch (PurchasingVersionConflictException)
         {
@@ -430,6 +467,8 @@ public sealed partial class PurchasingService(
         catch (PurchasingRuleException exception) when (exception.Code is PurchasingRuleCodes.OrderSameActor or PurchasingRuleCodes.OrderMakerUnknown)
         {
             // A2a-5a (ALS-D3): hazırlayan ≠ onaylayan; terminal for this key, as the request decisions are.
+            if (exception.Code == PurchasingRuleCodes.OrderSameActor)
+                await RequireAnotherOrderApproverAsync(scope, bindings.ApprovePermission, authors, cancellationToken);
             var code = exception.Code == PurchasingRuleCodes.OrderSameActor
                 ? PurchasingProblemCodesV1.OrderSameActor
                 : PurchasingProblemCodesV1.OrderMakerUnknown;
@@ -483,6 +522,7 @@ public sealed partial class PurchasingService(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         if (orderId == Guid.Empty)
         {
@@ -523,8 +563,8 @@ public sealed partial class PurchasingService(
         try
         {
             page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListOrdersAsync(pageSize, query.Cursor, status, query.SupplierPartyId, cancellationToken),
-                cancellationToken);
+                () => VisibleListAsync(scope, visibility => store.ListOrdersAsync(pageSize, query.Cursor, visibility, status, query.SupplierPartyId,
+                    cancellationToken), cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -589,7 +629,7 @@ public sealed partial class PurchasingService(
         StoredPurchaseRequest? stored;
         try
         {
-            stored = await GuardedAsync(scope, bindings.CreatePermission, () => store.FindRequestAsync(sourceRequestId, cancellationToken), cancellationToken);
+            stored = await GuardedAsync(scope, bindings.CreatePermission, () => FindVisibleRequestAsync(scope, sourceRequestId, cancellationToken), cancellationToken);
         }
         catch (PurchasingStoreException exception)
         {
@@ -847,6 +887,7 @@ public sealed partial class PurchasingService(
     {
         PurchasingStoreCodes.SameKeyPayloadMismatch => new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch),
         PurchasingStoreCodes.ConcurrentChange => new PurchasingServiceException(409, PurchasingProblemCodesV1.ConcurrentChange),
+        PurchasingStoreCodes.DocumentNumberFormatMissing => new PurchasingServiceException(409, PurchasingProblemCodesV1.DocumentNumberFormatMissing),
         PurchasingStoreCodes.LineBusy => new PurchasingServiceException(409, PurchasingProblemCodesV1.LineBusy),
         PurchasingStoreCodes.RequestLineOverSourced => new PurchasingServiceException(409, PurchasingProblemCodesV1.RequestLineOverSourced, exception.Errors),
         PurchasingStoreCodes.SourceRequestNotApproved => new PurchasingServiceException(409, PurchasingProblemCodesV1.RequestState, exception.Errors),
@@ -1051,6 +1092,7 @@ public sealed partial class PurchasingService(
                 VersionOf(stored.ProductVersionsByLineId, line.Id), line.UnitId, Text(line.Quantity))
             {
                 Source = SourceView(line.Source),
+                CertificateRequest = line.CertificateRequest,
             })])
         {
             Approval = Decision(stored.Request.Approval),
@@ -1108,6 +1150,8 @@ public sealed partial class PurchasingService(
                 Closure = line.Closure is { } closure
                     ? new PurchaseOrderLineClosureView(closure.ClosedBy, closure.ClosedAtUtc, closure.Reason)
                     : null,
+                CertificateRequest = line.CertificateRequest,
+                CertificateFromRequest = line.CertificateFromRequest,
                 Price = visible ? PriceView(line, stored.Order.Money) : null,
                 KgPrice = visible && PurchaseKgPriceGoldenAccepted ? LineKgPriceView(stored, line) : null,
                 Realization = visible && PurchaseKgPriceGoldenAccepted
@@ -1123,7 +1167,8 @@ public sealed partial class PurchasingService(
             Realization = visible && PurchaseKgPriceGoldenAccepted
                 ? PurchaseOrderKgPriceViews.DocumentRealization(stored.Order, stored.InvoiceShares) : null,
             Acceptances = [.. stored.Order.Acceptances.Select(acceptance => new PurchaseOrderAcceptanceHistoryView(
-                acceptance.AcceptanceId, acceptance.LineId, Text(acceptance.Quantity), acceptance.RecordedAtUtc))],
+                acceptance.AcceptanceId, acceptance.LineId, Text(acceptance.Quantity), acceptance.RecordedAtUtc)
+                { CertificateRequest = stored.Order.CertificateWasRevised(acceptance.LineId) ? acceptance.CertificateRequest : null })],
             Cancellation = stored.Order.Cancellation is { } cancellation
                 ? new PurchaseOrderCancellationView(cancellation.CancelledBy, cancellation.CancelledAtUtc, cancellation.Reason)
                 : null,

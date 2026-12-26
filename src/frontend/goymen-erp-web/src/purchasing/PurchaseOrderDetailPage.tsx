@@ -2,7 +2,7 @@ import { SupplierConfirmationPanel } from './SupplierConfirmationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { approvePurchaseOrder, type ApprovalOutcome } from './approvalApi'
 import { fetchPurchaseOrder } from './api'
 import { purchaseRequestDetailPath, PURCHASING_CAPABILITY } from './capabilities'
@@ -23,14 +23,20 @@ import { GOODS_RECEIPT_TEXT } from './goodsReceiptText'
 import { PURCHASE_GOODS_RECEIPT_CAPABILITY } from './goodsReceiptContract'
 import { ORDER_APPROVAL_PROBLEM_TEXT, PURCHASE_ORDER_DETAIL_TEXT as T } from './purchaseOrderDetailText'
 import { PurchaseOrderSupplierIdentity } from './PurchaseOrderListPage'
-import { CAPABILITY } from '../shell/capabilities'
+import { CAPABILITY, CAPABILITY_ROUTE } from '../shell/capabilities'
 import { DocumentsPanel } from '../documents/DocumentsPanel'
 import { OWNER_KIND } from '../documents/contract'
 import { Button } from '../ui/Button'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
+import { CertificateRequestText } from '../ui/CertificateRequest'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { AllocationLinkPanel } from './AllocationLinkPanel'
+import { JointClosurePanel } from './JointClosurePanel'
+import { OrderRevisionPanel } from './OrderRevisionPanel'
+import { ReturnSharePanel } from './ReturnSharePanel'
 import { PurchaseOrderCancellationPanel } from './PurchaseOrderCancellationPanel'
 import { PurchaseOrderRejectionPanel } from './PurchaseOrderRejectionPanel'
+import { PurchaseOrderLineApprovalsPanel } from './PurchaseOrderLineApprovalsPanel'
 import { LineSchedulePanel } from './LineSchedulePanel'
 import { SupplierRevisionPanel } from './SupplierRevisionPanel'
 import { MixedServicePriceRevisionPanel } from './MixedServicePriceRevisionPanel'
@@ -41,6 +47,8 @@ import { PurchaseOrderQuantityTotals } from './PurchaseOrderQuantities'
 import { ADDITIONAL_COST_CAPABILITY, additionalCostPath } from './additionalCostContract'
 import { ADDITIONAL_COST_TEXT } from './additionalCostText'
 import { PurchaseOrderPdfAction } from './PurchaseOrderPdfAction'
+import { PurchaseOrderTabs } from './PurchaseOrderTabs'
+import { parsePurchaseOrderTab, PURCHASE_ORDER_TAB, PURCHASE_ORDER_TAB_PARAM, purchaseOrderDecisionPath, type PurchaseOrderTab } from './purchaseOrderTabs'
 
 const HEADING_ID = 'purchase-order-detail-heading'
 
@@ -95,6 +103,7 @@ const LINE_COLUMNS = [
   { name: LINE_NO }, { name: T.productId }, { name: T.unitId },
   { name: T.ordered, numeric: true }, { name: T.technical, numeric: true }, { name: T.committed, numeric: true },
   { name: T.accepted, numeric: true }, { name: T.cancelledShare, numeric: true }, { name: T.remaining, numeric: true },
+  { name: CERTIFICATE_REQUEST_LABEL },
 ] as const
 /** A2a-1 (API-20): drawn only when the server discloses the prices (PRS-02); the values are the server's exact texts. */
 const PRICE_COLUMNS = [
@@ -206,6 +215,15 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   const shell = useShellState()
   const boundary = useAuthBoundary()
   const { orderId } = useParams()
+  // AG-045: the active tab lives in `?sekme=`; the first tab drops the parameter so the plain address stays canonical.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = parsePurchaseOrderTab(searchParams.get(PURCHASE_ORDER_TAB_PARAM))
+  const changeTab = (tab: PurchaseOrderTab) => setSearchParams((current) => {
+    const next = new URLSearchParams(current)
+    if (tab === PURCHASE_ORDER_TAB.summary) next.delete(PURCHASE_ORDER_TAB_PARAM)
+    else next.set(PURCHASE_ORDER_TAB_PARAM, tab)
+    return next
+  }, { replace: true })
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   const actorId = shell.activeContext?.userId ?? null
   const canApprove = hasCapability(shell, PURCHASING_CAPABILITY.orderApprove)
@@ -232,6 +250,19 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
     return snapshot === null ? { phase: 'idle' } : { phase: 'unknown', snapshot, outcome: { type: 'unknown', reason: 'network-error' } }
   })
   const inFlight = useRef(false)
+  const approvalHeading = useRef<HTMLHeadingElement>(null)
+  // The approval section lives in the actions tab: its panel is shown first, then the heading takes the focus.
+  const approvalFocusWanted = useRef(false)
+  const goToApproval = () => {
+    if (activeTab === PURCHASE_ORDER_TAB.actions) { approvalHeading.current?.focus(); return }
+    approvalFocusWanted.current = true
+    changeTab(PURCHASE_ORDER_TAB.actions)
+  }
+  useEffect(() => {
+    if (activeTab !== PURCHASE_ORDER_TAB.actions || !approvalFocusWanted.current) return
+    approvalFocusWanted.current = false
+    approvalHeading.current?.focus()
+  }, [activeTab])
   const responseGeneration = useRef(0)
   useEffect(() => {
     inFlight.current = false
@@ -307,6 +338,7 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
   const isCurrentDetail = order.id === orderId && order.companyId === companyId
   const lineNoById = new Map(lines.map((line) => [line.lineId, line.lineNo] as const))
   const unresolved = attempt.phase === 'unknown' || attempt.phase === 'submitting'
+  const approvalShown = canApprove && ((order.status === 'Draft' && rejection === undefined) || unresolved)
   const outcomeNotice = attempt.phase === 'applied'
     ? <p role="status" className={styles.success}>{attempt.replayed ? T.approvalReplayed : T.approvalApplied}</p>
     : attempt.phase === 'failed'
@@ -314,154 +346,200 @@ function PurchaseOrderDetail({ namespace }: { readonly namespace: string | null 
         ? T.approvalRefused(ORDER_APPROVAL_PROBLEM_TEXT[attempt.code], attempt.code)
         : T.approvalFailed(attempt.code ?? attempt.status)}</p>
       : null
-  return frame(<>
-    {isCurrentDetail && hasCapability(shell, ADDITIONAL_COST_CAPABILITY.read)
-      ? <Link to={additionalCostPath('GoodsOrder', order.id)}>{ADDITIONAL_COST_TEXT.title}</Link> : null}
-    {/* WP13: the server-rendered order PDF, offered under the order read that the PDF endpoint itself re-measures. */}
-    {isCurrentDetail && canDownloadPdf
-      ? <PurchaseOrderPdfAction orderId={order.id} companyId={companyId} documentNumber={order.documentNumber ?? null} /> : null}
-    <section className={styles.section} aria-labelledby="purchase-order-summary-heading" data-testid="purchase-order-summary">
-      <h2 id="purchase-order-summary-heading">{T.summaryHeading}</h2>
-      <dl className={styles.facts} data-testid="purchase-order-status-facts">
-        <div><dt>{T.documentNumber}</dt><dd>{order.documentNumber ?? T.documentNumberUnavailable}</dd></div>
-        <div><dt>{T.orderId}</dt><dd className={styles.identifier}>{order.id}</dd></div>
-        <div><dt>{T.version}</dt><dd>{order.version}</dd></div>
-        <div><dt>{T.businessDate}</dt><dd><time dateTime={order.effectiveOn}>{formatBusinessDate(order.effectiveOn)}</time></dd></div>
-        {state.data.priceDisclosure === undefined ? null : <div><dt>{T.currency}</dt><dd>{currency === null ? T.currencyNone : currency.currencyCode}</dd></div>}
-        <div><dt>{T.sourceRequest}</dt><dd className={styles.identifier}>{order.sourceRequestId === null ? T.sourceNotLinked : canReadSourceRequest && namespace !== null && order.id === orderId && order.companyId === companyId ? <Link className={styles.link} to={purchaseRequestDetailPath(order.sourceRequestId)} state={{ ns: namespace, requestId: order.sourceRequestId, orderId: order.id }}>{order.sourceRequestId}</Link> : order.sourceRequestId}</dd></div>
-      </dl>
-      {/* hubvogal H-12: the server's per-unit quantities and receipt badge, when the read carries them. */}
-      <PurchaseOrderQuantityTotals totals={(order as PurchaseOrderReadSummary).quantityTotals}
-        receiptState={(order as PurchaseOrderReadSummary).receiptState} />
-      <h3>{T.supplierHeading}</h3>
-      <dl className={styles.facts} data-testid="purchase-order-supplier-facts">
-        <div data-testid="purchase-order-supplier-identity"><dt>{T.supplierIdentity}</dt><dd><PurchaseOrderSupplierIdentity order={order} canOpenParty={canOpenParty && isCurrentDetail} /></dd></div>
-        <div><dt>{T.supplierPartyId}</dt><dd className={styles.identifier}>{order.supplierPartyId}</dd></div>
-        <div><dt>{T.supplierAccountId}</dt><dd className={styles.identifier}>{order.companyAccountId}</dd></div>
-      </dl>
-    </section>
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><PurchaseOrderRejectionPanel
-      sessionEpoch={shell.sessionEpoch} fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId}
-      companyId={companyId} order={order} rejection={rejection} canResubmit={canResubmit}
-      onSettled={() => query.refetch()} /></div> : null}
-    <section className={styles.section} aria-labelledby="purchase-order-lines-heading" data-testid="purchase-order-lines">
-      <h2 id="purchase-order-lines-heading">{T.linesHeading}</h2>
-      {state.data.priceDisclosure === 'Withheld' ? <p data-testid="purchase-order-prices-withheld">{T.pricesWithheld}</p> : null}
-      {pricesVisible && state.data.pricePending === true ? <p role="status" className={styles.warning} data-testid="purchase-order-price-pending">{T.pricePending}</p> : null}
-      <RecordTable label={T.linesCaption} columns={pricesVisible
-        ? [...LINE_COLUMNS, ...PRICE_COLUMNS, ...(kgPricesShown ? KG_PRICE_COLUMNS : [])] : LINE_COLUMNS}>
-        {lines.map((line) => <tr key={line.lineId} role="row" data-testid={`purchase-order-line-${line.lineNo}`}>
-          <Cell label={LINE_NO}>{line.lineNo}</Cell>
-          <Cell label={T.productId} identifier>{line.productId}</Cell>
-          <Cell label={T.unitId} identifier>{line.unitId}</Cell>
-          <Cell label={T.ordered} numeric>{line.ordered}</Cell>
-          <Cell label={T.technical} numeric>{line.technical}</Cell>
-          <Cell label={T.committed} numeric>{line.committed}</Cell>
-          <Cell label={T.accepted} numeric>{line.accepted}</Cell>
-          <Cell label={T.cancelledShare} numeric>{line.cancelled ?? '0'}</Cell>
-          <Cell label={T.remaining} numeric>{line.remaining}</Cell>
-          {pricesVisible ? <PriceCells line={line} currency={currency} /> : null}
-          {pricesVisible && kgPricesShown ? <KgPriceCells line={line} currency={currency} /> : null}
-        </tr>)}
-      </RecordTable>
-      {pricesVisible && state.data.kgPrice !== undefined ? <dl className={styles.facts} data-testid="purchase-order-kg-price"
-        aria-label={T.kgPriceHeading}>
-        <div><dt>{T.theoreticalKgPrice}</dt><dd>{kgPriceText(state.data.kgPrice.theoreticalKgPrice, state.data.kgPrice.theoreticalUnavailable, currency)}</dd></div>
-        <div><dt>{T.realKgPrice}</dt><dd>{kgPriceText(state.data.kgPrice.realKgPrice, state.data.kgPrice.realUnavailable, currency)}</dd></div>
-      </dl> : null}
-      {realizationShown ? <div data-testid="purchase-order-realization">
-        <h3>{T.realizationHeading}</h3>
-        <p>{T.realizationHint}</p>
-        <RecordTable label={T.realizationCaption} columns={REALIZATION_COLUMNS}>
-          {realizedLines.map((line) => line.realization === undefined ? null : <RealizationRow key={line.lineId}
-            testId={`purchase-order-realization-line-${line.lineNo}`} label={line.lineNo} realization={line.realization}
-            kgPrice={line.kgPrice} currency={currency} />)}
-          {documentRealization === undefined ? null : <RealizationRow testId="purchase-order-realization-document"
-            label={T.realizationDocumentRow} realization={documentRealization} kgPrice={state.data.kgPrice} currency={currency} document />}
+  const panels = {
+    [PURCHASE_ORDER_TAB.summary]: <>
+      {isCurrentDetail && hasCapability(shell, ADDITIONAL_COST_CAPABILITY.read)
+        ? <Link to={additionalCostPath('GoodsOrder', order.id)}>{ADDITIONAL_COST_TEXT.title}</Link> : null}
+      {/* WP13: the server-rendered order PDF, offered under the order read that the PDF endpoint itself re-measures. */}
+      {isCurrentDetail && canDownloadPdf
+        ? <PurchaseOrderPdfAction orderId={order.id} companyId={companyId} documentNumber={order.documentNumber ?? null} /> : null}
+      <section className={styles.section} aria-labelledby="purchase-order-summary-heading" data-testid="purchase-order-summary">
+        <h2 id="purchase-order-summary-heading">{T.summaryHeading}</h2>
+        <dl className={styles.facts} data-testid="purchase-order-status-facts">
+          <div><dt>{T.documentNumber}</dt><dd>{order.documentNumber ?? T.documentNumberUnavailable}</dd></div>
+          <div><dt>{T.orderId}</dt><dd className={styles.identifier}>{order.id}</dd></div>
+          <div><dt>{T.version}</dt><dd>{order.version}</dd></div>
+          <div><dt>{T.businessDate}</dt><dd><time dateTime={order.effectiveOn}>{formatBusinessDate(order.effectiveOn)}</time></dd></div>
+          {state.data.priceDisclosure === undefined ? null : <div><dt>{T.currency}</dt><dd>{currency === null ? T.currencyNone : currency.currencyCode}</dd></div>}
+          <div><dt>{T.sourceRequest}</dt><dd className={styles.identifier}>{order.sourceRequestId === null ? T.sourceNotLinked : canReadSourceRequest && namespace !== null && order.id === orderId && order.companyId === companyId ? <Link className={styles.link} to={purchaseRequestDetailPath(order.sourceRequestId)} state={{ ns: namespace, requestId: order.sourceRequestId, orderId: order.id }}>{order.sourceRequestId}</Link> : order.sourceRequestId}</dd></div>
+        </dl>
+        {/* hubvogal H-12: the server's per-unit quantities and receipt badge, when the read carries them. */}
+        <PurchaseOrderQuantityTotals totals={(order as PurchaseOrderReadSummary).quantityTotals}
+          receiptState={(order as PurchaseOrderReadSummary).receiptState} />
+        <h3>{T.supplierHeading}</h3>
+        <dl className={styles.facts} data-testid="purchase-order-supplier-facts">
+          <div data-testid="purchase-order-supplier-identity"><dt>{T.supplierIdentity}</dt><dd><PurchaseOrderSupplierIdentity order={order} canOpenParty={canOpenParty && isCurrentDetail} /></dd></div>
+          <div><dt>{T.supplierPartyId}</dt><dd className={styles.identifier}>{order.supplierPartyId}</dd></div>
+          <div><dt>{T.supplierAccountId}</dt><dd className={styles.identifier}>{order.companyAccountId}</dd></div>
+        </dl>
+      </section>
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><PurchaseOrderRejectionPanel
+        sessionEpoch={shell.sessionEpoch} fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId}
+        companyId={companyId} order={order} rejection={rejection} canResubmit={canResubmit}
+        onSettled={() => query.refetch()} /></div> : null}
+      {isCurrentDetail && order.status === 'Draft' && rejection === undefined && hasCapability(shell, CAPABILITY.purchasingOrderWorkDecision)
+        ? <p data-testid="purchase-order-decision-link"><Link className={styles.link} to={purchaseOrderDecisionPath(order.id)}>{T.decisionLink}</Link></p> : null}
+      {isCurrentDetail && cancellation !== null ? <section className={styles.section} aria-labelledby="purchase-order-cancellation-facts-heading" data-testid="purchase-order-cancellation-facts">
+        <h2 id="purchase-order-cancellation-facts-heading">{ORDER_CANCELLATION_TEXT.cancellationHeading}</h2>
+        <dl className={styles.facts}>
+          <div><dt>{ORDER_CANCELLATION_TEXT.cancelledBy}</dt><dd className={styles.identifier}>{cancellation.cancelledBy}</dd></div>
+          <div><dt>{ORDER_CANCELLATION_TEXT.cancelledAt}</dt><dd><time dateTime={cancellation.cancelledAtUtc}>{cancellation.cancelledAtUtc}</time></dd></div>
+          <div><dt>{ORDER_CANCELLATION_TEXT.cancellationReason}</dt><dd>{cancellation.reason}</dd></div>
+        </dl>
+      </section> : null}
+    </>,
+    [PURCHASE_ORDER_TAB.lines]: <>
+      <section className={styles.section} aria-labelledby="purchase-order-lines-heading" data-testid="purchase-order-lines">
+        <h2 id="purchase-order-lines-heading">{T.linesHeading}</h2>
+        {state.data.priceDisclosure === 'Withheld' ? <p data-testid="purchase-order-prices-withheld">{T.pricesWithheld}</p> : null}
+        {pricesVisible && state.data.pricePending === true ? <p role="status" className={styles.warning} data-testid="purchase-order-price-pending">{T.pricePending}</p> : null}
+        <RecordTable label={T.linesCaption} columns={pricesVisible
+          ? [...LINE_COLUMNS, ...PRICE_COLUMNS, ...(kgPricesShown ? KG_PRICE_COLUMNS : [])] : LINE_COLUMNS}>
+          {lines.map((line) => <tr key={line.lineId} role="row" data-testid={`purchase-order-line-${line.lineNo}`}>
+            <Cell label={LINE_NO}>{line.lineNo}</Cell>
+            <Cell label={T.productId} identifier>{line.productId}</Cell>
+            <Cell label={T.unitId} identifier>{line.unitId}</Cell>
+            <Cell label={T.ordered} numeric>{line.ordered}</Cell>
+            <Cell label={T.technical} numeric>{line.technical}</Cell>
+            <Cell label={T.committed} numeric>{line.committed}</Cell>
+            <Cell label={T.accepted} numeric>{line.accepted}</Cell>
+            <Cell label={T.cancelledShare} numeric>{line.cancelled ?? '0'}</Cell>
+            <Cell label={T.remaining} numeric>{line.remaining}</Cell>
+            <Cell label={CERTIFICATE_REQUEST_LABEL}>{line.certificateRequest === undefined ? '—' : <CertificateRequestText value={line.certificateRequest} />}{line.certificateFromRequest === true ? ` (${T.certificateFromRequest})` : null}</Cell>
+            {pricesVisible ? <PriceCells line={line} currency={currency} /> : null}
+            {pricesVisible && kgPricesShown ? <KgPriceCells line={line} currency={currency} /> : null}
+          </tr>)}
         </RecordTable>
-      </div> : null}
-    </section>
-    {/* F-027 (ALS-D94, ALS-D81): each line's current termin and its recorded revisions; the termin change control (UI-07) only
-        behind its child capability. */}
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><LineSchedulePanel
-      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines}
-      editor={canEditSchedule && actorId !== null
-        ? { sessionEpoch: shell.sessionEpoch, actorId, onSettled: () => query.refetch() }
-        : null} /></div> : null}
-    {/* F-027 (ALC-S16; KLN-D43): the order's bulk goods receipts, read only and loaded only when opened. */}
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierRevisionPanel
-      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines} actorId={actorId}
-      sessionEpoch={shell.sessionEpoch} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
-      hasCurrency={state.data.currency !== null && state.data.currency !== undefined} onSettled={() => query.refetch()} /></div> : null}
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><MixedServicePriceRevisionPanel
-      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} actorId={actorId}
-      sessionEpoch={shell.sessionEpoch} order={order} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
-      onSettled={() => query.refetch()} /></div> : null}
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><GoodsReceiptBatchPanel
-      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
-      orderVersion={order.version} /></div> : null}
-    {/* W1-C: notes on this order; the server answers readability, write permission and mentions. */}
-    {isCurrentDetail && namespace !== null ? <RecordNotesSection recordType="purchase-order" recordId={order.id} /> : null}
-    {/* B-19 (ALC-S5; SAT-D306, SAT-D393): the order's returns to supplier, read only and loaded only when opened. */}
-    {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierReturnPanel
-      fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
-      orderVersion={order.version} /></div> : null}
-    {isCurrentDetail && namespace !== null && receiptAttempt !== null ? <div className={styles.section}><ReceiptAdjustmentWorkspace
-      detail={state.data} binding={`${namespace}::${shell.routeEntryGeneration}`} attemptBinding={receiptAttempt}
-      canAdjust={hasCapability(shell, PURCHASE_GOODS_RECEIPT_CAPABILITY)} canReturn={hasCapability(shell, PURCHASING_CAPABILITY.supplierReturnRecord)}
-      canDecide={canApprove} onSettled={() => { void query.refetch() }} /></div> : null}
-    {isCurrentDetail && cancellation !== null ? <section className={styles.section} aria-labelledby="purchase-order-cancellation-facts-heading" data-testid="purchase-order-cancellation-facts">
-      <h2 id="purchase-order-cancellation-facts-heading">{ORDER_CANCELLATION_TEXT.cancellationHeading}</h2>
-      <dl className={styles.facts}>
-        <div><dt>{ORDER_CANCELLATION_TEXT.cancelledBy}</dt><dd className={styles.identifier}>{cancellation.cancelledBy}</dd></div>
-        <div><dt>{ORDER_CANCELLATION_TEXT.cancelledAt}</dt><dd><time dateTime={cancellation.cancelledAtUtc}>{cancellation.cancelledAtUtc}</time></dd></div>
-        <div><dt>{ORDER_CANCELLATION_TEXT.cancellationReason}</dt><dd>{cancellation.reason}</dd></div>
-      </dl>
-    </section> : null}
-    {isCurrentDetail ? <section className={styles.section} aria-labelledby="purchase-order-acceptance-history-heading" data-testid="purchase-order-acceptance-history">
-      <h2 id="purchase-order-acceptance-history-heading">{T.acceptanceHistoryHeading}</h2>
-      {acceptances.length === 0
-        ? <p>{T.acceptanceHistoryEmpty}</p>
-        : <RecordTable label={T.acceptanceHistoryHeading} columns={ACCEPTANCE_COLUMNS}>
-          {acceptances.map((acceptance) => <Fragment key={acceptance.acceptanceId}>
-            <tr role="row" data-testid={`purchase-order-acceptance-${acceptance.acceptanceId}`}>
-              <Cell label={T.acceptanceId} identifier>{acceptance.acceptanceId}</Cell>
-              <Cell label={T.lineNo}>{lineNoById.get(acceptance.lineId) ?? T.lineUnavailable}</Cell>
-              <Cell label={T.quantity} numeric>{acceptance.quantity}</Cell>
-              <Cell label={T.recordedAtUtc}><time dateTime={acceptance.recordedAtUtc}>{acceptance.recordedAtUtc}</time></Cell>
-            </tr>
-            {/* The order's reader reopens the immutable receipt here; the record panel below stays a record control. */}
-            {namespace !== null ? <GoodsReceiptDetailRow colSpan={ACCEPTANCE_COLUMNS.length} binding={namespace} detail={state.data}
-              acceptanceId={acceptance.acceptanceId}
-              name={GOODS_RECEIPT_TEXT.detailOf(String(lineNoById.get(acceptance.lineId) ?? T.lineUnavailable),
-                acceptance.quantity, acceptance.recordedAtUtc)} /> : null}
-          </Fragment>)}
-        </RecordTable>}
-    </section> : null}
-    {isCurrentDetail && namespace !== null ? <DocumentsPanel
-      ownerKind={OWNER_KIND.purchasingPurchaseOrder}
-      emailRecipientPartyId={order.supplierPartyId}
-      ownerId={order.id}
-      companyId={companyId}
-      namespace={namespace}
-      entryGeneration={shell.routeEntryGeneration}
-    /> : null}
-    {isCurrentDetail && namespace !== null ? <SupplierConfirmationPanel companyId={companyId} orderId={order.id} orderVersion={order.version} namespace={namespace} /> : null}
-    {canApprove ? outcomeNotice : null}
-    {canApprove && ((order.status === 'Draft' && rejection === undefined) || unresolved) ? <section className={styles.section}><h2>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
-    {isCurrentDetail && namespace !== null && actorId !== null
-      ? <div className={styles.section}><AllocationLinkPanel fenceKey={`${namespace}::${shell.routeEntryGeneration}`}
-          actorId={actorId} companyId={companyId} order={order} lines={lines} canCancel={canCancel}
-          onSettled={() => query.refetch()} /></div>
-      : null}
-    {canCancel && isCurrentDetail && namespace !== null && actorId !== null
-      ? <div className={styles.section}><PurchaseOrderCancellationPanel sessionEpoch={shell.sessionEpoch}
-          fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId} companyId={companyId} order={order}
-          onSettled={() => query.refetch()} /></div>
-      : null}
-    {namespace !== null && receiptAttempt !== null && hasCapability(shell, PURCHASE_GOODS_RECEIPT_CAPABILITY)
-      ? <div className={styles.section} data-testid="purchase-order-receipt-action"><GoodsReceiptPanel enabled
-          binding={namespace} attemptBinding={receiptAttempt} detail={state.data} onRecorded={() => void query.refetch()} /></div>
-      : null}
-  </>, <StatusIndicator className={styles.status} tone={PURCHASE_ORDER_STATUS_TONE[order.status]}>{PURCHASE_ORDER_STATUS_LABEL[order.status]}</StatusIndicator>)
+        {pricesVisible && state.data.kgPrice !== undefined ? <dl className={styles.facts} data-testid="purchase-order-kg-price"
+          aria-label={T.kgPriceHeading}>
+          <div><dt>{T.theoreticalKgPrice}</dt><dd>{kgPriceText(state.data.kgPrice.theoreticalKgPrice, state.data.kgPrice.theoreticalUnavailable, currency)}</dd></div>
+          <div><dt>{T.realKgPrice}</dt><dd>{kgPriceText(state.data.kgPrice.realKgPrice, state.data.kgPrice.realUnavailable, currency)}</dd></div>
+        </dl> : null}
+        {realizationShown ? <div data-testid="purchase-order-realization">
+          <h3>{T.realizationHeading}</h3>
+          <p>{T.realizationHint}</p>
+          <RecordTable label={T.realizationCaption} columns={REALIZATION_COLUMNS}>
+            {realizedLines.map((line) => line.realization === undefined ? null : <RealizationRow key={line.lineId}
+              testId={`purchase-order-realization-line-${line.lineNo}`} label={line.lineNo} realization={line.realization}
+              kgPrice={line.kgPrice} currency={currency} />)}
+            {documentRealization === undefined ? null : <RealizationRow testId="purchase-order-realization-document"
+              label={T.realizationDocumentRow} realization={documentRealization} kgPrice={state.data.kgPrice} currency={currency} document />}
+          </RecordTable>
+        </div> : null}
+      </section>
+      {/* AG-031 (ALS-D140): each line's approval. The step controls follow the inbox's own capabilities, one per step and permission. */}
+      {isCurrentDetail && namespace !== null ? <PurchaseOrderLineApprovalsPanel
+        sessionEpoch={shell.sessionEpoch} fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId}
+        companyId={companyId} order={order} lines={lines} canClassify={canResubmit}
+        canDecide={{
+          stock: canApprove,
+          department: hasCapability(shell, CAPABILITY.purchasingOrderLineDepartmentWorkDecision),
+          generalManager: hasCapability(shell, CAPABILITY.purchasingOrderLineGeneralManagerWorkDecision),
+          secondManager: hasCapability(shell, CAPABILITY.purchasingOrderLineSecondManagerWorkDecision),
+        }}
+        canOpenServiceOrder={hasCapability(shell, PURCHASING_CAPABILITY.serviceOrderDetail)}
+        onGoToApproval={approvalShown ? goToApproval : null}
+        onSettled={() => query.refetch()} /> : null}
+      {/* F-027 (ALS-D94, ALS-D81): each line's current termin and its recorded revisions; the termin change control (UI-07) only
+          behind its child capability. */}
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><LineSchedulePanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines}
+        editor={canEditSchedule && actorId !== null
+          ? { sessionEpoch: shell.sessionEpoch, actorId, onSettled: () => query.refetch() }
+          : null} /></div> : null}
+      {/* F-027 (ALC-S16; KLN-D43): the order's bulk goods receipts, loaded only when opened; AG-177: the separate overdelivery decision. */}
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierRevisionPanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} order={order} lines={lines} actorId={actorId}
+        sessionEpoch={shell.sessionEpoch} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
+        hasCurrency={state.data.currency !== null && state.data.currency !== undefined} onSettled={() => query.refetch()} /></div> : null}
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><MixedServicePriceRevisionPanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} actorId={actorId}
+        sessionEpoch={shell.sessionEpoch} order={order} canEdit={hasCapability(shell, PURCHASING_CAPABILITY.orderSupplierRevise)}
+        onSettled={() => query.refetch()} /></div> : null}
+    </>,
+    [PURCHASE_ORDER_TAB.receipts]: <>
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><GoodsReceiptBatchPanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
+        orderVersion={order.version} onDecided={() => { void query.refetch() }}
+        decision={actorId === null ? null : { actorId, sessionEpoch: shell.sessionEpoch,
+          canDecide: hasCapability(shell, PURCHASING_CAPABILITY.goodsReceiptOverdeliveryDecide) }} /></div> : null}
+      {isCurrentDetail ? <section className={styles.section} aria-labelledby="purchase-order-acceptance-history-heading" data-testid="purchase-order-acceptance-history">
+        <h2 id="purchase-order-acceptance-history-heading">{T.acceptanceHistoryHeading}</h2>
+        {acceptances.length === 0
+          ? <p>{T.acceptanceHistoryEmpty}</p>
+          : <RecordTable label={T.acceptanceHistoryHeading} columns={ACCEPTANCE_COLUMNS}>
+            {acceptances.map((acceptance) => <Fragment key={acceptance.acceptanceId}>
+              <tr role="row" data-testid={`purchase-order-acceptance-${acceptance.acceptanceId}`}>
+                <Cell label={T.acceptanceId} identifier>{acceptance.acceptanceId}</Cell>
+                <Cell label={T.lineNo}>{lineNoById.get(acceptance.lineId) ?? T.lineUnavailable}</Cell>
+                <Cell label={T.quantity} numeric>{acceptance.quantity}</Cell>
+                <Cell label={T.recordedAtUtc}><time dateTime={acceptance.recordedAtUtc}>{acceptance.recordedAtUtc}</time></Cell>
+              </tr>
+              {/* The order's reader reopens the immutable receipt here; the record panel below stays a record control. */}
+              {namespace !== null ? <GoodsReceiptDetailRow colSpan={ACCEPTANCE_COLUMNS.length} binding={namespace} detail={state.data}
+                acceptanceId={acceptance.acceptanceId}
+                name={GOODS_RECEIPT_TEXT.detailOf(String(lineNoById.get(acceptance.lineId) ?? T.lineUnavailable),
+                  acceptance.quantity, acceptance.recordedAtUtc)} /> : null}
+            </Fragment>)}
+          </RecordTable>}
+      </section> : null}
+    </>,
+    [PURCHASE_ORDER_TAB.returns]: <>
+      {/* B-19 (ALC-S5; SAT-D306, SAT-D393): the order's returns to supplier, read only and loaded only when opened. */}
+      {isCurrentDetail && namespace !== null ? <div className={styles.section}><SupplierReturnPanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} companyId={companyId} orderId={order.id}
+        orderVersion={order.version} /></div> : null}
+      {isCurrentDetail && namespace !== null && receiptAttempt !== null ? <div className={styles.section}><ReceiptAdjustmentWorkspace
+        detail={state.data} binding={`${namespace}::${shell.routeEntryGeneration}`} attemptBinding={receiptAttempt}
+        canAdjust={hasCapability(shell, PURCHASE_GOODS_RECEIPT_CAPABILITY)} canReturn={hasCapability(shell, PURCHASING_CAPABILITY.supplierReturnRecord)}
+        canDecide={canApprove} onSettled={() => { void query.refetch() }} /></div> : null}
+      {/* ALS-D170: a return that does not say whether its goods had an invoice; nothing is shown without one. */}
+      {isCurrentDetail && namespace !== null && order.status !== 'Draft' ? <div className={styles.section}><ReturnSharePanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} company={companyId} orderId={order.id} orderVersion={order.version}
+        onSettled={() => { void query.refetch() }} /></div> : null}
+    </>,
+    [PURCHASE_ORDER_TAB.documents]: <>
+      {isCurrentDetail && namespace !== null ? <DocumentsPanel
+        ownerKind={OWNER_KIND.purchasingPurchaseOrder}
+        emailRecipientPartyId={order.supplierPartyId}
+        ownerId={order.id}
+        companyId={companyId}
+        namespace={namespace}
+        entryGeneration={shell.routeEntryGeneration}
+      /> : null}
+      {isCurrentDetail && namespace !== null ? <SupplierConfirmationPanel companyId={companyId} orderId={order.id} orderVersion={order.version} namespace={namespace} /> : null}
+      {/* W1-C: notes on this order; the server answers readability, write permission and mentions. */}
+      {isCurrentDetail && namespace !== null ? <RecordNotesSection recordType="purchase-order" recordId={order.id} /> : null}
+    </>,
+    [PURCHASE_ORDER_TAB.actions]: <>
+      {canApprove ? outcomeNotice : null}
+      {approvalShown ? <section className={styles.section}><h2 ref={approvalHeading} tabIndex={-1}>{T.approvalHeading}</h2><p>{T.approvalNote}</p>{attempt.phase === 'unknown' ? <p role="alert" className={styles.warning}>{T.approvalUnknown}</p> : null}<Button type="button" variant="primary" disabled={attempt.phase === 'submitting'} onClick={() => void sendApproval(attempt.phase === 'unknown' ? attempt.snapshot : undefined)}>{attempt.phase === 'submitting' ? T.approvalSending : attempt.phase === 'unknown' ? T.approvalRetry : T.approve}</Button></section> : null}
+      {isCurrentDetail && namespace !== null && actorId !== null
+        ? <div className={styles.section}><AllocationLinkPanel fenceKey={`${namespace}::${shell.routeEntryGeneration}`}
+            actorId={actorId} companyId={companyId} order={order} lines={lines} canCancel={canCancel}
+            onSettled={() => query.refetch()} /></div>
+        : null}
+      {/* ALS-D9, ALS-D18: the missing or another price, certificate request or rate of an approved order, also of goods that came before the rest was cancelled. */}
+      {isCurrentDetail && namespace !== null && order.status !== 'Draft' ? <div className={styles.section}><OrderRevisionPanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} company={companyId} orderId={order.id} orderVersion={order.version} receipts={acceptances}
+        onSettled={() => { void query.refetch() }} /></div> : null}
+      {/* ALS-D167: the goods that will not come and the work bought for them close together; loaded for an approved order only. */}
+      {isCurrentDetail && namespace !== null && order.status === 'Approved' ? <div className={styles.section}><JointClosurePanel
+        fenceKey={`${namespace}::${shell.routeEntryGeneration}`} company={companyId} orderId={order.id} orderVersion={order.version}
+        firms={{ supplierPartyId: order.supplierPartyId, supplier: <PurchaseOrderSupplierIdentity order={order} canOpenParty={canOpenParty} />,
+          cardPath: canOpenParty ? (partyId) => CAPABILITY_ROUTE[CAPABILITY.cariPartiesDetail].replace(':partyId', encodeURIComponent(partyId)) : null }}
+        onSettled={() => { void query.refetch() }} /></div> : null}
+      {canCancel && isCurrentDetail && namespace !== null && actorId !== null
+        ? <div className={styles.section}><PurchaseOrderCancellationPanel sessionEpoch={shell.sessionEpoch}
+            fenceKey={`${namespace}::${shell.routeEntryGeneration}`} actorId={actorId} companyId={companyId} order={order}
+            onSettled={() => query.refetch()} /></div>
+        : null}
+      {namespace !== null && receiptAttempt !== null && hasCapability(shell, PURCHASE_GOODS_RECEIPT_CAPABILITY)
+        ? <div className={styles.section} data-testid="purchase-order-receipt-action"><GoodsReceiptPanel enabled
+            binding={namespace} attemptBinding={receiptAttempt} detail={state.data} onRecorded={() => void query.refetch()} /></div>
+        : null}
+    </>,
+  }
+  return frame(<PurchaseOrderTabs active={activeTab} onChange={changeTab} panels={panels} revision={query.data} />,
+    <StatusIndicator className={styles.status} tone={PURCHASE_ORDER_STATUS_TONE[order.status]}>{PURCHASE_ORDER_STATUS_LABEL[order.status]}</StatusIndicator>)
 }

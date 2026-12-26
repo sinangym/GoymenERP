@@ -16,6 +16,16 @@ public interface IInventoryPhysicalAllocationReadsV1
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// AG-178: one allocation of the Sales order line, resolved by its id and independent of any list window. Null when
+    /// the line holds no allocation with that id in the company; the same authority as <see cref="SearchAsync"/>.
+    /// </summary>
+    Task<InventoryPhysicalAllocationReadItemV1?> FindAsync(
+        Guid salesOrderId,
+        Guid salesOrderLineId,
+        Guid allocationId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// INV-AL-1 change: the physical sales allocations of one label (newest first, active and past) with their
     /// release facts and change history, and the label version a change must name. Same authority as
     /// <see cref="SearchAsync"/>; an unknown or another company's label is 404.
@@ -58,7 +68,10 @@ public sealed record InventoryPhysicalAllocationChangeEntryV1(
 public sealed record InventoryPhysicalAllocationReadQueryV1(
     Guid SalesOrderId,
     Guid SalesOrderLineId,
-    int Limit = 100);
+    int Limit = 100,
+    // AG-178: only Active rows, and only those after the named allocation of this line in (created, id) order.
+    bool ActiveOnly = false,
+    Guid? AfterAllocationId = null);
 
 public sealed record InventoryPhysicalAllocationReadsV1(
     IReadOnlyList<InventoryPhysicalAllocationReadItemV1> Items,

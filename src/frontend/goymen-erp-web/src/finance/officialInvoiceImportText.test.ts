@@ -7,7 +7,8 @@ describe('official invoice import text', () => {
       'official_no_required', 'official_no_invalid', 'ettn_required', 'ettn_invalid', 'functional_amount_required',
       'functional_amount_invalid', 'official_document_inconsistent', 'official_no_duplicate_in_file',
       'ettn_duplicate_in_file', 'finance_official_no_already_open', 'finance_ettn_already_open',
-      'finance_official_documents_unavailable',
+      'finance_official_documents_unavailable', 'finance_official_invoice_import_date_missing_use_v3',
+      'finance_invoice_in_opening', 'finance_invoice_before_opening_cutoff', 'finance_invoice_opening_cutoff_not_configured',
     ]) {
       expect(officialInvoiceIssueLabel(code)).toMatch(/\S/)
     }

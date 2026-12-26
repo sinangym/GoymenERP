@@ -13,6 +13,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_purchase_posted_share_corrects_only_its_real_amount_and_repeated_classification_keeps_the_original_aggregate()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); await using var scope = run.Open();
         var fixture = await PreparePurchaseCorrection(scope, run.Source.Facts, period, 100.01m);
         var corrections = PurchaseCorrections(scope);
@@ -43,6 +45,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_purchase_rounded_zero_allows_a_different_approver_to_change_classification_without_inventing_a_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); await using var scope = run.Open();
         var fixture = await PreparePurchaseCorrection(scope, run.Source.Facts, period, .004m);
         var corrections = PurchaseCorrections(scope);
@@ -59,6 +63,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_purchase_component_correction_rolls_back_both_new_journals_and_the_revision_when_authority_is_lost()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); await using var scope = run.Open();
         var fixture = await PreparePurchaseCorrection(scope, run.Source.Facts, period, 100.01m);
         var corrections = PurchaseCorrections(scope);
@@ -75,7 +81,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
 
     private static InvoiceLineCogsCorrectionStoreV1 PurchaseCorrections(Scope scope) => new(scope.Db,
         scope.CompanyContext, new Plan(), scope.Audit, scope.AuditWriter, TimeProvider.System,
-        postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+        postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner());
 
     private static async Task<(FinalizedInvoiceLineSourceV1 Facts, AccountingInventoryCostProposalV1 Purchase)> PreparePurchaseCorrection(
         Scope scope, FinalizedInvoiceLineSourceV1 facts, Guid period, decimal exact)

@@ -14,7 +14,7 @@ import { fetchRequestPage } from './poolApi'
 import { REQUEST_STATE, type RequestState, type SalesRequestSummary } from './poolContract'
 import { POOL_SUBJECT_TEXT, POOL_TEXT, REQUEST_STATE_TEXT } from './poolText'
 import { SALES_POOL_ROUTE, quoteCreatePathFor, salesRequestScreenPath, useSalesPoolCapability } from './poolCapabilities'
-import { PoolContinuation, PoolPartyCell, PoolTabs } from './SalesPoolShared'
+import { PoolContinuation, PoolPartyCell, rowParty, PoolTabs } from './SalesPoolShared'
 import { usePoolPages } from './usePoolPages'
 import { formatBusinessDate, formatInstant } from './format'
 import { useShellState } from '../shell/shellContext'
@@ -25,6 +25,7 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { REQUEST_TONE } from './poolView'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = POOL_TEXT.requestList
@@ -140,7 +141,7 @@ function RequestList({ namespace }: { readonly namespace: string | null }) {
       pin: 'start',
       cell: (row) => (canOpen ? <Link className={styles.link} to={salesRequestScreenPath(row.id)}>{row.documentNo}</Link> : row.documentNo),
     },
-    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} /> },
+    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} party={rowParty(row)} /> },
     { key: 'businessDate', header: C.businessDate, cell: (row) => formatBusinessDate(row.businessDate) },
     {
       key: 'state',
@@ -174,6 +175,7 @@ function RequestList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="pool-requests-heading">
       {header}
+      <SalesListExport list="requests" filter={filter} />
       <DataTable
         label={T.caption}
         columns={columns}

@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Certificates;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 
 namespace GoymenERP.Modules.Purchasing.Domain.Requests;
@@ -106,13 +107,14 @@ public sealed class PurchaseRequest
     /// optional <paramref name="source"/> (null = manual) is set here and never moves.
     /// </summary>
     public PurchaseRequestLine AddLine(long expectedVersion, Guid lineId, Guid productId, Guid unitId, Quantity quantity, DateTimeOffset now,
-        PurchaseRequestLineSource? source = null)
+        PurchaseRequestLineSource? source = null, string certificateRequest = MaterialCertificateRequestsV1.NotSpecified)
     {
         RequireVersion(expectedVersion);
         RequireDraft();
         Identity.Require(lineId, nameof(lineId));
         Identity.Require(productId, nameof(productId));
         Identity.Require(unitId, nameof(unitId));
+        PurchaseCertificateRequest.Require(certificateRequest, nameof(certificateRequest));
         if (quantity.IsZero)
         {
             throw new ArgumentOutOfRangeException(nameof(quantity), "Talep miktarı sıfırdan büyük olmalıdır.");
@@ -123,7 +125,7 @@ public sealed class PurchaseRequest
             throw new PurchasingRuleException(PurchasingRuleCodes.DuplicateLineId, "Aynı talep satırı kimliği ikinci kez eklenemez.");
         }
 
-        var line = new PurchaseRequestLine(lineId, productId, unitId, quantity, source);
+        var line = new PurchaseRequestLine(lineId, productId, unitId, quantity, source, certificateRequest);
         lines.Add(line);
         Touch(now);
         return line;
@@ -321,13 +323,15 @@ public sealed record PurchaseRequestDecision(string DecidedBy, DateTimeOffset De
 
 public sealed class PurchaseRequestLine
 {
-    internal PurchaseRequestLine(Guid id, Guid productId, Guid unitId, Quantity quantity, PurchaseRequestLineSource? source)
+    internal PurchaseRequestLine(Guid id, Guid productId, Guid unitId, Quantity quantity, PurchaseRequestLineSource? source,
+        string certificateRequest)
     {
         Id = id;
         ProductId = productId;
         UnitId = unitId;
         Quantity = quantity;
         Source = source;
+        CertificateRequest = certificateRequest;
     }
 
     public Guid Id { get; }
@@ -340,4 +344,7 @@ public sealed class PurchaseRequestLine
 
     /// <summary>A1-2 (plan API-02): where the need came from (an opaque reference into the source module); null = manual.</summary>
     public PurchaseRequestLineSource? Source { get; }
+
+    /// <summary>ALS-D169: the material certificate this line asks for (<see cref="MaterialCertificateRequestsV1"/>), written once with the line.</summary>
+    public string CertificateRequest { get; }
 }

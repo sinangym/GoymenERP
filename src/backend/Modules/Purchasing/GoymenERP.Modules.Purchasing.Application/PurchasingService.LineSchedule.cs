@@ -26,6 +26,7 @@ public sealed partial class PurchasingService
         var permission = bindings.RevisePermission;
         const string commandName = PurchasingCommands.OrderLineScheduleV1;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         // The line is a second path identity: it is part of the replay identity beside the order's.

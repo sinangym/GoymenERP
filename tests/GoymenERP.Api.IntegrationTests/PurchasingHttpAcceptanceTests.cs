@@ -1581,6 +1581,30 @@ public sealed partial class PurchasingHttpAcceptanceTests(GoymenErpApiFactory fa
             return RejectOrder(orderId, request);
         }
 
+        public Func<Guid, Guid, ClassifyPurchaseOrderLineRequest, Task<PurchaseOrderResponse>> ClassifyLine { get; set; } = (_, _, _) => throw new NotSupportedException();
+        public Func<Guid, Guid, DecidePurchaseOrderLineRequest, Task<PurchaseOrderResponse>> DecideLine { get; set; } = (_, _, _) => throw new NotSupportedException();
+        public Func<Guid, Task<PurchaseOrderLineApprovalsView>> LineApprovals { get; set; } = _ => throw new NotSupportedException();
+
+        public Task<PurchaseOrderResponse> ClassifyOrderLineAsync(Guid orderId, Guid lineId, ClassifyPurchaseOrderLineRequest request,
+            PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return ClassifyLine(orderId, lineId, request);
+        }
+
+        public Task<PurchaseOrderResponse> DecideOrderLineAsync(Guid orderId, Guid lineId, DecidePurchaseOrderLineRequest request,
+            PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return DecideLine(orderId, lineId, request);
+        }
+
+        public Task<PurchaseOrderLineApprovalsView> GetOrderLineApprovalsAsync(Guid orderId, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return LineApprovals(orderId);
+        }
+
         public Task<PurchaseOrderResponse> ResubmitOrderAsync(Guid orderId, ResubmitPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
             CancellationToken cancellationToken = default)
         {

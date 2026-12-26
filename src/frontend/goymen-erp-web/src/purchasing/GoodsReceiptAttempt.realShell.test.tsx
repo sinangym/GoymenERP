@@ -146,7 +146,13 @@ function mount(path: string) {
 const detailPath = PURCHASING_ROUTE[PURCHASING_CAPABILITY.orderDetail].replace(':orderId', ORDER)
 const listPath = PURCHASING_ROUTE[PURCHASING_CAPABILITY.orderList]
 
+// AG-045: the goods receipt form is in the order's "İşlemler" tab.
+async function openActionsTab() {
+  await userEvent.click(await screen.findByRole('tab', { name: 'İşlemler' }, { timeout: 5000 }))
+}
+
 async function fillAndSave() {
+  await openActionsTab()
   await screen.findByRole('option', { name: 'Fabrika / D-01 Mal Kabul' }, { timeout: 5000 })
   await userEvent.selectOptions(screen.getByLabelText(T.location), LOCATION)
   await userEvent.type(screen.getByLabelText(T.accepted), '2')
@@ -189,6 +195,7 @@ describe('goods receipt attempt through the real shell (BLG-01, NOT_ENV)', () =>
     expect((screen.getByLabelText(T.label) as HTMLInputElement).value).toBe('SENTETIK-RECEIPT-001')
     expect(server.posts).toHaveLength(1)
 
+    await openActionsTab()
     await userEvent.click(screen.getByRole('button', { name: T.retry }))
     await waitFor(() => expect(server.posts).toHaveLength(2))
     expect(server.posts[1]).toEqual(server.posts[0])

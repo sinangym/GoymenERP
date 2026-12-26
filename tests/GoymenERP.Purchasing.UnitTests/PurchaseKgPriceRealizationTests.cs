@@ -52,7 +52,7 @@ public sealed class PurchaseKgPriceRealizationTests
     }
 
     private sealed record Share(Guid OrderId, Guid OrderLineId, decimal Quantity, decimal AcceptedQuantity, decimal? MeasuredKg,
-        decimal? KgPerPiece, bool UnitIsKilogram = false, bool WithoutKilogramFacts = false);
+        decimal? KgPerPiece, bool UnitIsKilogram = false, bool WithoutKilogramFacts = false, bool Unanswered = false);
 
     private sealed record InvoiceLine(decimal Quantity, decimal Net, params Share[] Shares);
 
@@ -76,7 +76,9 @@ public sealed class PurchaseKgPriceRealizationTests
             invoiceLines[index].Id, Guid.NewGuid(), share.OrderId, share.OrderLineId, 3, Supplier, Account, currency, invoiceLines[index].UnitId,
             share.Quantity, line.Net * share.Quantity / line.Quantity, rate, new(2026, 11, 20), AcceptedQuantity: share.AcceptedQuantity,
             Kilograms: share.WithoutKilogramFacts ? null
-                : new PurchaseInvoiceMatchKilograms(share.UnitIsKilogram, share.MeasuredKg, share.KgPerPiece)))).ToArray();
+                : new PurchaseInvoiceMatchKilograms(share.UnitIsKilogram, share.MeasuredKg, share.KgPerPiece))
+            // ALS-D162: a part of a piece receipt has kilograms only once its pieces were declared equal in weight.
+            { Weight = share.Unanswered ? null : new(PurchaseInvoiceWeightBasis.EqualWeight, null, 1) })).ToArray();
         invoice.Match(1, matches, new(Guid.NewGuid(), 1, 1_000_000m, 1_000_000m), "SENTETIK-eslestiren");
         return invoice;
     }
@@ -109,6 +111,13 @@ public sealed class PurchaseKgPriceRealizationTests
         Assert.Equal(0, PurchaseInvoiceKilograms.Weighed(match)!.Value.CompareTo(PurchaseExactRatio.Of(500.16m)));
         Assert.Equal(PurchasePieceKilograms.InvoicedKilogramShare(1250.4m, 40m, 100m), PurchaseInvoiceKilograms.Weighed(match)!.Value.Round(3));
         Assert.Equal(493.8m, PurchaseInvoiceKilograms.Theoretical(match));
+
+        // ALS-D162: no answer, no ratio. The whole receipt needs none; an approved figure replaces the ratio.
+        Assert.Null(PurchaseInvoiceKilograms.Weighed(match with { Weight = null }));
+        Assert.Equal(1250.4m, PurchaseInvoiceKilograms.Weighed(match with { Weight = null, Quantity = 100m })!.Value.Round(3));
+        Assert.Equal(512.345m, PurchaseInvoiceKilograms.Weighed(match with { Weight = new(PurchaseInvoiceWeightBasis.DocumentedWeight, 512.345m, 1) })!.Value.Round(3));
+        var unanswered = View(Matched(Lira, null, new InvoiceLine(40m, 10000m, PieceShare(order, piece, 40m, 100m, 1250.4m) with { Unanswered = true })));
+        Assert.Equal((null, PurchaseKgPriceUnavailableCodes.WeighedKgUnavailable), (unanswered.Lines[0].KgPrice!.RealKgPrice, unanswered.Lines[0].KgPrice!.RealUnavailable));
     }
 
     [Fact]

@@ -67,7 +67,7 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
             if (reversal.Count == 1)
             {
                 var row = reversal[0];
-                reversed.Add(line with { ReversedOn = row.EconomicDate ?? DateOnly.FromDateTime(row.CreatedAtUtc.UtcDateTime) });
+                reversed.Add(line with { ReversedOn = row.EconomicDate ?? FinanceBusinessDay.DateOf(row.CreatedAtUtc) });
                 continue;
             }
 
@@ -107,6 +107,7 @@ public sealed class FinanceRealizedExchangeDifferenceReportService(
             FinanceRealizedExchangeDifferenceSources.OffsetReceivable => RealizedExchangeDifferenceSourceV1.OffsetReceivable,
             FinanceRealizedExchangeDifferenceSources.OffsetPayable => RealizedExchangeDifferenceSourceV1.OffsetPayable,
             FinanceRealizedExchangeDifferenceSources.EndorsementAllocation => RealizedExchangeDifferenceSourceV1.Endorsement,
+            FinanceRealizedExchangeDifferenceSources.CompanyCardPayable => RealizedExchangeDifferenceSourceV1.CompanyCardPayable,
             _ => null,
         };
         FxDifferenceEffect? effect = row.Effect switch

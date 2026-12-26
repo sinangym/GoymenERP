@@ -73,8 +73,23 @@ public sealed class InventoryStockCountCommandService : IInventoryStockCountComm
         ArgumentNullException.ThrowIfNull(request);
         const string permission = InventoryPermissionManifestV1.StockCountApprove;
         var authorized = await AuthorizeAsync(permission, transport, cancellationToken);
-        return await PassThroughAsync(() => writer.DecideStockCountAsync(countId, request, authorized.Metadata,
-            token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken));
+        try
+        {
+            return await PassThroughAsync(() => writer.DecideStockCountAsync(countId, request, authorized.Metadata,
+                token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken));
+        }
+        catch (InventoryStockCountException exception) when (exception.UnpricedLabels is not null)
+        {
+            // The refusal itself is the approver's; the codes of other labels need the label read as well.
+            var read = await authority.RevalidatePermissionScopeAsync(
+                ErpPermissions.InventoryLabelsRead, authorized.Scope.CompanyId, cancellationToken);
+            if (read.IsGranted && read.IsCompanyWide && Matches(authorized.Scope))
+            {
+                throw;
+            }
+
+            throw new InventoryStockCountException(exception.Status, exception.Code, exception);
+        }
     }
 
     private async Task<AuthorizedCommand> AuthorizeAsync(

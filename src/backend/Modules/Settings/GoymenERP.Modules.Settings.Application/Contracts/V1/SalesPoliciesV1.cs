@@ -210,4 +210,56 @@ public interface ISettingsSalesPolicyAdministrationV1
 
     Task<SalesPolicyCommandResultV1> RecordApprovalThresholdAsync(Guid currencyId, RecordSalesApprovalThresholdRequestV1 request,
         SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>Peşin müşteri kuralı (22 Aralık 2026): the cash shipment weighbridge difference cap's versions (TL).</summary>
+    Task<CashShipmentWeighingDifferenceCapViewV1> GetCashShipmentWeighingDifferenceCapAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records a new cap version (one person, as the approval threshold; under
+    /// <see cref="SettingsSalesPolicyPermissionManifestV1.ApprovalThresholdManage"/>, the proje 22 December decision).
+    /// </summary>
+    Task<SalesPolicyCommandResultV1> RecordCashShipmentWeighingDifferenceCapAsync(
+        RecordCashShipmentWeighingDifferenceCapRequestV1 request, SettingsCommandMetadataV1 metadata,
+        CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// Peşin müşteri kuralı: the policy key and command of the cash
+/// shipment weighbridge difference cap. The cap is TL, per company, applied to the shipment total including VAT; the decided
+/// starting value is 10.000 TL, which the authorized person records as the first version (no record answers version 0,
+/// which is not permissive).
+/// </summary>
+public static class CashShipmentWeighingDifferenceCapV1
+{
+    public const string PolicyKey = "sales.cash-shipment-weighing-difference-cap";
+    public const string RecordCommand = "settings.cash-shipment-weighing-difference-cap.record.v1";
+    public const string RecordedEvent = "settings.cash-shipment-weighing-difference-cap.recorded.v1";
+}
+
+/// <summary>
+/// A new cap version: an exact amount &gt; 0 in TL as lossless text (no leading zero, scale within the TL money profile), a
+/// mandatory reason and, optionally, the decision it follows. <c>ExpectedVersion</c> is the latest stored version ("0" when
+/// none).
+/// </summary>
+public sealed record RecordCashShipmentWeighingDifferenceCapRequestV1(
+    string? ExpectedVersion,
+    string? Amount,
+    string? Reason,
+    string? DecisionReference = null);
+
+public sealed record CashShipmentWeighingDifferenceCapVersionViewV1(
+    string Version,
+    string Amount,
+    string SourceKind,
+    string? DecisionReference,
+    string RecordedBy,
+    DateTimeOffset RecordedAtUtc,
+    string Reason);
+
+/// <summary>The company's cap versions, newest last; <c>Version</c> is the latest ("0" when none, which is not permissive).</summary>
+public sealed record CashShipmentWeighingDifferenceCapViewV1(
+    Guid CompanyId,
+    Guid CurrencyId,
+    string Version,
+    IReadOnlyList<CashShipmentWeighingDifferenceCapVersionViewV1> Versions);

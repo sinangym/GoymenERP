@@ -19,6 +19,7 @@ import {
   givenMovementBody,
 } from './givenInstrumentFixtures'
 import { MESSAGE, REGISTER_EMPTY, REGISTER_TITLE, REGISTER_UNAVAILABLE } from './givenInstrumentText'
+import { PURPOSE_FIELD, PURPOSE_LABEL } from './outgoingPaymentPurposeText'
 import { AMOUNT_REDACTED } from './financeText'
 import { NO_REPLY, bankPage, body, found, recordingPort, renderFinance, succeeded } from './testHarness'
 
@@ -176,6 +177,7 @@ describe('GivenInstrumentIssueForm', () => {
     fireEvent.change(screen.getByLabelText('Vade tarihi'), { target: { value: '2026-11-30' } })
     fireEvent.change(screen.getByLabelText('Veriliş tarihi'), { target: { value: '2026-10-01' } })
     fireEvent.change(screen.getByLabelText('Nominal tutar'), { target: { value: '1500,50' } })
+    fireEvent.change(screen.getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
 
     await waitFor(() => expect(commands).toHaveLength(1))
@@ -183,7 +185,7 @@ describe('GivenInstrumentIssueForm', () => {
     expect(commands[0].request).toEqual({
       kind: 'Cheque', partyId: GIVEN_PARTY, companyAccountId: GIVEN_ACCOUNT, bankAccountId: GIVEN_BANK,
       serialNumber: 'SENTETIK-VCEK-9', dueOn: '2026-11-30', issuedOn: '2026-10-01',
-      money: { amount: '1500.50', currencyId: GIVEN_CURRENCY }, description: null,
+      money: { amount: '1500.50', currencyId: GIVEN_CURRENCY }, description: null, purpose: 'SupplierPayment',
     })
     await commands[0].resolve(succeeded(givenBody({ serialNumber: 'SENTETIK-VCEK-9',
       amount: { disclosure: 'Visible', money: { amount: '1500.50', currencyId: GIVEN_CURRENCY } } })))
@@ -205,9 +207,10 @@ describe('GivenInstrumentIssueForm', () => {
     fireEvent.change(screen.getByLabelText('Vade tarihi'), { target: { value: '2026-12-15' } })
     fireEvent.change(screen.getByLabelText('Veriliş tarihi'), { target: { value: '2026-10-01' } })
     fireEvent.change(screen.getByLabelText('Nominal tutar'), { target: { value: '250' } })
+    fireEvent.change(screen.getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierAdvance' } })
     fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
     await waitFor(() => expect(commands).toHaveLength(1))
-    expect(commands[0].request).toMatchObject({ kind: 'PromissoryNote', money: { amount: '250' } })
+    expect(commands[0].request).toMatchObject({ kind: 'PromissoryNote', money: { amount: '250' }, purpose: 'SupplierAdvance' })
     await commands[0].resolve(body({
       outcome: 'ValidationFailed', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK-1',
       issues: [{ field: 'companyAccountId', code: 'given_instrument_payee_not_supplier' }],
@@ -216,5 +219,66 @@ describe('GivenInstrumentIssueForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
     await waitFor(() => expect(commands).toHaveLength(2))
     expect(commands[1].key).not.toBe(commands[0].key)
+  })
+
+  // FNS-D166: the outgoing payment purpose is required, never preselected, and refused in the user's words.
+  async function fillAllButPurpose() {
+    fireEvent.change(await screen.findByLabelText('Seri / belge no'), { target: { value: 'SENTETIK-VCEK-7' } })
+    await waitFor(() => expect((screen.getByLabelText('Banka hesabı (ödenecek hesap)') as HTMLSelectElement).disabled)
+      .toBe(false))
+    fireEvent.change(screen.getByLabelText('Banka hesabı (ödenecek hesap)'), { target: { value: GIVEN_BANK } })
+    fireEvent.change(screen.getByLabelText('Vade tarihi'), { target: { value: '2026-11-30' } })
+    fireEvent.change(screen.getByLabelText('Veriliş tarihi'), { target: { value: '2026-10-01' } })
+    fireEvent.change(screen.getByLabelText('Nominal tutar'), { target: { value: '100' } })
+  }
+
+  it('offers the three purposes with none preselected and sends nothing until one is chosen', async () => {
+    const { port, commands } = recordingPort((method, scope) =>
+      method === 'listBankAccounts' ? found(bankPage(scope.companyId)) : NO_REPLY)
+    renderFinance(<GivenInstrumentIssueForm party={{ partyId: GIVEN_PARTY, companyAccountId: GIVEN_ACCOUNT }} />,
+      { port, router: true })
+    await fillAllButPurpose()
+    const select = screen.getByLabelText(PURPOSE_FIELD.label) as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      PURPOSE_FIELD.placeholder, PURPOSE_LABEL.SupplierPayment, PURPOSE_LABEL.SupplierAdvance,
+      PURPOSE_LABEL.CustomerAdvanceRefund,
+    ])
+    expect([PURPOSE_LABEL.SupplierPayment, PURPOSE_LABEL.SupplierAdvance, PURPOSE_LABEL.CustomerAdvanceRefund])
+      .toEqual(['Fatura ödemesi', 'Tedarikçiye avans', 'Müşteri avans iadesi'])
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
+    const error = await screen.findByText('Ödemenin amacını seçin.')
+    expect(error.id).toBe('given-purpose-error')
+    expect(select.getAttribute('aria-invalid')).toBe('true')
+    expect(select.getAttribute('aria-describedby')).toBe('given-purpose-error')
+    expect(commands).toHaveLength(0)
+
+    fireEvent.change(select, { target: { value: 'CustomerAdvanceRefund' } })
+    expect(screen.queryByText('Ödemenin amacını seçin.')).toBeNull()
+    expect(select.getAttribute('aria-invalid')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    expect(commands[0].request).toMatchObject({ serialNumber: 'SENTETIK-VCEK-7', purpose: 'CustomerAdvanceRefund' })
+  })
+
+  it.each([
+    ['finance_outgoing_purpose_required', 'İşlem reddedildi: Ödemenin amacını seçin.'],
+    ['finance_outgoing_purpose_invalid', 'İşlem reddedildi: Seçilen ödeme amacı geçerli değil.'],
+  ])('a 422 refusal %s of the purpose is shown in the user\'s words', async (code, text) => {
+    const { port, commands } = recordingPort((method, scope) =>
+      method === 'listBankAccounts' ? found(bankPage(scope.companyId)) : NO_REPLY)
+    renderFinance(<GivenInstrumentIssueForm party={{ partyId: GIVEN_PARTY, companyAccountId: GIVEN_ACCOUNT }} />,
+      { port, router: true })
+    await fillAllButPurpose()
+    fireEvent.change(screen.getByLabelText(PURPOSE_FIELD.label), { target: { value: 'SupplierPayment' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tedarikçiye ver' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    await commands[0].resolve(body({
+      outcome: 'ValidationFailed', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK-1',
+      issues: [{ field: 'purpose', code }],
+    }))
+    await screen.findByText(text)
+    expect(screen.queryByText(code, { exact: false })).toBeNull()
   })
 })

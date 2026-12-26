@@ -19,20 +19,20 @@ public sealed class VersionFenceTests
 
     private static Kilograms Kg(decimal value) => new(value);
 
-    private static ProductionPlan DraftPlan() =>
-        new(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting, [new PlannedInput(MasterRoll, Kg(10_000m))]);
+    private static ProductionPlan DraftPlan(ManufacturingProcess process = ManufacturingProcess.Slitting) =>
+        new(Guid.NewGuid(), Company, WorkCenter, process, [new PlannedInput(MasterRoll, Kg(10_000m))]);
 
     private static ProductionOrder Order()
     {
         var plan = DraftPlan();
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch);
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 
     [Fact]
     public void A_plan_approval_names_the_version_it_read()
     {
-        var plan = DraftPlan();
+        var plan = DraftPlan(ManufacturingProcess.ColdRolling);
         Assert.Equal(1, plan.Version);
 
         var stale = Assert.Throws<ManufacturingVersionConflictException>(

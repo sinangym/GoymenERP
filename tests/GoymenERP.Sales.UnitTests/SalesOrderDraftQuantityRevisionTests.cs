@@ -195,6 +195,80 @@ public sealed class SalesOrderDraftQuantityRevisionTests
             [Input(gapLine.Id, "2.5"), Input(gapSecond.Id, "4")], Reviser, "kademe boşluğu", T0.AddHours(4))));
     }
 
+    /// <summary>
+    /// SAT-D553: one measure for every path that sets a quantity. A partly delivered line's remainder change
+    /// cannot carry a discount- and floor-approved line beyond its approved quantity (the approved quantity stays in force); the
+    /// quantity revision takes the increase, drops both approvals and asks them again; a decrease keeps them.
+    /// </summary>
+    [Fact]
+    public void SAT_D553_no_quantity_path_raises_a_line_beyond_its_exception_approvals()
+    {
+        var draft = PricedApprovedDraft(out var line, out var second);
+        var floor = new RemainderFloor(1m, 1m, 1m);
+        var version = draft.Version;
+        Assert.Equal(SalesRuleCodes.RemainderExceedsExceptionScope, CodeOf(() => draft.RequestRemainderChange(version, line.Id,
+            RemainderChangeKind.Revise, "1.9", 1.9m, "SENTETIK artış", floor, Reviser, T0.AddHours(4))));
+        Assert.Equal((version, "1.25", true, true), (draft.Version, line.QuantityText, line.Commercial.DiscountCheck!.IsApproved,
+            line.Commercial.FloorException!.IsApproved));
+
+        // Down: allowed, both approvals stay.
+        var down = draft.RequestRemainderChange(version, line.Id, RemainderChangeKind.Revise, "1.1", 1.1m, "SENTETIK azalış", floor, Reviser, T0.AddHours(4));
+        draft.ApproveRemainderChange(draft.Version, down.Request.ChangeNo, floor, "synthetic-approver", T0.AddHours(5));
+        Assert.Equal(("1.1", true, true), (line.QuantityText, line.Commercial.DiscountCheck!.IsApproved, line.Commercial.FloorException!.IsApproved));
+
+        // A line without an exception is raised by a remainder change as before.
+        var free = draft.RequestRemainderChange(draft.Version, second.Id, RemainderChangeKind.Revise, "9", 9m, "SENTETIK artış", floor, Reviser, T0.AddHours(6));
+        draft.ApproveRemainderChange(draft.Version, free.Request.ChangeNo, floor, "synthetic-approver", T0.AddHours(7));
+        Assert.Equal("9", second.QuantityText);
+
+        // The increase goes through the quantity revision: Rev. n stays archived with its approval, both approvals are asked again.
+        var archived = draft.ReviseQuantities(draft.Version, [Input(line.Id, "1.9"), Input(second.Id, "9")], Reviser, "SENTETIK artış", T0.AddHours(8))!;
+        Assert.Equal((false, false), (line.Commercial.DiscountCheck!.IsApproved, line.Commercial.FloorException!.IsApproved));
+        var before = archived.Lines.Single(item => item.LineId == line.Id);
+        Assert.Equal(("1.1", true, true), (before.QuantityText, before.Commercial.DiscountCheck!.IsApproved, before.Commercial.FloorException!.IsApproved));
+        Assert.Equal(SalesRuleCodes.PriceFloorExceptionPending, CodeOf(() => draft.Submit(draft.Version, Reviser, T0.AddHours(9))));
+        draft.ApprovePriceFloorExceptions(draft.Version, [new(line.Id, "SENTETIK 1.9 için")], "synthetic-checker", T0.AddHours(9));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, Reviser, T0.AddHours(9))));
+        draft.ApproveDiscountExceptions(draft.Version, [new(line.Id, "SENTETIK 1.9 için")], "synthetic-checker", T0.AddHours(9));
+        draft.Submit(draft.Version, Reviser, T0.AddHours(10));
+    }
+
+    /// <summary>SAT-D553: a remainder increase recorded before the rule is refused when it is approved, not only when it is asked.</summary>
+    [Fact]
+    public void SAT_D553_a_remainder_increase_recorded_before_the_rule_is_refused_at_its_approval()
+    {
+        var draft = PricedApprovedDraft(out var line, out _);
+        var floor = new RemainderFloor(1m, 1m, 1m);
+        draft.RestoreRemainderChange(new RemainderChangeFacts(new RemainderChangeRequest(1, draft.Revision, line.Id, line.LineNo,
+            RemainderChangeKind.Revise, "1.25", 1.9m, "1.9", "SENTETIK eski artış", Reviser, T0.AddHours(4), floor), null));
+
+        Assert.Equal(SalesRuleCodes.RemainderExceedsExceptionScope,
+            CodeOf(() => draft.ApproveRemainderChange(draft.Version, 1, floor, "synthetic-approver", T0.AddHours(5))));
+        Assert.Equal(("1.25", true, true), (line.QuantityText, line.Commercial.DiscountCheck!.IsApproved, line.Commercial.FloorException!.IsApproved));
+    }
+
+    /// <summary>SAT-D553: with two below-floor lines, raising one asks only that one again — the order is never locked.</summary>
+    [Fact]
+    public void SAT_D553_a_floor_approval_names_only_the_lines_still_waiting()
+    {
+        var draft = SalesOrderDraft.Create(Guid.NewGuid(), Company, "SO-2026-000001", Header(), Money(), T0);
+        var reference = new PriceReferenceSnapshot(Guid.NewGuid(), "SENTETIK", 1, Day, null, "TRY", KgUnit, "100", "95", "ExcludingVat", "1", "2");
+        var fields = new CommercialDraftFields("90", KgUnit, null, reference);
+        var kept = draft.AddLine(draft.Version, KgLine(Guid.NewGuid(), "1.25"), T0);
+        var other = KgLine(Guid.NewGuid(), "1.25") with { RequestedDeliverySlices = [] };
+        var raised = draft.AddLine(draft.Version, other, T0);
+        draft.ReviseCommercial(draft.Version, [new(kept.Id, fields), new(raised.Id, fields)], Reviser, T0.AddHours(1));
+        draft.ApprovePriceFloorExceptions(draft.Version, [new(kept.Id, "SENTETIK"), new(raised.Id, "SENTETIK")], "synthetic-checker", T0.AddHours(2));
+        draft.ReviseQuantities(draft.Version, [Input(kept.Id, "1.25"), Input(raised.Id, "1.9")], Reviser, "SENTETIK artış", T0.AddHours(3));
+        Assert.Equal((true, false), (kept.Commercial.FloorException!.IsApproved, raised.Commercial.FloorException!.IsApproved));
+        Assert.Equal(SalesRuleCodes.PriceFloorExceptionLinesMismatch, CodeOf(() => draft.ApprovePriceFloorExceptions(draft.Version,
+            [new(kept.Id, "SENTETIK"), new(raised.Id, "SENTETIK")], "synthetic-checker", T0.AddHours(4))));
+        draft.ApprovePriceFloorExceptions(draft.Version, [new(raised.Id, "SENTETIK")], "synthetic-checker", T0.AddHours(4));
+        Assert.True(raised.Commercial.FloorException!.IsApproved);
+        Assert.Equal(SalesRuleCodes.RevisionNoChange, CodeOf(() => draft.ApprovePriceFloorExceptions(draft.Version,
+            [new(raised.Id, "SENTETIK")], "synthetic-checker", T0.AddHours(5))));
+    }
+
     private static string CodeOf(Action action) => Assert.Throws<SalesRuleException>(action).Code;
 
     private static LineQuantityInput Input(Guid lineId, string text) =>

@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Invoices;
 using System.Text.Json.Serialization;
 
@@ -51,7 +52,8 @@ public sealed record SalesOfficialInvoiceCancellationResultV1(SalesOfficialInvoi
 public sealed record SalesOfficialCancellationAdmissionV1(Guid AdmissionId, Guid InvoiceId, string InvoiceVersion,
     Guid PartyId, Guid CompanyAccountId, Guid CurrencyId, decimal? ExchangeRate,
     IReadOnlyList<SalesFinanceInstalmentV1> Instalments, bool WasAdmitted, string OfficialInvoiceNo, string Ettn,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? DocumentDate = null);
 
 public sealed record SalesOfficialCancellationTargetV1(Guid CompanyId, Guid InvoiceId, SalesOfficialInvoiceKindV1 Kind,
     long Version, string OfficialInvoiceNo, string Ettn, SalesOfficialCancellationAdmissionV1 Admission);
@@ -86,7 +88,7 @@ public sealed record SalesOfficialCancellationCandidatesV1(IReadOnlyList<SalesOf
 public interface ISalesOfficialInvoiceCancellationStoreV1
 {
     Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 kind, Guid? after,
-        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
+        RecordVisibilityV1 visibility, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesOfficialInvoiceCancellationResultV1?> FindReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
         string commandName, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default);
     Task<SalesOfficialCancellationTargetV1?> ReadTargetAsync(SalesOfficialInvoiceKindV1 kind, Guid invoiceId,

@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Certificates;
 using GoymenERP.Modules.Sales.Domain.Quantities;
 
 namespace GoymenERP.Modules.Sales.Domain.Drafts;
@@ -21,7 +22,8 @@ public sealed class SalesOrderDraftLine
 
     public SalesOrderDraftLine(Guid id, int lineNo, ProductSnapshot product, UnitProfileSnapshot orderUnit,
         Quantity quantity, string quantityText, DateOnly? requestedDeliveryDate, string? note,
-        CommercialDraftFields commercial, IReadOnlyList<DeliverySlice> slices, SalesLineTaxSnapshot? tax = null, string? itemType = null)
+        CommercialDraftFields commercial, IReadOnlyList<DeliverySlice> slices, SalesLineTaxSnapshot? tax = null, string? itemType = null,
+        string? certificateRequest = null)
     {
         Id = Identity.Require(id, nameof(id));
         LineNo = lineNo >= 1 ? lineNo : throw new ArgumentOutOfRangeException(nameof(lineNo));
@@ -41,6 +43,12 @@ public sealed class SalesOrderDraftLine
         Commercial = commercial ?? throw new ArgumentNullException(nameof(commercial));
         Tax = tax;
         ItemType = itemType;
+        // SAT-D556: a line stored before the field (or added without a choice) reads "Belirtilmedi"; an unknown code is an invariant error.
+        CertificateRequest = certificateRequest ?? MaterialCertificateRequestsV1.NotSpecified;
+        if (!MaterialCertificateRequestsV1.IsKnown(CertificateRequest))
+        {
+            throw new SalesRuleException(SalesRuleCodes.InternalInvariant, "Satırın sertifika talebi tanınmıyor (iç değişmez).");
+        }
         ArgumentNullException.ThrowIfNull(slices);
         this.slices = [.. slices];
         var planned = this.slices.Aggregate(Quantity.Zero(quantity.Unit), (sum, slice) => sum.Add(slice.Quantity));
@@ -77,6 +85,18 @@ public sealed class SalesOrderDraftLine
     public string? Note { get; }
 
     public CommercialDraftFields Commercial { get; private set; }
+
+    /// <summary>
+    /// SAT-D556: which material certificate the line asks for (<see cref="MaterialCertificateRequestsV1"/>): taken from the
+    /// quote line, chosen on an order without a quote, changed only by a revision with its reason (the archived revision keeps the
+    /// old value). It never blocks a shipment; the dispatch shows it read-only.
+    /// </summary>
+    public string CertificateRequest { get; private set; }
+
+    internal void ReplaceCertificateRequest(string certificateRequest) =>
+        CertificateRequest = MaterialCertificateRequestsV1.IsKnown(certificateRequest)
+            ? certificateRequest
+            : throw new SalesRuleException(SalesRuleCodes.InternalInvariant, "Satırın sertifika talebi tanınmıyor (iç değişmez).");
 
     /// <summary>
     /// MOD-03 → Sales (SAT-D93/D139/D140): the line's tax as the Settings line tax port resolved it (or the salesperson changed it

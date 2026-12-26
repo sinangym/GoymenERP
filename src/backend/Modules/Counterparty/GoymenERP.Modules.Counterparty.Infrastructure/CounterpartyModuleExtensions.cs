@@ -118,6 +118,13 @@ public static class CounterpartyModuleExtensions
         services.AddScoped<CounterpartyCommandService>();
         services.AddScoped<ICounterpartyCommandService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
+        // KIM-D112: the document owners' approval calls this in-process port; it opens no route.
+        services.AddScoped<ICounterpartyDocumentRoleWriterV1>(provider =>
+            provider.GetRequiredService<CounterpartyCommandService>());
+        // KIM-D63: read-only completeness port for the document and payment owners.
+        services.AddScoped<ICounterpartyCompletenessReadPortV1, CounterpartyCompletenessReader>();
+        services.AddScoped<ICounterpartyDraftActivationServiceV1>(provider =>
+            provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyContactInformationService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyTaxIdentityService>(provider =>
@@ -128,6 +135,8 @@ public static class CounterpartyModuleExtensions
         services.AddScoped<ICounterpartyGroupCompanyLinkService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyGroupCompanyLinkReadPortV1, CounterpartyGroupCompanyLinkReadPortV1>();
+        // YOL-D143 (WP14): every party account of the company with its party's code and names, for the party balance list.
+        services.AddScoped<ICounterpartyCompanyAccountDirectoryReadPortV1, CounterpartyCompanyAccountDirectoryReadPortV1>();
         services.AddScoped<ICounterpartyLegalNameService>(provider =>
             provider.GetRequiredService<CounterpartyCommandService>());
         services.AddScoped<ICounterpartyPartyMergeService>(provider =>

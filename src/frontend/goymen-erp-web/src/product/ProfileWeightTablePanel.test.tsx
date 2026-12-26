@@ -291,6 +291,24 @@ describe('company kg/m table panel (URN-D13…D16)', () => {
     expect(sent.filter((request) => request.method === 'POST')).toHaveLength(0)
   })
 
+  it.each([
+    ['FlatBar', { widthMm: 40, wallThicknessMm: 5 }],
+    ['SquareBar', { widthMm: 20 }],
+    ['EqualAngle', { widthMm: 50, wallThicknessMm: 5 }],
+    ['UnequalAngle', { widthMm: 100, heightMm: 50, wallThicknessMm: 6 }],
+    ['Rebar', { outerDiameterMm: 12 }],
+  ])('decodes a %s row with exactly its own measures', (sectionKind, measures) => {
+    const row = {
+      sectionKind, widthMm: null, heightMm: null, outerDiameterMm: null, wallThicknessMm: null, kgPerMetre: 1.57,
+      profileSeries: null, profileSize: null, ...measures,
+    }
+    expect(decodeProfileWeightTable(table({ rows: [row] }), COMPANY)?.rows).toEqual([row])
+    for (const measure of ['widthMm', 'heightMm', 'outerDiameterMm', 'wallThicknessMm'] as const) {
+      const changed = { ...row, [measure]: row[measure] === null ? 3 : null }
+      expect(decodeProfileWeightTable(table({ rows: [changed] }), COMPANY)).toBeNull()
+    }
+  })
+
   it('decodes only the declared table shape', () => {
     expect(decodeProfileWeightTable(EMPTY, COMPANY)).toEqual({ version: '0', imported: null, rows: [] })
     expect(decodeProfileWeightTable(table(), COMPANY)?.rows).toHaveLength(2)

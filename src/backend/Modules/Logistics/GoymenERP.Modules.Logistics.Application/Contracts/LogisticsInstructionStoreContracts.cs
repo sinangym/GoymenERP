@@ -50,13 +50,17 @@ public static class LogisticsCommands
     /// <summary>F-020: cancel an instruction with no recorded shipment (one version step, no share).</summary>
     public const string CancelInstructionV1 = "logistics.loading-instruction.cancel.v1";
 
+    /// <summary>SAT-D539: close the unshipped remainder of a partly shipped instruction (one version step, no share).</summary>
+    public const string CloseRemainderV1 = "logistics.loading-instruction.close-remainder.v1";
+
     /// <summary>LOJ-D17: the unload weighing of a cancelled instruction (one version step, no share, no stock movement).</summary>
     public const string RecordUnloadWeighingV1 = "logistics.loading-instruction.record-unload-weighing.v1";
 
     public static bool IsMutation(string commandName) =>
         commandName is IssueV1 or RecordLoadV1 or RecordShipmentV1 or RecordDeliveryV1 or RecordWeighingV1 or CorrectWeighingV1 or CreateDispatchNoteV1
-            or ApproveDispatchNoteV1 or CancelDispatchNoteV1 or SetEDispatchNumberV1 or CancelInstructionV1 or RecordUnloadWeighingV1
-            or LogisticsSubcontractDeliveryV1.ShipCommand;
+            or ApproveDispatchNoteV1 or CancelDispatchNoteV1 or SetEDispatchNumberV1 or CancelInstructionV1 or CloseRemainderV1 or RecordUnloadWeighingV1
+            or LogisticsSubcontractDeliveryV1.ShipCommand or LogisticsShipmentCancellationV1.RequestCommand
+            or LogisticsShipmentCancellationV1.ApproveCommand or LogisticsShipmentCancellationV1.RejectCommand;
 
     public static bool IsKnown(string commandName) => commandName == CreateV1 || IsMutation(commandName)
         || commandName is LogisticsPlanExcessV1.ProposeCommand or LogisticsPlanExcessV1.ApproveCommand or LogisticsPlanExcessV1.ReserveCommand;
@@ -130,7 +134,8 @@ public sealed record LogisticsOrderLineAggregateLoadLimit(
     string SourceOwner,
     string SourceId,
     string SourceVersion,
-    DateOnly EffectiveOn);
+    DateOnly EffectiveOn,
+    decimal? WeighingBlockPercent = null);
 
 /// <summary>ADR-011 §7: a terminal refusal recorded under the attempt key (stale version, cap, block, state), answered again on the same key.</summary>
 public sealed record LogisticsTerminalRefusal(int Status, string Code, IReadOnlyList<LogisticsFieldError> Errors, string? Detail = null);
@@ -160,6 +165,13 @@ public sealed record LogisticsMutationAudit(string EventType, string Operation, 
 /// </summary>
 public interface ILogisticsInstructionStore
 {
+    /// <summary>
+    /// S29: the definitely shipped total of the company's instruction lines linked to each of <paramref name="requestIds"/> (a request
+    /// nothing is linked to answers 0); null when the store cannot answer (the caller then treats every request as open).
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>?> ReadRequestLinkedShippedAsync(IReadOnlyCollection<Guid> requestIds,
+        CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyDictionary<Guid, decimal>?>(null);
+
     /// <summary>Stores a new instruction the caller built (Draft, ≥1 line), or answers the same attempt again.</summary>
     Task<LogisticsStoreResult> StoreInstructionAsync(LogisticsWriteEnvelope envelope, string requestHash, DateOnly effectiveOn,
         Func<LoadingInstruction> build, CancellationToken cancellationToken = default,
@@ -273,4 +285,12 @@ public static class LogisticsRequestHash
 
     private static string Hash(string canonical) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+}
+
+/// <summary>SAT-D542: the actors who entered the kilograms a definite shipment of one line carries.</summary>
+public interface ILogisticsWeightEntryActorReadStoreV1
+{
+    /// <summary>Loads of the line, vehicle weighings and their corrections; null when any of them has no readable actor.</summary>
+    Task<IReadOnlyList<string>?> ReadWeightEnteredByAsync(Guid instructionId, Guid lineId,
+        CancellationToken cancellationToken = default);
 }

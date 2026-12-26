@@ -32,7 +32,7 @@ internal sealed class AccountingWorld
 
     public Guid Company { get; } = Guid.NewGuid();
     public Guid OtherCompany { get; } = Guid.NewGuid();
-    public Guid Currency { get; } = Guid.NewGuid();
+    public Guid Currency { get; } = GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira;
     public Guid SourceId { get; } = Guid.NewGuid();
     public AccountRef DebitAccount { get; }
     public AccountRef CreditAccount { get; }

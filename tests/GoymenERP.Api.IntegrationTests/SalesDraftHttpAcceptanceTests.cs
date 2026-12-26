@@ -549,6 +549,18 @@ public sealed partial class SalesDraftHttpAcceptanceTests(GoymenErpApiFactory fa
             return Progress(draftId);
         }
 
+        /// <summary>H-8: what the stub answers the shipment-status read with; the draft ids asked reach <see cref="ShipmentStatusReads"/>.</summary>
+        public Func<Guid, Task<SalesOrderDraftShipmentStatusResponse>> ShipmentStatus { get; set; } =
+            _ => throw new SalesDraftServiceException(404, "not_found");
+
+        public List<Guid> ShipmentStatusReads { get; } = [];
+
+        public Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId, CancellationToken cancellationToken = default)
+        {
+            ShipmentStatusReads.Add(draftId);
+            return ShipmentStatus(draftId);
+        }
+
         /// <summary>DEC-SAL-005: what the stub answers the loading-progress read with.</summary>
         public Func<Guid, Task<SalesOrderDraftLoadingProgressResponse>> LoadingProgress { get; set; } =
             _ => throw new SalesDraftServiceException(404, "not_found");
@@ -710,6 +722,22 @@ public sealed partial class SalesDraftHttpAcceptanceTests(GoymenErpApiFactory fa
 
         public Task<SalesOrderDraftUserClosureResponse> GetDraftUserClosureAsync(Guid draftId, CancellationToken cancellationToken = default) =>
             UserClosure(draftId);
+
+        // SAT-D538: the conversion to cash, recorded like the user closure's.
+        public Func<Guid, SalesDraftCashConversionRequest, Task<SalesOrderDraftResponse>> ConvertToCash { get; set; } = (_, _) =>
+            throw new SalesDraftServiceException(503, "service_unavailable");
+
+        public List<(Guid DraftId, SalesDraftCashConversionRequest Request, string Key)> CashConversionCalls { get; } = [];
+
+        public Task<SalesOrderDraftResponse> ConvertDraftToCashAsync(Guid draftId, SalesDraftCashConversionRequest request,
+            SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
+        {
+            CashConversionCalls.Add((draftId, request, metadata.IdempotencyKey));
+            return ConvertToCash(draftId, request);
+        }
+
+        public Task<SalesOrderDraftCashConversionResponse> GetDraftCashConversionAsync(Guid draftId,
+            CancellationToken cancellationToken = default) => Task.FromResult(new SalesOrderDraftCashConversionResponse(null));
 
         // SAT-D30: the over-delivery approval command, recorded like the force-close's.
         public Func<Guid, SalesDraftOverDeliveryApprovalRequest, Task<SalesOrderDraftResponse>> OverDeliveryApproval { get; set; } =

@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Purchasing.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -15,9 +16,11 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var receipt = await InvoiceRateReceiptAsync(run);
         var invoice = await StoreRateInvoiceAsync(run, receipt, 4m, 35m, finalize: false);
         await using var scope = run.Store(CompanyA);
-        var finance = new InvoiceWorkflowFinanceProbe(async _ =>
+        var finance = new InvoiceWorkflowFinanceProbe(async request =>
         {
             Assert.Null(scope.Context.Database.CurrentTransaction);
+            // Finance compares these with the opening cutoff: the date and the number printed on the supplier's document.
+            Assert.Equal(((DateOnly?)invoice.Source.InvoiceDate, invoice.Source.OfficialNumber), (request.DocumentDate, request.SourceDocumentNo));
             // A separate SQL connection sees the committed source before the Finance boundary is crossed.
             Assert.Equal(1, await run.ScalarAsync<int>(
                 "SELECT COUNT(*) FROM purchasing.IncomingInvoiceRevisions WHERE InvoiceId=@id AND Status=3", ("@id", invoice.Id)));
@@ -47,6 +50,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var pending = await service.FinalizeAsync(invoice.Id, new("2"), metadata);
         Assert.Equal(PurchaseIncomingInvoiceStatus.FinancePending, pending.Invoice.Status);
         Assert.Equal("unavailable", pending.FinanceOutcome);
+        // YOL-D259: it is on the list of waiting invoices until Finance takes it, and only for its own company.
+        Assert.Equal([(invoice.Id, "FinancePending")], await WaitingAsync(CompanyA));
+        Assert.Empty(await WaitingAsync(CompanyB));
         Assert.Equal(0, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM purchasing.IncomingInvoiceRevisions WHERE InvoiceId=@id AND Status=4", ("@id", invoice.Id)));
         finance.Available = true;
@@ -54,9 +60,28 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.Equal(PurchaseIncomingInvoiceStatus.FinanceAccepted, accepted.Invoice.Status);
         Assert.Equal(pending.Invoice.AdmissionId, accepted.Invoice.AdmissionId);
         Assert.Equal(2, finance.Calls);
+        Assert.Empty(await WaitingAsync(CompanyA));
+        // The same request again is the same answer: Finance is not asked twice and no second record is written.
+        Assert.True((await service.RetryFinanceAsync(invoice.Id, new("3"), metadata with { IdempotencyKey = "SENTETIK-workflow-retry" })).IsReplay);
+        Assert.Equal((2, 1), (finance.Calls, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM purchasing.IncomingInvoiceRevisions WHERE InvoiceId=@id AND Status=4", ("@id", invoice.Id))));
+
+        async Task<IEnumerable<(Guid Id, string Status)>> WaitingAsync(Guid companyId)
+        {
+            await using var reading = run.Store(companyId);
+            var company = new CompanyContext(); company.Set(companyId);
+            var workspace = new PurchaseIncomingInvoiceWorkspace(reading.Context, company, new NumberTestUser { UserId = run.Actor },
+                new NumberTestAuthority(run.Actor, companyId), InvoiceWorkflow(run, reading, finance));
+            var page = await workspace.ListFinancePendingAsync(0);
+            Assert.Empty((await workspace.ListFinancePendingAsync(1)).Items);
+            return page.Items.Select(item => (item.Id, item.Status));
+        }
     }
 
     private static PurchaseIncomingInvoiceWorkflow InvoiceWorkflow(Run run, StoreScope scope, InvoiceWorkflowFinanceProbe finance,
+        IPurchaseIncomingInvoiceMatchSourceV1? matching = null) => InvoiceWorkflowOver(run, scope, finance, matching);
+
+    private static PurchaseIncomingInvoiceWorkflow InvoiceWorkflowOver(Run run, StoreScope scope, IPurchaseInvoiceFinanceAdmissionPortV1 finance,
         IPurchaseIncomingInvoiceMatchSourceV1? matching = null)
     {
         var company = new CompanyContext(); company.Set(CompanyA);

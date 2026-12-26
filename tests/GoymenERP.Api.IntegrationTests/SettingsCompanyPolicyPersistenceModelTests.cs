@@ -26,11 +26,14 @@ public sealed class SettingsCompanyPolicyPersistenceModelTests
         Assert.Equal(["CompanyId", "PolicyKey", "Version"],
             policy.FindPrimaryKey()!.Properties.Select(property => property.Name));
         var checks = Checks(policy);
-        Assert.Equal(5, checks.Count);
+        Assert.Equal(6, checks.Count);
         Assert.Contains("[CompanyId] <>", checks["CK_SettingsCompanyPolicyVersions_Identity"], StringComparison.Ordinal);
         Assert.Contains("[BooleanValue]", checks["CK_SettingsCompanyPolicyVersions_Value"], StringComparison.Ordinal);
         Assert.Contains("[ExemptionCode]", checks["CK_SettingsCompanyPolicyVersions_Codes"], StringComparison.Ordinal);
         Assert.Contains("[Reason]", checks["CK_SettingsCompanyPolicyVersions_Recorded"], StringComparison.Ordinal);
+        // İP-15 3b-1 (S28.2): only the advance key carries a currency and an amount, both required there.
+        Assert.Contains("'finance.employee-advance-policy'", checks["CK_SettingsCompanyPolicyVersions_Advance"], StringComparison.Ordinal);
+        Assert.Contains("[AmountText]", checks["CK_SettingsCompanyPolicyVersions_Advance"], StringComparison.Ordinal);
         Assert.Single(policy.GetDeclaredQueryFilters());
         Assert.Equal(CompanyPolicyKeysV1.MaximumLength,
             policy.FindProperty(nameof(CompanyPolicyVersionRow.PolicyKey))!.GetMaxLength());

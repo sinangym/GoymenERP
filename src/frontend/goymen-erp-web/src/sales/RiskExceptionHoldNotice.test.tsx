@@ -140,4 +140,14 @@ describe('S-04 risk hold notice (FNS-D30)', () => {
     show({ type: 'http', status: 403 }, 'none', onRetry)
     expect(screen.queryByTestId('sales-risk-hold-retry')).toBeNull()
   })
+
+  it('tells a cash customer the payment is checked at the shipment instead of a limit hold or shortcut (decision 1A)', () => {
+    const cash = [{ component: 'Check', code: 'cash_payment_checked_at_shipment' }] as RiskCheck['reasons']
+    show(ok(check('Unavailable', 'NoSource', cash)), 'approve')
+    const text = screen.getByTestId('sales-risk-hold-cash')
+    expect(text.getAttribute('data-category')).toBe('Cash')
+    expect(text.textContent).toBe(T.cash)
+    expect(screen.queryByTestId('sales-risk-hold-category')).toBeNull()
+    expect(screen.queryByTestId('sales-risk-hold-shortcut')).toBeNull()
+  })
 })

@@ -100,6 +100,8 @@ public sealed partial class PurchasingDbContext
             var parent = ChangeTracker.Entries<PurchaseOrderRow>().SingleOrDefault(item => item.Entity.CompanyId == entry.Entity.CompanyId
                 && item.Entity.Id == entry.Entity.OrderId && item.State == EntityState.Modified)
                 ?? throw new InvalidOperationException("Fiyat değişikliği sipariş revizyonunu gerektirir.");
+            if (PurchaseOrderRevisionHistory.Read(parent.Entity).SingleOrDefault(item => item.OrderVersionAfter == parent.Entity.Version) is { } revised
+                && revised.Plan.Prices.SingleOrDefault(item => item.LineId == entry.Entity.LineId) is { } own && own.PreviousPrice == before && own.Price == after) continue;
             var history = PurchaseSupplierRevisionHistory.Read(parent.Entity) ?? throw new InvalidOperationException("Fiyat geçmişi eksik.");
             var supplier = history.Revisions.SingleOrDefault(item => item.OrderVersionAfter == parent.Entity.Version);
             var price = history.Prices.SingleOrDefault(item => item.OrderVersionAfter == parent.Entity.Version && item.LineId == entry.Entity.LineId);

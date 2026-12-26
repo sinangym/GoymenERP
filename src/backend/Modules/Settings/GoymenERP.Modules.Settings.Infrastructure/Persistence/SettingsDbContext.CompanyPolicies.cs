@@ -29,12 +29,21 @@ public sealed partial class SettingsDbContext
                 "[PolicyKey] IN ('finance.opening-period', 'manufacturing.due-date-buffer', "
                 + "'sales.subcontract-tax-default', 'purchasing.subcontract-tax-default', 'sales.contract-discount-limit', 'manufacturing.include-scrap-cost', 'work.notification-active-days', "
                 + "'work.approval-duration-hours', 'work.approval-duration-business-days', "
-                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening')");
+                + "'work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening', "
+                + "'finance.employee-advance-policy', 'accounting.journal-gm-approval-limit', "
+                + "'logistics.weighing-excess-approval', 'logistics.weighing-shortfall-approval', "
+                + "'logistics.weighing-band-warning', 'logistics.weighing-band-approval', 'logistics.weighing-band-block', "
+                // ASSUMPTION-GECDEVIR-1 (THROW 52780).
+                + "'logistics.weighing-residue-approval', 'finance.opening-late-transfer-last-day')");
             // Each key fills only its own columns: a boolean (opening period), whole working days ≥ 0 (due-date buffer), or
             // the SAT-D381 tax default shape (VAT above 0 up to 100 without an exemption code, or no VAT and no withholding;
             // withholding above 0 up to 100 with an optional code, or neither).
+            // FNS-D136: only accounting.journal-gm-approval-limit fills AmountValue (a TL amount ≥ 0); every other key leaves it
+            // null.
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Value",
-                "([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
+                "([PolicyKey] = 'accounting.journal-gm-approval-limit' AND [AmountValue] IS NOT NULL AND [AmountValue] >= 0 "
+                + "AND [PercentValue] IS NULL AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL AND " + noTax + ") "
+                + "OR ([AmountValue] IS NULL AND (([PolicyKey] IN ('finance.opening-period', 'manufacturing.include-scrap-cost') AND [PercentValue] IS NULL AND [BooleanValue] IS NOT NULL AND [WholeNumberValue] IS NULL AND "
                 + noTax + ") "
                 + "OR ([PolicyKey] IN ('manufacturing.due-date-buffer', 'work.notification-active-days') AND [PercentValue] IS NULL AND [BooleanValue] IS NULL "
                 + "AND [WholeNumberValue] IS NOT NULL AND [WholeNumberValue] >= 0 AND " + noTax + ") "
@@ -44,6 +53,11 @@ public sealed partial class SettingsDbContext
                 + "OR ([PolicyKey] IN ('work.digest-time-morning', 'work.digest-time-midday', 'work.digest-time-evening') "
                 + "AND [PercentValue] IS NULL AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NOT NULL "
                 + "AND [WholeNumberValue] >= 0 AND [WholeNumberValue] <= 1439 AND " + noTax + ") "
+                // ASSUMPTION-GECDEVIR-1: the late-transfer last day as yyyyMMdd, a real calendar day within the input bounds.
+                + "OR ([PolicyKey] = 'finance.opening-late-transfer-last-day' "
+                + "AND [PercentValue] IS NULL AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NOT NULL "
+                + "AND [WholeNumberValue] >= 20260101 AND [WholeNumberValue] <= 20301231 "
+                + "AND TRY_CONVERT(date, CONVERT(char(8), [WholeNumberValue]), 112) IS NOT NULL AND " + noTax + ") "
                 + "OR ([PolicyKey] IN ('sales.subcontract-tax-default', 'purchasing.subcontract-tax-default') "
                 + "AND [PercentValue] IS NULL AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
                 + "AND [VatApplies] IS NOT NULL AND [WithholdingApplies] IS NOT NULL "
@@ -52,8 +66,23 @@ public sealed partial class SettingsDbContext
                 + "AND (([WithholdingApplies] = 1 AND [WithholdingPercent] IS NOT NULL AND [WithholdingPercent] > 0 "
                 + "AND [WithholdingPercent] <= 100) "
                 + "OR ([WithholdingApplies] = 0 AND [WithholdingPercent] IS NULL AND [WithholdingCode] IS NULL))) "
-                + "OR ([PolicyKey] = 'sales.contract-discount-limit' AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
-                + "AND [PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100 AND " + noTax + ")");
+                // SAT-D344, SAT-D531: only the shortfall and residue rates may be zero; Logistics reads a zero elsewhere as no value.
+                + "OR ([PolicyKey] IN ('logistics.weighing-excess-approval', 'logistics.weighing-band-warning', "
+                + "'logistics.weighing-band-approval', 'logistics.weighing-band-block') "
+                + "AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
+                + "AND [PercentValue] IS NOT NULL AND [PercentValue] > 0 AND [PercentValue] <= 100 AND " + noTax + ") "
+                + "OR ([PolicyKey] IN ('sales.contract-discount-limit', 'logistics.weighing-shortfall-approval', 'logistics.weighing-residue-approval') AND [BooleanValue] IS NULL AND [WholeNumberValue] IS NULL "
+                + "AND [PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100 AND " + noTax + ") "
+                // İP-15 3b-1 (S28.2): the advance policy's open days; its currency and limit are checked below.
+                + "OR ([PolicyKey] = 'finance.employee-advance-policy' AND [PercentValue] IS NULL AND [BooleanValue] IS NULL "
+                + "AND [WholeNumberValue] IS NOT NULL AND [WholeNumberValue] >= 1 AND " + noTax + ")))");
+            // Only the advance policy carries a currency and an amount limit (a positive plain decimal); every other key none.
+            table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Advance",
+                "([PolicyKey] = 'finance.employee-advance-policy' AND [CurrencyId] IS NOT NULL "
+                + $"AND [CurrencyId] <> {emptyGuid} AND [AmountText] IS NOT NULL AND LEN([AmountText]) BETWEEN 1 AND 64 "
+                + "AND [AmountText] NOT LIKE '%[^0-9.]%' AND [AmountText] NOT LIKE '%.%.%' AND [AmountText] NOT LIKE '.%' "
+                + "AND [AmountText] NOT LIKE '%.' AND [AmountText] LIKE '%[1-9]%') "
+                + "OR ([PolicyKey] <> 'finance.employee-advance-policy' AND [CurrencyId] IS NULL AND [AmountText] IS NULL)");
             table.HasCheckConstraint("CK_SettingsCompanyPolicyVersions_Codes",
                 "([ExemptionCode] IS NULL OR (LEN([ExemptionCode]) BETWEEN 1 AND 16 AND [ExemptionCode] NOT LIKE '%[^A-Z0-9]%')) "
                 + "AND ([WithholdingCode] IS NULL OR (LEN([WithholdingCode]) BETWEEN 1 AND 16 "
@@ -64,10 +93,12 @@ public sealed partial class SettingsDbContext
         policy.HasKey(x => new { x.CompanyId, x.PolicyKey, x.Version });
         policy.Property(x => x.PolicyKey).HasMaxLength(64).IsUnicode(false).UseCollation(binaryCollation);
         policy.Property(x => x.PercentValue).HasPrecision(7, 4);
+        policy.Property(x => x.AmountValue).HasPrecision(19, 2);
         policy.Property(x => x.VatPercent).HasPrecision(7, 4);
         policy.Property(x => x.WithholdingPercent).HasPrecision(7, 4);
         policy.Property(x => x.ExemptionCode).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);
         policy.Property(x => x.WithholdingCode).HasMaxLength(16).IsUnicode(false).UseCollation(binaryCollation);
+        policy.Property(x => x.AmountText).HasMaxLength(64).IsUnicode(false);
         policy.Property(x => x.RecordedBy).HasMaxLength(128);
         policy.Property(x => x.Reason).HasMaxLength(4000);
         policy.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);

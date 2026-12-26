@@ -12,7 +12,9 @@
 import { describe, expect, it } from 'vitest'
 import { matchPath, matchRoutes } from 'react-router'
 import { CAPABILITY, CAPABILITY_ROUTE, CAPABILITY_NAV_LABEL } from './capabilities'
-import { SALES_WORK_DECISION_CAPABILITY, SALES_WORK_DECISION_ROUTE, SALES_CAPABILITY, SALES_POOL_CAPABILITY_ID, SALES_POOL_ROUTE, SALES_ROUTE, salesDetailPath } from '../sales/capabilities'
+import { SALES_WORK_DECISION_CAPABILITY, SALES_WORK_DECISION_ROUTE, SALES_CAPABILITY, SALES_POOL_CAPABILITY_ID, SALES_POOL_ROUTE, SALES_ROUTE, salesDetailPath,
+  SALES_CONTRACT_CREATE_CAPABILITY, SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY, SALES_CONTRACT_INCREASE_APPROVE_CAPABILITY,
+  SALES_SHIPMENT_REQUESTS_CAPABILITY } from '../sales/capabilities'
 import { shellRoutes } from './router'
 import { workRoutes } from '../work/workRoutes'
 import { WORK_ROUTE } from '../work/workText'
@@ -133,6 +135,25 @@ describe('shell ↔ Sales lane capability ids', () => {
     expect(NAV_CAPABILITIES).not.toContain(CAPABILITY.salesCustomerReturnsDetail)
     // No return route is read as a draft id (the router table puts the static `yeni` before `:returnId`).
     expect(matchPath(CAPABILITY_ROUTE[CAPABILITY.salesDraftsDetail], SALES_ROUTE.customerReturns)).toBeNull()
+  })
+
+  it('mounts AG-079 S-11 Satış bağlantıları on the lane id and route, in the Sales menu, behind its own capability gate', () => {
+    expect(CAPABILITY.salesContractsList).toBe(SALES_CAPABILITY.contractsList)
+    expect(CAPABILITY_ROUTE[CAPABILITY.salesContractsList]).toBe(SALES_ROUTE.contracts)
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.salesContractsList]).toBe('Satış bağlantıları')
+    expect(NAV_CAPABILITIES).toContain(CAPABILITY.salesContractsList)
+    expect(NAV_GROUPS.find((group) => group.id === 'sales')?.entries).toContain(CAPABILITY.salesContractsList)
+    // The route element is the shared entry gate on the list id: without the published id the neutral not-found block renders.
+    const leaf = matchRoutes(shellRoutes, SALES_ROUTE.contracts)?.at(-1)?.route
+    expect(leaf?.path).toBe(SALES_ROUTE.contracts.slice(1))
+    expect((leaf?.element as { props?: { capability?: unknown } } | undefined)?.props?.capability).toBe(SALES_CAPABILITY.contractsList)
+    // Its controls (create, discount decision, increase decision) and the S-04 shipment request control are no routes.
+    for (const control of [SALES_CONTRACT_CREATE_CAPABILITY, SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY,
+      SALES_CONTRACT_INCREASE_APPROVE_CAPABILITY, SALES_SHIPMENT_REQUESTS_CAPABILITY]) {
+      expect(Object.values(CAPABILITY)).not.toContain(control)
+      expect(Object.keys(CAPABILITY_ROUTE)).not.toContain(control)
+    }
+    expect(matchPath(CAPABILITY_ROUTE[CAPABILITY.salesDraftsDetail], SALES_ROUTE.contracts)).toBeNull()
   })
 
   it('names UI-80 under the Sales menu, drawn only where its own capability is granted', () => {

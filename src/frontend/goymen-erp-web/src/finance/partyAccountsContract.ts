@@ -70,6 +70,14 @@ export interface PartyAccountOpenItem {
   readonly outstandingAmount: MoneyText
 }
 
+/** FNS-D241: a recorded cash receipt of the account still waiting for the second person's approval. */
+export interface PartyAccountPendingReceipt {
+  readonly sourceId: string
+  readonly documentNumber: string | null
+  readonly occurredOn: string
+  readonly amount: MoneyText
+}
+
 export interface PartyAccountView {
   readonly companyId: string
   readonly partyId: string
@@ -78,6 +86,10 @@ export interface PartyAccountView {
   readonly openItemsDisclosure: AmountDisclosure
   readonly openItems: readonly PartyAccountOpenItem[]
   readonly tryEquivalent: PartyTryEquivalent
+  /** In the balance already; no credit limit or shipment right until approved. Empty whenever the amounts are withheld. */
+  readonly pendingApprovalReceipts: readonly PartyAccountPendingReceipt[]
+  /** inceleme-d: more waiting receipts than one list shows; the list is cut (oldest first), the account is still shown. */
+  readonly pendingApprovalReceiptsTruncated: boolean
 }
 
 /** The 422 refusals the server states by code, handed to the decoders as markers by the transport. */
@@ -257,12 +269,26 @@ function decodeOpenItem(value: unknown): PartyAccountOpenItem | null {
 
 const VIEW_KEYS = [
   'companyId', 'partyId', 'companyAccountId', 'currencies', 'openItemsDisclosure', 'openItems', 'tryEquivalent',
+  'pendingApprovalReceipts', 'pendingApprovalReceiptsTruncated',
 ]
+
+const PENDING_RECEIPT_KEYS = ['sourceId', 'documentNumber', 'occurredOn', 'amount']
+
+function decodePendingReceipt(value: unknown): PartyAccountPendingReceipt | null {
+  if (!isRecord(value) || !hasExactKeys(value, PENDING_RECEIPT_KEYS) || !isBoundUuid(value.sourceId)
+    || !(value.documentNumber === null || (typeof value.documentNumber === 'string' && value.documentNumber.trim().length > 0))
+    || typeof value.occurredOn !== 'string' || !isDateOnly(value.occurredOn) || !isRecord(value.amount)
+    || !isBoundUuid(value.amount.currencyId)) return null
+  const amount = decodeMoney(value.amount, value.amount.currencyId)
+  if (amount === null) return null
+  return { sourceId: value.sourceId, documentNumber: value.documentNumber, occurredOn: value.occurredOn, amount }
+}
 
 /** One account's view; it must be the account asked for, in the company asked for. */
 export function decodePartyAccount(value: unknown, companyId: string, partyId: string,
   companyAccountId: string): Decoded<PartyAccountView> {
-  if (!isRecord(value) || !hasExactKeys(value, VIEW_KEYS) || !Array.isArray(value.openItems)) return FAIL
+  if (!isRecord(value) || !hasExactKeys(value, VIEW_KEYS) || !Array.isArray(value.openItems)
+    || !Array.isArray(value.pendingApprovalReceipts) || typeof value.pendingApprovalReceiptsTruncated !== 'boolean') return FAIL
   const summary = decodePartyBalance({
     companyId: value.companyId,
     partyId: value.partyId,
@@ -277,7 +303,8 @@ export function decodePartyAccount(value: unknown, companyId: string, partyId: s
   // The summary and the items are disclosed under one measurement; a mixed answer is not this contract's.
   if (summary.value.currencies.some((currency) => currency.debitTotal.disclosure !== disclosure)) return FAIL
   // Withheld items are an empty list, never a partial one.
-  if (disclosure !== 'Visible' && value.openItems.length !== 0) return FAIL
+  if (disclosure !== 'Visible' && (value.openItems.length !== 0 || value.pendingApprovalReceipts.length !== 0
+    || value.pendingApprovalReceiptsTruncated)) return FAIL
   // The TL total is withheld exactly when the amounts are.
   const tryEquivalent = decodeTryEquivalent(value.tryEquivalent)
   if (tryEquivalent === null || (tryEquivalent.state === 'Withheld') !== (disclosure !== 'Visible')) return FAIL
@@ -289,6 +316,14 @@ export function decodePartyAccount(value: unknown, companyId: string, partyId: s
     seen.add(item.openItemId)
     openItems.push(item)
   }
+  const pendingApprovalReceipts: PartyAccountPendingReceipt[] = []
+  const pendingSeen = new Set<string>()
+  for (const raw of value.pendingApprovalReceipts) {
+    const receipt = decodePendingReceipt(raw)
+    if (receipt === null || pendingSeen.has(receipt.sourceId)) return FAIL
+    pendingSeen.add(receipt.sourceId)
+    pendingApprovalReceipts.push(receipt)
+  }
   return ok({
     companyId,
     partyId,
@@ -297,6 +332,8 @@ export function decodePartyAccount(value: unknown, companyId: string, partyId: s
     openItemsDisclosure: disclosure,
     openItems,
     tryEquivalent,
+    pendingApprovalReceipts,
+    pendingApprovalReceiptsTruncated: value.pendingApprovalReceiptsTruncated,
   })
 }
 

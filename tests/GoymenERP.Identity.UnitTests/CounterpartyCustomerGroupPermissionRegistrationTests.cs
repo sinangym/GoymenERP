@@ -20,6 +20,10 @@ public sealed class CounterpartyCustomerGroupPermissionRegistrationTests
     [
         "counterparty.customer-groups.manage",
         "counterparty.accounts.customer-group.assign",
+        // AG-046, under the same gate.
+        "counterparty.accounts.responsible.assign",
+        // KLN-D158, under the same gate.
+        "counterparty.parties.export",
     ];
 
     public static TheoryData<string> Names { get; } = new(AllNames);

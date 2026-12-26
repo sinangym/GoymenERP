@@ -7,6 +7,7 @@ import { ManualBankPaymentDetailPage } from './ManualBankPaymentPages'
 import type { ManualBankPaymentStatus, ManualBankPaymentView } from './manualBankPaymentContract'
 import type { FinanceReceiptPort, PortReply } from './port'
 import { MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT as TEXT } from './financeText'
+import { MANUAL_BANK_PAYMENT_SUPPLIER_RETURN_TEXT } from './manualBankPaymentText'
 
 const COMPANY = '11111111-1111-4111-8111-111111111111'
 const OTHER_COMPANY = '99999999-9999-4999-8999-999999999999'
@@ -154,5 +155,39 @@ describe('manual bank payment unknown settlement', () => {
     await screen.findByText('Giden ödeme kesin kaydedildi.')
     expect(record.mock.calls[1][1]).not.toBe(original[1])
     expect(record.mock.calls[1][0]).toEqual({ companyId: change === 'company' ? OTHER_COMPANY : COMPANY })
+  })
+})
+
+describe('manual bank payment supplier return limit note (AG-080)', () => {
+  const withPurpose = (status: ManualBankPaymentStatus, purpose: 'SupplierPayment' | 'CustomerAdvanceRefund' | null) => {
+    const value = view(status)
+    // A payment saved before the purpose field carries no `purpose` key at all (the decoder refuses an explicit null).
+    if (purpose === null) return value
+    return { ...value, preparation: { ...value.preparation, purpose } }
+  }
+
+  it.each([['SupplierPayment'], [null]] as const)('says at approval and at record that approved but unrecorded payments are measured at record (%s; null = saved before the field)',
+    async (purpose) => {
+      const approve = { manualBankPaymentDetail: vi.fn(async () => found(withPurpose('Draft', purpose))) } as unknown as FinanceReceiptPort
+      const first = render(page(approve, { canApprove: true, canRecord: false }))
+      await screen.findByRole('button', { name: 'Onayla' })
+      expect(screen.getByRole('note').textContent).toBe(MANUAL_BANK_PAYMENT_SUPPLIER_RETURN_TEXT.approvalNote)
+      first.unmount()
+      const record = { manualBankPaymentDetail: vi.fn(async () => found(withPurpose('Approved', purpose))) } as unknown as FinanceReceiptPort
+      render(page(record))
+      await screen.findByRole('button', { name: 'Kesin kaydet' })
+      expect(screen.getByRole('note').textContent).toBe(MANUAL_BANK_PAYMENT_SUPPLIER_RETURN_TEXT.recordNote)
+    })
+
+  it('says nothing about the supplier limit for a customer advance refund, nor without the approve or record action', async () => {
+    const refund = { manualBankPaymentDetail: vi.fn(async () => found(withPurpose('Draft', 'CustomerAdvanceRefund'))) } as unknown as FinanceReceiptPort
+    const first = render(page(refund, { canApprove: true, canRecord: false }))
+    await screen.findByRole('button', { name: 'Onayla' })
+    expect(screen.queryByRole('note')).toBeNull()
+    first.unmount()
+    const viewer = { manualBankPaymentDetail: vi.fn(async () => found(withPurpose('Draft', 'SupplierPayment'))) } as unknown as FinanceReceiptPort
+    render(page(viewer, { canApprove: false, canRecord: false }))
+    await screen.findByText('Giden banka ödemesi')
+    expect(screen.queryByRole('note')).toBeNull()
   })
 })

@@ -52,7 +52,9 @@ public sealed partial class SalesInvoiceService(
     ISalesSubcontractDeliveryWeighingReadPortV1? subcontractWeighings = null,
     ISalesDispatchWeighingDifferenceReadPortV1? weighingDifferences = null,
     ISalesSubcontractInvoiceLifecycleStoreV1? subcontractLifecycle = null,
-    ISalesSubcontractInvoiceListStoreV1? subcontractInvoiceList = null) : ISalesInvoiceService
+    ISalesSubcontractInvoiceListStoreV1? subcontractInvoiceList = null,
+    ISalesDocumentVisibilityStoreV1? documentVisibility = null,
+    ISalesPartyCountryReadPortV1? partyCountry = null) : ISalesInvoiceService
 {
     private const string WritePermission = SalesPermissionManifestV1.InvoicesWrite;
     private const string ReadPermission = SalesPermissionManifestV1.InvoicesRead;
@@ -86,7 +88,7 @@ public sealed partial class SalesInvoiceService(
         var serviceRequests = request.ServiceLines ?? [];
         IReadOnlyDictionary<Guid, SalesInvoiceableShipmentV1> shares = request.Shares.Count == 0
             ? new Dictionary<Guid, SalesInvoiceableShipmentV1>()
-            : await ReadSharesAsync(scope, request, cancellationToken);
+            : await VisibleSharesAsync(scope, await ReadSharesAsync(scope, request, cancellationToken), cancellationToken);
         IReadOnlySet<Guid> invoiced = request.Shares.Count == 0
             ? new HashSet<Guid>()
             : await StoreAsync(scope,
@@ -159,7 +161,8 @@ public sealed partial class SalesInvoiceService(
         try
         {
             stored = await invoices.StoreInvoiceAsync(envelope, requestHash, documentNo => SalesInvoice.Create(invoiceId, scope.CompanyId,
-                documentNo, header, inputs, first.DueDates, first.Basis.DueTerms!, scope.ActorId, now), guards, cancellationToken);
+                documentNo, header, inputs, first.DueDates, first.Basis.DueTerms!, scope.ActorId, now,
+                GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram), guards, cancellationToken);
         }
         catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.InvoiceServiceLineOverInvoiced)
         {
@@ -208,11 +211,17 @@ public sealed partial class SalesInvoiceService(
             throw new SalesDraftServiceException(400, "validation_failed");
         }
 
-        var page = await StoreAsync(scope, () => invoices.ListInvoicesAsync(query.PageSize, query.Cursor, cancellationToken),
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+        var page = await StoreAsync(scope, () => invoices.ListInvoicesAsync(query.PageSize, query.Cursor, visibility, cancellationToken),
             cancellationToken, ReadPermission);
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
         await RequireStillAsync(scope, ReadPermission, cancellationToken);
         var disclosure = await DisclosePriceAsync(scope, cancellationToken);
-        return new SalesInvoiceListResponse([.. page.Items.Select(invoice => Summary(invoice, disclosure))], page.NextCursor);
+        // D list finding: the customers' names beside the page (null = shown by identity); the read permission is fenced after it.
+        var parties = page.Items.Count == 0 ? null : await SalesListPartyDisplays.ReadAsync(partyDisplays, scope.CompanyId, scope.ActorId,
+            page.Items.Select(invoice => invoice.Header.PartyId), cancellationToken);
+        if (parties is not null) await RequireStillAsync(scope, ReadPermission, cancellationToken);
+        return new SalesInvoiceListResponse([.. page.Items.Select(invoice => Summary(invoice, disclosure))], page.NextCursor, parties);
     }
 
     public async Task<SalesInvoiceDetailView> GetInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken = default)
@@ -224,6 +233,7 @@ public sealed partial class SalesInvoiceService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        await RequireVisibleInvoiceAsync(scope, ReadPermission, invoiceId, cancellationToken);
         var invoice = await StoreAsync(scope, () => invoices.FindInvoiceAsync(invoiceId, cancellationToken), cancellationToken,
             ReadPermission) ?? throw new SalesDraftServiceException(404, "not_found");
         await RequirePriceReadAsync(scope, cancellationToken);
@@ -240,7 +250,7 @@ public sealed partial class SalesInvoiceService(
 
         // Another company's draft is null under the tenant filter: 404, and no invoice is read for it.
         var draft = await StoreAsync(scope, () => orders.FindDraftAsync(draftId, cancellationToken), cancellationToken, DraftReadPermission);
-        if (draft is null)
+        if (await VisibleOrderAsync(scope, draft, cancellationToken) is null || draft is null)
         {
             throw new SalesDraftServiceException(404, "not_found");
         }
@@ -291,6 +301,25 @@ public sealed partial class SalesInvoiceService(
             (target, actor, version, now) => target.Cancel(version, actor, request!.Reason, now),
             new SalesDraftStateAudit("sales.invoice.cancelled.v1", "Cancel", "Satış faturası iptal edildi"), cancellationToken);
 
+    /// <summary>SAT-D540: no exception path, domestic delivery included; only the customer's country counts.</summary>
+    private async Task RequireDomesticCustomerAsync(Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
+        var country = partyCountry is null
+            ? SalesPartyCountryV1.Unreadable
+            : await partyCountry.GetAsync(partyId, companyAccountId, cancellationToken);
+        var code = country switch
+        {
+            SalesPartyCountryV1.Domestic => null,
+            SalesPartyCountryV1.Foreign => SalesInvoiceProblemCodesV1.ExportCustomerBlocked,
+            SalesPartyCountryV1.Missing => SalesInvoiceProblemCodesV1.CustomerCountryMissing,
+            _ => SalesInvoiceProblemCodesV1.CustomerCountryUnreadable,
+        };
+        if (code is not null)
+        {
+            throw new SalesDraftServiceException(409, code, [new("partyId", code)]);
+        }
+    }
+
     private async Task<SalesInvoiceCommandResult> DecideAsync(Guid invoiceId, SalesDraftStateCommandRequest? request, string? expectedText,
         string commandName, string permission, string requestHash, SalesCommandMetadata metadata,
         Action<SalesInvoice, string, long, DateTimeOffset> decide, SalesDraftStateAudit audit, CancellationToken cancellationToken)
@@ -304,6 +333,7 @@ public sealed partial class SalesInvoiceService(
             throw new SalesDraftServiceException(400, "validation_failed", [new("expectedVersion", "validation_failed")]);
         }
 
+        await RequireVisibleInvoiceAsync(scope, permission, invoiceId, cancellationToken);
         var envelope = new SalesDraftWriteEnvelope(scope.ActorId, permission, scope.RoleCodes, metadata.CorrelationId,
             metadata.CausationId, metadata.IdempotencyKey, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent);
         var replay = await FindStateReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
@@ -320,6 +350,15 @@ public sealed partial class SalesInvoiceService(
         // The owner also measures this request's authority after its reads and after SaveChanges, before commit.
         await RequireStillAsync(scope, permission, cancellationToken);
         await RequirePriceReadAsync(scope, cancellationToken);
+        if (commandName is SalesInvoiceCommands.SubmitV1 or SalesInvoiceCommands.ApproveV1
+            && await StoreAsync(scope, () => invoices.FindInvoiceAsync(invoiceId, cancellationToken), cancellationToken, permission)
+                is { } target)
+        {
+            // The customer of an invoice never changes, so reading it ahead of the guarded decision is safe.
+            await RequireDomesticCustomerAsync(target.Header.PartyId, target.Header.CompanyAccountId, cancellationToken);
+            await RequireStillAsync(scope, permission, cancellationToken);
+        }
+
         SalesInvoiceStoreResult? result;
         try
         {
@@ -569,7 +608,9 @@ public sealed partial class SalesInvoiceService(
     private static IReadOnlyList<SalesDueDate> AddLineWaits(string field, InvoiceBasis basis, BasisLine line, SalesOrderDraft order,
         DateOnly shipmentDate, List<SalesDraftFieldError> reasons)
     {
-        if (line.Commercial.UnitPrice is null || line.Commercial.PriceUnitId != line.OrderUnitId)
+        // SAT-D541 (a): a piece line priced per kilogram is priced (it is invoiced on the share's scale kg); any other unit pair waits.
+        if (line.Commercial.UnitPrice is null || line.Commercial.PriceUnitId != line.OrderUnitId
+            && line.Commercial.PriceUnitId != GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram)
         {
             reasons.Add(new(field, SalesInvoiceReasonCodesV1.LineUnpriced));
         }

@@ -47,6 +47,16 @@ describe('reads', () => {
     expect(headersOf(init)['X-Company-Id']).toBe(SCOPE.companyId)
   })
 
+  it('names the party when it asks for the open advances, so the server can refuse a hidden one', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 404 }))
+
+    const reply = await createHttpFinancePort().receiptOpenAdvances(SCOPE,
+      { partyId: 'p1', companyAccountId: 'a1', currencyId: 'c1' }, new AbortController().signal)
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${API_BASE}${MANUAL_RECEIPTS_PATH}/open-advances?partyId=p1&companyAccountId=a1&currencyId=c1`)
+    expect(reply).toEqual({ kind: 'body', body: { outcome: 'NotFound', resource: null } })
+  })
+
   it.each([
     [403, 'Denied'],
     [404, 'NotFound'],

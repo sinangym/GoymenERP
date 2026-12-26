@@ -6,7 +6,7 @@ import { contextKey, contextKeyString } from '../shell/shellState'
 import { useShellState } from '../shell/shellContext'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { shortRef } from './accountingText'
+import { INVOICE_VOUCHERS_IN_MIKRO_NOTE, shortRef } from './accountingText'
 import styles from './Accounting.module.css'
 import { fetchTrialBalance } from './trialBalanceApi'
 import {
@@ -152,6 +152,7 @@ function Frame({ children }: { readonly children: React.ReactNode }) {
   return <section aria-labelledby="accounting-trial-balance-title" className={styles.page}>
     <h1 id="accounting-trial-balance-title">Mizan</h1>
     <p className={styles.help}>Yalnız kaydedilmiş muhasebe fişlerinin sunucu toplamları gösterilir; bu ekran kayıt üretmez.</p>
+    <p role="note"><strong>{INVOICE_VOUCHERS_IN_MIKRO_NOTE}</strong></p>
     {children}
   </section>
 }

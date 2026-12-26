@@ -137,6 +137,8 @@ internal sealed class QuoteLineRow : ISalesTenantRow
     public string? DiscountPercent { get; set; }
     public DateOnly? RequestedDeliveryDate { get; set; }
     public string? Note { get; set; }
+    /// <summary>SAT-D556: the line's certificate request (one of the four shared codes; older rows read "NotSpecified").</summary>
+    public string CertificateRequest { get; set; } = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified;
 }
 
 /// <summary>
@@ -311,6 +313,7 @@ internal static class SalesQuoteRows
                 DiscountPercent = line.DiscountPercent,
                 RequestedDeliveryDate = line.RequestedDeliveryDate,
                 Note = line.Note,
+                CertificateRequest = line.CertificateRequest,
             });
         }
     }
@@ -340,7 +343,7 @@ internal static class SalesQuoteRows
 
         var money = new MoneyProfileSnapshot(row.CompanyId, row.CurrencyId, row.MoneyOperation, row.MoneyProfileId, row.MoneyProfileVersion,
             row.MoneyEffectiveOn, row.MoneyIsActive, row.MoneyEffectiveFrom, row.MoneyEffectiveThrough, row.MoneyScale);
-        var quote = SalesQuote.Create(row.Id, row.CompanyId, row.DocumentNo,
+        var quote = SalesQuote.Rebuild(row.Id, row.CompanyId, row.DocumentNo,
             new SalesQuoteHeader(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.BusinessDate), money,
             [.. requests.Select(request => request.RequestId).Order()],
             new SalesQuoteTerms(revision.ValidUntil, revision.RequestedDeliveryDate, revision.Note,
@@ -354,8 +357,11 @@ internal static class SalesQuoteRows
                 new UnitProfileSnapshot(line.OrderUnitCompanyId, line.OrderUnitId, line.OrderUnitCode, line.OrderUnitDimensionCode,
                     line.OrderUnitProfileId, line.OrderUnitProfileVersion, line.OrderUnitIsKilogram, line.OrderUnitProfileScale,
                     line.OrderUnitScale, line.OrderUnitIsActive, line.OrderUnitEffectiveFrom, line.OrderUnitEffectiveThrough),
-                line.QuantityText, line.Quantity, line.UnitPrice, line.PriceUnitId, line.DiscountPercent, line.RequestedDeliveryDate, line.Note))],
-            row.CreatedBy, row.CreatedAtUtc);
+                line.QuantityText, line.Quantity, line.UnitPrice, line.PriceUnitId, line.DiscountPercent, line.RequestedDeliveryDate, line.Note,
+                line.CertificateRequest))],
+            row.CreatedBy, row.CreatedAtUtc,
+            // SAT-D558: the kilogram identity (Settings unit contract) lets a revision keep or write a kg price on a piece line.
+            GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram);
         if (!Enum.IsDefined(typeof(SalesQuoteState), row.State))
         {
             throw new InvalidOperationException("Kayıtlı teklif durumu tanınmıyor.");

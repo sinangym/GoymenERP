@@ -38,7 +38,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
         h.Mappings.Missing = null;
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await h.AdmitAsync(request)).Outcome);
         var lines = await h.LinesAsync();
-        Assert.Equal(new[] { 750m, 250m }, lines.Where(x => x.MappingKey == "inventory").Select(x => x.Amount));
+        Assert.Equal(new[] { 750m, 250m, 200m }, lines.Where(x => x.MappingKey == "inventory").Select(x => x.Amount));
         Assert.Equal(240m, Assert.Single(lines, x => x.MappingKey == "vat-input").Amount);
         Assert.Equal(60m, Assert.Single(lines, x => x.MappingKey == "withholding-payable").Amount);
         Assert.Equal(1380m, Assert.Single(lines, x => x.MappingKey == "payable").Amount);

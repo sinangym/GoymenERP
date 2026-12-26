@@ -14,11 +14,13 @@ public sealed partial class SalesStore
     /// the owners) runs on the draft as read; the domain decides (version, state) and returns the facts. The user-closure row is
     /// APPENDED beside the header's lifecycle state and version, the attempt record and the audit event — or nothing at all. No
     /// line, revision, schedule or approval column changes (checked); no stock or money event and no other module's record is
-    /// written.
+    /// written. The order's line locks (ascending) are taken BEFORE the readiness is read and held to the commit: an owner that
+    /// links to a line under the same lock (a production plan, an allocation) is either seen here or finds the order closed.
     /// </summary>
     public async Task<SalesDraftStateResult?> CloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, UserClosureFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -73,7 +75,14 @@ public sealed partial class SalesStore
         }
 
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
+        await using var endTransaction = await BeginLineLockedAsync(draft.AllLines.Select(line => line.Id), cancellationToken);
         await beforeWrite(draft, cancellationToken);
+        if (withinTransaction is not null)
+        {
+            // A11: the bound shares go back in this command's own transaction.
+            await withinTransaction(draft, cancellationToken);
+        }
+
         var before = new { state = draft.State.ToString(), approvalState = draft.ApprovalState.ToString(), revision = draft.Revision, version = draft.Version };
         var versionBefore = draft.Version;
         var revisionBefore = draft.Revision;
@@ -146,6 +155,10 @@ public sealed partial class SalesStore
             envelope.CausationId,
             envelope.IdempotencyKey));
         await SaveAsync(cancellationToken);
+        if (endTransaction is not null)
+        {
+            await endTransaction.CommitAsync(cancellationToken);
+        }
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 }

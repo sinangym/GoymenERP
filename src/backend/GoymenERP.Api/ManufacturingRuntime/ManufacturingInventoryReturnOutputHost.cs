@@ -37,7 +37,8 @@ internal sealed class ManufacturingInventoryReturnOutputHost(
     IManufacturingOutputLabelCodePolicyReadPortV1? labelCodePolicy = null,
     IManufacturingLabelCodeRegisterReadPortV1? labelCodeRegister = null,
     IInventoryLabelDispositionReadPortV1? labelDispositions = null,
-    IInventoryNegativeStockAttemptRecorderV1? negativeStockAttempts = null)
+    IInventoryNegativeStockAttemptRecorderV1? negativeStockAttempts = null,
+    IProductionOutputCardMarksV1? cardMarks = null)
     : IManufacturingInventoryReturnOutputPortV1, IManufacturingInventoryOutputCorrectionPortV1
 {
     async Task<ManufacturingInventoryInputReturnPortResultV1> IManufacturingInventoryReturnOutputPortV1.ReturnAsync(
@@ -86,6 +87,42 @@ internal sealed class ManufacturingInventoryReturnOutputHost(
         ManufacturingCommandMetadata metadata,
         CancellationToken cancellationToken)
     {
+        var output = HostCommand(command);
+        try
+        {
+            var result = await DeclareOutputAsync(output, metadata, cancellationToken);
+            return new ManufacturingInventoryOutputPortResultV1(
+                result.OrderVersion, result.ParentLabelVersion, result.LabelVersion, result.IsReplay);
+        }
+        catch (Exception exception) when (OutputRefusal(exception) is { } refusal)
+        {
+            throw refusal;
+        }
+    }
+
+    async Task<bool> IManufacturingInventoryReturnOutputPortV1.DeclareOutputsAsync(
+        IReadOnlyList<ManufacturingInventoryOutputPortCommandV1> commands,
+        ManufacturingCommandMetadata metadata,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var row = 0;
+        try
+        {
+            var outputs = new ManufacturingInventoryOutputCommand[commands.Count];
+            for (; row < outputs.Length; row++) outputs[row] = HostCommand(commands[row]);
+            row = 0;
+            var results = await DeclareOutputsAsync(outputs, metadata, index => row = index, cancellationToken);
+            return results.All(result => result.IsReplay);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new ManufacturingInventoryOutputRowRefusedException(row, OutputRefusal(exception) ?? exception);
+        }
+    }
+
+    private static ManufacturingInventoryOutputCommand HostCommand(ManufacturingInventoryOutputPortCommandV1 command)
+    {
         if (!Enum.TryParse<StockPartyKind>(command.OwnerKind, ignoreCase: false, out var ownerKind)
             || !Enum.IsDefined(ownerKind))
         {
@@ -116,75 +153,52 @@ internal sealed class ManufacturingInventoryReturnOutputHost(
                 command.RemnantClassification is null ? "outputClass" : "remnantClassification");
         }
 
-        try
-        {
-            var result = await DeclareOutputAsync(new ManufacturingInventoryOutputCommand(
-                command.OrderId,
-                command.ExpectedOrderVersion,
-                command.OutputId,
-                command.ParentLabelId,
-                command.ExpectedParentLabelVersion,
-                command.OutputClass,
-                command.ProductId,
-                command.ExpectedProductVersion,
-                command.LotId,
-                command.LabelId,
-                command.LabelCode,
-                command.HeatNumber,
-                command.CoilNumber,
-                command.RequiredDocuments,
-                ownerKind,
-                command.OwnerId,
-                custodianKind,
-                command.CustodianId,
-                command.LocationId,
-                initialBlock,
-                command.MovementId,
-                command.Quantity,
-                command.OccurredAtUtc,
-                command.RemnantClassification, command.OutputLine, command.Pieces), metadata, cancellationToken);
-            return new ManufacturingInventoryOutputPortResultV1(
-                result.OrderVersion, result.ParentLabelVersion, result.LabelVersion, result.IsReplay);
-        }
-        catch (InventoryManufacturingRealizationException exception)
-            when (exception.Code is InventoryManufacturingRealizationCodesV2.OutputClassNotStockable
-                or InventoryManufacturingRealizationCodesV2.RemnantClassificationInvalid)
-        {
-            // URT-S16: the Manufacturing mapping refuses these first; should Inventory still refuse the class, the
-            // command keeps the declared Manufacturing 400 contract and names the field.
-            throw new ManufacturingInventoryRealizationPortException(
-                ManufacturingApiStatus.Invalid, ManufacturingApiCodes.RequestInvalid,
-                exception.Code == InventoryManufacturingRealizationCodesV2.OutputClassNotStockable
-                    ? "outputClass"
-                    : "remnantClassification");
-        }
-        catch (InventoryManufacturingRealizationException exception)
-        {
-            throw PortRefusal(exception.Status, exception.Code);
-        }
-        catch (ManufacturingStoreException exception)
-            when (OutputLabelCodeRefusal(exception) is { } refusal)
-        {
-            // URT-S21 (URT-D62): the output label code refusals keep their own code and name the field.
-            throw refusal;
-        }
-        catch (ManufacturingInventoryReturnOutputHostException exception)
-        {
-            throw new ManufacturingInventoryRealizationPortException(
-                ManufacturingApiStatus.Conflict, exception.Code);
-        }
-        catch (ManufacturingInventoryReturnOutputRecoveryException)
-        {
-            throw new ManufacturingInventoryRealizationPortException(
-                ManufacturingApiStatus.Unavailable,
-                InventoryManufacturingRealizationCodesV1.Unavailable);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            throw new ManufacturingInventoryRealizationPortException(
-                ManufacturingApiStatus.Denied, ManufacturingApiCodes.AuthorityDenied);
-        }
+        return new ManufacturingInventoryOutputCommand(
+            command.OrderId,
+            command.ExpectedOrderVersion,
+            command.OutputId,
+            command.ParentLabelId,
+            command.ExpectedParentLabelVersion,
+            command.OutputClass,
+            command.ProductId,
+            command.ExpectedProductVersion,
+            command.LotId,
+            command.LabelId,
+            command.LabelCode,
+            command.HeatNumber,
+            command.CoilNumber,
+            command.RequiredDocuments,
+            ownerKind,
+            command.OwnerId,
+            custodianKind,
+            command.CustodianId,
+            command.LocationId,
+            initialBlock,
+            command.MovementId,
+            command.Quantity,
+            command.OccurredAtUtc,
+            command.RemnantClassification, command.OutputLine, command.Pieces, command.AccountClass,
+            command.WidthMm);
     }
+
+    /// <summary>What the port answers for a refused output; null leaves the exception as it is.</summary>
+    private static ManufacturingInventoryRealizationPortException? OutputRefusal(Exception exception) => exception switch
+    {
+        // URT-S16: the Manufacturing mapping refuses these first; should Inventory still refuse the class, the
+        // command keeps the declared Manufacturing 400 contract and names the field.
+        InventoryManufacturingRealizationException { Code: InventoryManufacturingRealizationCodesV2.OutputClassNotStockable } =>
+            new(ManufacturingApiStatus.Invalid, ManufacturingApiCodes.RequestInvalid, "outputClass"),
+        InventoryManufacturingRealizationException { Code: InventoryManufacturingRealizationCodesV2.RemnantClassificationInvalid } =>
+            new(ManufacturingApiStatus.Invalid, ManufacturingApiCodes.RequestInvalid, "remnantClassification"),
+        InventoryManufacturingRealizationException refused => PortRefusal(refused.Status, refused.Code),
+        // URT-S21 (URT-D62): the output label code refusals keep their own code and name the field.
+        ManufacturingStoreException refused => OutputLabelCodeRefusal(refused),
+        ManufacturingInventoryReturnOutputHostException refused => new(ManufacturingApiStatus.Conflict, refused.Code),
+        ManufacturingInventoryReturnOutputRecoveryException =>
+            new(ManufacturingApiStatus.Unavailable, InventoryManufacturingRealizationCodesV1.Unavailable),
+        UnauthorizedAccessException => new(ManufacturingApiStatus.Denied, ManufacturingApiCodes.AuthorityDenied),
+        _ => null,
+    };
 
     async Task<ManufacturingInventoryOutputCorrectionPortResultV1>
         IManufacturingInventoryOutputCorrectionPortV1.CorrectOutputAsync(
@@ -476,123 +490,68 @@ internal sealed class ManufacturingInventoryReturnOutputHost(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        return (await DeclareOutputsAsync([command], metadata, _ => { }, cancellationToken))[0];
+    }
+
+    /// <summary>
+    /// Records the outputs of one order in one transaction; <paramref name="reached"/> hears the index of each output before it is worked on.
+    /// </summary>
+    private async Task<IReadOnlyList<ManufacturingInventoryOutputResult>> DeclareOutputsAsync(
+        IReadOnlyList<ManufacturingInventoryOutputCommand> commands, ManufacturingCommandMetadata metadata, Action<int> reached,
+        CancellationToken cancellationToken)
+    {
         ArgumentNullException.ThrowIfNull(metadata);
         var companyId = RequireCompany();
-        var expectedLabel = RequireOutput(command, metadata);
-        await RequireAuthorityAsync(companyId, cancellationToken);
-        await outputAdmission.ValidateAsync(companyId, command, cancellationToken);
-        var labelCodeFormat = await ReadOutputLabelCodeFormatAsync(companyId, cancellationToken);
+        var expectedLabels = new ManufacturingOutputLabelV1[commands.Count];
+        for (var index = 0; index < commands.Count; index++)
+        {
+            reached(index);
+            if (commands[index].OrderId != commands[0].OrderId)
+                throw new ArgumentException("The outputs belong to different orders.", nameof(commands));
+            expectedLabels[index] = RequireOutput(commands[index], metadata);
+        }
 
+        await RequireAuthorityAsync(companyId, cancellationToken);
+        var accountClasses = new InventoryOutputAccountClassV1?[commands.Count];
+        for (var index = 0; index < commands.Count; index++)
+        {
+            reached(index);
+            await outputAdmission.ValidateAsync(companyId, commands[index], cancellationToken);
+            accountClasses[index] = await OutputAccountClassAsync(commands[index], cancellationToken);
+        }
+
+        var labelCodeFormat = await ReadOutputLabelCodeFormatAsync(companyId, cancellationToken);
         await using var transaction = await manufacturing.Database.BeginTransactionAsync(
             IsolationLevel.ReadCommitted, cancellationToken);
         var committed = false;
         try
         {
-            // AK-7 (URT-D112): the piece count and the captured theoretical kg per piece are recorded on the Manufacturing
-            // fact. Inventory's V2 output request has no piece field (AK-2 opened none for production output), so the
-            // output label is opened without a piece count until the Inventory owner adds it; no Inventory table is
-            // written from here.
-            var manufacturingOutcome = await orders.DeclareOutputAsync(
-                command.OrderId, command.ExpectedOrderVersion, command.OutputId, command.ParentLabelId,
-                command.OutputClass, command.Quantity, command.OccurredAtUtc, command.OutputLine, command.Pieces, metadata,
-                cancellationToken);
-            var stored = await RequireStoredOrderAsync(command.OrderId, command.ParentLabelId, cancellationToken);
-            var realizationOrderVersion = checked(command.ExpectedOrderVersion + 1);
-            RequireRecordedVersion(manufacturingOutcome, stored.Version, realizationOrderVersion);
-
-            // URT-S21 (URT-D62): the output label takes its own code here — never an input label's number; the input
-            // labels stay the lineage edges recorded below.
-            var labelCode = await AssignOutputLabelCodeAsync(
-                companyId, command, labelCodeFormat, manufacturingOutcome, metadata, cancellationToken);
-
-            // URT-S16 (URT-D43, BS-5, BS-14): the V2 output declaration opens the label with the classification of the
-            // fixed Manufacturing mapping and, for a usable remnant, the operator's classification (sent explicitly,
-            // the default resolved here) and the UsableRemnant production status.
-            var request = new InventoryManufacturingOutputRequestV2(
-                companyId,
-                command.OrderId,
-                command.OutputId,
-                realizationOrderVersion.ToString(CultureInfo.InvariantCulture),
-                command.ParentLabelId,
-                command.ExpectedParentLabelVersion.ToString(CultureInfo.InvariantCulture),
-                expectedLabel.InventoryOutputClass,
-                command.ProductId,
-                command.ExpectedProductVersion,
-                command.LotId,
-                command.LabelId,
-                labelCode.LabelCode,
-                command.HeatNumber,
-                command.CoilNumber,
-                command.RequiredDocuments,
-                command.OwnerKind,
-                command.OwnerId,
-                command.CustodianKind,
-                command.CustodianId,
-                command.LocationId,
-                command.InitialBlock,
-                command.MovementId,
-                Quantity(command.Quantity),
-                command.OccurredAtUtc,
-                expectedLabel.ProductionStatus is null
-                    ? null
-                    : (InventoryLabelClassificationV1?)expectedLabel.Classification,
-                // AK-7b (URT-D112, KLN-D119): a counted output opens its label with pieces + weighed kg; an uncounted
-                // output names none, so its stored Inventory request hash is unchanged.
-                command.Pieces?.Count.Value);
-            // Inventory command identities are capped at 128 characters. The explicit company/order/output
-            // grain already makes this participant key unique; keep the operation token short enough that the
-            // complete deterministic identity remains inside that owner contract.
-            var inventoryMetadata = InventoryMetadata(metadata, companyId, command.OrderId, command.OutputId,
-                "mfg-output");
-            var connection = manufacturing.Database.GetDbConnection();
-            var databaseTransaction = transaction.GetDbTransaction();
-            await using var inventory = await InventoryManufacturingRealizationParticipant.EnlistAsync(
-                connection, databaseTransaction, companyId, settings, cancellationToken,
-                onStaged: token => OnInventoryStagedAsync(
-                    manufacturingOutcome, ManufacturingInventoryReturnOutputStage.OutputInventoryStaged, token));
-            var inventoryResult = await inventory.StageOutputAsync(request, inventoryMetadata, cancellationToken);
-            RequireOutcomeParity(manufacturingOutcome, inventoryResult.IsReplay);
-
-            if (inventoryResult.CompanyId != companyId
-                || inventoryResult.ManufacturingOrderId != command.OrderId
-                || inventoryResult.OutputId != command.OutputId
-                || inventoryResult.ManufacturingOrderVersion != request.ManufacturingOrderVersionAfter
-                || inventoryResult.ParentLabelId != command.ParentLabelId
-                || inventoryResult.OutputClass != request.OutputClass
-                || inventoryResult.Classification != expectedLabel.Classification
-                || inventoryResult.ProductionStatus != expectedLabel.ProductionStatus
-                || inventoryResult.ProductId != command.ProductId
-                || inventoryResult.ProductVersion != command.ExpectedProductVersion
-                || inventoryResult.LotId != command.LotId
-                || inventoryResult.LabelId != command.LabelId
-                || inventoryResult.MovementId != command.MovementId
-                || inventoryResult.QuantityKg != request.QuantityKg
-                || !PositiveVersion(inventoryResult.ParentLabelVersion, out var parentLabelVersion)
-                || !PositiveVersion(inventoryResult.LabelVersion, out var labelVersion))
+            var results = new ManufacturingInventoryOutputResult[commands.Count];
+            for (var index = 0; index < commands.Count; index++)
             {
-                throw Incomplete();
+                reached(index);
+                // The command's stored answer is the order after the last output, saved with that output.
+                results[index] = await StageOutputAsync(companyId, commands[index], expectedLabels[index], accountClasses[index],
+                    labelCodeFormat, index == 0 ? null : results[0].IsReplay, transaction,
+                    index == commands.Count - 1 ? metadata : metadata with { Completion = null }, cancellationToken);
+                manufacturing.ChangeTracker.Clear();
             }
-
-            // URT-S20 (URT-D62, URT-D63): the output label's lineage edges — every input label Inventory staged for the
-            // output's genealogy, with its consumed kg — are recorded in Manufacturing in this same transaction, from
-            // Inventory's port answer (Manufacturing never writes Inventory's label tables). A replayed output replays
-            // its stored edges; a different answer for the same output refuses and rolls back both owners.
-            await RecordOutputLineageAsync(command, inventoryResult, manufacturingOutcome, metadata, cancellationToken);
 
             if (observer is not null)
             {
                 await observer(ManufacturingInventoryReturnOutputStage.BeforeCommit, cancellationToken);
             }
 
-            await outputAdmission.ValidateAsync(companyId, command, cancellationToken);
+            for (var index = 0; index < commands.Count; index++)
+            {
+                reached(index);
+                await outputAdmission.ValidateAsync(companyId, commands[index], cancellationToken);
+            }
+
             await RequireAuthorityAsync(companyId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             committed = true;
-            return new ManufacturingInventoryOutputResult(
-                command.OrderId, command.OutputId, realizationOrderVersion, command.ParentLabelId,
-                parentLabelVersion, command.ProductId, command.ExpectedProductVersion, command.LotId,
-                command.LabelId, labelVersion, command.MovementId, command.Quantity,
-                manufacturingOutcome == ManufacturingWriteOutcome.Replayed, labelCode.LabelCode);
+            return results;
         }
         catch (Exception exception)
         {
@@ -603,6 +562,134 @@ internal sealed class ManufacturingInventoryReturnOutputHost(
         {
             manufacturing.ChangeTracker.Clear();
         }
+    }
+
+    private async Task<ManufacturingInventoryOutputResult> StageOutputAsync(Guid companyId, ManufacturingInventoryOutputCommand command,
+        ManufacturingOutputLabelV1 expectedLabel, InventoryOutputAccountClassV1? accountClass, string? labelCodeFormat, bool? replay,
+        IDbContextTransaction transaction, ManufacturingCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        // AK-7 (URT-D112): the piece count and the captured theoretical kg per piece are recorded on the Manufacturing
+        // fact. Inventory's V2 output request has no piece field (AK-2 opened none for production output), so the
+        // output label is opened without a piece count until the Inventory owner adds it; no Inventory table is
+        // written from here.
+        var manufacturingOutcome = await orders.DeclareOutputAsync(
+            command.OrderId, command.ExpectedOrderVersion, command.OutputId, command.ParentLabelId,
+            command.OutputClass, command.Quantity, command.OccurredAtUtc, command.OutputLine, command.Pieces, metadata,
+            cancellationToken, command.WidthMm);
+        if (replay is { } before && before != (manufacturingOutcome == ManufacturingWriteOutcome.Replayed))
+        {
+            throw new ManufacturingStoreException(ManufacturingStoreCodes.FactIdConflict,
+                "Some of the outputs were already recorded; they are recorded together or not at all.");
+        }
+
+        var stored = await RequireStoredOrderAsync(command.OrderId, command.ParentLabelId, cancellationToken);
+        var realizationOrderVersion = checked(command.ExpectedOrderVersion + 1);
+        RequireRecordedVersion(manufacturingOutcome, stored.Version, realizationOrderVersion);
+
+        // URT-S21 (URT-D62): the output label takes its own code here — never an input label's number; the input
+        // labels stay the lineage edges recorded below.
+        var labelCode = await AssignOutputLabelCodeAsync(
+            companyId, command, labelCodeFormat, manufacturingOutcome, metadata, cancellationToken);
+
+        // URT-S16 (URT-D43, BS-5, BS-14): the V2 output declaration opens the label with the classification of the
+        // fixed Manufacturing mapping and, for a usable remnant, the operator's classification (sent explicitly,
+        // the default resolved here) and the UsableRemnant production status.
+        var request = new InventoryManufacturingOutputRequestV2(
+            companyId,
+            command.OrderId,
+            command.OutputId,
+            realizationOrderVersion.ToString(CultureInfo.InvariantCulture),
+            command.ParentLabelId,
+            command.ExpectedParentLabelVersion.ToString(CultureInfo.InvariantCulture),
+            expectedLabel.InventoryOutputClass,
+            command.ProductId,
+            command.ExpectedProductVersion,
+            command.LotId,
+            command.LabelId,
+            labelCode.LabelCode,
+            command.HeatNumber,
+            command.CoilNumber,
+            command.RequiredDocuments,
+            command.OwnerKind,
+            command.OwnerId,
+            command.CustodianKind,
+            command.CustodianId,
+            command.LocationId,
+            command.InitialBlock,
+            command.MovementId,
+            Quantity(command.Quantity),
+            command.OccurredAtUtc,
+            expectedLabel.ProductionStatus is null
+                ? null
+                : (InventoryLabelClassificationV1?)expectedLabel.Classification,
+            // AK-7b (URT-D112, KLN-D119): a counted output opens its label with pieces + weighed kg; an uncounted
+            // output names none, so its stored Inventory request hash is unchanged.
+            command.Pieces?.Count.Value,
+            accountClass);
+        // Inventory command identities are capped at 128 characters. The explicit company/order/output
+        // grain already makes this participant key unique; keep the operation token short enough that the
+        // complete deterministic identity remains inside that owner contract.
+        var inventoryMetadata = InventoryMetadata(metadata, companyId, command.OrderId, command.OutputId,
+            "mfg-output");
+        var connection = manufacturing.Database.GetDbConnection();
+        var databaseTransaction = transaction.GetDbTransaction();
+        await using var inventory = await InventoryManufacturingRealizationParticipant.EnlistAsync(
+            connection, databaseTransaction, companyId, settings, cancellationToken,
+            onStaged: token => OnInventoryStagedAsync(
+                manufacturingOutcome, ManufacturingInventoryReturnOutputStage.OutputInventoryStaged, token));
+        var inventoryResult = await inventory.StageOutputAsync(request, inventoryMetadata, cancellationToken);
+        RequireOutcomeParity(manufacturingOutcome, inventoryResult.IsReplay);
+
+        if (inventoryResult.CompanyId != companyId
+            || inventoryResult.ManufacturingOrderId != command.OrderId
+            || inventoryResult.OutputId != command.OutputId
+            || inventoryResult.ManufacturingOrderVersion != request.ManufacturingOrderVersionAfter
+            || inventoryResult.ParentLabelId != command.ParentLabelId
+            || inventoryResult.OutputClass != request.OutputClass
+            || inventoryResult.Classification != expectedLabel.Classification
+            || inventoryResult.ProductionStatus != expectedLabel.ProductionStatus
+            || inventoryResult.ProductId != command.ProductId
+            || inventoryResult.ProductVersion != command.ExpectedProductVersion
+            || inventoryResult.LotId != command.LotId
+            || inventoryResult.LabelId != command.LabelId
+            || inventoryResult.MovementId != command.MovementId
+            || inventoryResult.QuantityKg != request.QuantityKg
+            || !PositiveVersion(inventoryResult.ParentLabelVersion, out var parentLabelVersion)
+            || !PositiveVersion(inventoryResult.LabelVersion, out var labelVersion))
+        {
+            throw Incomplete();
+        }
+
+        // URT-S20 (URT-D62, URT-D63): the output label's lineage edges — every input label Inventory staged for the
+        // output's genealogy, with its consumed kg — are recorded in Manufacturing in this same transaction, from
+        // Inventory's port answer (Manufacturing never writes Inventory's label tables). A replayed output replays
+        // its stored edges; a different answer for the same output refuses and rolls back both owners.
+        await RecordOutputLineageAsync(command, inventoryResult, manufacturingOutcome, metadata, cancellationToken);
+
+        return new ManufacturingInventoryOutputResult(
+            command.OrderId, command.OutputId, realizationOrderVersion, command.ParentLabelId,
+            parentLabelVersion, command.ProductId, command.ExpectedProductVersion, command.LotId,
+            command.LabelId, labelVersion, command.MovementId, command.Quantity,
+            manufacturingOutcome == ManufacturingWriteOutcome.Replayed, labelCode.LabelCode);
+    }
+
+    /// <summary>
+    /// What the person chose, otherwise what the product card says. When the card allows both, a good product made for a sales order of that
+    /// product is finished; no order can hold a label for production before it exists. The class only names the stock account, so nothing here refuses the
+    /// output: without an answer it is recorded without a class and Accounting waits.
+    /// </summary>
+    private async Task<InventoryOutputAccountClassV1?> OutputAccountClassAsync(ManufacturingInventoryOutputCommand command,
+        CancellationToken cancellationToken)
+    {
+        if (command.AccountClass is { } chosen) return new(chosen, FromProductCard: false);
+        if (cardMarks is null || command.OwnerKind != StockPartyKind.Company
+            || command.OutputClass is not (OutputClass.GoodProduct or OutputClass.SecondQuality)) return null;
+        var marks = await cardMarks.ReadAsync(command.ProductId, cancellationToken);
+        if (marks is null) return null;
+        if (InventoryAccountClassV1.OfCard(marks.Sellable, marks.ProductionInput) is { } card) return new(card, FromProductCard: true);
+        return marks is { Sellable: true, ProductionInput: true } && command.OutputClass == OutputClass.GoodProduct
+            && await orders.ReadSalesOrderProductAsync(command.OrderId, cancellationToken) == command.ProductId
+            ? new(InventoryAccountClassV1.FinishedProduced, FromProductCard: true) : null;
     }
 
     private async Task<string?> ReadOutputLabelCodeFormatAsync(Guid companyId, CancellationToken cancellationToken)
@@ -989,7 +1076,9 @@ internal sealed record ManufacturingInventoryOutputCommand(
     DateTimeOffset OccurredAtUtc,
     InventoryLabelClassificationV1? RemnantClassification = null,
     PlanOutputLineReference? OutputLine = null,
-    OutputPieces? Pieces = null);
+    OutputPieces? Pieces = null,
+    string? AccountClass = null,
+    decimal? WidthMm = null);
 
 internal sealed record ManufacturingInventoryInputReturnResult(
     Guid OrderId,
@@ -1050,3 +1139,11 @@ internal sealed class ManufacturingInventoryReturnOutputHostException(string cod
 internal sealed class ManufacturingInventoryReturnOutputRecoveryException(Exception attempt, Exception rollback)
     : Exception("Manufacturing return/output transaction completion could not be confirmed.",
         new AggregateException(attempt, rollback));
+
+/// <summary>The product card's marks that say what an output is for. A mark nobody decided is null; no answer at all is null too.</summary>
+internal sealed record ProductionOutputCardMarksV1(bool? Sellable, bool? ProductionInput);
+
+internal interface IProductionOutputCardMarksV1
+{
+    Task<ProductionOutputCardMarksV1?> ReadAsync(Guid productId, CancellationToken cancellationToken);
+}

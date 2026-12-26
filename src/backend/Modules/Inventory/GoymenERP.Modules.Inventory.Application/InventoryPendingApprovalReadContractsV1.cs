@@ -10,6 +10,19 @@ public static class InventoryPendingApprovalReadContractV1
         !string.IsNullOrWhiteSpace(value)
         && value.Length <= MaximumLabelCodeLength
         && string.Equals(value, value.Trim(), StringComparison.Ordinal);
+
+    /// <summary>Exactly one whole set of figures: the three kilogram texts, or the label's own base unit with its three texts.</summary>
+    public static bool HasOneScrapQuantity(InventoryStockScrapPendingApprovalItemV1 item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.BaseQuantity is { } native
+            ? item.BookKg is null && item.ScrapKg is null && item.RemainingKg is null
+                && native.UnitId != Guid.Empty && native.UnitProfileId != Guid.Empty && native.QuantityScale is >= 0 and <= 28
+                && !string.IsNullOrWhiteSpace(native.UnitProfileVersion) && !string.IsNullOrWhiteSpace(native.BookQuantity)
+                && !string.IsNullOrWhiteSpace(native.ScrapQuantity) && !string.IsNullOrWhiteSpace(native.RemainingQuantity)
+            : !string.IsNullOrWhiteSpace(item.BookKg) && !string.IsNullOrWhiteSpace(item.ScrapKg)
+                && !string.IsNullOrWhiteSpace(item.RemainingKg);
+    }
 }
 
 public static class InventoryPendingApprovalKindsV1
@@ -50,6 +63,20 @@ public sealed record InventoryStockCountPendingApprovalItemV1(
     string SubmittedBy,
     DateTimeOffset SubmittedAtUtc);
 
+/// <summary>
+/// The quantities of a scrap request counted in the label's own base unit (piece, metre…), exact text in <see cref="UnitId"/>. They
+/// are never kilograms and nothing here is converted.
+/// </summary>
+public sealed record InventoryStockScrapPendingBaseQuantityV1(
+    Guid UnitId,
+    Guid UnitProfileId,
+    string UnitProfileVersion,
+    int QuantityScale,
+    string BookQuantity,
+    string ScrapQuantity,
+    string RemainingQuantity);
+
+/// <summary>A pending scrap request: either the three kilogram figures or <see cref="BaseQuantity"/> is present, never both.</summary>
 public sealed record InventoryStockScrapPendingApprovalItemV1(
     Guid ScrapId,
     Guid CompanyId,
@@ -63,12 +90,13 @@ public sealed record InventoryStockScrapPendingApprovalItemV1(
     Guid LocationId,
     Guid ProductId,
     string Block,
-    string BookKg,
-    string ScrapKg,
-    string RemainingKg,
+    string? BookKg,
+    string? ScrapKg,
+    string? RemainingKg,
     string Reason,
     string SubmittedBy,
-    DateTimeOffset SubmittedAtUtc);
+    DateTimeOffset SubmittedAtUtc,
+    InventoryStockScrapPendingBaseQuantityV1? BaseQuantity = null);
 
 public sealed record InventoryStockCountPendingApprovalPageV1(
     Guid CompanyId,

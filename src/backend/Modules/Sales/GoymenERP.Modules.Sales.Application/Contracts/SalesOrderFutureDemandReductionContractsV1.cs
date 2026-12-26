@@ -23,4 +23,8 @@ public static class SalesOrderFutureDemandReductionTextsV1
 {
     public const string AcceptedRevision =
         "İç onayı ve gerekli müşteri kabulü tamamlanan satış revizyonunda azalan talebin gelecek ayırması bırakıldı (KLN-D105).";
+
+    /// <summary>S15 (AG-058-41): the approved remainder change of a partly delivered line.</summary>
+    public const string RemainderChangeApproved =
+        "Onaylanan satır kalanı değişikliğinde (azaltma ya da kalanın iptali) azalan talebin gelecek ayırması bırakıldı (AG-058-41, KLN-D28).";
 }

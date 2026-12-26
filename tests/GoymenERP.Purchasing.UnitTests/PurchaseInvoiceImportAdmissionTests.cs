@@ -217,6 +217,38 @@ public sealed partial class PurchaseInvoiceImportAdmissionTests
         Assert.Equal(new DateOnly(2026, 12, 17), Assert.Single((await world.Service.RecordAsync(world.Id, world.Request, World.Metadata)).Invoice.Installments).DueOn);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task ALS_D99_a_passive_supplier_is_recorded_and_mapped_only_when_an_earlier_document_exists(bool party, bool account)
+    {
+        foreach (var earlier in new bool?[] { null, false })
+        {
+            var refused = new World { PartyActive = party, AccountActive = account, EarlierDocument = earlier };
+            foreach (var attempt in new Func<Task>[] { () => refused.Service.RecordAsync(refused.Id, refused.Request, World.Metadata),
+                () => refused.Service.SupplierAsync(refused.Id, new(refused.Request.Source, refused.Request.SupplierPartyId, refused.Request.CompanyAccountId)) })
+            {
+                var problem = await Assert.ThrowsAsync<PurchasingServiceException>(attempt);
+                Assert.Equal((400, "companyAccountId", "passive_company_account"),
+                    (problem.Status, Assert.Single(problem.Errors!).Field, problem.Errors![0].Code));
+            }
+            Assert.Null(refused.Saved);
+        }
+
+        var world = new World { PartyActive = party, AccountActive = account, EarlierDocument = true };
+        await world.Service.SupplierAsync(world.Id, new(world.Request.Source, world.Request.SupplierPartyId, world.Request.CompanyAccountId));
+        await world.Service.RecordAsync(world.Id, world.Request, World.Metadata);
+        Assert.NotNull(world.Saved); Assert.Equal(2, world.EarlierDocumentReads);
+    }
+
+    [Fact]
+    public async Task ALS_D99_an_active_supplier_is_never_asked_for_an_earlier_document()
+    {
+        var world = new World { EarlierDocument = false };
+        await world.Service.RecordAsync(world.Id, world.Request, World.Metadata);
+        Assert.NotNull(world.Saved); Assert.Equal(0, world.EarlierDocumentReads);
+    }
+
     [Fact]
     public async Task Mapping_reads_actual_selected_versions_profiles_and_server_TL_total_without_recording_or_granting()
     {
@@ -339,8 +371,17 @@ public sealed partial class PurchaseInvoiceImportAdmissionTests
         IPurchaseInvoiceImportV1, IPurchasingIncomingInvoiceStoreV1, IPurchasingPartyAccountPortV2,
         IProductPurchaseEligibilityPortV1, ISettingsPrerequisiteProvider, ISettingsReferenceListReaderV1,
         ISettingsUnitIdentityCatalogV1, ISettingsMoneyCandidateReaderV2, IPurchaseInvoiceImportProductSearchV1, IPurchasingProductItemTypePortV1,
-        IPurchasingInvoiceDuplicateCandidateSourceV1
+        IPurchasingInvoiceDuplicateCandidateSourceV1, IPurchaseEarlierDocumentReadPortV1
     {
+        public bool PartyActive { get; set; } = true;
+        public bool AccountActive { get; set; } = true;
+        public bool? EarlierDocument { get; set; }
+        public int EarlierDocumentReads { get; private set; }
+        public Task<bool> ExistsAsync(Guid companyId, Guid supplierPartyId, Guid companyAccountId, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal((CompanyId, supplier, account), (companyId, supplierPartyId, companyAccountId));
+            EarlierDocumentReads++; return Task.FromResult(EarlierDocument!.Value);
+        }
         public Func<PurchaseInvoiceDuplicateProbe, IReadOnlyList<PurchaseInvoiceDuplicateCandidate>> Duplicates { get; set; } = _ => [];
         public bool NoDuplicateSource { get; set; }
         public PurchaseInvoiceDuplicateProbe? DuplicateProbe { get; private set; }
@@ -387,7 +428,7 @@ public sealed partial class PurchaseInvoiceImportAdmissionTests
                     [new("0015", "20", new("USD", "2"), new("USD", "10"), false)], [])], new("20.01", "4", "0"));
         }
         public PurchaseInvoiceImportAdmission Service => new(this, this, this, this, this, this, this, this, this, this, TimeProvider.System, this, this, this, this,
-            NoDuplicateSource ? null : this, DraftProof);
+            NoDuplicateSource ? null : this, DraftProof, EarlierDocument is null ? null : this);
         public PurchaseInvoiceImportAdmissionRequestV1 Request => new(new("1", Id, 1, new string('a', 64), new(PurchaseInvoiceFileFormatV1.Csv)),
             "0", supplier, account, "1", "1", SettingsCurrencyIdentitiesV1.UnitedStatesDollar,
             [new("source-01", Guid.Parse("86f4a3cf-261b-4372-ae49-bbe8606a8a33"), product, "1", unit, "Steel", "resale", "0015", ExpectedItemTypeVersion: "7")],
@@ -406,7 +447,7 @@ public sealed partial class PurchaseInvoiceImportAdmissionTests
         public Task<PurchaseInvoiceImportReservationResultV1> ReserveAsync(PurchasingCommandMetadata metadata, CancellationToken token = default) => throw new NotSupportedException();
         public Task<PurchaseInvoiceImportReservationV1> ReadAsync(Guid id, CancellationToken token = default) => throw new NotSupportedException();
         public Task<PurchasingPartyAccountAnswerV2> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken cancellationToken = default)
-            => Task.FromResult(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.Found, new(partyId, companyAccountId, CompanyId, true, true, true, false, "1", "1")));
+            => Task.FromResult(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.Found, new(partyId, companyAccountId, CompanyId, PartyActive, AccountActive, true, false, "1", "1")));
         public Task<ProductPurchaseEligibilityAnswerV1> EvaluateAsync(ProductPurchaseSelectionV1 selection, CancellationToken cancellationToken = default)
             => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Eligible, ProductVersion, []));
         public Task<UnitProfileV1> GetUnitProfileAsync(Guid id, DateOnly date, CancellationToken cancellationToken = default)

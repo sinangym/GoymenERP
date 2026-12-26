@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
 public sealed record PurchaseInvoiceImportReservationV1(Guid Id, Guid CompanyId, string Version,
@@ -23,7 +24,7 @@ public interface IPurchaseInvoiceImportV1
 /// <summary>Purchasing owns the reservation; Documents never opens Purchasing tables.</summary>
 public interface IPurchaseInvoiceImportReservationStoreV1
 {
-    Task<PurchaseInvoiceImportReservationPageV1> ListAsync(int pageIndex, CancellationToken token = default);
+    Task<PurchaseInvoiceImportReservationPageV1> ListAsync(int pageIndex, RecordVisibilityV1 visibility, CancellationToken token = default);
     Task<PurchaseInvoiceImportReservationV1?> FindAsync(Guid id, CancellationToken token = default);
     Task<PurchaseInvoiceImportReservationResultV1> ReserveAsync(PurchasingWriteEnvelope envelope,
         Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default);

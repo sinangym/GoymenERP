@@ -121,6 +121,39 @@ public sealed class FinanceCashReceiptWorkInboxSourceV1Tests : FinanceWorkInboxS
     }
 
     [Fact]
+    public async Task The_decision_read_shows_the_chosen_purpose_who_chose_it_and_the_accounts_open_advances()
+    {
+        // FNS-D263 (b): 500.00 is chosen as the customer's while the account still has a 200.00 supplier advance open.
+        var receipt = Receipt(Company, Start, Maker, ReceiptApprovalStatuses.Pending, "500.00");
+        (receipt.Purpose, receipt.PurposeChosenBy, receipt.ConfirmedOpenAdvanceText) =
+            ((int)ManualReceiptPurposeV1.CustomerReceipt, "SENTETIK-secen", "200.00");
+        var company = new CompanyContext();
+        company.Set(Company);
+        var database = $"finance-cash-receipt-inbox-{Guid.NewGuid():N}";
+        await using (var seed = Db(database, company))
+        {
+            seed.ReceiptDrafts.Add(receipt);
+            seed.ManualBankPayments.Add(new ManualBankPaymentRow
+            {
+                Id = Guid.NewGuid(), CompanyId = Company, Version = 3, PartyId = receipt.PartyId,
+                CompanyAccountId = receipt.CompanyAccountId, TreasuryAccountId = Guid.NewGuid(), CurrencyId = Try, AmountText = "200.00",
+                ProfileId = "SENTETIK", ProfileVersion = "1", OccurredOn = receipt.OccurredOn, Status = ManualBankPaymentStatuses.Recorded,
+                PreparedBy = "a", PreparedAtUtc = Start, ApprovedBy = "b", ApprovedAtUtc = Start, RecordedBy = "c", RecordedAtUtc = Start,
+                BankResultConfirmed = true, Purpose = (int)ManualBankPaymentPurpose.SupplierPayment,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = Db(database, company);
+        var source = new FinanceCashReceiptWorkInboxSourceV1(db, new FinanceWorkInboxFence(company,
+            new FixedUser(Caller, [Company]), new FixedAuthority(true, true)));
+        var read = await source.ReadDecisionAsync(Context(), receipt.Id, CancellationToken.None);
+        Assert.Equal([("receipt-purpose-customer", "SENTETIK-secen"), ("open-supplier-advance", "200.00")],
+            read!.Item.References.Skip(5).Select(reference => (reference.Role, reference.Label)));
+        Assert.All(read.Item.References, reference => Assert.True(WorkInboxRulesV1.IsValidReference(reference)));
+    }
+
+    [Fact]
     public async Task Another_companys_receipt_and_cash_account_are_never_read_or_used_as_a_label()
     {
         // #1423 review P3-5: the list, the decision read and the cash-name read are all company-filtered.

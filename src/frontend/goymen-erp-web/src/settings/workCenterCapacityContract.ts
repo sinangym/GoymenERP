@@ -15,6 +15,7 @@
  * absent or a positive value with a known unit, and in each timeline exactly the newest entry is the current one.
  */
 
+import { parseDecimalInput } from '../ui/decimalInput'
 import { isUuid } from './discountLimitContract'
 
 export const WORK_CENTER_CAPACITY_PATH = '/settings/work-center-capacities'
@@ -179,13 +180,13 @@ export function isSafetyBufferUnit(value: unknown): value is WorkCenterSafetyBuf
 }
 
 /**
- * The typed text as the server's lossless decimal: surrounding spaces dropped and a single Turkish decimal comma read as
- * the point ("1250,5" → "1250.5"); null when the result is not a valid value of the shape. Nothing is rounded.
+ * The typed text as the server's lossless decimal, read by the shared reader (ui/decimalInput.ts): "1250,5" and "1.250,5" →
+ * "1250.5"; an ambiguous "12.000" is refused, never read as 12. Null when the value is not of the field's shape. Nothing is
+ * rounded.
  */
 function normalizeDecimal(text: string, accepts: (value: unknown) => value is string): string | null {
-  const trimmed = text.trim()
-  const normalized = (trimmed.match(/,/g)?.length ?? 0) === 1 && !trimmed.includes('.') ? trimmed.replace(',', '.') : trimmed
-  return accepts(normalized) ? normalized : null
+  const parsed = parseDecimalInput(text)
+  return parsed.ok && accepts(parsed.value) ? parsed.value : null
 }
 
 export function parseCapacityInput(text: string): string | null {

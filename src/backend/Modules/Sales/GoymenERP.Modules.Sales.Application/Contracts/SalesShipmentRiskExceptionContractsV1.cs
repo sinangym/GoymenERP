@@ -66,6 +66,14 @@ public static class SalesRiskExceptionProblemCodesV1
     /// </summary>
     public const string WithinLimit = SalesRuleCodes.RiskExceptionWithinLimit;
 
+    /// <summary>
+    /// 409 (not recorded; the working terms can change, a retry is evaluated afresh): the customer works in cash (decision 1A,
+    /// S01): a credit exception cannot release a cash shipment — the payment gate needs the collection itself. Only Finance's
+    /// <c>Cash</c> refuses; unreadable, not selected or credit terms keep today's behaviour. Pending exceptions of a customer that
+    /// moved from credit to cash stay as records (the shipment does not use them).
+    /// </summary>
+    public const string CashCustomer = SalesRuleCodes.RiskExceptionCashCustomer;
+
     /// <summary>409 (recorded under the key): someone other than the requester withdraws the request (EK56 SAT-D286).</summary>
     public const string NotRequester = SalesRuleCodes.RiskExceptionNotRequester;
 }

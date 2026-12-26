@@ -139,13 +139,12 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Theory] [InlineData(false)] [InlineData(true)]
-    public async Task Selected_discount_native_list_presence_alone_decides_the_self_approval_exception(bool listed)
+    public async Task SAT_D555_selected_discount_is_denied_to_its_writer_listed_or_not(bool listed)
     {
         var (world, id) = await DiscountPurposeWorld(listed: listed); world.User.Id = Actor;
         var answer = await world.Service().ReadDiscountDecisionAsync(id, _ => Task.CompletedTask);
-        Assert.Equal(listed ? SalesDiscountDecisionReadStateV1.Denied : SalesDiscountDecisionReadStateV1.Found, answer.State);
-        if (listed) Assert.Null(answer.Detail);
-        else { Assert.NotNull(answer.Detail); Assert.True(answer.Detail.ApprovalSupported); Assert.Equal(Actor, answer.Detail.Lines[0].DiscountCheck!.CheckedBy); }
+        Assert.Equal(SalesDiscountDecisionReadStateV1.Denied, answer.State);
+        Assert.Null(answer.Detail);
     }
 
     [Fact]

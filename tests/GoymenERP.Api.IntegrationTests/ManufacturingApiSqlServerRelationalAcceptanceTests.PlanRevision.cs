@@ -37,7 +37,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.OK, revised.StatusCode);
         Assert.True(revised.Headers.CacheControl is { Private: true, NoStore: true });
         var view = (await revised.Content.ReadFromJsonAsync<PlanViewV1>())!;
-        Assert.Equal(("Draft", 2L, workCenter, "Slitting"), (view.Status, view.Version, view.WorkCenterId, view.Process));
+        Assert.Equal(("Draft", 2L, workCenter, "ColdRolling"), (view.Status, view.Version, view.WorkCenterId, view.Process));
         Assert.Equal([(rollA.Id, "800.5"), (rollB.Id, "199.5")], view.Inputs.Select(input => (input.ParentRollId, input.PlannedKg)));
         Assert.Equal(new TargetViewV1("GoodOutputMass", "900"), view.Target);
 
@@ -185,8 +185,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         }
 
         // The process is fixed: a work center of another process is refused by the plan's own rule.
-        var coldRolling = await run.WorkCenterOfKindAsync(CompanyA, "ColdRolling");
-        var otherProcess = await client.PostWithKeyAsync(path, edit with { WorkCenterId = coldRolling });
+        var slitting = await run.WorkCenterOfKindAsync(CompanyA, "Slitting");
+        var otherProcess = await client.PostWithKeyAsync(path, edit with { WorkCenterId = slitting });
         Assert.Equal((HttpStatusCode.UnprocessableEntity, ManufacturingRuleCodes.PlanProcessFixed),
             (otherProcess.StatusCode, (await Problem(otherProcess)).Code));
 

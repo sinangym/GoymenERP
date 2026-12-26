@@ -59,7 +59,9 @@ public interface IInventorySubcontractDeliveryParticipantV1 : IAsyncDisposable
 public sealed record InventorySubcontractLabelReadV1(Guid CompanyId, Guid LabelId, string LabelCode, string LabelVersion,
     Guid ProductId, string ProductVersion, bool IsReleasable,
     IReadOnlyList<InventorySubcontractLabelPositionV1> Positions, IReadOnlyList<InventoryPhysicalAllocationViewV1> Allocations,
-    string SourceVersion);
+    string SourceVersion,
+    // KIM-D66: the label's pieces in stock; null on a label that does not track pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 public sealed record InventorySubcontractLabelPositionV1(string OwnerKind, Guid OwnerId, string CustodianKind, Guid CustodianId,
     Guid LocationId, string Block, string PhysicalKg, string ReservedKg, string AvailableKg);
 

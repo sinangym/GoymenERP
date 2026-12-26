@@ -11,10 +11,10 @@
  * outcome is unknown (offline, network error, malformed answer, or a 502/503/504 gateway answer) keeps its key in memory and is
  * retried with the same key, never as a new request.
  *
- * STATUS: NOT ROUTED. The shell does not publish `SALES_CONTRACT_CAPABILITY` yet, so the container renders nothing until the
- * backend shell provider publishes it and the route is mounted.
+ * Routed at `/satis/baglantilar` (Sales shell contract 1.39) under `SALES_CONTRACT_CAPABILITY.list`; the create form and the
+ * decision buttons each follow their own published control.
  */
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { decodeProblem } from './contract'
 import { formatBusinessDate, formatInstant } from './format'
@@ -38,6 +38,7 @@ import {
   type SalesContractMutation,
 } from './salesContractApi'
 import { SALES_CONTRACT_TEXT as T } from './salesContractText'
+import { SalesContractCommitmentPanel } from './SalesContractCommitmentPanel'
 import { isDateOnly, isReferenceId, parseDecimalInput, parseQuantityInput } from './wirePrimitives'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
@@ -52,6 +53,18 @@ export type PendingSalesContractAction =
   | { readonly kind: 'create'; readonly key: string; readonly payload: CreateSalesContractBody }
   | { readonly kind: 'discount-approval'; readonly key: string; readonly contractId: string; readonly payload: SalesContractApprovalBody }
   | { readonly kind: 'discount-rejection'; readonly key: string; readonly contractId: string; readonly payload: SalesContractRejectionBody }
+
+/** S-11 route page (`/satis/baglantilar`, Sales shell contract 1.39): the page heading over the contracts container. */
+export function SalesContractsPage() {
+  return (
+    <div className={pages.page} data-testid="sales-contracts-page">
+      <header className={pages.header}>
+        <h1 className={pages.title}>{T.pageHeading}</h1>
+      </header>
+      <SalesContracts />
+    </div>
+  )
+}
 
 /** The container: gates the list on one bound company and the list capability, and each action on its own capability. */
 export function SalesContracts() {
@@ -99,6 +112,7 @@ export function SalesContracts() {
       canDecide={canDecide}
       send={send}
       onRecorded={() => void query.refetch()}
+      renderCommitment={(contractId) => <SalesContractCommitmentPanel contractId={contractId} />}
     />
   )
 }
@@ -170,13 +184,15 @@ export function readContractForm(form: {
 
 /** The panel for one read outcome (undefined while loading). Exported so every outcome and action can be checked on its own. */
 export function SalesContractsPanel({
-  outcome, canCreate, canDecide, send, onRecorded,
+  outcome, canCreate, canDecide, send, onRecorded, renderCommitment,
 }: {
   readonly outcome: ViewOutcome<readonly SalesContract[]> | undefined
   readonly canCreate: boolean
   readonly canDecide: boolean
   readonly send: (action: PendingSalesContractAction) => Promise<OrderCommandOutcome<SalesContractMutation>>
   readonly onRecorded: () => void
+  /** AG-079: the bağlantı panel of an active contract (the container passes it; tests may leave it out). */
+  readonly renderCommitment?: (contractId: string) => ReactNode
 }) {
   const headingId = useId()
   const [party, setParty] = useState('')
@@ -376,6 +392,7 @@ export function SalesContractsPanel({
             onRejectionReason={(value) => setRejectionReasons((current) => ({ ...current, [item.id]: value }))}
             onApprove={() => approve(item)}
             onReject={() => reject(item)}
+            commitment={item.state === SALES_CONTRACT_STATE.active && renderCommitment !== undefined ? renderCommitment(item.id) : null}
           />
         ))}
       </>
@@ -417,7 +434,7 @@ function WithheldAmount({ id }: { readonly id: string }) {
 }
 
 function ContractCard({
-  item, canDecide, locked, rejectionReason, onRejectionReason, onApprove, onReject,
+  item, canDecide, locked, rejectionReason, onRejectionReason, onApprove, onReject, commitment,
 }: {
   readonly item: SalesContract
   readonly canDecide: boolean
@@ -426,6 +443,7 @@ function ContractCard({
   readonly onRejectionReason: (value: string) => void
   readonly onApprove: () => void
   readonly onReject: () => void
+  readonly commitment: ReactNode
 }) {
   const id = `sales-contract-${item.contractNo}`
   return (
@@ -518,6 +536,7 @@ function ContractCard({
           <Button type="button" variant="secondary" disabled={locked} onClick={onReject}>{T.reject}</Button>
         </div>
       ) : null}
+      {commitment}
     </article>
   )
 }

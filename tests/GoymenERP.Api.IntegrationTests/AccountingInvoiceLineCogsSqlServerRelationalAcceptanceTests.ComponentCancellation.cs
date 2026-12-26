@@ -14,6 +14,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Component_cancellation_Down_is_empty_safe_and_preserves_prepared_approved_and_claim_history_against_mutation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start();
         var guard = Assert.IsType<SqlOperation>(new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddInventoryCostComponentCancellations().DownOperations[0]).Sql;
         await run.Execute(guard);
@@ -42,6 +44,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Concurrent_component_cancellation_approvals_write_one_actual_share_and_company_scoped_claim()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         AccountingInventoryCostProposalV1 item;
         await using (var scope = run.Open())
@@ -69,6 +73,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Official_cancellation_reverses_the_current_known_and_later_manufacturing_shares_once_without_reversing_the_aggregate()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         var originalReader = new KnownPhysicalCostReader(run.Source.Facts, physical.Target, 25.125m);
@@ -103,6 +109,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Component_cancellation_rolls_back_every_claim_journal_and_audit_after_final_authority_loss_and_refuses_a_closed_period()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical); await PostAttributed(scope, physical, ledger, period);
         var actual = new AttributedCostReader(run.Source.Facts, ledger, physical);
@@ -128,6 +136,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_real_zero_manufacturing_share_cancellation_records_only_its_actual_approval_witness_and_never_a_zero_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts, true);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical); await PostAttributed(scope, physical, ledger, period);
         var actual = new AttributedCostReader(run.Source.Facts, ledger, physical);
@@ -145,6 +155,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Purchase_attributed_cancellation_preserves_the_other_invoice_share_and_acknowledges_rounded_zero_without_a_new_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var amount in new[] { 100.01m, .004m })
         {
             await using var run = await Run.Start(); var period = await run.Period(); await using var scope = run.Open();

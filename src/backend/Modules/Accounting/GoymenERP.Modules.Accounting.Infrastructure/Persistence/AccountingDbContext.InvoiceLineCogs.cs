@@ -43,8 +43,21 @@ public sealed partial class AccountingDbContext
     internal DbSet<InvoiceLineCogsProposalRow> InvoiceLineCogsProposals => Set<InvoiceLineCogsProposalRow>();
     internal DbSet<InvoiceLineCogsRevisionRow> InvoiceLineCogsRevisions => Set<InvoiceLineCogsRevisionRow>();
 
+    /// <summary>One text value of a stored view, read by SQL Server's JSON_VALUE so that a list never loads the whole view.</summary>
+    internal static string? StoredViewText(string json, string path)
+    {
+        try
+        {
+            using var view = System.Text.Json.JsonDocument.Parse(json);
+            return view.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && view.RootElement.TryGetProperty(path["$.".Length..], out var value)
+                && value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
     private void ConfigureInvoiceLineCogs(ModelBuilder modelBuilder)
     {
+        modelBuilder.HasDbFunction(((Func<string, string, string?>)StoredViewText).Method).HasName("JSON_VALUE").IsBuiltIn();
         var proposal = modelBuilder.Entity<InvoiceLineCogsProposalRow>();
         proposal.ToTable("InvoiceLineCogsProposals", Schema, table =>
         {

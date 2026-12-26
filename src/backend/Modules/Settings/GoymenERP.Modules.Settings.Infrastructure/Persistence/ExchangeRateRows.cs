@@ -52,8 +52,32 @@ internal sealed class ExchangeRateRecordRateRow
 internal sealed record ExchangeRateRows(
     IReadOnlyList<ExchangeRateDayRow> Days,
     IReadOnlyList<ExchangeRateRecordRow> Records,
-    IReadOnlyList<ExchangeRateRecordRateRow> Rates)
+    IReadOnlyList<ExchangeRateRecordRateRow> Rates,
+    IReadOnlyList<ExchangeRateApprovalRow> Approvals,
+    IReadOnlyList<ExchangeRateHalfDayApprovalRow> HalfDayApprovals)
 {
+    /// <summary>The days that carry a manual rate or half-day mark nobody decided yet (their complete records), for the approval notices.</summary>
+    public static async Task<IReadOnlyList<(DateOnly Date, ExchangeRateRows Rows)>> ReadUndecidedDaysAsync(SettingsDbContext database,
+        CancellationToken cancellationToken)
+    {
+        var dates = await database.ExchangeRateRecords.AsNoTracking()
+            .Where(record => record.Provenance == ExchangeRateProvenancesV1.Manual
+                && !database.ExchangeRateApprovals.Any(approval => approval.RecordId == record.Id)
+                && !database.ExchangeRateHalfDayApprovals.Any(approval => approval.RecordId == record.Id))
+            .Select(record => record.Date).Distinct().OrderBy(date => date).ToListAsync(cancellationToken);
+        var result = new List<(DateOnly, ExchangeRateRows)>(dates.Count);
+        foreach (var date in dates)
+        {
+            var rows = await ReadAsync(database, date, date, track: false, cancellationToken);
+            if (rows.Waiting(date).Count > 0)
+            {
+                result.Add((date, rows));
+            }
+        }
+
+        return result;
+    }
+
     public static async Task<ExchangeRateRows> ReadAsync(SettingsDbContext database, DateOnly from, DateOnly to, bool track,
         CancellationToken cancellationToken)
     {
@@ -70,7 +94,30 @@ internal sealed record ExchangeRateRows(
             : await Query(database.ExchangeRateRecordRates)
                 .Where(rate => ids.Contains(rate.RecordId))
                 .ToListAsync(cancellationToken);
-        return new ExchangeRateRows(days, records, rates);
+        var approvals = await Query(database.ExchangeRateApprovals)
+            .Where(approval => approval.Date >= from && approval.Date <= to)
+            .ToListAsync(cancellationToken);
+        var halfDayApprovals = await Query(database.ExchangeRateHalfDayApprovals)
+            .Where(approval => approval.Date >= from && approval.Date <= to)
+            .ToListAsync(cancellationToken);
+        return new ExchangeRateRows(days, records, rates, approvals, halfDayApprovals);
+    }
+
+    /// <summary>What waits for a second approval on the day: usable manual rates by currency and the half-day mark (null currency).</summary>
+    public IReadOnlyList<(string? CurrencyCode, ExchangeRateRecordRow Record)> Waiting(DateOnly date)
+    {
+        var waiting = new List<(string?, ExchangeRateRecordRow)>();
+        if (BulletinState(date) == ExchangeRateBulletinStatesV1.Published)
+        {
+            waiting.AddRange(PendingManualRates(date).Select(entry => ((string?)entry.Key, entry.Value.Record)));
+        }
+
+        if (PendingHalfDayMark(date) is { } mark)
+        {
+            waiting.Add((null, mark));
+        }
+
+        return waiting;
     }
 
     public static Task<bool> AnyOfficialPublishedAfterAsync(SettingsDbContext database, DateOnly date,
@@ -90,17 +137,88 @@ internal sealed record ExchangeRateRows(
     public IReadOnlyList<ExchangeRateRecordRateRow> RatesOf(Guid recordId) =>
         Rates.Where(rate => rate.RecordId == recordId).OrderBy(rate => rate.CurrencyCode, StringComparer.Ordinal).ToArray();
 
+    public ExchangeRateApprovalRow? ApprovalOf(Guid recordId) =>
+        Approvals.SingleOrDefault(approval => approval.RecordId == recordId);
+
     /// <summary>
-    /// The latest manual rate per currency on the day: each correction carries one currency, and a later correction of the same
-    /// currency supersedes the earlier one; other currencies keep theirs.
+    /// The manual rate IN USE per currency on the day: the latest APPROVED one. This is the only place that decides which manual rate a
+    /// reader gets; an undecided, superseded or rejected manual rate is never returned, so the previously approved rate — or the
+    /// official one — stays in use until the new rate has its independent approval.
     /// </summary>
-    public IReadOnlyDictionary<string, (ExchangeRateRecordRow Record, decimal Rate)> ManualRates(DateOnly date)
+    public IReadOnlyDictionary<string, (ExchangeRateRecordRow Record, decimal Rate)> ManualRates(DateOnly date) =>
+        LatestManual(date, record => ApprovalOf(record.Id)?.Decision == ExchangeRateApprovalStatesV1.Approved);
+
+    /// <summary>The latest manual rate ENTERED per currency on the day, whatever its approval; never a rate to use.</summary>
+    public IReadOnlyDictionary<string, (ExchangeRateRecordRow Record, decimal Rate)> LatestManualEntries(DateOnly date) =>
+        LatestManual(date, _ => true);
+
+    /// <summary>The latest manual entries of the day nobody has decided yet.</summary>
+    public IReadOnlyDictionary<string, (ExchangeRateRecordRow Record, decimal Rate)> PendingManualRates(DateOnly date) =>
+        LatestManualEntries(date).Where(entry => ApprovalOf(entry.Value.Record.Id) is null)
+            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+
+    /// <summary>Everybody who ever entered or changed the day's manual rate of the currency.</summary>
+    public IReadOnlyList<string> Changers(DateOnly date, string currencyCode) => ManualRecords(date)
+        .Where(record => RatesOf(record.Id).Any(rate => rate.CurrencyCode == currencyCode))
+        .Select(record => record.RecordedBy)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    /// <summary>Everybody who ever marked the day by hand.</summary>
+    public IReadOnlyList<string> HalfDayMarkers(DateOnly date) => ManualMarks(date).Select(record => record.RecordedBy)
+        .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public ExchangeRateHalfDayApprovalRow? HalfDayApprovalOf(Guid recordId) =>
+        HalfDayApprovals.SingleOrDefault(approval => approval.RecordId == recordId);
+
+    /// <summary>FNS-D283: the day's latest manual mark while nobody decided it and the official source has not determined the day.</summary>
+    public ExchangeRateRecordRow? PendingHalfDayMark(DateOnly date) =>
+        !ExchangeRateHalfDayStatesV1.IsDefinite(Current(date, ExchangeRateRecordKindsV1.HalfDay, ExchangeRateProvenancesV1.Official)?.State)
+        && Current(date, ExchangeRateRecordKindsV1.HalfDay, ExchangeRateProvenancesV1.Manual) is { } mark
+        && HalfDayApprovalOf(mark.Id) is null ? mark : null;
+
+    /// <summary>The latest APPROVED manual mark: in use only while no newer mark waits.</summary>
+    public ExchangeRateRecordRow? ApprovedHalfDayMark(DateOnly date) => ManualMarks(date)
+        .Where(record => HalfDayApprovalOf(record.Id)?.Decision == ExchangeRateApprovalStatesV1.Approved)
+        .MaxBy(record => record.RecordVersion);
+
+    private IEnumerable<ExchangeRateRecordRow> ManualMarks(DateOnly date) => Records.Where(record => record.Date == date
+        && record.Kind == ExchangeRateRecordKindsV1.HalfDay && record.Provenance == ExchangeRateProvenancesV1.Manual);
+
+    /// <summary>Null for a record that needs no approval (official answers).</summary>
+    public string? ApprovalState(ExchangeRateRecordRow record)
+    {
+        if (record.Provenance != ExchangeRateProvenancesV1.Manual)
+        {
+            return null;
+        }
+
+        if (record.Kind == ExchangeRateRecordKindsV1.HalfDay)
+        {
+            return HalfDayApprovalOf(record.Id)?.Decision ?? (PendingHalfDayMark(record.Date)?.Id == record.Id
+                ? ExchangeRateApprovalStatesV1.Pending
+                : ExchangeRateApprovalStatesV1.Superseded);
+        }
+
+        return ApprovalOf(record.Id)?.Decision
+            ?? (LatestManualEntries(record.Date).Values.Any(entry => entry.Record.Id == record.Id)
+                ? ExchangeRateApprovalStatesV1.Pending
+                : ExchangeRateApprovalStatesV1.Superseded);
+    }
+
+    private IEnumerable<ExchangeRateRecordRow> ManualRecords(DateOnly date) => Records
+        .Where(record => record.Date == date && record.Kind == ExchangeRateRecordKindsV1.Bulletin
+                         && record.Provenance == ExchangeRateProvenancesV1.Manual);
+
+    /// <summary>
+    /// Each manual record carries one currency; a later record of the same currency supersedes the earlier one, other currencies keep
+    /// theirs.
+    /// </summary>
+    private Dictionary<string, (ExchangeRateRecordRow Record, decimal Rate)> LatestManual(DateOnly date,
+        Func<ExchangeRateRecordRow, bool> include)
     {
         var result = new Dictionary<string, (ExchangeRateRecordRow, decimal)>(StringComparer.Ordinal);
-        foreach (var record in Records
-                     .Where(record => record.Date == date && record.Kind == ExchangeRateRecordKindsV1.Bulletin
-                                      && record.Provenance == ExchangeRateProvenancesV1.Manual)
-                     .OrderBy(record => record.RecordVersion))
+        foreach (var record in ManualRecords(date).Where(include).OrderBy(record => record.RecordVersion))
         {
             foreach (var rate in RatesOf(record.Id))
             {
@@ -117,7 +235,9 @@ internal sealed record ExchangeRateRows(
 
     /// <summary>
     /// SAT-D171/D198: the day's half-day answer — the official answer when it is definite (a manual mark never overrides it),
-    /// otherwise the latest manual mark, otherwise undetermined.
+    /// otherwise the latest approved manual mark, otherwise undetermined. FNS-D283: while a newer mark waits for its independent
+    /// second approval the day is undetermined; the earlier mark is not used either, unless both say the same: that answer already has its
+    /// independent approval, so entering it again takes nothing away.
     /// </summary>
     public string HalfDayState(DateOnly date) => HalfDayAnswer(date).State;
 
@@ -132,7 +252,8 @@ internal sealed record ExchangeRateRows(
             return (official!.State, official);
         }
 
-        var manual = Current(date, ExchangeRateRecordKindsV1.HalfDay, ExchangeRateProvenancesV1.Manual);
+        var approved = ApprovedHalfDayMark(date);
+        var manual = PendingHalfDayMark(date) is { } waiting && waiting.State != approved?.State ? null : approved;
         return manual is not null ? (manual.State, manual) : (ExchangeRateHalfDayStatesV1.Undetermined, official);
     }
 
@@ -177,13 +298,15 @@ internal sealed record ExchangeRateRows(
         .Where(record => record.Kind == ExchangeRateRecordKindsV1.HalfDay)
         .Select(record => record.Date)
         .Distinct()
-        .Select(date => new ExchangeRateHalfDayMark(date, HalfDayState(date) switch
-        {
-            ExchangeRateHalfDayStatesV1.FullDay => ExchangeRateHalfDayStatus.FullDay,
-            ExchangeRateHalfDayStatesV1.HalfDay => ExchangeRateHalfDayStatus.HalfDay,
-            _ => ExchangeRateHalfDayStatus.Undetermined,
-        }))
+        .Select(date => new ExchangeRateHalfDayMark(date, HalfDayStatus(HalfDayState(date))))
         .ToArray();
+
+    public static ExchangeRateHalfDayStatus HalfDayStatus(string state) => state switch
+    {
+        ExchangeRateHalfDayStatesV1.FullDay => ExchangeRateHalfDayStatus.FullDay,
+        ExchangeRateHalfDayStatesV1.HalfDay => ExchangeRateHalfDayStatus.HalfDay,
+        _ => ExchangeRateHalfDayStatus.Undetermined,
+    };
 
     private static ExchangeRate Rate(ExchangeRateRecordRateRow row) => ExchangeRate.Of(
         ExchangeRateCurrencyIdentitiesV1.ForIsoCode(row.CurrencyCode), SettingsCurrencyIdentitiesV1.TurkishLira, row.SellingRate);

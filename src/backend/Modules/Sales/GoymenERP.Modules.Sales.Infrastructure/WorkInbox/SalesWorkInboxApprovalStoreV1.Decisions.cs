@@ -1,5 +1,7 @@
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Invoices;
+using GoymenERP.Modules.Sales.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Sales.Infrastructure.WorkInbox;
@@ -9,18 +11,18 @@ internal sealed record SalesWorkInboxInvoiceDecisionV1(SalesWorkInboxInvoiceV1 I
 internal sealed partial class SalesWorkInboxApprovalStoreV1
 {
     /// <summary>Owner metadata only, under the decision source's approve + price-read fence. Completed records remain readable for native receipt replay.</summary>
-    public async Task<SalesWorkInboxInvoiceDecisionV1?> FindInvoiceDecisionAsync(Guid companyId, Guid invoiceId, CancellationToken cancellationToken)
+    public async Task<SalesWorkInboxInvoiceDecisionV1?> FindInvoiceDecisionAsync(Guid companyId, Guid invoiceId, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
-        var row = await dbContext.Invoices.AsNoTracking().SingleOrDefaultAsync(invoice => invoice.CompanyId == companyId && invoice.Id == invoiceId,
+        var row = await dbContext.Invoices.AsNoTracking().VisibleTo(dbContext, visibility).SingleOrDefaultAsync(invoice => invoice.CompanyId == companyId && invoice.Id == invoiceId,
             cancellationToken);
         return row is null || row.SubmittedAtUtc is null || string.IsNullOrWhiteSpace(row.SubmittedBy) ? null
             : new(new(row.Id, row.CompanyId, row.DocumentNo, row.CreatedBy, row.SubmittedBy, row.SubmittedAtUtc), row.Version, row.State == InvoicePending);
     }
     /// <summary>Only immutable maker/submission metadata and the current owner version; no browse grant or price payload.</summary>
-    public async Task<SalesWorkInboxInvoiceDecisionV1?> FindSubcontractInvoiceDecisionAsync(Guid companyId, Guid invoiceId, CancellationToken cancellationToken)
+    public async Task<SalesWorkInboxInvoiceDecisionV1?> FindSubcontractInvoiceDecisionAsync(Guid companyId, Guid invoiceId, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         var row = await (
-            from invoice in dbContext.SubcontractServiceInvoices.AsNoTracking()
+            from invoice in dbContext.SubcontractServiceInvoices.AsNoTracking().VisibleTo(dbContext, visibility)
             where invoice.CompanyId == companyId && invoice.Id == invoiceId
             join lifecycle in dbContext.SubcontractInvoiceLifecycles.AsNoTracking()
                 on new { invoice.CompanyId, InvoiceId = invoice.Id } equals new { lifecycle.CompanyId, lifecycle.InvoiceId }

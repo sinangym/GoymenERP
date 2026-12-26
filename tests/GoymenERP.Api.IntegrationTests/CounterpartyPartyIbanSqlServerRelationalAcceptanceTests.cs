@@ -16,9 +16,10 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>
 /// FNS-D121 (K3): the cari IBAN list against real SQL Server — one save of row + command record + audit, the filtered unique
 /// index (one active copy per party), the state check, FNS-D122 foreign IBAN storage with the TR rule kept in the check, company isolation of the owner source and the Down guard (THROW 52252).
-/// The permission measurement is SENTETIK (registered names are granted to nobody).
+/// The permission measurement is SENTETIK (registered names are granted to nobody). KIM-D64 (AG-034): every add and
+/// deactivation here is a request approved by a second SENTETIK actor.
 /// </summary>
-public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
+public sealed partial class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
 {
     private const string Iban = "TR130006200000000000000002";
 
@@ -52,10 +53,10 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var service = Service(scope.ServiceProvider, TestCompanyIds.CompanyA);
-                var added = await service.AddAsync(party, new(Guid.NewGuid(), Iban, "SENTETIK Banka", null), "SENTETIK-a",
-                    "SENTETIK-iban", null, "Web", null, null, default);
+                first = Guid.NewGuid();
+                var added = await ApprovedAddAsync(scope.ServiceProvider, party, new(first, Iban, "SENTETIK Banka", null), "SENTETIK-a");
                 Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, added.Outcome);
-                first = added.Resource!.Id;
+                Assert.Equal(first, added.Resource!.Id);
                 Assert.True((await service.AddAsync(party, new(first, Iban, "SENTETIK Banka", null), "SENTETIK-a",
                     "SENTETIK-iban", null, "Web", null, null, default)).Replayed);
             }
@@ -69,8 +70,12 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
             await using (var scope = factory.Services.CreateAsyncScope())
             {
                 var service = Service(scope.ServiceProvider, TestCompanyIds.CompanyA);
-                Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, (await service.DeactivateAsync(party, first,
-                    new("1", "SENTETIK hesap kapandi"), "SENTETIK-d", "SENTETIK-iban", null, "Web", null, null, default)).Outcome);
+                var asked = await service.DeactivateAsync(party, first,
+                    new("1", "SENTETIK hesap kapandi"), "SENTETIK-d", "SENTETIK-iban", null, "Web", null, null, default);
+                Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, asked.Outcome);
+                Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, (await Service(scope.ServiceProvider, TestCompanyIds.CompanyA,
+                    Approver).DecideAsync(party, asked.Request!.Id, new("1", true, null), "SENTETIK-d-ok", "SENTETIK-iban", null,
+                    "Web", null, null, default)).Outcome);
             }
 
             await using (var foreign = factory.Services.CreateAsyncScope())
@@ -83,9 +88,8 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
             // FNS-D122: a foreign IBAN (34-character column) is stored; the check keeps the TR rule (TR + 24 digits) for any writer.
             await using (var scope = factory.Services.CreateAsyncScope())
             {
-                var service = Service(scope.ServiceProvider, TestCompanyIds.CompanyA);
-                var foreignIban = await service.AddAsync(party, new(Guid.NewGuid(), "GB82 WEST 1234 5698 7654 32", "SENTETIK Bank", null),
-                    "SENTETIK-g", "SENTETIK-iban", null, "Web", null, null, default);
+                var foreignIban = await ApprovedAddAsync(scope.ServiceProvider, party,
+                    new(Guid.NewGuid(), "GB82 WEST 1234 5698 7654 32", "SENTETIK Bank", null), "SENTETIK-g");
                 Assert.Equal((CounterpartyPartyIbanOutcomeV1.Succeeded, "GB82WEST12345698765432"),
                     (foreignIban.Outcome, foreignIban.Resource!.Iban));
             }
@@ -102,9 +106,10 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
             Assert.Equal(52496, (await Assert.ThrowsAsync<SqlException>(() =>
                 ExecuteAsync(factory.DatabaseConnectionString, evidenceDown))).Number);
             await AssertLegacyEvidencePreflightAsync(factory.DatabaseConnectionString, evidenceUp);
-            Assert.Equal(3, await ScalarAsync(factory.DatabaseConnectionString,
+            // Three requests and three decisions: each request writes one event, each approval its decision and the list change.
+            Assert.Equal(9, await ScalarAsync(factory.DatabaseConnectionString,
                 "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE N'counterparty.party-iban.%'"));
-            Assert.Equal(3, await ScalarAsync(factory.DatabaseConnectionString, "SELECT COUNT(*) FROM counterparty.PartyIbanCommands"));
+            Assert.Equal(6, await ScalarAsync(factory.DatabaseConnectionString, "SELECT COUNT(*) FROM counterparty.PartyIbanCommands"));
             Assert.Equal(52252, (await Assert.ThrowsAsync<SqlException>(() =>
                 ExecuteAsync(factory.DatabaseConnectionString, guard))).Number);
         }
@@ -118,10 +123,24 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
         }
     }
 
-    private static ICounterpartyPartyIbanService Service(IServiceProvider provider, Guid company)
+    private const string Requester = "SENTETIK-iban-actor";
+    private const string Approver = "SENTETIK-iban-approver";
+
+    /// <summary>KIM-D64: the requester asks, a second SENTETIK actor approves; the approval's answer is returned.</summary>
+    private static async Task<CounterpartyPartyIbanCommandResultV1> ApprovedAddAsync(IServiceProvider provider, Guid party,
+        AddCounterpartyPartyIbanV1 request, string key)
+    {
+        var asked = await Service(provider, TestCompanyIds.CompanyA).AddAsync(party, request, key, "SENTETIK-iban", null, "Web",
+            null, null, default);
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, asked.Outcome);
+        return await Service(provider, TestCompanyIds.CompanyA, Approver).DecideAsync(party, asked.Request!.Id,
+            new("1", true, null), key + "-ok", "SENTETIK-iban", null, "Web", null, null, default);
+    }
+
+    private static ICounterpartyPartyIbanService Service(IServiceProvider provider, Guid company, string actor = Requester)
     {
         provider.GetRequiredService<ICompanyContext>().Set(company);
-        return new CounterpartyPartyIbanService(provider.GetRequiredService<CounterpartyDbContext>(), new User(company),
+        return new CounterpartyPartyIbanService(provider.GetRequiredService<CounterpartyDbContext>(), new User(company, actor),
             provider.GetRequiredService<ICompanyContext>(), new Authority(), provider.GetRequiredService<IAuditEventCollector>(),
             TimeProvider.System);
     }
@@ -176,10 +195,10 @@ public sealed class CounterpartyPartyIbanSqlServerRelationalAcceptanceTests
                 new HashSet<Guid>(), new HashSet<Guid>()));
     }
 
-    private sealed class User(Guid company) : ICurrentUser
+    private sealed class User(Guid company, string actor) : ICurrentUser
     {
         public bool IsAuthenticated => true;
-        public string? UserId => "SENTETIK-iban-actor";
+        public string? UserId => actor;
         public IReadOnlySet<Guid> AllowedCompanyIds { get; } = new HashSet<Guid> { company };
         public bool CanAccessCompany(Guid companyId) => companyId == company;
     }

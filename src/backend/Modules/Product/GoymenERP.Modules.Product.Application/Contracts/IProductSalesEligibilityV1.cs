@@ -20,7 +20,10 @@ namespace GoymenERP.Modules.Product.Application.Contracts;
 /// <item><c>references.units.stock</c> / <c>references.units.sales</c>:
 /// <c>invalid_reference</c> — the binding is missing, or the owner's Settings profile is
 /// inactive, not effective on <c>EffectiveOn</c>, or (stock only) not kilogram.</item>
-/// <item><c>orderUnitId</c>: <c>invalid_reference</c> (empty), <c>unsupported_order_unit</c>.</item>
+/// <item><c>orderUnitId</c>: <c>invalid_reference</c> (empty, or an offered unit whose profile is not usable),
+/// <c>unsupported_order_unit</c>. AG-020 (KIM-D66): the card's sales unit is the default, not the only one: a stocked product is
+/// also sold in its kilogram stock unit, and in the standard piece unit while its approved dimensions and kg/m table give the
+/// theoretical kg of a piece. Without that figure the piece unit is unsupported; a service card has only its sales unit.</item>
 /// <item>Field errors returned by the accepted family-required policy. The first one, GDC
 /// band/coil (<c>ProductFamilyRequirementPolicyV2</c>), answers on
 /// <c>references.attributes.{fieldId}</c> with <c>required</c>, <c>family_invalid_value</c>,

@@ -21,6 +21,7 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(NormalJournalPermissionNamesV1.DraftApprove, ErpPermissions.AccountingNormalJournalDraftApprove)]
     [InlineData(AccountingJournalReversalPermissionNamesV1.Propose, ErpPermissions.AccountingJournalReversePropose)]
     [InlineData(AccountingJournalReversalPermissionNamesV1.Approve, ErpPermissions.AccountingJournalReverseApprove)]
+    [InlineData(AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove, ErpPermissions.AccountingJournalGmApprove)]
     [InlineData(ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare, ErpPermissions.AccountingApprovedSourceCatalogPrepare)]
     [InlineData(ApprovedAccountingSourceCatalogPermissionNamesV1.Activate, ErpPermissions.AccountingApprovedSourceCatalogActivate)]
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Read, ErpPermissions.AccountingPostingMappingsRead)]
@@ -28,6 +29,9 @@ public sealed class AccountingPermissionRegistrationTests
     [InlineData(AccountingPostingAccountMappingPermissionNamesV1.Activate, ErpPermissions.AccountingPostingMappingsActivate)]
     [InlineData(AccountingFiscalClassificationPermissionNamesV1.Manage, ErpPermissions.AccountingFiscalClassificationsManage)]
     [InlineData(AccountPlanPermissionNamesV1.Read, ErpPermissions.AccountingAccountPlanRead)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Read, ErpPermissions.AccountingSubledgerReconciliationRead)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Manage, ErpPermissions.AccountingSubledgerReconciliationManage)]
+    [InlineData(AccountingSubledgerReconciliationPermissionNamesV1.Approve, ErpPermissions.AccountingSubledgerReconciliationApprove)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
         Assert.Equal(ownerName, centralName);
@@ -46,11 +50,13 @@ public sealed class AccountingPermissionRegistrationTests
                     AccountingFiscalClassificationPermissionNamesV1.Manage,
                     AccountingJournalReversalPermissionNamesV1.Propose,
                     AccountingJournalReversalPermissionNamesV1.Approve,
+                    AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove,
                     ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
                     ApprovedAccountingSourceCatalogPermissionNamesV1.Activate,
                 ])
                 .Concat(AccountingPostingAccountMappingPermissionNamesV1.All)
                 .Concat(AccountPlanPermissionNamesV1.All)
+                .Concat(AccountingSubledgerReconciliationPermissionNamesV1.All)
                 .Order(StringComparer.Ordinal),
             ErpPermissions.All.Where(name => name.StartsWith("accounting.", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
     }

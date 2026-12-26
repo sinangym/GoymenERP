@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Certificates;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
@@ -224,6 +225,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
 
     /// <summary>SAT-D32: the recorded user closures of "kapanmaya hazır" orders (append-only, at most one per draft).</summary>
     internal DbSet<DraftUserClosureRow> DraftUserClosures => Set<DraftUserClosureRow>();
+    internal DbSet<DraftCashConversionRow> DraftCashConversions => Set<DraftCashConversionRow>();
+    internal DbSet<DraftLegacyLineClaimRow> DraftLegacyLineClaims => Set<DraftLegacyLineClaimRow>();
     /// <summary>SAT-D30 / SAT-D213: the recorded over-delivery approvals (append-only, numbered per line).</summary>
     internal DbSet<DraftOverDeliveryApprovalRow> DraftOverDeliveryApprovals => Set<DraftOverDeliveryApprovalRow>();
     internal DbSet<DraftLineClosureRow> DraftLineClosures => Set<DraftLineClosureRow>();
@@ -254,6 +257,13 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
 
     /// <summary>API-22: every quote revision's lines (append-only).</summary>
     internal DbSet<QuoteLineRow> QuoteLines => Set<QuoteLineRow>();
+
+    /// <summary>
+    /// SAT-D556: a stored certificate request is one of the four shared codes, exactly (MaterialCertificateRequestsV1.All; the
+    /// persistence test pins the list to it).
+    /// </summary>
+    internal static readonly string CertificateRequestConstraint =
+        "[CertificateRequest] IN (" + string.Join(", ", MaterialCertificateRequestsV1.All.Select(code => "N'" + code + "'")) + ")";
 
     /// <summary>No 163: the requests a quote covers (active while the quote is open or converted).</summary>
     internal DbSet<QuoteRequestRow> QuoteRequests => Set<QuoteRequestRow>();
@@ -389,7 +399,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
     /// lowest reachable version (<see cref="SalesCustomerReturn.MinimumVersion"/>).
     /// </summary>
     internal const string CustomerReturnFactsConstraint =
-        "(" + CustomerReturnNoRejection + " AND " + CustomerReturnNoCancellation + " AND (([State] = 1 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL "
+        "(" + CustomerReturnNoRejection + " AND " + CustomerReturnNoCancellation + " AND " + CustomerReturnNoFinanceClosure
+        + " AND (([State] = 1 AND [SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL "
         + "AND [FinalizedBy] IS NULL AND [FinalizedAtUtc] IS NULL AND [FinalizationSequence] IS NULL AND [Version] >= 1) "
         + "OR ([State] = 2 AND [SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [FinalizedBy] IS NULL AND [FinalizedAtUtc] IS NULL "
@@ -403,13 +414,26 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         + "OR ([State] = 5 AND [SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [FinalizedBy] IS NULL AND [FinalizedAtUtc] IS NULL "
         + "AND [FinalizationSequence] IS NULL AND [RejectedBy] IS NOT NULL AND LEN([RejectedBy]) > 0 AND [RejectedAtUtc] IS NOT NULL "
-        + "AND ([RejectionReason] IS NULL OR LEN([RejectionReason]) > 0) AND " + CustomerReturnNoCancellation + " AND [Version] >= 3) "
+        + "AND ([RejectionReason] IS NULL OR LEN([RejectionReason]) > 0) AND " + CustomerReturnNoCancellation + " AND "
+        + CustomerReturnNoFinanceClosure + " AND [Version] >= 3) "
         + "OR ([State] = 6 AND (([SubmittedBy] IS NULL AND [SubmittedAtUtc] IS NULL) "
         + "OR ([SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL)) "
         + "AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [FinalizedBy] IS NULL AND [FinalizedAtUtc] IS NULL "
         + "AND [FinalizationSequence] IS NULL AND " + CustomerReturnNoRejection + " AND [CancelledBy] IS NOT NULL "
         + "AND LEN([CancelledBy]) > 0 AND [CancelledAtUtc] IS NOT NULL "
-        + "AND ([CancellationReason] IS NULL OR LEN([CancellationReason]) > 0) AND [Version] >= 2)";
+        + "AND ([CancellationReason] IS NULL OR LEN([CancellationReason]) > 0) AND " + CustomerReturnNoFinanceClosure + " AND [Version] >= 2) "
+        // KT-16: Approved's facts plus the Finance refusal closure (closer, time, non-blank reason, Finance refusal id and code).
+        + "OR ([State] = 7 AND [SubmittedBy] IS NOT NULL AND LEN([SubmittedBy]) > 0 AND [SubmittedAtUtc] IS NOT NULL "
+        + "AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [FinalizedBy] IS NULL "
+        + "AND [FinalizedAtUtc] IS NULL AND [FinalizationSequence] IS NULL AND " + CustomerReturnNoRejection + " AND "
+        + CustomerReturnNoCancellation + " AND [FinanceClosedBy] IS NOT NULL AND LEN([FinanceClosedBy]) > 0 "
+        + "AND [FinanceClosedAtUtc] IS NOT NULL AND [FinanceClosureReason] IS NOT NULL AND LEN([FinanceClosureReason]) > 0 "
+        + "AND [FinanceRefusalId] IS NOT NULL AND [FinanceRefusalId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [FinanceRefusalCode] IS NOT NULL AND LEN([FinanceRefusalCode]) > 0 AND [Version] >= 4)";
+
+    private const string CustomerReturnNoFinanceClosure =
+        "[FinanceClosedBy] IS NULL AND [FinanceClosedAtUtc] IS NULL AND [FinanceClosureReason] IS NULL "
+        + "AND [FinanceRefusalId] IS NULL AND [FinanceRefusalCode] IS NULL";
 
     private const string CustomerReturnNoRejection =
         "[RejectedBy] IS NULL AND [RejectedAtUtc] IS NULL AND [RejectionReason] IS NULL";
@@ -425,7 +449,11 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         "([ApprovedBy] IS NULL OR ([ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [CreatedBy] COLLATE Latin1_General_100_BIN2 "
         + "AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [SubmittedBy] COLLATE Latin1_General_100_BIN2)) "
         + "AND ([RejectedBy] IS NULL OR ([RejectedBy] COLLATE Latin1_General_100_BIN2 <> [CreatedBy] COLLATE Latin1_General_100_BIN2 "
-        + "AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [SubmittedBy] COLLATE Latin1_General_100_BIN2))";
+        + "AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> [SubmittedBy] COLLATE Latin1_General_100_BIN2)) "
+        // KT-16: the Finance refusal closer is none of the preparer, the submitter and the approver.
+        + "AND ([FinanceClosedBy] IS NULL OR ([FinanceClosedBy] COLLATE Latin1_General_100_BIN2 <> [CreatedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND [FinanceClosedBy] COLLATE Latin1_General_100_BIN2 <> [SubmittedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND [FinanceClosedBy] COLLATE Latin1_General_100_BIN2 <> [ApprovedBy] COLLATE Latin1_General_100_BIN2))";
 
     /// <summary>CK_CustomerReturns_Rate (SAT-D289 (1)): a TL return carries no rate; a foreign-currency return all three facts and TL totals.</summary>
     internal const string CustomerReturnRateConstraint =
@@ -451,7 +479,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
     internal const string CustomerReturnAttemptCommandConstraint =
         "[CommandName] IN (N'" + SalesCustomerReturnCommands.CreateV1 + "', N'" + SalesCustomerReturnCommands.SubmitV1 + "', N'"
         + SalesCustomerReturnCommands.ApproveV1 + "', N'" + SalesCustomerReturnCommands.FinalizeV1 + "', N'"
-        + SalesCustomerReturnCommands.RejectV1 + "', N'" + SalesCustomerReturnCommands.CancelV1 + "')";
+        + SalesCustomerReturnCommands.RejectV1 + "', N'" + SalesCustomerReturnCommands.CancelV1 + "', N'"
+        + SalesCustomerReturnCommands.CloseAfterFinanceRefusalV1 + "')";
 
     /// <summary>CK_CustomerReturnAttempts_Outcome: a recorded attempt names its return; a refusal carries its JSON.</summary>
     internal const string CustomerReturnAttemptOutcomeConstraint =
@@ -761,6 +790,14 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         + "AND [Revision] >= 0 AND [DraftVersion] >= 5 AND LEN([ClosedBy]) > 0 AND LEN([CorrelationId]) > 0";
 
     /// <summary>
+    /// CK_DraftCashConversions_Identity (SAT-D538): identities, the revision counter, the smallest version a conversion can produce
+    /// (create 1, one line 2, submit 3, approve 4, convert 5) and non-blank texts.
+    /// </summary>
+    internal const string CashConversionIdentityConstraint =
+        "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [Revision] >= 0 AND [DraftVersion] >= 5 AND LEN([ConvertedBy]) > 0 AND LEN([Reason]) > 0 AND LEN([CorrelationId]) > 0";
+
+    /// <summary>
     /// CK_DraftOverDeliveryApprovals_Identity: identities, the line position, the approval number, the basis revision, the smallest
     /// version an approval can produce (create 1, one line 2, submit 3, approve 4, approve the over-delivery 5) and non-blank texts.
     /// </summary>
@@ -823,6 +860,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         ConfigureDraftForceClosures(modelBuilder);
         ConfigureDraftUserClosures(modelBuilder);
         ConfigureDraftOverDeliveryApprovals(modelBuilder);
+        ConfigureDraftCashConversions(modelBuilder);
+        ConfigureDraftLegacyLineClaims(modelBuilder);
         ConfigureDraftLineClosures(modelBuilder);
         ConfigureDraftSourcePlanLines(modelBuilder);
         ConfigureDraftRemainderChanges(modelBuilder);
@@ -834,10 +873,14 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         ConfigureApprovalRequests(modelBuilder);
         ConfigureCustomerReturns(modelBuilder);
         ConfigureContracts(modelBuilder);
+        ConfigureContractCommitments(modelBuilder);
+        ConfigureShipmentRequests(modelBuilder);
         ConfigureOrderSignedApprovals(modelBuilder);
         ConfigureSubcontractServiceInvoices(modelBuilder);
         ConfigureSubcontractLifecycle(modelBuilder);
         ConfigureOfficialInvoiceCancellations(modelBuilder);
+        ConfigureShipmentCashUses(modelBuilder);
+        ConfigureOfficialCancellationDeclarations(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -889,6 +932,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
             // SALES-A1: the approval facts follow the approval state exactly (a row cannot say "approved" without a decision).
             table.HasCheckConstraint("CK_Drafts_Approval", ApprovalConstraint);
             table.HasCheckConstraint("CK_Drafts_CustomerAcceptance", CustomerAcceptanceConstraint);
+            // YOL-D259: an old order number is absent or non-empty, never an empty text.
+            table.HasCheckConstraint("CK_Drafts_LegacyOrderNo", "[LegacyOrderNo] IS NULL OR LEN([LegacyOrderNo]) > 0");
             // No 162: a source quote always names the revision whose snapshot the order carries.
             table.HasCheckConstraint("CK_Drafts_SourceQuote",
                 "([SourceQuoteId] IS NULL AND [SourceQuoteRevision] IS NULL) OR ([SourceQuoteId] IS NOT NULL AND [SourceQuoteId] <> '00000000-0000-0000-0000-000000000000' AND [SourceQuoteRevision] IS NOT NULL AND [SourceQuoteRevision] >= 0)");
@@ -914,6 +959,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.Property(x => x.BusinessDate).HasColumnType("date");
         entity.Property(x => x.RequestedDeliveryDate).HasColumnType("date");
         entity.Property(x => x.Note).HasMaxLength(SalesOrderDraft.MaximumNoteLength);
+        entity.Property(x => x.LegacyOrderNo).HasMaxLength(SalesOrderDraft.MaximumLegacyOrderNoLength);
         foreach (var version in new[]
                  {
                      nameof(DraftRow.DeliveryAddressVersion), nameof(DraftRow.ContactVersion), nameof(DraftRow.ResponsibleVersion),
@@ -958,6 +1004,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.ToTable("DraftLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_DraftLines_LineNo", "[LineNo] >= 1");
+            table.HasCheckConstraint("CK_DraftLines_CertificateRequest", CertificateRequestConstraint);
             // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
             table.HasCheckConstraint("CK_DraftLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_DraftLines_Identity",
@@ -1008,6 +1055,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         entity.Property(x => x.PricingJson).HasColumnType("nvarchar(max)");
         entity.Property(x => x.TaxJson).HasColumnType("nvarchar(max)");
         entity.Property(x => x.ItemType).HasMaxLength(32);
+        entity.Property(x => x.CertificateRequest).HasMaxLength(MaterialCertificateRequestsV1.MaxLength).IsRequired();
         entity.HasOne<DraftRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.DraftId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
@@ -1135,6 +1183,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.ToTable("QuoteLines", Schema, table =>
         {
             table.HasCheckConstraint("CK_QuoteLines_LineNo", "[LineNo] >= 1");
+            table.HasCheckConstraint("CK_QuoteLines_CertificateRequest", CertificateRequestConstraint);
             // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108): a service (HZM) line has no stock unit; the binding is whole or absent.
             table.HasCheckConstraint("CK_QuoteLines_StockUnit", SalesStockUnitColumns.AllOrNoneConstraint);
             table.HasCheckConstraint("CK_QuoteLines_Identity",
@@ -1168,6 +1217,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.DiscountPercent).HasMaxLength(128);
         line.Property(x => x.RequestedDeliveryDate).HasColumnType("date");
         line.Property(x => x.Note).HasMaxLength(SalesQuote.MaximumNoteLength);
+        line.Property(x => x.CertificateRequest).HasMaxLength(MaterialCertificateRequestsV1.MaxLength).IsRequired();
         line.HasOne<QuoteRevisionRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.QuoteId, x.Revision })
             .OnDelete(DeleteBehavior.Restrict);
@@ -1747,6 +1797,54 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         closure.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
+    // SAT-D538: the recorded conversion of a credit order to cash — append-only history beside the draft, at most one per draft
+    // ("geri dönüş yok"); its reason is required.
+    private void ConfigureDraftCashConversions(ModelBuilder modelBuilder)
+    {
+        var conversion = modelBuilder.Entity<DraftCashConversionRow>();
+        conversion.ToTable("DraftCashConversions", Schema, table =>
+            table.HasCheckConstraint("CK_DraftCashConversions_Identity", CashConversionIdentityConstraint));
+        conversion.HasKey(x => new { x.CompanyId, x.DraftId });
+        conversion.Property(x => x.ConvertedBy).HasMaxLength(SalesOrderDraft.MaximumActorLength).IsRequired();
+        conversion.Property(x => x.Reason).HasMaxLength(SalesOrderDraft.MaximumCashConversionReasonLength).IsRequired();
+        conversion.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        conversion.HasOne<DraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.DraftId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        conversion.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
+    /// <summary>UX_DraftLegacyLineClaims_Active (YOL-D259): one old order line is claimed by at most one open order.</summary>
+    internal const string ActiveLegacyLineClaimFilter = "[IsActive] = 1";
+
+    /// <summary>The unique index whose violation means "this old order line is already on an open order" (409).</summary>
+    internal const string ActiveLegacyLineClaimIndex = "UX_DraftLegacyLineClaims_Active";
+
+    internal const string LegacyLineClaimIdentityConstraint =
+        "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND LEN([LegacyOrderNo]) > 0 AND LEN([LegacyLineNo]) > 0";
+
+    private void ConfigureDraftLegacyLineClaims(ModelBuilder modelBuilder)
+    {
+        var claim = modelBuilder.Entity<DraftLegacyLineClaimRow>();
+        claim.ToTable("DraftLegacyLineClaims", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_DraftLegacyLineClaims_Identity", LegacyLineClaimIdentityConstraint);
+            table.HasTrigger("TR_DraftLegacyLineClaims_RejectMutation");
+        });
+        claim.HasKey(x => new { x.CompanyId, x.DraftId, x.LineId });
+        claim.Property(x => x.LegacyOrderNo).HasMaxLength(SalesOrderDraft.MaximumLegacyOrderNoLength).IsRequired();
+        claim.Property(x => x.LegacyLineNo).HasMaxLength(SalesOrderDraft.MaximumLegacyLineNoLength).IsRequired();
+        claim.HasIndex(x => new { x.CompanyId, x.LegacyOrderNo, x.LegacyLineNo }).IsUnique().HasDatabaseName(ActiveLegacyLineClaimIndex)
+            .HasFilter(ActiveLegacyLineClaimFilter);
+        claim.HasOne<DraftRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.DraftId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        claim.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+    }
+
     // SAT-D30 / SAT-D213: the recorded over-delivery approvals — append-only history beside the draft, numbered per line, one per
     // version step. The line stays as it is; a larger shipped total is approved again under the next number.
     private void ConfigureDraftOverDeliveryApprovals(ModelBuilder modelBuilder)
@@ -1943,6 +2041,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
             table.HasCheckConstraint("CK_DraftRevisionLines_Pricing",
                 "[PricingJson] IS NULL OR ([UnitPrice] IS NOT NULL AND ISJSON([PricingJson]) = 1)");
             table.HasCheckConstraint("CK_DraftRevisionLines_Tax", "[TaxJson] IS NULL OR ISJSON([TaxJson]) = 1");
+            table.HasCheckConstraint("CK_DraftRevisionLines_CertificateRequest", CertificateRequestConstraint);
         });
         line.HasKey(x => new { x.CompanyId, x.DraftId, x.Revision, x.LineNo });
         line.HasIndex(x => new { x.CompanyId, x.DraftId, x.Revision, x.LineId }).IsUnique().HasDatabaseName("UX_DraftRevisionLines_LineId");
@@ -1952,6 +2051,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         line.Property(x => x.DiscountPercent).HasMaxLength(128);
         line.Property(x => x.PricingJson).HasColumnType("nvarchar(max)");
         line.Property(x => x.TaxJson).HasColumnType("nvarchar(max)");
+        line.Property(x => x.CertificateRequest).HasMaxLength(MaterialCertificateRequestsV1.MaxLength).IsRequired();
         line.HasOne<DraftRevisionRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.DraftId, x.Revision })
             .HasPrincipalKey(x => new { x.CompanyId, x.DraftId, x.Revision })
@@ -2103,7 +2203,7 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                 + "AND [OriginalInvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND ([ShipmentId] IS NULL OR [ShipmentId] <> '00000000-0000-0000-0000-000000000000')");
-            table.HasCheckConstraint("CK_CustomerReturns_State", "[State] IN (1, 2, 3, 4, 5, 6)");
+            table.HasCheckConstraint("CK_CustomerReturns_State", "[State] IN (1, 2, 3, 4, 5, 6, 7)");
             table.HasCheckConstraint("CK_CustomerReturns_Facts", CustomerReturnFactsConstraint);
             table.HasCheckConstraint("CK_CustomerReturns_MakerChecker", CustomerReturnMakerCheckerConstraint);
             table.HasCheckConstraint("CK_CustomerReturns_Scale", "[AmountScale] >= 0 AND [AmountScale] <= 8");
@@ -2129,6 +2229,9 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
         customerReturn.Property(x => x.RejectionReason).HasMaxLength(SalesCustomerReturn.MaximumReasonLength);
         customerReturn.Property(x => x.CancelledBy).HasMaxLength(SalesCustomerReturn.MaximumActorLength);
         customerReturn.Property(x => x.CancellationReason).HasMaxLength(SalesCustomerReturn.MaximumReasonLength);
+        customerReturn.Property(x => x.FinanceClosedBy).HasMaxLength(SalesCustomerReturn.MaximumActorLength);
+        customerReturn.Property(x => x.FinanceClosureReason).HasMaxLength(SalesCustomerReturn.MaximumReasonLength);
+        customerReturn.Property(x => x.FinanceRefusalCode).HasMaxLength(SalesCustomerReturn.MaximumFinanceRefusalCodeLength);
         customerReturn.Property(x => x.NetAmount).HasPrecision(28, 8);
         customerReturn.Property(x => x.VatAmount).HasPrecision(28, 8);
         customerReturn.Property(x => x.WithholdingAmount).HasPrecision(28, 8);
@@ -2491,6 +2594,8 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                         // AT-018 / AT-021: the pricing detail moves with the three commercial columns, under a commercial revision.
                         nameof(DraftLineRow.PricingJson),
                         nameof(DraftLineRow.Quantity), nameof(DraftLineRow.QuantityText),
+                        // SAT-D556: the certificate request moves with a quantity revision (its reason, a new revision) or its withdrawal.
+                        nameof(DraftLineRow.CertificateRequest),
                         // MOD-03 → Sales (SAT-D93/D97/D105): the tax snapshot moves under a commercial revision or a buyer tax change.
                         nameof(DraftLineRow.TaxJson),
                         // SAT-D167 (EK24): a line revision passivates a line — its removal revision and replacement, null → value once
@@ -2554,6 +2659,10 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                     QuoteExpiryApprovalRow => [],
                     QuoteLineRow => [],
                     QuoteRequestRow => [nameof(QuoteRequestRow.IsActive)],
+                    // YOL-D259: the cancellation releases an old order line claim (IsActive only, 1 → 0, checked below).
+                    DraftLegacyLineClaimRow => [nameof(DraftLegacyLineClaimRow.IsActive)],
+                    // FNS-D254: a declaration only records its confirmation or withdrawal; the declared facts never change.
+                    OfficialCancellationDeclarationRow => SalesCancellationDeclarationColumns,
                     // ADR-SAL-001 §2: a quote attempt is APPEND-ONLY (the SQL trigger refuses the same).
                     QuoteAttemptRow => [],
                     // ADR-SAL-001 §2: a request attempt is APPEND-ONLY (the SQL trigger refuses the same).
@@ -2607,6 +2716,10 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                         nameof(CustomerReturnRow.RejectedBy), nameof(CustomerReturnRow.RejectedAtUtc),
                         nameof(CustomerReturnRow.RejectionReason), nameof(CustomerReturnRow.CancelledBy),
                         nameof(CustomerReturnRow.CancelledAtUtc), nameof(CustomerReturnRow.CancellationReason),
+                        // KT-16: the Finance refusal closure's own facts (only with the 3 → 7 step the guard below checks).
+                        nameof(CustomerReturnRow.FinanceClosedBy), nameof(CustomerReturnRow.FinanceClosedAtUtc),
+                        nameof(CustomerReturnRow.FinanceClosureReason), nameof(CustomerReturnRow.FinanceRefusalId),
+                        nameof(CustomerReturnRow.FinanceRefusalCode),
                         nameof(CustomerReturnRow.UpdatedAtUtc),
                     ],
                     CustomerReturnAttemptRow => [],
@@ -2618,6 +2731,30 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                         nameof(ContractRow.RejectionReason), nameof(ContractRow.UpdatedAtUtc),
                     ],
                     ContractAttemptRow => [],
+                    // AG-079 / AG-108 (SAT-D524): the bağlantı ledger moves only its bound total (the version is the token); the
+                    // allocation revisions and the attempts are APPEND-ONLY.
+                    // R6: an approved increase raises the committed quantity (the increase row explains it; checked by the domain).
+                    ContractCommitmentRow =>
+                    [
+                        nameof(ContractCommitmentRow.AllocatedQuantity), nameof(ContractCommitmentRow.CommittedQuantity),
+                        nameof(ContractCommitmentRow.UpdatedAtUtc),
+                    ],
+                    ContractAllocationRevisionRow => [],
+                    // R6: an increase proposal moves only along its one decision.
+                    ContractCommitmentIncreaseRow =>
+                    [
+                        nameof(ContractCommitmentIncreaseRow.State), nameof(ContractCommitmentIncreaseRow.DecidedBy),
+                        nameof(ContractCommitmentIncreaseRow.DecidedAtUtc), nameof(ContractCommitmentIncreaseRow.DecisionReason),
+                    ],
+                    ContractCommitmentAttemptRow => [],
+                    // AG-109 (DEC-SAL-003): a line's shipment request ledger moves only its requested total (the version is the
+                    // token); the request revisions and the attempts are APPEND-ONLY.
+                    ShipmentRequestLedgerRow =>
+                    [
+                        nameof(ShipmentRequestLedgerRow.RequestedQuantity), nameof(ShipmentRequestLedgerRow.UpdatedAtUtc),
+                    ],
+                    ShipmentRequestRevisionRow => [],
+                    ShipmentRequestAttemptRow => [],
                     // WP13 (YOL-D11): a signed approval moves only Active → Passive once (checked below); its facts never change;
                     // its attempts are APPEND-ONLY.
                     OrderSignedApprovalRow =>
@@ -2757,6 +2894,15 @@ public sealed partial class SalesDbContext(DbContextOptions<SalesDbContext> opti
                     if (active.IsModified && !((bool)active.OriginalValue! && !(bool)active.CurrentValue!))
                     {
                         throw new InvalidOperationException("Teklifin talep bağı yalnız etkinden pasife döner.");
+                    }
+                }
+
+                if (entry.Entity is DraftLegacyLineClaimRow)
+                {
+                    var active = entry.Property(nameof(DraftLegacyLineClaimRow.IsActive));
+                    if (active.IsModified && !((bool)active.OriginalValue! && !(bool)active.CurrentValue!))
+                    {
+                        throw new InvalidOperationException("Eski sipariş satırı bağı yalnız etkinden pasife döner.");
                     }
                 }
 

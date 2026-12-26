@@ -24,7 +24,11 @@ namespace GoymenERP.Modules.Finance.Contracts;
 //   Dishonour          Endorsed → Bounced | Protested: the endorsed instrument came back unpaid; the same movement
 //                      re-opens BOTH (reverse party rows; nothing is deleted)
 //   SettleEndorsement  Endorsed → EndorsementSettled: the endorsed instrument matured and was paid to the endorsee; on
-//                      or after the due date only; no party or money effect — it only leaves the documentary risk
+//                      or after the due date only; no party or money effect — it only leaves the documentary risk.
+//                      FNS-D276: it carries the document that verifies the endorsee's collection (required, used once)
+//   RevokeEndorsementSettlement  EndorsementSettled → Bounced | Protested (FNS-D276): the verified collection is withdrawn
+//                      (the instrument came back unpaid after all); the dishonour's party step, but nothing already used
+//                      is reversed — the unused right disappears and a Finance review row is opened in the same save
 //   P2-f1c             the endorsement is an F-03 source (CustomerInstrumentEndorsementV1.cs): allocated to the customer's
 //                      open invoice items like a receipt; the endorsed dishonour reverses those allocations in its save;
 //                      the overdue Endorsed instruments are listed and settled in bulk, one SettleEndorsement each
@@ -50,8 +54,9 @@ public enum CustomerInstrumentKind
 }
 
 /// <summary>
-/// The decided statuses (DEC-FIN-016). Collected, ReturnedToCustomer and EndorsementSettled are final; Endorsed (P2-f1a)
-/// leaves only to Bounced/Protested (it came back unpaid) or EndorsementSettled.
+/// The decided statuses (DEC-FIN-016). Collected and ReturnedToCustomer are final; Endorsed (P2-f1a) leaves only to
+/// Bounced/Protested (it came back unpaid) or EndorsementSettled; EndorsementSettled leaves only by the revoked settlement
+/// (FNS-D276) to Bounced/Protested.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CustomerInstrumentStatus>))]
 public enum CustomerInstrumentStatus
@@ -103,6 +108,12 @@ public enum CustomerInstrumentTransition
 
     /// <summary>P2-f1a: Endorsed → EndorsementSettled, on or after the due date (no party or money effect).</summary>
     SettleEndorsement = 5,
+
+    /// <summary>
+    /// FNS-D276: EndorsementSettled → Bounced (cheque) | Protested (note): the verified collection is withdrawn. A party step
+    /// (re-opens the receivable and the endorsee's debt) that reverses no allocation; it opens one Finance review.
+    /// </summary>
+    RevokeEndorsementSettlement = 6,
 }
 
 /// <summary>What the reading actor may do next with an instrument: its state allows it AND a fresh grant allows it.</summary>
@@ -118,6 +129,9 @@ public enum CustomerInstrumentAction
     /// <summary>P2-f1a: endorse to a supplier (its own command and permission).</summary>
     Endorse = 6,
     SettleEndorsement = 7,
+
+    /// <summary>FNS-D276: withdraw a verified endorsement settlement (the status change's own permission).</summary>
+    RevokeEndorsementSettlement = 8,
 }
 
 /// <summary>
@@ -139,7 +153,10 @@ public sealed record CustomerInstrumentReceiveRequest(
 
 /// <summary>
 /// A status change without a money effect. <see cref="TreasuryAccountId"/> is the Finance bank account and is given
-/// only for <see cref="CustomerInstrumentTransition.DepositForCollection"/>.
+/// only for <see cref="CustomerInstrumentTransition.DepositForCollection"/>. FNS-D276: <see cref="Evidence"/> is required
+/// for <see cref="CustomerInstrumentTransition.SettleEndorsement"/> and refused on every other step; the
+/// <see cref="Note"/> is the required reason of <see cref="CustomerInstrumentTransition.RevokeEndorsementSettlement"/>.
+/// A null evidence is left out of the request's idempotency hash, so an earlier request replays as before.
 /// </summary>
 public sealed record CustomerInstrumentStatusChangeRequest(
     Guid InstrumentId,
@@ -147,7 +164,8 @@ public sealed record CustomerInstrumentStatusChangeRequest(
     CustomerInstrumentTransition Transition,
     DateOnly OccurredOn,
     Guid? TreasuryAccountId,
-    string? Note);
+    string? Note,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerInstrumentSettlementEvidence? Evidence = null);
 
 /// <summary>
 /// Collect the instrument into a Finance bank account: one recorded receipt source and one money event at the face
@@ -171,7 +189,10 @@ public sealed record CustomerInstrumentEndorseRequest(
     Guid EndorseePartyId,
     Guid EndorseeCompanyAccountId,
     DateOnly EndorsedOn,
-    string? Note);
+    string? Note,
+    // FNS-D166: what the endorsement pays the supplier for (required on a new one).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    FinanceOutgoingPurposeV1? Purpose = null);
 
 /// <summary>
 /// One instrument. P2-f1a: <paramref name="EndorseePartyId"/> / <paramref name="EndorseeCompanyAccountId"/> name the
@@ -202,7 +223,10 @@ public sealed record CustomerInstrumentView(
     Guid? EndorseePartyId = null,
     Guid? EndorseeCompanyAccountId = null);
 
-/// <summary>One append-only step of an instrument's history; the first one is the receipt (no previous status).</summary>
+/// <summary>
+/// One append-only step of an instrument's history; the first one is the receipt (no previous status). FNS-D276: a
+/// verified settlement step names its <see cref="Evidence"/> (omitted on every other step and on an unverified one).
+/// </summary>
 public sealed record CustomerInstrumentMovementView(
     string Version,
     CustomerInstrumentStatus? FromStatus,
@@ -212,7 +236,8 @@ public sealed record CustomerInstrumentMovementView(
     Guid? CollectionSourceId,
     string? Note,
     string RecordedBy,
-    DateTimeOffset RecordedAtUtc);
+    DateTimeOffset RecordedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CustomerInstrumentSettlementEvidence? Evidence = null);
 
 public sealed record CustomerInstrumentDetail(
     CustomerInstrumentView Instrument,
@@ -445,6 +470,9 @@ public static class CustomerInstrumentRules
             kind == CustomerInstrumentKind.Cheque ? CustomerInstrumentStatus.Bounced : CustomerInstrumentStatus.Protested,
         (CustomerInstrumentTransition.SettleEndorsement, CustomerInstrumentStatus.Endorsed) =>
             CustomerInstrumentStatus.EndorsementSettled,
+        // FNS-D276: the verified collection withdrawn — the kind's own dishonour status, as from Endorsed.
+        (CustomerInstrumentTransition.RevokeEndorsementSettlement, CustomerInstrumentStatus.EndorsementSettled) =>
+            kind == CustomerInstrumentKind.Cheque ? CustomerInstrumentStatus.Bounced : CustomerInstrumentStatus.Protested,
         _ => null,
     };
 
@@ -453,12 +481,25 @@ public static class CustomerInstrumentRules
 
     /// <summary>
     /// P2-f1a: whether a step is a PARTY fact — the endorsement (the receivable and the endorsee's debt close) or the
-    /// dishonour of an endorsed instrument (both re-open). Every other step has no party effect.
+    /// dishonour of an endorsed instrument (both re-open). FNS-D276: the revoked settlement (EndorsementSettled →
+    /// Bounced / Protested) is that dishonour too. Every other step has no party effect.
     /// </summary>
     public static bool IsEndorsementPartyStep(CustomerInstrumentStatus? from, CustomerInstrumentStatus to) =>
         (from == CustomerInstrumentStatus.InPortfolio && to == CustomerInstrumentStatus.Endorsed)
-        || (from == CustomerInstrumentStatus.Endorsed
-            && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
+        || IsEndorsedDishonour(from, to);
+
+    /// <summary>
+    /// The endorsed instrument came back unpaid: from Endorsed (P2-f1a, its allocations are reversed) or, FNS-D276, from a
+    /// verified EndorsementSettled (the revoked settlement; nothing used is reversed).
+    /// </summary>
+    public static bool IsEndorsedDishonour(CustomerInstrumentStatus? from, CustomerInstrumentStatus to) =>
+        from is CustomerInstrumentStatus.Endorsed or CustomerInstrumentStatus.EndorsementSettled
+        && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested;
+
+    /// <summary>FNS-D276: the revoked settlement (EndorsementSettled → Bounced / Protested).</summary>
+    public static bool IsSettlementRevocation(CustomerInstrumentStatus? from, CustomerInstrumentStatus to) =>
+        from == CustomerInstrumentStatus.EndorsementSettled
+        && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested;
 
     /// <summary>Collection is allowed from the portfolio or from the bank it was deposited at.</summary>
     public static bool CanCollect(CustomerInstrumentStatus from) =>
@@ -505,6 +546,7 @@ public static class CustomerInstrumentRules
         CustomerInstrumentTransition.Dishonour => CustomerInstrumentAction.Dishonour,
         CustomerInstrumentTransition.ReturnToCustomer => CustomerInstrumentAction.ReturnToCustomer,
         CustomerInstrumentTransition.SettleEndorsement => CustomerInstrumentAction.SettleEndorsement,
+        CustomerInstrumentTransition.RevokeEndorsementSettlement => CustomerInstrumentAction.RevokeEndorsementSettlement,
         _ => throw new ArgumentOutOfRangeException(nameof(transition), transition, "Unknown customer instrument transition."),
     };
 

@@ -8,23 +8,42 @@
 
 import { noBody, readJson, send, type CommandContext } from './discountLimitApi'
 import {
+  EXCHANGE_RATE_DUTIES_PATH,
+  EXCHANGE_RATE_DUTIES_PEOPLE_PATH,
+  EXCHANGE_RATE_DUTIES_PUBLISH_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_DECISION_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_PEOPLE_PATH,
   EXCHANGE_RATE_IMPORTS_PATH,
+  decodeApprovalDuties,
+  decodeDutiesSetup,
   decodeExchangeRateDayList,
+  decodeHalfDayEffect,
   decodeImportSummary,
   decodeResolution,
+  exchangeRateApprovalPath,
   exchangeRateCorrectionPath,
+  exchangeRateHalfDayEffectPath,
   exchangeRateHalfDayMarkPath,
   exchangeRateListPath,
   exchangeRateResolutionPath,
   exchangeRateReverificationPath,
+  type ApprovalDutiesView,
   type CorrectRateBody,
+  type DecideRateBody,
+  type PublishDutiesBody,
+  type DecideDutiesSetupBody,
+  type DutiesSetupView,
+  type StartDutiesSetupBody,
   type ExchangeRateDayList,
   type ExchangeRateImportSummary,
   type ExchangeRateResolution,
+  type HalfDayEffect,
   type ImportRatesBody,
   type MarkHalfDayBody,
   type ReverifyDayBody,
 } from './exchangeRateContract'
+import { LIMIT_INPUT, decodePeople, type PersonList } from './discountLimitContract'
 import type { ViewOutcome } from '../shell/uiState'
 
 export function fetchExchangeRateDays(
@@ -68,8 +87,47 @@ export function reverifyExchangeRateDay(context: CommandContext, date: string, b
   return send<true>('POST', exchangeRateReverificationPath(date), context, body, 204, noBody)
 }
 
+export function decideExchangeRate(context: CommandContext, date: string, body: DecideRateBody) {
+  return send<true>('POST', exchangeRateApprovalPath(date), context, body, 204, noBody)
+}
+
+export function fetchHalfDayEffect(companyId: string, date: string, signal?: AbortSignal): Promise<ViewOutcome<HalfDayEffect>> {
+  return readJson(exchangeRateHalfDayEffectPath(date), companyId, (raw) => decodeHalfDayEffect(raw, companyId, date), signal)
+}
+
+export function fetchApprovalDuties(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<ApprovalDutiesView>> {
+  return readJson(EXCHANGE_RATE_DUTIES_PATH, companyId, (raw) => decodeApprovalDuties(raw, companyId), signal)
+}
+
+export function fetchApprovalPeople(companyId: string, query: string, signal?: AbortSignal, path: string = EXCHANGE_RATE_DUTIES_PEOPLE_PATH): Promise<ViewOutcome<PersonList>> {
+  const trimmed = query.trim().slice(0, LIMIT_INPUT.peopleQueryMaximumLength)
+  const search = new URLSearchParams({ limit: String(LIMIT_INPUT.peopleSearchLimit) })
+  if (trimmed.length > 0) search.set('q', trimmed)
+  return readJson(`${path}?${search.toString()}`, companyId, decodePeople, signal)
+}
+
+export function publishApprovalDuties(context: CommandContext, body: PublishDutiesBody) {
+  return send<true>('POST', EXCHANGE_RATE_DUTIES_PUBLISH_PATH, context, body, 204, noBody)
+}
+
 export function importExchangeRates(context: CommandContext, body: ImportRatesBody) {
   return send<ExchangeRateImportSummary>('POST', EXCHANGE_RATE_IMPORTS_PATH, context, body, 200, (raw) =>
     decodeImportSummary(raw, body.from, body.to),
   )
+}
+
+export function fetchDutiesSetup(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<DutiesSetupView>> {
+  return readJson(EXCHANGE_RATE_DUTIES_SETUP_PATH, companyId, (raw) => decodeDutiesSetup(raw, companyId), signal)
+}
+
+export function fetchDutiesSetupPeople(companyId: string, query: string, signal?: AbortSignal): Promise<ViewOutcome<PersonList>> {
+  return fetchApprovalPeople(companyId, query, signal, EXCHANGE_RATE_DUTIES_SETUP_PEOPLE_PATH)
+}
+
+export function startDutiesSetup(context: CommandContext, body: StartDutiesSetupBody) {
+  return send<true>('POST', EXCHANGE_RATE_DUTIES_SETUP_PATH, context, body, 204, noBody)
+}
+
+export function decideDutiesSetup(context: CommandContext, body: DecideDutiesSetupBody) {
+  return send<true>('POST', EXCHANGE_RATE_DUTIES_SETUP_DECISION_PATH, context, body, 204, noBody)
 }

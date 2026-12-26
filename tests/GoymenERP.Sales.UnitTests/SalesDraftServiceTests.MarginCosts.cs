@@ -7,6 +7,26 @@ namespace GoymenERP.Sales.UnitTests;
 
 public sealed partial class SalesDraftServiceTests
 {
+    /// <summary>
+    /// proje kuralı P3 (found by the SQL closure): the preparer deciding their own order is refused 403 before any owner is
+    /// read, so an owner's 409 (here the margin cost read) never hides the refusal and nothing is asked or recorded.
+    /// </summary>
+    [Fact]
+    public async Task The_preparer_approving_their_own_order_is_403_before_any_owner_read()
+    {
+        var source = new MarginCostSource { OnRead = () => throw new SalesDraftServiceException(409, "synthetic_owner_conflict") };
+        var world = new World { MarginCosts = source };
+        var created = (await world.Service().CreateDraftAsync(Request(), Metadata("own-decision-create"))).Detail;
+        await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata("own-decision-submit"));
+        var (transitions, refusals) = (world.Store.Transitions.Count, world.Store.Refusals.Count);
+
+        var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
+            world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("own-decision-approve")));
+
+        Assert.Equal((403, "forbidden", 0), (refused.Status, refused.Code, source.Reads));
+        Assert.Equal((transitions, refusals), (world.Store.Transitions.Count, world.Store.Refusals.Count));
+    }
+
     [Fact]
     public async Task SAT_S12_zero_owner_cost_is_unavailable_and_does_not_block_internal_approval()
     {

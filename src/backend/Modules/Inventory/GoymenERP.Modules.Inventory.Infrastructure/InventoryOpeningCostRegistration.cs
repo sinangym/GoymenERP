@@ -19,6 +19,8 @@ public static class InventoryOpeningCostRegistration
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<IInventoryOpeningCostWriterV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryOpeningCostCommandV1, InventoryOpeningCostCommandService>();
+        // Z-05: the opening cost file preview (reads and checks; stores nothing).
+        services.AddScoped<IInventoryOpeningCostFilePreviewServiceV1, InventoryOpeningCostFilePreviewService>();
         // WP5 (YOL-D41): the pending submissions in the Work inbox; the decision is given from the inbox (WP8).
         services.TryAddScoped<WorkInbox.InventoryWorkInboxFence>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.InventoryOpeningCostWorkInboxSourceV1>();

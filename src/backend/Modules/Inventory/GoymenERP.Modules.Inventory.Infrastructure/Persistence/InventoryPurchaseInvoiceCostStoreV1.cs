@@ -16,8 +16,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
-/// <summary>SAT-D385/D404/D413: one immutable invoice share changes the current original-position average, never
-/// historical receipt/issue stamps. BS-1 first recognition retains its decided partial-material split separately.</summary>
+/// <summary>ALS-D176 (after SAT-D385/D404/D413): one immutable invoice share follows the kilograms of its receipt and is never spread over what is
+/// left; historical receipt/issue stamps stay. BS-1 first recognition retains its decided partial-material split separately.</summary>
 public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbContext db, ICompanyContext company,
     IAuditEventCollector audit, IAuditTransactionWriterV1 auditWriter, TimeProvider clock,
     IInventoryFirstCostPrerequisitesV1? firstCostPrerequisites = null, bool? remainingShareAccepted = null) : IInventoryPurchaseInvoiceCostStoreV1
@@ -28,10 +28,18 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
     /// </summary>
     private readonly bool remainingShareAccepted = remainingShareAccepted ?? PurchaseInvoiceKilogramShare.PurchaseInvoiceRemainingShareGoldenAccepted;
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    private const string BeforeAttempt = "purchase_invoice_cost_attempt";
     private static readonly Guid Tl = SettingsCurrencyIdentitiesV1.TurkishLira;
 
     public async Task ApplyAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken = default)
     {
+        if (envelope.SourceName == InventoryOutboxContractV1.SourceName && envelope.EventType == InventoryArrivingInvoiceCostOutboxV1.DueEventType)
+        {
+            // The invoice itself is read like the first time; the reader refuses another company's.
+            RequireCompany(envelope.CompanyId);
+            envelope = InventoryStore.ReadArrivingInvoiceCost(envelope.PayloadJson).Invoice;
+        }
+
         var source = InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope, company);
         if (source.UnorderedReceipts is { Count: > 0 })
         {
@@ -41,6 +49,10 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
             return;
         }
         firstCostFencedLabels.Clear();
+        outsideShares.Clear();
+        placedParts.Clear();
+        productionShares.Clear();
+        reviewed.Clear();
         if (auditWriter.HasPendingDrafts) throw Unavailable("purchase_invoice_cost_audit_scope_busy");
         var companyId = source.CompanyId;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(envelope.PayloadJson)));
@@ -49,6 +61,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
+            await transaction.CreateSavepointAsync(BeforeAttempt, cancellationToken);
             var previous = await db.PurchaseInvoiceCostApplications.SingleOrDefaultAsync(row => row.SourceEventId == envelope.EventId,
                 cancellationToken);
             RequireCompany(companyId);
@@ -58,10 +71,17 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                 await transaction.CommitAsync(cancellationToken);
                 return;
             }
+            if (await db.OutboxMessages.AnyAsync(row => row.EventType == InventoryArrivingInvoiceCostOutboxV1.ClosedEventType
+                && row.AggregateId == source.InvoiceId, cancellationToken))
+            {
+                // Cancelled while its goods were on the way: this event is done, whoever sends it again.
+                await transaction.CommitAsync(cancellationToken);
+                return;
+            }
             if (await db.PurchaseInvoiceCostApplications.AnyAsync(row => row.InvoiceId == source.InvoiceId
                 || row.AdmissionId == source.AdmissionId, cancellationToken)) throw Invalid("purchase_invoice_cost_duplicate_invoice");
 
-            var receipts = new List<InventoryPurchaseInvoiceCostReceiptResultV1>();
+            var receiptParts = new List<ReceiptPart>();
             var firstRecognitions = new List<InventoryPurchaseFirstCostRecognitionV1>();
             var firstPlans = new List<FirstCostReceiptPlan>();
             foreach (var share in source.Receipts.OrderBy(value => value.AcceptanceId))
@@ -128,12 +148,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                 // Physical kg comes from the immutable original Inventory receipt, not current Product conversion.
                 var invoicedKg = PieceShareOf(basis, share, priorShares)
                     ?? PurchaseInvoiceKilogramShare.Of(basis.EligibleKg, share.MatchedQuantity, basis.EligibleQuantity);
+                var costClass = (await InventoryCostClasses.ReadAsync(db, companyId, [receipt.LabelId], cancellationToken))[receipt.LabelId];
                 var previousValue = originalUnit.Multiply(invoicedKg);
                 var invoiceValue = share.TlNetShare.Value();
                 var result = new InventoryPurchaseInvoiceCostReceiptResultV1(share.InvoiceLineId, share.InvoiceLineNo, share.AcceptanceId,
                     receipt.MovementId, 1, receipt.LabelId, share.ProductId, receipt.LocationId, share.MatchedQuantity, share.AcceptedQuantity,
-                    Ratio(invoicedKg), Ratio(invoiceValue), Ratio(previousValue), Ratio(invoiceValue.Subtract(previousValue)), stamp.StampVersion);
-                receipts.Add(result);
+                    Ratio(invoicedKg), Ratio(invoiceValue), Ratio(previousValue), Ratio(invoiceValue.Subtract(previousValue)), stamp.StampVersion,
+                    InventoryCostClasses.NameOf(costClass));
+                receiptParts.AddRange(await ShareReceiptAsync(result, decimal.Parse(receipt.QuantityKg, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture), cancellationToken));
                 db.PurchaseInvoiceReceiptCostEffects.Add(new PurchaseInvoiceReceiptCostEffectRow() { CompanyId = companyId, SourceEventId = envelope.EventId,
                     AcceptanceId = share.AcceptanceId, InvoiceLineId = share.InvoiceLineId, MovementId = receipt.MovementId,
                     MovementLineNumber = 1, MatchedQuantity = share.MatchedQuantity, AcceptedQuantity = share.AcceptedQuantity,
@@ -156,20 +178,26 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
             }
 
             var positions = new List<InventoryPurchaseInvoiceCostPositionResultV1>();
-            foreach (var group in receipts.GroupBy(value => (value.LocationId, value.ProductId)).OrderBy(value => value.Key.LocationId)
-                .ThenBy(value => value.Key.ProductId))
+            var receipts = receiptParts.Select(part => part.Result).ToArray();
+            foreach (var group in receiptParts.GroupBy(part => (part.Result.LocationId, part.Result.ProductId, part.Result.CostClass)).OrderBy(value => value.Key.LocationId)
+                .ThenBy(value => value.Key.ProductId).ThenBy(value => InventoryCostClasses.Of(value.Key.CostClass)))
             {
-                var pool = await InventoryStore.ReadCostPoolAsync(db, company, group.Key.LocationId, group.Key.ProductId, Tl, cancellationToken);
+                var pool = await InventoryStore.ReadCostPoolAsync(db, company, group.Key.LocationId, group.Key.ProductId, Tl,
+                    InventoryCostClasses.Of(group.Key.CostClass), cancellationToken);
                 RequireCompany(companyId);
-                if (!pool.IsConsistent || pool.ExactPosition is null) throw Unavailable("purchase_invoice_cost_pool_unavailable");
-                var difference = group.Aggregate(ExactCostRatio.Of(0m), (sum, value) => sum.Add(value.SourceDifference.Value()));
-                var applied = AverageCostLateInvoiceDifferenceCalculator.ApplyExact(pool.ExactPosition, difference);
+                // A part that was carried away and sold there may never have been in an average of its class here.
+                var position = pool.ExactPosition ?? (pool.PhysicalKg == 0m ? new ExactAverageCostPool(ExactCostRatio.Of(0m), 0m) : null);
+                if (!pool.IsConsistent || position is null) throw Unavailable("purchase_invoice_cost_pool_unavailable");
+                var difference = group.Aggregate(ExactCostRatio.Of(0m), (sum, part) => sum.Add(part.Result.SourceDifference.Value()));
+                // What is gone took its part along; only the rest joins the stock.
+                var gone = Sum(group.Select(part => part.Gone));
+                var applied = AverageCostLateInvoiceDifferenceCalculator.ApplyExact(position, difference.Subtract(gone));
                 if (applied.Position.AverageCostPerKg >= 100_000_000_000_000m) throw Unavailable("purchase_invoice_cost_pool_overflow");
                 var version = applied.AbsorbedDifference.Sign == 0 ? pool.Version
                     : await InventoryStore.WriteCostPoolAsync(db, company, clock, group.Key.LocationId, group.Key.ProductId, Tl,
                         pool, applied.Position, cancellationToken);
                 positions.Add(new InventoryPurchaseInvoiceCostPositionResultV1(group.Key.ProductId, group.Key.LocationId, Ratio(difference), Ratio(applied.AbsorbedDifference),
-                    Ratio(applied.UnabsorbedDifference), Ratio(applied.RecordedPoolValueEffect), Ratio(applied.AverageRoundingDifference), version));
+                    Ratio(applied.UnabsorbedDifference.Add(gone)), Ratio(applied.RecordedPoolValueEffect), Ratio(applied.AverageRoundingDifference), version, group.Key.CostClass));
             }
             var unabsorbed = positions.Aggregate(ExactCostRatio.Of(0m), (sum, value) => sum.Add(value.UnabsorbedDifference.Value()))
                 .Add(firstRecognitions.Aggregate(ExactCostRatio.Of(0m), (sum, value) => sum.Add(ExactCostRatio.Of(value.ConsumedTlAmount))));
@@ -181,12 +209,30 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
             var resultOfApplication = new InventoryPurchaseInvoiceCostApplicationResultV1(companyId, source.InvoiceId, source.InvoiceVersion,
                 envelope.EventId, source.AdmissionId, source.InvoiceDate, source.OfficialDocument, hash,
                 receipts.OrderBy(value => value.InvoiceLineNo).ThenBy(value => value.AcceptanceId).ToArray(), positions, costEventId,
-                Ratio(unabsorbed), firstRecognitions.Count == 0 ? null : firstRecognitions);
+                Ratio(unabsorbed), firstRecognitions.Count == 0 ? null : firstRecognitions,
+                OutsideShares: outsideShares.Count == 0 ? null : [.. outsideShares.Values.Select(share =>
+                    new InventoryPurchaseInvoiceOutsideShareV1(share.Label.LabelId, share.Label.QuantityKg, Ratio(share.Amount)))],
+                ProductionShares: productionShares.Count == 0 ? null : [.. productionShares.OrderBy(share => share.ManufacturingOrderId).ThenBy(share => share.IssueMovementId)],
+                UnderReviewTlDifference: reviewed.Count == 0 ? null : Ratio(Sum(reviewed.Select(item => item.Amount))));
             var resultJson = JsonSerializer.Serialize(resultOfApplication, Json);
             db.PurchaseInvoiceCostApplications.Add(new PurchaseInvoiceCostApplicationRow() { CompanyId = companyId, SourceEventId = envelope.EventId,
                 InvoiceId = source.InvoiceId, InvoiceVersion = source.InvoiceVersion, AdmissionId = source.AdmissionId,
                 SourceSha256 = hash, SourceJson = envelope.PayloadJson, ResultJson = resultJson, OccurredAtUtc = envelope.OccurredAtUtc,
                 RecordedAtUtc = clock.GetUtcNow(), CorrelationId = envelope.CorrelationId });
+            var recordedAt = clock.GetUtcNow();
+            db.OutsideInvoiceShares.AddRange(outsideShares.Values.Where(share => share.Amount.Sign != 0).Select(share => new OutsideInvoiceShareRow
+            {
+                CompanyId = companyId, SourceEventId = envelope.EventId, LabelId = share.Label.LabelId, QuantityKg = share.Label.QuantityKg,
+                AmountRatioJson = OutsideInvoiceShareReader.Write(share.Amount), RecordedAtUtc = recordedAt,
+            }));
+            // URT-D127: what the subcontractor charged, kept until somebody links it to the goods that came back.
+            foreach (var service in source.SubcontractServices ?? [])
+                db.SubcontractServiceInvoiceLines.AddRange(service.OrderIds.Select(orderId => new SubcontractServiceInvoiceLineRow
+                {
+                    CompanyId = companyId, InvoiceLineId = service.InvoiceLineId, SubcontractOrderId = orderId, InvoiceId = source.InvoiceId,
+                    SourceEventId = envelope.EventId, LineNo = service.InvoiceLineNo, InvoiceDate = source.InvoiceDate, NetTl = service.NetTl,
+                    IsShared = service.OrderIds.Count > 1,
+                }));
             if (costEventId is { } id)
                 db.OutboxMessages.Add(new InventoryOutboxRow() { CompanyId = companyId, Id = id, EventType = InventoryPurchaseInvoiceCostDifferenceV1.EventType,
                     SchemaVersion = 1, SourceOperation = InventoryPurchaseInvoiceCostInboxV1.ConsumerName,
@@ -195,7 +241,14 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                     OccurredAtUtc = envelope.OccurredAtUtc, RecordedAtUtc = clock.GetUtcNow(), CorrelationId = envelope.CorrelationId,
                     CausationId = envelope.EventId.ToString("D") });
             RequireCompany(companyId);
+            var completions = await InventoryStore.CompleteWaitingShipmentsAsync(db, company, clock,
+                source.Receipts.Select(share => share.ProductId).Distinct().ToArray(),
+                new(source.FinalizedBy, envelope.CorrelationId, envelope.EventId.ToString("D"), envelope.OccurredAtUtc), cancellationToken);
+            RequireCompany(companyId);
             await db.SaveChangesAsync(cancellationToken);
+            await PlaceAsync(envelope, source.FinalizedBy, positions, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+            await ReviseMaterialClassAsync(envelope, source.FinalizedBy, cancellationToken);
             RequireCompany(companyId);
             // Enqueue only after the Inventory save: the Audit owner writes this batch in the same transaction.
             var actor = "inbox." + InventoryPurchaseInvoiceCostInboxV1.ConsumerName;
@@ -204,10 +257,29 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
                 AuditActorTypes.System, actor, actor, [], "{}", resultJson, "Kesinleşmiş alış faturasının kanıtlı maliyet farkı.",
                 null, AuditAiInvolvement.None, null, SourceChannels.System, null, null, envelope.CorrelationId,
                 envelope.EventId.ToString("D"), envelope.EventId.ToString("D")));
+            foreach (var completion in completions)
+                audit.Enqueue(InventoryStore.CompletionAudit(completion, AuditActorTypes.System, actor, actor, [], SourceChannels.System,
+                    null, null, envelope.EventId.ToString("D"), envelope.EventId.ToString("D")));
             RequireCompany(companyId);
             await auditWriter.WritePendingAsync(transaction.GetDbTransaction(), cancellationToken);
             RequireCompany(companyId);
             await transaction.CommitAsync(cancellationToken);
+        }
+        catch (LateDifferenceParts.GoodsAwayException away)
+        {
+            try
+            {
+                // Goods an order made of these may be on the way too; nothing of this attempt stays.
+                await transaction.RollbackToSavepointAsync(BeforeAttempt, cancellationToken);
+                await KeepUntilArrivalAsync(envelope, source, away.ProductId, cancellationToken);
+                RequireCompany(companyId);
+                await transaction.CommitAsync(cancellationToken);
+            }
+            finally
+            {
+                db.ChangeTracker.Clear();
+                auditWriter.DiscardPending();
+            }
         }
         catch
         {
@@ -282,6 +354,19 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1(InventoryDbConte
             // An unreadable earlier effect: fall through to the pending answer below.
         }
         throw Unavailable("purchase_invoice_cost_piece_remaining_share_unavailable");
+    }
+
+    /// <summary>The invoice's purpose gives its goods their accounting class; material that left before it is announced again with the class.</summary>
+    private async Task ReviseMaterialClassAsync(WorkInboxEventV1 envelope, string finalizedBy, CancellationToken token)
+    {
+        var labels = await (from effect in db.PurchaseInvoiceReceiptCostEffects.AsNoTracking()
+                            where effect.SourceEventId == envelope.EventId
+                            join line in db.MovementLines.AsNoTracking() on effect.MovementId equals line.MovementId
+                            select line.LabelId).Distinct().ToArrayAsync(token);
+        var metadata = new InventoryCommandMetadata(finalizedBy, "inbox." + InventoryPurchaseInvoiceCostInboxV1.ConsumerName, [], envelope.CorrelationId,
+            envelope.EventId.ToString("D"), envelope.EventId.ToString("D"), SourceChannels.System);
+        await InventoryProductionCostEvents.ReviseMaterialClassAsync(db, labels, metadata, clock.GetUtcNow(), token);
+        if (db.ChangeTracker.HasChanges()) await db.SaveChangesAsync(token);
     }
 
     private void RequireCompany(Guid expected)

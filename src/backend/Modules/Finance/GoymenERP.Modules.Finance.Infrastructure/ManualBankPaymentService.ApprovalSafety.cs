@@ -24,7 +24,12 @@ public sealed partial class ManualBankPaymentService
         ownedApprovalActive = true;
         ownedApprovalReplayOnly = replayOnly;
         ownedApprovalPaymentId = request.PaymentId;
-        try { return await ApproveAsync(context, metadata, request, token); }
+        try
+        {
+            // Pasif cari çekirdeği: the party account's lock first in the owned approval transaction.
+            if (await LockPaymentAccountFirstAsync(context, request.PaymentId, token) is { } locked) return locked;
+            return await ApproveAsync(context, metadata, request, token);
+        }
         finally { ownedApprovalPaymentId = Guid.Empty; ownedApprovalReplayOnly = false; ownedApprovalActive = false; }
     }
 

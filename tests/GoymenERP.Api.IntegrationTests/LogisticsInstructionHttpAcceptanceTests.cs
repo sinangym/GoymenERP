@@ -459,8 +459,12 @@ public sealed class LogisticsInstructionHttpAcceptanceTests(GoymenErpApiFactory 
                 instruction.GetProperty("id").GetGuid()));
             // F-020 (LOJ-D6..D8): who cancelled (a user id), when and why are three flat members of the summary; every member is on the wire.
             Assert.Equal(["id", "companyId", "status", "version", "customerPartyId", "companyAccountId", "effectiveOn", "createdAtUtc", "updatedAtUtc",
-                    "lineCount", "cancelledBy", "cancelledAtUtc", "cancelReason", "unloadRecord"],
+                    "lineCount", "cancelledBy", "cancelledAtUtc", "cancelReason", "unloadRecord",
+                    "closedBy", "closedAtUtc", "closeReason"],
                 instruction.EnumerateObject().Select(property => property.Name).ToArray());
+            // SAT-D539: the three members of a closed remainder stay empty on a cancelled instruction.
+            Assert.All(new[] { "closedBy", "closedAtUtc", "closeReason" },
+                name => Assert.Equal(JsonValueKind.Null, instruction.GetProperty(name).ValueKind));
             // LOJ-D17 (3): the owner-provided unload marker also remains on a cancelled summary.
             Assert.Equal(cancelled.Instruction.UnloadRecord, instruction.GetProperty("unloadRecord").GetString());
             Assert.Equal(("SENTETIK-kullanici", cancelledAt, "Müşteri vazgeçti"), (instruction.GetProperty("cancelledBy").GetString(),
@@ -594,6 +598,9 @@ public sealed class LogisticsInstructionHttpAcceptanceTests(GoymenErpApiFactory 
         public Func<Task<LoadingInstructionResponse>> Cancel { get; set; } = () => throw new LogisticsInstructionServiceException(404, "not_found");
 
         public List<(Guid InstructionId, CancelInstructionRequest Request, string Key)> CancelCalls { get; } = [];
+
+        public Task<LoadingInstructionResponse> CloseRemainderAsync(Guid instructionId, CancelInstructionRequest request, LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task<LoadingInstructionResponse> CancelInstructionAsync(Guid instructionId, CancelInstructionRequest request, LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
         {

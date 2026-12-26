@@ -1,8 +1,8 @@
 /**
  * UI-70b S-10 "Müşteri iade faturaları" — the customer return invoices of the committed company, pinned to
- * `GET /api/v1/sales/customer-returns[?invoiceId]` (API-40, SAT-D288). `?fatura=<invoiceId>` narrows the list to one
- * original invoice on the SERVER (`invoiceId`); the client never filters, sorts or counts rows. The server answers the
- * whole list at once (no cursor).
+ * `GET /api/v1/sales/customer-returns[?invoiceId][&cursor]` (API-40, SAT-D288). `?fatura=<invoiceId>` narrows the list to one
+ * original invoice on the SERVER (`invoiceId`); the client never filters, sorts or counts rows. D list finding: the server
+ * answers one page (newest first) and its opaque `nextCursor`; "Daha fazla" reads the older returns with it.
  *
  * The columns are what `SalesCustomerReturnSummaryView` carries. The amount is the server's text, never recomputed.
  *
@@ -20,15 +20,18 @@ import {
   CUSTOMER_RETURN_TONE,
 } from './customerReturnText'
 import { SALES_CAPABILITY, SALES_ROUTE, salesCustomerReturnPath } from './capabilities'
-import { PoolContinuation, PoolPartyCell } from './SalesPoolShared'
+import { PoolContinuation, PoolPartyCell, rowParty } from './SalesPoolShared'
 import { usePoolPages } from './usePoolPages'
 import { formatBusinessDate, formatInstant } from './format'
 import { isReferenceId } from './wirePrimitives'
+import { useStockStatuses } from './customerReturnStockStatusApi'
+import { CUSTOMER_RETURN_STOCK_TEXT, stockStatusLines } from './customerReturnStockStatusText'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { StatusIndicator } from '../ui/StatusIndicator'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = CUSTOMER_RETURN_TEXT.list
@@ -51,6 +54,8 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
   const canOpen = hasCapability(shell, SALES_CAPABILITY.customerReturnsDetail)
   const canCreate = hasCapability(shell, SALES_CAPABILITY.customerReturnsCreate)
   const list = usePoolPages(namespace, 'sales-customer-returns', fetchCustomerReturnPage, invoiceId)
+  const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
+  const stock = useStockStatuses(list.rows?.filter((row) => row.isShipmentLinked).map((row) => row.id) ?? [], companyId)
 
   const header = (
     <header className={styles.header}>
@@ -114,7 +119,7 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
     },
     { key: 'customerDocumentDate', header: C.customerDocumentDate, cell: (row) => formatBusinessDate(row.customerDocumentDate) },
     { key: 'originalDocumentNo', header: C.originalInvoice, cell: (row) => row.originalDocumentNo },
-    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} /> },
+    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} party={rowParty(row)} /> },
     {
       key: 'state',
       header: C.state,
@@ -135,6 +140,14 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
       ),
     },
     { key: 'shipment', header: T.shipmentColumn, cell: (row) => (row.isShipmentLinked ? C.shipmentLinked : C.shipmentNone) },
+    {
+      key: 'stock',
+      header: CUSTOMER_RETURN_STOCK_TEXT.column,
+      cell: (row) =>
+        row.isShipmentLinked
+          ? stockStatusLines(stock === undefined ? undefined : stock.get(row.id)).map((line, index) => <div key={index}>{line}</div>)
+          : C.shipmentNone,
+    },
     { key: 'needsReview', header: C.needsReview, cell: (row) => (row.needsReview ? C.yes : C.no) },
     { key: 'lineCount', header: C.lineCount, align: 'end', cell: (row) => row.lineCount },
     { key: 'createdAt', header: C.createdAt, cell: (row) => formatInstant(row.createdAtUtc) },
@@ -143,6 +156,7 @@ function CustomerReturnList({ namespace, invoiceId }: { readonly namespace: stri
   return (
     <section className={styles.page} aria-labelledby="customer-returns-heading">
       {header}
+      <SalesListExport list="returns" filter={invoiceId} />
       <DataTable
         label={T.caption}
         columns={columns}

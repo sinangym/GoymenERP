@@ -48,7 +48,7 @@ public sealed partial class PurchaseOrder
         var revision = new PurchaseMixedServicePriceRevision(expectedVersion, checked(expectedVersion + 1), PreparedBy,
             Approval, ApprovalVersion.Value, preparedBy, reason.Trim(), now.ToUniversalTime());
         PreparedBy = preparedBy; Approval = null; ApprovalVersion = null; Status = PurchaseOrderStatus.Draft;
-        Touch(now); servicePriceRevisions.Add(revision);
+        Touch(now); servicePriceRevisions.Add(revision); lineDecisions = ApprovalsToKeep();
         return candidates.AsReadOnly();
     }
 
@@ -64,5 +64,10 @@ public sealed partial class PurchaseOrder
             throw new InvalidOperationException("Recorded mixed service price revision is not the exact native transition.");
         PreparedBy = revision.PreparedBy; Approval = null; ApprovalVersion = null; Status = PurchaseOrderStatus.Draft;
         Version = revision.OrderVersionAfter; UpdatedAtUtc = revision.RecordedAtUtc; servicePriceRevisions.Add(revision);
+        lineDecisions = ApprovalsToKeep();
     }
+
+    /// <summary>ALS-D165: the order's own lines keep the approvals it was approved with; a service line's count only while its own price did
+    /// not change (<see cref="DecisionsOn"/>). A refused line was dropped by that approval.</summary>
+    private PurchaseOrderLineDecision[] ApprovalsToKeep() => [.. decisionsAtApproval.Where(item => item.Approved)];
 }

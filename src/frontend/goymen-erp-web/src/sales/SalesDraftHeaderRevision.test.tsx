@@ -296,7 +296,7 @@ describe('S-04 header revision (API-04, DEC-SAL-002, DEC-SAL-008)', () => {
     const box = within(form).getByRole('combobox', { name: T.account }) as HTMLInputElement
     expect(box.disabled).toBe(false)
     const described = box.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)
-    expect(described).toContain(ORDER_DRAFT_TEXT.references.accountsSearchFailed('http-503'))
+    expect(described).toContain(ORDER_DRAFT_TEXT.references.accountsSearchFailed)
     fireEvent.click(within(form).getByRole('button', { name: ORDER_DRAFT_TEXT.references.accountsSearchRetry }))
     expect(retrySearch).toHaveBeenCalledTimes(1)
   })

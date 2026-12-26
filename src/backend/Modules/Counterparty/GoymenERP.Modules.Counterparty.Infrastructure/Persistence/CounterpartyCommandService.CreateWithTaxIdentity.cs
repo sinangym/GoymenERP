@@ -23,9 +23,17 @@ internal sealed partial class CounterpartyCommandService
     {
         // The omitted/null branch never enters here and retains its original normalization, hash and save path.
         var normalized = NormalizeCreate(command);
-        var number = ParseTaxIdentity(command.TaxIdentityNumber);
-        var hash = IdempotencyHash.ComputePayload(new CounterpartyCreateTaxIdentityFingerprintV1(normalized.Kind,
-            normalized.LegalName, normalized.TradeName, normalized.Roles, number.Value));
+        // KIM-D74: either the domestic number or the foreign identity; both together are refused before anything is read.
+        var isForeign = command.ForeignTaxCountryCode is not null || command.ForeignTaxNumber is not null;
+        if (isForeign && command.TaxIdentityNumber is not null)
+            throw new CounterpartyTaxIdentityInvalidException("taxIdentityNumber: Yurt içi VKN/TCKN ile yurt dışı kimlik birlikte girilemez.");
+        TaxIdentityNumber? number = isForeign ? null : ParseTaxIdentity(command.TaxIdentityNumber);
+        var foreign = isForeign ? NormalizeForeignForCreate(command.ForeignTaxCountryCode, command.ForeignTaxNumber) : default;
+        var hash = isForeign
+            ? IdempotencyHash.ComputePayload(new CounterpartyCreateForeignTaxIdentityFingerprintV1(normalized.Kind,
+                normalized.LegalName, normalized.TradeName, normalized.Roles, foreign.CountryCode, foreign.Number))
+            : IdempotencyHash.ComputePayload(new CounterpartyCreateTaxIdentityFingerprintV1(normalized.Kind,
+                normalized.LegalName, normalized.TradeName, normalized.Roles, number!.Value.Value));
         var key = IdempotencyHash.ComputeKey(metadata.IdempotencyKey);
         try { return await RunAsync(mutate: true, originalFailure: null); }
         catch (AtomicCreateSaveRace race) { return await RunAsync(mutate: false, race.InnerException!); }
@@ -77,15 +85,27 @@ internal sealed partial class CounterpartyCommandService
                 var partyCode = await AllocatePartyCodeAsync(token);
                 await Fence(token);
                 var party = new Party(Guid.NewGuid(), partyCode, normalized.Kind, normalized.LegalName, normalized.TradeName);
+                // KIM-D63 / YOL-D178: every manually created cari is born a draft. A new card cannot carry an address yet, so it is
+                // never complete at creation; only the separate activation (counterparty.parties.activate, complete card) ends it.
+                party.MarkAsNewDraft();
                 var account = new CompanyPartyAccount(Guid.NewGuid(), metadata.CompanyId, party.Id, normalized.Roles);
                 var beforeVersion = party.Version;
                 var createdSnapshot = SerializeCreateAuditSnapshot(party, account);
                 var enteredAt = DateTimeOffset.UtcNow;
-                party.EnterTaxIdentityNumber(number, enteredAt);
-                dbContext.Parties.Add(party); dbContext.CompanyPartyAccounts.Add(account);
-                await AppendIdentityRevisionAsync(party, PartyIdentityAttribute.TaxIdentityNumber, valueBefore: null,
-                    beforeVersion, PartyIdentityRevisionKind.InitialEntry, reason: null, sourceChangeRequestId: null,
-                    metadata, enteredAt, token);
+                if (isForeign)
+                {
+                    if (!party.EnterForeignTaxIdentity(foreign.CountryCode, foreign.Number, enteredAt))
+                        throw new InvalidOperationException("A new party must accept its first foreign identity.");
+                    dbContext.Parties.Add(party); dbContext.CompanyPartyAccounts.Add(account);
+                }
+                else
+                {
+                    party.EnterTaxIdentityNumber(number!.Value, enteredAt);
+                    dbContext.Parties.Add(party); dbContext.CompanyPartyAccounts.Add(account);
+                    await AppendIdentityRevisionAsync(party, PartyIdentityAttribute.TaxIdentityNumber, valueBefore: null,
+                        beforeVersion, PartyIdentityRevisionKind.InitialEntry, reason: null, sourceChangeRequestId: null,
+                        metadata, enteredAt, token);
+                }
                 await Fence(token);
                 var resource = PartyCoreViewComposer.ComposeAuthorized(party, [account], new HashSet<Guid> { metadata.CompanyId })
                     ?? throw new InvalidOperationException("Atomic tax creation has no safe resource projection.");
@@ -98,6 +118,16 @@ internal sealed partial class CounterpartyCommandService
                     "{}", createdSnapshot, "Cari oluşturma", null,
                     AuditAiInvolvement.None, null, metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent,
                     metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
+                if (isForeign)
+                    auditEventCollector.Enqueue(new AuditEventDraft(metadata.CompanyId, "counterparty.party.foreign-tax-identity.entered.v1",
+                        "Counterparty.Party", party.Id.ToString("D"), "EnterForeignTaxIdentity", beforeVersion, party.Version,
+                        AuditActorTypes.User, metadata.ActorId, CounterpartyTaxIdentityPermissionsV1.Update, updater.RoleCodes,
+                        SerializeForeignTaxIdentitySnapshot(null, null, beforeVersion),
+                        SerializeForeignTaxIdentitySnapshot(party.ForeignTaxCountryCode, party.ForeignTaxNumber, party.Version),
+                        "Cari yurt dışı vergi kimliği ilk giriş", null, AuditAiInvolvement.None, null,
+                        metadata.SourceChannel, metadata.ClientIpAddress, metadata.UserAgent,
+                        metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
+                else
                 auditEventCollector.Enqueue(new AuditEventDraft(metadata.CompanyId, "counterparty.party.tax-identity.entered.v1",
                     "Counterparty.Party", party.Id.ToString("D"), "EnterTaxIdentity", beforeVersion, party.Version,
                     AuditActorTypes.User, metadata.ActorId, CounterpartyTaxIdentityPermissionsV1.Update, updater.RoleCodes,
@@ -143,6 +173,14 @@ internal sealed partial class CounterpartyCommandService
             }
             finally { createWithTaxIdentity = null; }
         }
+    }
+
+    /// <summary>KIM-D74: the foreign identity as the party would store it; any refusal is the create's 400, never a 503.</summary>
+    private static (string CountryCode, string? Number) NormalizeForeignForCreate(string? countryCode, string? number)
+    {
+        try { return NormalizeForeignTaxIdentityEntryInput(countryCode, number); }
+        catch (ArgumentException exception) when (exception is not CounterpartyTaxIdentityInvalidException)
+        { throw new CounterpartyTaxIdentityInvalidException(exception.Message); }
     }
 
     private static string SerializeAtomicCreateReceipt(CounterpartyCommandResponse response, AtomicCreateState state)

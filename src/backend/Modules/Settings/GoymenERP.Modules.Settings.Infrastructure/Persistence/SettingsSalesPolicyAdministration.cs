@@ -283,6 +283,8 @@ internal sealed partial class SettingsSalesPolicyAdministration(
         ThresholdBaselineEvent =>
             "Sipariş onay tutar eşiği onaylı katalog değerleri Ayarlar tablosuna aktarıldı; gerekçe kayıt içeriğindedir",
         ThresholdRecordedEvent => "Sipariş onay tutar eşiği sürümü kaydedildi; gerekçe kayıt içeriğindedir",
+        CashShipmentWeighingDifferenceCapV1.RecordedEvent =>
+            "Peşin sevk kantar farkı üst sınırı sürümü kaydedildi; gerekçe kayıt içeriğindedir",
         QuoteBaselineEvent =>
             "Teklif politikası onaylı katalog değerleri Ayarlar tablosuna aktarıldı; gerekçe kayıt içeriğindedir",
         QuoteLossReasonsRecordedEvent => "Teklif kayıp nedeni listesi sürümü kaydedildi; gerekçe kayıt içeriğindedir",

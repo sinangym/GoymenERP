@@ -12,13 +12,15 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { fetchJournal, fetchJournals } from './api'
-import { ACCOUNTING_ROUTE, journalDetailPath } from './capabilities'
+import { ACCOUNTING_ROUTE, FINANCE_REJECTIONS_PATH, journalDetailPath } from './capabilities'
+import { FINANCE_REJECTION_TEXT } from './financeRejectionText'
 import type { JournalDetail, JournalPage, JournalSummary } from './contract'
 import {
   ACCOUNT_COLUMN,
   ACCOUNT_REF_NOTE,
   ALL_JOURNALS,
   DERIVED_NOTE,
+  INVOICE_JOURNALS_IN_MIKRO_NOTE,
   JOURNALS_INTRO,
   JOURNALS_TITLE,
   JOURNAL_DETAIL_TITLE,
@@ -219,10 +221,17 @@ function SourceLink({ journal }: { readonly journal: JournalSummary }) {
 }
 
 function ListFrame({ periodId, children }: { readonly periodId: string | null; readonly children: React.ReactNode }) {
+  const shell = useShellState()
   return (
     <section aria-labelledby="accounting-journals-title" className={styles.page}>
       <h1 id="accounting-journals-title">{JOURNALS_TITLE}</h1>
       <p className={styles.help}>{JOURNALS_INTRO}</p>
+      <p role="note"><strong>{INVOICE_JOURNALS_IN_MIKRO_NOTE}</strong></p>
+      {hasCapability(shell, ACCOUNTING_CAPABILITY.financeRejectionsList) ? (
+        <div className={styles.actions}>
+          <Link to={FINANCE_REJECTIONS_PATH}>{FINANCE_REJECTION_TEXT.title}</Link>
+        </div>
+      ) : null}
       {periodId !== null ? (
         <div className={styles.actions}>
           <p className={styles.help}>{PERIOD_FILTER_NOTE}</p>

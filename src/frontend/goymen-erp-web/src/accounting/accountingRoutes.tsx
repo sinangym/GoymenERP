@@ -26,6 +26,9 @@ import { AccountPlanPage } from './AccountPlanPage'
 import { ManufacturingCostDifferencesPage } from './ManufacturingCostDifferencesPage'
 import { InvoiceLineCogsCorrectionPage } from './InvoiceLineCogsCorrectionPage'
 import { JournalReversalApprovalPage } from './JournalReversalPages'
+import { FinanceRejectionsPage } from './FinanceRejectionsPage'
+import { GeneralManagerReversalsPage } from './GeneralManagerReversalsPage'
+import { ReconciliationPage } from './ReconciliationPage'
 import { SourceVouchersPage } from './SourceVouchersPage'
 import { CogsMappingPage } from './CogsMappingPage'
 import { InventoryCostProposalsPage } from './InventoryCostProposalsPage'
@@ -75,6 +78,8 @@ export const accountingRoutes: RouteObject[] = [
   { path: ACCOUNTING_ROUTE.periodsPropose.slice(1), element: gate(ACCOUNTING_CAPABILITY.periodsPropose, <PeriodProposePage />) },
   { path: ACCOUNTING_ROUTE.periodsList.slice(1), element: gate(ACCOUNTING_CAPABILITY.periodsList, <PeriodsPage />) },
   { path: ACCOUNTING_ROUTE.journalsList.slice(1), element: gate(ACCOUNTING_CAPABILITY.journalsList, <JournalsPage />) },
+  // S9a: the provider's own menu route (permission `accounting.journals.read`, the list endpoint's own).
+  { path: ACCOUNTING_ROUTE.financeRejectionsList.slice(1), element: gate(ACCOUNTING_CAPABILITY.financeRejectionsList, <FinanceRejectionsPage />) },
   {
     path: ACCOUNTING_ROUTE.journalsDetail.slice(1),
     element: gate(ACCOUNTING_CAPABILITY.journalsDetail, <JournalDetailPage />),
@@ -91,11 +96,23 @@ export const accountingRoutes: RouteObject[] = [
     path: ACCOUNTING_ROUTE.accountPlan.slice(1),
     element: gate(ACCOUNTING_CAPABILITY.accountPlan, <AccountPlanPage />),
   },
+  // S26b: a menu route (not an Onaylarım item).
+  {
+    path: ACCOUNTING_ROUTE.journalReversalGeneralManager.slice(1),
+    element: gate(ACCOUNTING_CAPABILITY.journalReversalGeneralManager, <GeneralManagerReversalsPage />),
+  },
   {
     path: ACCOUNTING_ROUTE.journalReversalApprove.slice(1),
     element: gate(ACCOUNTING_CAPABILITY.journalReversalApprove, <JournalReversalApprovalPage />),
   },
+  { path: ACCOUNTING_ROUTE.reconciliation.slice(1), element: gate(ACCOUNTING_CAPABILITY.reconciliation, <ReconciliationWorkspace />) },
 ]
+
+function ReconciliationWorkspace() {
+  const shell = useShellState()
+  return <ReconciliationPage canManage={hasCapability(shell, ACCOUNTING_CAPABILITY.reconciliationManage)}
+    canApprove={hasCapability(shell, ACCOUNTING_CAPABILITY.reconciliationApprove)} />
+}
 
 function SourceVoucherWorkspace() {
   const shell = useShellState()

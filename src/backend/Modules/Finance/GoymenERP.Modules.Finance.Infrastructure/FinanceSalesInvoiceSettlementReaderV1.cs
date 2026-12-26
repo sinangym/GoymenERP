@@ -127,9 +127,14 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
             var endorsementAssignments = await Rows(db.PartyBalanceAssignments.AsNoTracking().Where(x => x.CompanyId == companyId
                     && x.Kind == FinanceBalanceAssignmentKinds.Endorsement && endorsedIds.Contains(x.SourceId))
                 .OrderBy(x => x.SourceId).ThenBy(x => x.CurrentAccountId));
+            const int settled = (int)CustomerInstrumentStatus.EndorsementSettled;
+            var revoked = (await Rows(db.CustomerInstrumentMovements.AsNoTracking().Where(x => x.CompanyId == companyId
+                    && endorsedIds.Contains(x.InstrumentId) && x.FromStatus == settled
+                    && (x.ToStatus == (int)CustomerInstrumentStatus.Bounced || x.ToStatus == (int)CustomerInstrumentStatus.Protested))
+                .OrderBy(x => x.Id))).Select(x => x.InstrumentId).ToArray();
             return new(items, admissions, allocations, sources, events, reversals, credits, reductions, cancellations,
                 states, assignments, cancellationItems, instruments, movements, bankClaims,
-                endorsementAllocations, endorsementStates, endorsed, offsets, endorsementAssignments, offsetReversals);
+                endorsementAllocations, endorsementStates, endorsed, offsets, endorsementAssignments, offsetReversals, revoked);
         }
     }
 
@@ -149,7 +154,9 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
         CustomerInstrumentAllocationStateRow[]? EndorsementStates = null,
         CustomerInstrumentRow[]? EndorsedInstruments = null, FinancePartyOffsetRow[]? Offsets = null,
         FinancePartyBalanceAssignmentRow[]? EndorsementAssignments = null,
-        FinancePartyOffsetReversalRow[]? OffsetReversals = null);
+        FinancePartyOffsetReversalRow[]? OffsetReversals = null,
+        // FNS-D276: the endorsed instruments whose verified settlement was revoked (their kept allocations stay readable).
+        Guid[]? RevokedSettlements = null);
 
     internal static FinanceSalesInvoiceSettlementV1 Project(Guid companyId, Guid invoiceId, Snapshot proof)
     {
@@ -219,6 +226,9 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                     || outstanding.CompareTo(original) > 0 || (item.Status == FinanceOpenItemStatuses.Closed) != outstanding.IsZero)
                     return unknown;
                 var applied = reduced[item.Id];
+                // 2A v3.1: an active allocation of a cash receipt not yet
+                // approved by its second person (FNS-D207) is verified like any other, but it does not settle the item.
+                var awaitingApproval = false;
                 foreach (var offset in proof.Offsets?.Where(x => x.ReceivableOpenItemId == item.Id) ?? [])
                 {
                     if (offset.CompanyId != companyId || offset.Status != FinancePartyOffsetStatuses.Approved
@@ -280,11 +290,12 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                         || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var amount))
                         return unknown;
                     applied = applied.Add(amount);
+                    awaitingApproval |= AwaitsCashApproval(source);
                 }
                 if (EndorsementApplied(companyId, item, proof) is not { } endorsementApplied) return unknown;
                 applied = applied.Add(endorsementApplied);
                 if (outstanding.Add(applied).CompareTo(original) != 0) return unknown;
-                settled &= outstanding.IsZero;
+                settled &= outstanding.IsZero && !awaitingApproval;
             }
             return new(invoiceId, settled ? FinanceSalesInvoiceSettlementStatusV1.Settled : FinanceSalesInvoiceSettlementStatusV1.Open,
                 first.SourceBatchId, first.SourceVersion);
@@ -321,8 +332,14 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
                 instrument.CompanyAccountId, instrument.CurrencyId, state.UnallocatedAmountText, proof.EndorsementAssignments ?? []);
             var itemOwner = Position(FinanceBalanceAssignmentKinds.OpenItem, item.Id, item.PartyId, item.CompanyAccountId,
                 item.CurrencyId, item.OutstandingAmountText, proof.Assignments);
+            // FNS-D276: a revoked settlement (Bounced / Protested after EndorsementSettled, its revocation step read) keeps the
+            // allocations it had made — the used part is not reversed — so they still settle their item; a dishonour from
+            // Endorsed released every allocation, so an active one on any other dishonoured instrument never reconciles.
+            var revokedSettlement = instrument.Status is (int)CustomerInstrumentStatus.Bounced or (int)CustomerInstrumentStatus.Protested
+                && (proof.RevokedSettlements ?? []).Contains(instrument.Id);
             if (instrument.CompanyId != companyId
-                || instrument.Status is not ((int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled)
+                || !(instrument.Status is (int)CustomerInstrumentStatus.Endorsed or (int)CustomerInstrumentStatus.EndorsementSettled
+                    || revokedSettlement)
                 || instrument.EndorseePartyId is null
                 || sourceOwner.PartyId != itemOwner.PartyId || sourceOwner.CompanyAccountId != itemOwner.CompanyAccountId
                 || FinanceAllocationSides.ItemCurrency(allocation) != item.CurrencyId
@@ -349,6 +366,13 @@ public sealed class FinanceSalesInvoiceSettlementReaderV1(
 
         return applied;
     }
+
+    /// <summary>
+    /// 2A v3.1: a cash receipt whose second-person approval is not given (FNS-D207 Pending; a rejected one is never a payment
+    /// either). The settlement DECISION only: the <see cref="Snapshot"/> and what <see cref="FinanceOfficialSalesInvoiceReversalProofV1"/>
+    /// sees are unchanged, so an invoice cancellation still has to release such an allocation before its proof is complete.
+    /// </summary>
+    internal static bool AwaitsCashApproval(ReceiptDraftRow source) => FinanceCashReceiptApproval.Awaits(source.ApprovalStatus);
 
     private static bool RecordedCollection(Guid companyId, ReceiptDraftRow source, MoneyEventRow money, Snapshot proof)
     {

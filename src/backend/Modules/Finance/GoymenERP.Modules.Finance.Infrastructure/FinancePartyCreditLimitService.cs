@@ -275,6 +275,13 @@ public sealed partial class FinancePartyCreditLimitService(
             return Refused(context, CommandOutcome.ValidationFailed, Issue("kind", "credit_limit_not_set"));
         }
 
+        // Peşin müşteri kuralı: a limit is proposed only for a Credit (Vadeli) account; the proposal moves
+        // the working terms fence, so a concurrent change to Cash and this proposal cannot both win. Last check before save.
+        if (kind == SetKind && await LimitTermsRefusalAsync(context, request.CompanyAccountId, cancellationToken) is { } terms)
+        {
+            return terms;
+        }
+
         var now = timeProvider.GetUtcNow();
         var row = new PartyCreditLimitRow
         {
@@ -365,6 +372,13 @@ public sealed partial class FinancePartyCreditLimitService(
         if (row.Kind == RemoveKind && account.Effective is not { Kind: SetKind })
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("proposalId", "credit_limit_not_set"));
+        }
+
+        // Peşin müşteri kuralı: checked again at approval — the account must still be Credit; the
+        // proposal stays pending otherwise (an approver may reject it). Last check before save.
+        if (row.Kind == SetKind && await LimitTermsRefusalAsync(context, row.CompanyAccountId, cancellationToken) is { } terms)
+        {
+            return terms;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -633,6 +647,13 @@ public sealed partial class FinancePartyCreditLimitService(
         if (kind == RemoveKind && account.Effective is not { Kind: SetKind })
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("companyAccountId", "credit_limit_not_set"));
+        }
+
+        // Peşin müşteri kuralı: a limit is set only on a Credit (Vadeli) account — NotSelected and Cash
+        // refuse. A removal is always allowed ("no limit" is never more permissive). Last check before save.
+        if (kind == SetKind && await LimitTermsRefusalAsync(context, companyAccountId, cancellationToken) is { } terms)
+        {
+            return terms;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -1066,6 +1087,10 @@ public sealed partial class FinancePartyCreditLimitService(
 
         return result;
     }
+
+    /// <summary>A lost race of one save: a concurrency token moved or a unique key (live state, next revision) was taken.</summary>
+    private static bool IsLostRace(DbUpdateException exception) =>
+        exception is DbUpdateConcurrencyException || exception.InnerException is SqlException { Number: 2601 or 2627 };
 
     /// <summary>ADR-011 §7: an authorized terminal refusal is recorded alone (no change, no audit) and answered.</summary>
     private Task<PartyCreditLimitCommandResult> TerminalAsync(FinanceContext context, CommandMetadata metadata,

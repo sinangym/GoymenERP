@@ -25,6 +25,7 @@ public sealed partial class SalesInvoiceService
         await RequirePriceReadAsync(scope, cancellationToken);
         var expectedVersion = ParseExpectedVersion(request.ExpectedVersion);
         var requestHash = SalesInvoiceStateHash.Compute(SalesInvoiceCommands.FinalizeV1, invoiceId, request);
+        await RequireVisibleInvoiceAsync(scope, FinalizePermission, invoiceId, cancellationToken);
         var envelope = Envelope(scope, metadata);
         var replay = await FindStateReplayAsync(scope, FinalizePermission, envelope, requestHash, SalesInvoiceCommands.FinalizeV1,
             cancellationToken);
@@ -130,6 +131,7 @@ public sealed partial class SalesInvoiceService
         await RequirePriceReadAsync(scope, cancellationToken);
         var expectedVersion = ParseExpectedVersion(request.ExpectedVersion);
         var requestHash = SalesInvoiceStateHash.Compute(SalesInvoiceCommands.ResendFinanceV1, invoiceId, request);
+        await RequireVisibleInvoiceAsync(scope, FinalizePermission, invoiceId, cancellationToken);
         var envelope = Envelope(scope, metadata);
         var replay = await FindStateReplayAsync(scope, FinalizePermission, envelope, requestHash, SalesInvoiceCommands.ResendFinanceV1,
             cancellationToken);
@@ -244,7 +246,8 @@ public sealed partial class SalesInvoiceService
             [.. finalization.Plan.Select(item => new SalesFinanceInstalmentV1(item.OpenItemId, item.InstallmentId, item.SequenceNo,
                 item.DueDate, Text(item.Amount, scale), item.FunctionalAmount is { } functional ? Text(functional, functionalScale) : null))],
             invoice.Match?.OfficialNo, invoice.Match?.Ettn,
-            invoice.Match is { } matched && matched.HasCompleteSourceProof(scope.CompanyId) ? matched.InvoiceDate : null);
+            invoice.Match is { } matched && matched.HasCompleteSourceProof(scope.CompanyId) ? matched.InvoiceDate : null,
+            SalesEarlierDocumentProofV1.Closes(invoice.Lines.Select(line => line.Share.SalesOrderId)), invoice.Match?.InvoiceDate);
         try
         {
             return await financeAdmission!.AdmitAsync(request, cancellationToken) ?? SalesFinanceAdmissionAnswerV1.Unavailable;

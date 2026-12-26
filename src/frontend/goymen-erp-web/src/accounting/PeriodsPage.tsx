@@ -9,6 +9,7 @@
  *  - The approval and the close are CONTROLS of this list (`hasCapability`), not routes.
  *  - The list is always the server's READ: after a settled command it is re-read; no status or
  *    version is predicted. A command sends the version the row was read at (`expectedVersion`).
+ *  - YOL-D259: the company's opening cut-off day (`OpeningCutoffPanel`) follows the list; it asks for its own two permissions.
  *  - One command at a time; an UNKNOWN outcome freezes every control until the same snapshot is
  *    re-sent (./usePeriodCommand.ts).
  */
@@ -22,6 +23,7 @@ import type { PeriodPage, PeriodView } from './contract'
 import { pendingPeriodKey } from './pendingPeriodCommands'
 import { newId, usePeriodCommand } from './usePeriodCommand'
 import { PeriodAttemptNotice } from './PeriodAttemptNotice'
+import { PeriodWaits } from './PeriodWaits'
 import {
   APPROVE,
   APPROVE_CONFIRM,
@@ -46,6 +48,7 @@ import { contextKey, contextKeyString, hasCapability } from '../shell/shellState
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
 import styles from './Accounting.module.css'
+import { OpeningCutoffPanel } from './OpeningCutoffPanel'
 import { PeriodLifecyclePanel, pendingReopeningPeriod } from './PeriodLifecyclePanel'
 import { PERIOD_LIFECYCLE_TEXT } from './periodLifecycleText'
 
@@ -212,6 +215,7 @@ function Periods({ namespace }: { readonly namespace: string | null }) {
                       {asking !== null ? (
                         <div role="group" aria-label={asking === 'approve' ? APPROVE : CLOSE} className={styles.actions}>
                           <p className={styles.help}>{asking === 'approve' ? APPROVE_CONFIRM_TEXT : CLOSE_CONFIRM_TEXT}</p>
+                          {asking === 'close' && namespace !== null ? <PeriodWaits company={companyId ?? ''} namespace={namespace} period={row.periodId} /> : null}
                           <button type="button" disabled={frozen} onClick={() => confirm(row, asking)}>
                             {asking === 'approve' ? APPROVE_CONFIRM : CLOSE_CONFIRM}
                           </button>
@@ -255,6 +259,7 @@ function Frame({ canPropose, children }: { readonly canPropose: boolean; readonl
         </div>
       ) : null}
       {children}
+      <OpeningCutoffPanel />
     </section>
   )
 }

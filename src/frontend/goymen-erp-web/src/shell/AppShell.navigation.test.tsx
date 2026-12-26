@@ -32,6 +32,8 @@ import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE } from '../product/priceLists/c
 import { PRICE_LIST_TEXT } from '../product/priceLists/priceListText'
 import { REPORTING_ROUTE } from '../reporting/reportingContract'
 import { drawnGroups } from './navEntries'
+import { PALETTE_TEXT } from './commandPalette/paletteText'
+import { AI_TEXT } from '../ai/aiText'
 import { fixtureContext } from './fixtures'
 import { initialShellState, type ShellState } from './shellState'
 
@@ -907,7 +909,7 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     const setup = SETTINGS_CATEGORIES.filter((category) => category.entries.some((entry) => entry === OPENING))
     expect(setup.map((category) => category.id)).toEqual(['setup'])
     expect(SETTINGS_CATEGORIES.at(-1)?.id).toBe('setup')
-    expect(setup[0].entries).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove,
+    expect(setup[0].entries).toEqual([OPENING, CAPABILITY.inventoryOpeningBatchApprove, CAPABILITY.inventoryOpeningCostFilePreview,
       CAPABILITY.cariOpeningBatchesPrepare, CAPABILITY.cariOpeningBatchesApprove, CAPABILITY.financeOpeningBalancesList])
     expect(NAV_GROUPS.find((group) => group.id === 'product')?.entries)
       .toEqual([CAPABILITY.productItemsList, CAPABILITY.productPaintMemberships])
@@ -1076,5 +1078,44 @@ describe('NAV-OPENING-01: Açılış stokları under Ayarlar', () => {
     const page = await screen.findByRole('region', { name: SETUP_LABEL })
     await user.click(within(page).getByRole('link', { name: OPENING_LABEL }))
     await waitFor(() => expect(router.state.location.pathname).toBe(OPENING_PATH))
+  })
+})
+
+describe('toolbar on a narrow screen (Personel kullanımı d)', () => {
+  const rule = (selector: string) => shellCss.slice(shellCss.indexOf(`${selector} {`), shellCss.indexOf('}', shellCss.indexOf(`${selector} {`)))
+
+  it('keeps the company picker at a readable width and lets it take the next row instead of shrinking to a letter', () => {
+    expect(rule('.companyPicker')).toMatch(/min-width:\s*min\(16rem, 100%\)/)
+    // It grows to the name on a wide toolbar (a fixed basis cut the name at 1024–1366 px in the browser evidence).
+    expect(rule('.companyPicker')).toMatch(/flex:\s*1 1 auto/)
+    expect(rule('.toolbar')).toMatch(/flex-wrap:\s*wrap/)
+  })
+
+  it('puts the secondary commands behind "Diğer", opens them, and closes them with Escape back on the button', async () => {
+    stubViewport(true)
+    await mountShell('/', [])
+    const user = userEvent.setup()
+    const more = screen.getByRole('button', { name: NAV_TEXT.moreCommandsLabel })
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByTestId('shell-toolbar-secondary').hidden).toBe(true)
+    expect(screen.queryByRole('button', { name: new RegExp(PALETTE_TEXT.open) })).toBeNull()
+    // The primary commands stay in the row: the company picker and the user menu.
+    expect(screen.getByRole('combobox', { name: 'Şirket' })).toBeTruthy()
+    await user.click(more)
+    expect(more.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('button', { name: new RegExp(PALETTE_TEXT.open) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: AI_TEXT.toggle })).toBeTruthy()
+    await user.keyboard('{Tab}')
+    await user.keyboard('{Escape}')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(more)
+  })
+
+  it('shows no "Diğer" on a wide screen: the commands stay in the row as before', async () => {
+    stubViewport(false)
+    await mountShell('/', [])
+    expect(screen.queryByRole('button', { name: NAV_TEXT.moreCommandsLabel })).toBeNull()
+    expect(screen.getByTestId('shell-toolbar-secondary').hidden).toBe(false)
+    expect(screen.getByRole('button', { name: AI_TEXT.toggle })).toBeTruthy()
   })
 })

@@ -128,6 +128,7 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        invoices.MapSalesInvoiceListExport();
         invoices.MapGet("/", async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,
@@ -253,10 +254,12 @@ public static partial class SalesEndpoints
         // for the same key again (ADR-011 §4); a stale version, a wrong state or a self-approval is the key's recorded 409 (§7).
         MapInvoiceCommand<SalesDraftStateCommandRequest>(invoices, "submission", "SubmitSalesInvoiceV1", SalesInvoiceStateJson.ReadVersionOnly,
             (service, id, body, metadata, cancellationToken) => service.SubmitInvoiceAsync(id, body, metadata, cancellationToken),
-            unprocessableCodes: [], extraConflictCodes: []);
+            unprocessableCodes: [], extraConflictCodes: [SalesInvoiceProblemCodesV1.ExportCustomerBlocked, SalesInvoiceProblemCodesV1.CustomerCountryMissing,
+                SalesInvoiceProblemCodesV1.CustomerCountryUnreadable]);
         MapInvoiceCommand<SalesDraftStateCommandRequest>(invoices, "approval", "ApproveSalesInvoiceV1", SalesInvoiceStateJson.ReadVersionOnly,
             (service, id, body, metadata, cancellationToken) => service.ApproveInvoiceAsync(id, body, metadata, cancellationToken),
-            unprocessableCodes: [], extraConflictCodes: [SalesInvoiceProblemCodesV1.SelfApproval]);
+            unprocessableCodes: [], extraConflictCodes: [SalesInvoiceProblemCodesV1.SelfApproval, SalesInvoiceProblemCodesV1.ExportCustomerBlocked, SalesInvoiceProblemCodesV1.CustomerCountryMissing,
+                SalesInvoiceProblemCodesV1.CustomerCountryUnreadable]);
         MapInvoiceCommand<SalesDraftStateCommandRequest>(invoices, "rejection", "RejectSalesInvoiceV1", SalesInvoiceStateJson.ReadWithReason,
             (service, id, body, metadata, cancellationToken) => service.RejectInvoiceAsync(id, body, metadata, cancellationToken),
             unprocessableCodes: [SalesRuleCodes.ApprovalReasonTooLong], extraConflictCodes: [SalesInvoiceProblemCodesV1.SelfApproval]);

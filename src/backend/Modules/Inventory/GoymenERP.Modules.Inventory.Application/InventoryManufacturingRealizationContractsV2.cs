@@ -66,7 +66,8 @@ public sealed record InventoryManufacturingOutputRequestV2(
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
     InventoryLabelClassificationV1? RemnantClassification = null,
-    int? PieceCount = null)
+    int? PieceCount = null,
+    InventoryOutputAccountClassV1? AccountClass = null)
 {
     public InventoryManufacturingOutputRequestV1 ToV1() => new(CompanyId, ManufacturingOrderId, OutputId,
         ManufacturingOrderVersionAfter, ParentLabelId, ExpectedParentLabelVersion, OutputClass, ProductId,
@@ -182,6 +183,15 @@ public static class InventoryManufacturingRealizationContractV2
         ArgumentNullException.ThrowIfNull(request);
         var quantity = InventoryManufacturingRealizationContractV1.Validate(request.ToV1(), metadata,
             enlistedCompanyId);
+        // Somebody else's goods and scrap have no class of ours.
+        if (request.AccountClass is { } accountClass && (!InventoryAccountClassV1.IsOutputClass(accountClass.AccountClass)
+                || request.OwnerKind != StockPartyKind.Company
+                || request.OutputClass == InventoryManufacturingOutputClassificationV2.Scrap))
+        {
+            throw InventoryManufacturingRealizationException.RefusedV2(400,
+                InventoryManufacturingRealizationCodesV1.InvalidRequest);
+        }
+
         if (string.Equals(request.OutputClass, InventoryManufacturingOutputClassificationV2.UsableRemnant,
                 StringComparison.Ordinal))
         {

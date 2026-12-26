@@ -12,6 +12,8 @@
 
 export const CAPABILITY = {
   workManagement: 'work.delegations.manage',
+  /** AG-064 W-OUTBOX-01 "Takılan teslimler", owner Work 1.3; permission `work.outbox.requeue`, granted to no role here. */
+  workOutboxStuckDeliveries: 'work.outbox.stuck-deliveries',
   /** C-01 Cari Kartlar list. Route `/cari`, owner CHATGPT-BUSINESS/CARI. */
   cariPartiesList: 'cari.parties.list',
   cariTaxIdentityWorkDecision: 'cari.tax-identity-change.work-decision',
@@ -162,6 +164,10 @@ export const CAPABILITY = {
    */
   organizationCompanyTaxId: 'organization.company.tax-id',
   organizationCompanyTaxIdWorkDecision: 'organization.company-tax-id-change.work-decision',
+  /** İP-15 / FNS-D146 ORG-06 Demirbaş kartları. Route `/ayarlar/organizasyon/demirbaslar`, owner Organization 1.7. */
+  organizationFixedAssets: 'organization.fixed-assets.manage',
+  /** İP-15 / FNS-D142 ORG-07 Çalışanlar. Route `/ayarlar/organizasyon/calisanlar`, owner Organization 1.8. */
+  organizationEmployees: 'organization.employees.manage',
   /** S-02 sales order draft list. Route `/satis/siparisler`, owner the Sales lane (SİPARİŞ). */
   salesDraftsList: 'sales.drafts.list',
   /** Sales-owned purpose routes mounted by Work; no browse grant required. */
@@ -197,6 +203,8 @@ export const CAPABILITY = {
   salesCustomerReturnsCreate: 'sales.customer-returns.create',
   /** UI-70b S-10 one return. Route `/satis/iadeler/:returnId`. Granted on `sales.returns.read` + `sales.orders.price.read`. */
   salesCustomerReturnsDetail: 'sales.customer-returns.detail',
+  /** AG-079 / AG-108 S-11 Satış bağlantıları. Route `/satis/baglantilar`. Granted on `sales.contracts.read` alone, single company (Sales shell 1.39). */
+  salesContractsList: 'sales.contracts.list',
   /**
    * S-01 Talep havuzu (UI-20). Route `/satis/talepler`. Granted on its own `sales.requests.read` (Sales shell 1.8); the
    * route itself is mounted by the Sales lane's pool gate (`SalesPoolRoute`), this entry only names it in the sidebar.
@@ -293,6 +301,12 @@ export const CAPABILITY = {
   financeCashAccountsList: 'finance.cash-accounts.list',
   /** H-2 (FNS-D204) Hazine masası: a read-only desk; no control hangs under it. */
   financeTreasuryDesk: 'finance.treasury-desk.view',
+  /** DBS-2 (FNS-D201) DBS hatları; propose and approve are CONTROLS of this route. */
+  financeDbsWorkspace: 'finance.dbs.workspace',
+  /** KK-2 (FNS-D201) Şirket kartları; propose, approve and record are CONTROLS of this route. */
+  financeCompanyCardsWorkspace: 'finance.company-cards.workspace',
+  /** AG-043 (FNS-D144) Tedarikçi avansları; link and offset approval are CONTROLS of this route. */
+  financeSupplierAdvancesWorkspace: 'finance.supplier-advances.workspace',
   financeManualBankPaymentWorkDecision: 'finance.manual-bank-payment.work-decision',
   productPriceListWorkDecision: 'price-lists.price-list-version.work-decision',
   productPackageStandardWorkDecision: 'price-lists.package-standard-version.work-decision',
@@ -308,7 +322,9 @@ export const CAPABILITY = {
   financeManualBankPaymentReversalWorkDecision: 'finance.manual-bank-payment-reversal.work-decision',
   financeManualReceiptReversalWorkDecision: 'finance.manual-receipt-reversal.work-decision',
   financeCashReceiptWorkDecision: 'finance.cash-receipt.work-decision',
+  financeExpenseClaimWorkDecision: 'finance.expense-claim.work-decision',
   financeRecordedExpensePaymentWorkDecision: 'finance.recorded-expense-payment.work-decision',
+  financeCashTransferWorkDecision: 'finance.cash-transfer.work-decision',
   financeOfficialSalesInvoiceWorkDecision: 'finance.official-sales-invoice.work-decision',
   financeOfficialInvoiceImportWorkDecision: 'finance.official-invoice-import.work-decision',
   financeCashAccountWorkDecision: 'finance.cash-account.work-decision',
@@ -317,6 +333,11 @@ export const CAPABILITY = {
   financeCreditAccountWorkDecision: 'finance.credit-account.work-decision',
   financeCreditsWorkspace: 'finance.credits.workspace',
   financePartyBalanceTransfers: 'finance.party-balance-transfers.record',
+  financeExpenseClaimsOwn: 'finance.expense-claims.submit-own',
+  financeExpenseClaims: 'finance.expense-claims.manage',
+  financeEmployeeAdvances: 'finance.employee-advances.manage',
+  financeEmployeeAdvanceApproval: 'finance.employee-advances.approve',
+  financeEmployeeAdvancePaymentApproval: 'finance.employee-advances.payment-approve',
   financeBankStatements: 'finance.bank-statements.read',
   financeOfficialInvoicesRecord: 'finance.official-sales-invoices.record',
   financeOfficialInvoicesApprove: 'finance.official-sales-invoices.approve',
@@ -369,6 +390,12 @@ export const CAPABILITY = {
   accountingFiscalClassificationsManage: 'accounting.fiscal-classifications.manage',
   /** M-06 Mizan — posted-journal aggregates, read-only. Route `/muhasebe/mizan`. */
   accountingTrialBalance: 'accounting.trial-balance',
+  /** S9a Ters fiş bekleyen Finans retleri. Route `/muhasebe/finans-retleri`; its propose control is not a route. */
+  accountingFinanceRejectionsList: 'accounting.finance-rejections.list',
+  /** S26b General Manager reversal approvals. Route `/muhasebe/genel-mudur-ters-kayit-onaylari`; a menu route, not Onaylarım. */
+  accountingJournalReversalGeneralManager: 'accounting.journal-reversals.general-manager',
+  /** İP-08 / M2 Mutabakat — ledger ↔ sub-ledger difference report. Route `/muhasebe/mutabakat`. */
+  accountingReconciliation: 'accounting.subledger-reconciliation',
   /** INV-OPEN-2 opening-stock workspace. Home, create and detail share this existing permission. */
   inventoryStockScrapWorkDecision: 'inventory.stock-scrap.work-decision',
   inventoryStockCountWorkDecision: 'inventory.stock-count.work-decision',
@@ -376,8 +403,12 @@ export const CAPABILITY = {
   inventoryOpeningStockRecord: 'inventory.opening-stock.record',
   /** P2-b (YOL-D51): the opening batch approver's queue; registered only, no role receives it without a human grant. */
   inventoryOpeningBatchApprove: 'inventory.opening-stock.approve',
+  /** Z-05 (YOL-D92): the opening cost file's preview; it stores nothing. */
+  inventoryOpeningCostFilePreview: 'inventory.opening-cost-files.preview',
   /** ST-01 bounded, company-scoped physical stock-position read. */
   inventoryStockPositionsList: 'inventory.stock-positions.list',
+  /** URT-D38 (AG-042): customer goods receipts. Recording and undoing are CONTROLS of this list (`inventory/capabilities.ts`), never routes. */
+  inventoryCustomerReceiptsList: 'inventory.customer-goods-receipts.list',
   inventorySubcontractRelease: 'inventory.subcontract-allocations.release-unused',
   inventoryTransferPlanning: 'inventory.stock-transfer.write',
   inventoryTransferOverageApproval: 'inventory.stock-transfer.overage-approve',
@@ -464,6 +495,8 @@ export const CAPABILITY = {
    */
   settingsPurchasingReferenceLists: 'settings.reference-lists.manage',
   settingsPurchaseInvoiceVariance: 'settings.purchase-invoice-variance-policies.manage',
+  settingsGoodsReceiptOverdelivery: 'settings.goods-receipt-overdelivery-policies.manage',
+  settingsWeighingDifference: 'settings.weighing-difference-policies.manage',
   settingsWarehouseTransferScale: 'settings.warehouse-transfer-scale.manage',
   settingsSalesSubcontractTax: 'settings.sales-subcontract-tax-default.manage',
   settingsPurchasingSubcontractTax: 'settings.purchasing-subcontract-tax-default.manage',
@@ -479,6 +512,21 @@ export const CAPABILITY = {
    * `/ayarlar/uretim-referans-listeleri`, owner Settings 1.6; one non-Critical name, granted to no role here.
    */
   settingsProductionReferenceLists: 'settings.production-reference-lists.manage',
+  /**
+   * İP-15, FNS-D145 Ayarlar > Masraf merkezleri: the company's two-level cost centers (no seed). Route
+   * `/ayarlar/masraf-merkezleri`, owner Settings 1.23; one non-Critical name, granted to no role here.
+   */
+  settingsCostCenters: 'settings.cost-centers.manage',
+  /**
+   * İP-15 3b-1 (S28.2) Ayarlar > Çalışan avansı: the advance currency, amount limit and open days (no seed). Route
+   * `/ayarlar/calisan-avansi`, owner Settings 1.25; one non-Critical name, granted to no role here.
+   */
+  settingsEmployeeAdvancePolicy: 'settings.employee-advance-policy.manage',
+  /**
+   * İP-15, FNS-D152 Ayarlar > Demirbaş sınıfları: the company's fixed asset class list (no seed). Route
+   * `/ayarlar/demirbas-siniflari`, owner Settings 1.24; one non-Critical name, granted to no role here.
+   */
+  settingsFixedAssetClasses: 'settings.fixed-asset-classes.manage',
   /** L-02 loading-instruction list. Route `/lojistik/yukleme-talimatlari`, owner the Sales/Logistics lane (SİPARİŞ). */
   logisticsInstructionsList: 'logistics.instructions.list',
   /** L-03 new loading instruction. Route `/lojistik/yukleme-talimatlari/yeni`. A SEPARATE grant from reading. */
@@ -510,6 +558,10 @@ export const CAPABILITY = {
   purchasingSupplierReturnWorkDecision: 'purchasing.supplier-return-cost-exception.work-decision',
   purchasingGoodsReceiptBatchWorkDecision: 'purchasing.goods-receipt-batch.work-decision',
   purchasingOrderWorkDecision: 'purchasing.order.work-decision',
+  purchasingOrderLineStockWorkDecision: 'purchasing.order-line-stock.work-decision',
+  purchasingOrderLineDepartmentWorkDecision: 'purchasing.order-line-department.work-decision',
+  purchasingOrderLineGeneralManagerWorkDecision: 'purchasing.order-line-general-manager.work-decision',
+  purchasingOrderLineSecondManagerWorkDecision: 'purchasing.order-line-second-manager.work-decision',
   purchasingUnorderedAcceptanceRecord: 'purchasing.unordered-acceptances.record',
   purchasingRequestsList: 'purchasing.requests.list',
   /** P-01 new request. Route `/satinalma/talepler/yeni`; reached from the list under K5. */
@@ -538,6 +590,7 @@ export type CapabilityId = (typeof CAPABILITY)[keyof typeof CAPABILITY]
 /** Route path per capability, mirroring the backend route declaration. */
 export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.workManagement]: '/calisma-yonetimi',
+  [CAPABILITY.workOutboxStuckDeliveries]: '/takilan-teslimler',
   [CAPABILITY.cariPartiesList]: '/cari',
   [CAPABILITY.cariTaxIdentityWorkDecision]: '/onaylarim/counterparty.tax-identity-change.v1/:approvalId',
   [CAPABILITY.cariLegalNameWorkDecision]: '/onaylarim/counterparty.legal-name-change.v1/:approvalId',
@@ -573,6 +626,8 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   // ORG-05: a static sibling of the work-centre list; no url matches it and any other Organization route.
   [CAPABILITY.organizationCompanyTaxId]: '/ayarlar/organizasyon/sirket-vergi-no',
   [CAPABILITY.organizationCompanyTaxIdWorkDecision]: '/onaylarim/organization.company-tax-id-change.v1/:approvalId',
+  [CAPABILITY.organizationFixedAssets]: '/ayarlar/organizasyon/demirbaslar',
+  [CAPABILITY.organizationEmployees]: '/ayarlar/organizasyon/calisanlar',
   [CAPABILITY.salesDraftsList]: '/satis/siparisler',
   [CAPABILITY.identityAccessGrantWorkDecision]: '/onaylarim/identity.access-grant-request.v1/:approvalId',
   [CAPABILITY.salesContractDiscountWorkDecision]: '/onaylarim/sales.contract-discount.v1/:approvalId',
@@ -602,6 +657,8 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.salesCustomerReturnsList]: '/satis/iadeler',
   [CAPABILITY.salesCustomerReturnsCreate]: '/satis/iadeler/yeni',
   [CAPABILITY.salesCustomerReturnsDetail]: '/satis/iadeler/:returnId',
+  // AG-079 S-11: another static Sales sibling.
+  [CAPABILITY.salesContractsList]: '/satis/baglantilar',
   [CAPABILITY.salesRequestsList]: '/satis/talepler',
   [CAPABILITY.salesQuotesList]: '/satis/teklifler',
   // Static before the parameter route, the /cari/yeni rule: 'emirler' must never be read as an
@@ -643,6 +700,9 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeOpeningBalancesList]: '/finans/acilis-bakiyeleri',
   [CAPABILITY.financeCashAccountsList]: '/finans/kasa-hesaplari',
   [CAPABILITY.financeTreasuryDesk]: '/finans/hazine-masasi',
+  [CAPABILITY.financeDbsWorkspace]: '/finans/dbs',
+  [CAPABILITY.financeCompanyCardsWorkspace]: '/finans/sirket-kartlari',
+  [CAPABILITY.financeSupplierAdvancesWorkspace]: '/finans/tedarikci-avanslari',
   [CAPABILITY.financeManualBankPaymentWorkDecision]: '/onaylarim/finance.manual-bank-payment.v1/:approvalId',
   [CAPABILITY.productPriceListWorkDecision]: '/onaylarim/product.price-list-version.v1/:approvalId',
   [CAPABILITY.productPackageStandardWorkDecision]: '/onaylarim/product.package-standard-version.v1/:approvalId',
@@ -658,7 +718,9 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeManualBankPaymentReversalWorkDecision]: '/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId',
   [CAPABILITY.financeManualReceiptReversalWorkDecision]: '/onaylarim/finance.manual-receipt-reversal.v1/:approvalId',
   [CAPABILITY.financeCashReceiptWorkDecision]: '/onaylarim/finance.cash-receipt.v1/:approvalId',
+  [CAPABILITY.financeExpenseClaimWorkDecision]: '/onaylarim/finance.expense-claim.v1/:approvalId',
   [CAPABILITY.financeRecordedExpensePaymentWorkDecision]: '/onaylarim/finance.recorded-expense-payment.v1/:approvalId',
+  [CAPABILITY.financeCashTransferWorkDecision]: '/onaylarim/finance.cash-transfer.v1/:approvalId',
   [CAPABILITY.financeOfficialSalesInvoiceWorkDecision]: '/onaylarim/finance.official-sales-invoice.v1/:approvalId',
   [CAPABILITY.financeOfficialInvoiceImportWorkDecision]: '/onaylarim/finance.official-invoice-import.v1/:approvalId',
   [CAPABILITY.financeCashAccountWorkDecision]: '/onaylarim/finance.cash-account.v1/:approvalId',
@@ -667,6 +729,11 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.financeCreditAccountWorkDecision]: '/onaylarim/finance.credit-account.v1/:approvalId',
   [CAPABILITY.financeCreditsWorkspace]: '/finans/krediler',
   [CAPABILITY.financePartyBalanceTransfers]: '/finans/cari-bakiye-devri',
+  [CAPABILITY.financeExpenseClaimsOwn]: '/finans/masraf-beyanlarim',
+  [CAPABILITY.financeExpenseClaims]: '/finans/masraf-beyanlari',
+  [CAPABILITY.financeEmployeeAdvances]: '/finans/is-avanslari',
+  [CAPABILITY.financeEmployeeAdvanceApproval]: '/finans/is-avanslari/onay',
+  [CAPABILITY.financeEmployeeAdvancePaymentApproval]: '/finans/is-avanslari/odeme-onayi',
   [CAPABILITY.financeBankStatements]: '/finans/banka-ekstresi',
   [CAPABILITY.financeOfficialInvoicesRecord]: '/finans/resmi-satis-faturalari',
   [CAPABILITY.financeOfficialInvoicesApprove]: '/finans/resmi-satis-faturasi-onaylari',
@@ -707,12 +774,17 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.accountingPostingQueues]: '/muhasebe/kontrol',
   [CAPABILITY.accountingFiscalClassificationsManage]: '/muhasebe/mali-siniflandirma',
   [CAPABILITY.accountingTrialBalance]: '/muhasebe/mizan',
+  [CAPABILITY.accountingFinanceRejectionsList]: '/muhasebe/finans-retleri',
+  [CAPABILITY.accountingJournalReversalGeneralManager]: '/muhasebe/genel-mudur-ters-kayit-onaylari',
+  [CAPABILITY.accountingReconciliation]: '/muhasebe/mutabakat',
   [CAPABILITY.inventoryStockScrapWorkDecision]: '/onaylarim/inventory.stock-scrap.v1/:approvalId',
   [CAPABILITY.inventoryStockCountWorkDecision]: '/onaylarim/inventory.stock-count.v1/:approvalId',
   [CAPABILITY.inventoryOpeningCostWorkDecision]: '/onaylarim/inventory.opening-cost.v1/:approvalId',
   [CAPABILITY.inventoryOpeningStockRecord]: '/stok/acilis',
   [CAPABILITY.inventoryOpeningBatchApprove]: '/stok/acilis/toplu-onaylar',
+  [CAPABILITY.inventoryOpeningCostFilePreview]: '/stok/acilis/maliyet-dosyasi',
   [CAPABILITY.inventoryStockPositionsList]: '/stok/pozisyonlar',
+  [CAPABILITY.inventoryCustomerReceiptsList]: '/stok/musteri-mali',
   [CAPABILITY.inventorySubcontractRelease]: '/stok/fason-ayirma-birak',
   [CAPABILITY.inventoryTransferPlanning]: '/stok/transferler/planla',
   [CAPABILITY.inventoryTransferOverageApproval]: '/stok/transferler/fazla-kabul-onaylari',
@@ -751,6 +823,8 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.settingsWorkCenterCapacity]: '/ayarlar/is-merkezi-kapasitesi',
   [CAPABILITY.settingsPurchasingReferenceLists]: '/ayarlar/referans-listeleri',
   [CAPABILITY.settingsPurchaseInvoiceVariance]: '/ayarlar/alis-fatura-fark-toleransi',
+  [CAPABILITY.settingsGoodsReceiptOverdelivery]: '/ayarlar/fazla-teslim-esikleri',
+  [CAPABILITY.settingsWeighingDifference]: '/ayarlar/satis-kantar-farki-orani',
   [CAPABILITY.settingsWarehouseTransferScale]: '/ayarlar/depo-transfer-tartisi',
   [CAPABILITY.settingsSalesSubcontractTax]: '/ayarlar/satis-fason-vergi-varsayilani',
   [CAPABILITY.settingsPurchasingSubcontractTax]: '/ayarlar/alis-fason-vergi-varsayilani',
@@ -762,6 +836,9 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.documentsLogisticsTemplatePrepare]: '/ayarlar/belge-sablonlari/lojistik',
   [CAPABILITY.documentsLogisticsTemplatePublish]: '/ayarlar/belge-sablonlari/lojistik',
   [CAPABILITY.settingsProductionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
+  [CAPABILITY.settingsCostCenters]: '/ayarlar/masraf-merkezleri',
+  [CAPABILITY.settingsEmployeeAdvancePolicy]: '/ayarlar/calisan-avansi',
+  [CAPABILITY.settingsFixedAssetClasses]: '/ayarlar/demirbas-siniflari',
   [CAPABILITY.logisticsInstructionsList]: '/lojistik/yukleme-talimatlari',
   // Static before the parameter route, the /cari/yeni rule: 'yeni' must never be read as an instruction id.
   [CAPABILITY.logisticsInstructionsCreate]: '/lojistik/yukleme-talimatlari/yeni',
@@ -788,6 +865,10 @@ export const CAPABILITY_ROUTE: Record<CapabilityId, string> = {
   [CAPABILITY.purchasingSupplierReturnWorkDecision]: '/onaylarim/purchasing.supplier-return-cost-exception.v1/:approvalId',
   [CAPABILITY.purchasingGoodsReceiptBatchWorkDecision]: '/onaylarim/purchasing.goods-receipt-batch.v1/:approvalId',
   [CAPABILITY.purchasingOrderWorkDecision]: '/onaylarim/purchasing.order.v1/:approvalId',
+  [CAPABILITY.purchasingOrderLineStockWorkDecision]: '/onaylarim/purchasing.order-line-stock.v1/:approvalId',
+  [CAPABILITY.purchasingOrderLineDepartmentWorkDecision]: '/onaylarim/purchasing.order-line-department.v1/:approvalId',
+  [CAPABILITY.purchasingOrderLineGeneralManagerWorkDecision]: '/onaylarim/purchasing.order-line-general-manager.v1/:approvalId',
+  [CAPABILITY.purchasingOrderLineSecondManagerWorkDecision]: '/onaylarim/purchasing.order-line-second-manager.v1/:approvalId',
   [CAPABILITY.purchasingUnorderedAcceptanceRecord]: '/satinalma/siparissiz-kabul',
   [CAPABILITY.purchasingRequestsList]: '/satinalma/talepler',
   // K5 keeps creation inside the P-01 list. Static `yeni` must never be read as a request id.

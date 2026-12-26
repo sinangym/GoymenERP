@@ -47,10 +47,15 @@ import {
   OPEN_ITEM_OPENING_TEMPLATE_TEXT,
   OPEN_ITEM_OPENING_TEXT as T,
   openItemOpeningFieldText,
+  openItemOpeningIssueSentence,
   openItemOpeningIssueText,
   openItemOpeningProblemText,
 } from './OpenItemOpeningBatchText'
+import { OpeningLateLedgerPanel } from './OpeningLateLedgerPanel'
+import { OpeningLateTransferNotice } from './OpeningLateTransferNotice'
+import { OpenItemOpeningCompletionAcknowledgement, OpenItemOpeningCompletionFacts } from './OpenItemOpeningCompletionFacts'
 import styles from '../cari/CariOpeningBatch.module.css'
+import { openingLineExclusionText } from './openingLineExclusion'
 
 /** In-page anchor: the cash/bank opening form links here for party openings. */
 export const OPEN_ITEM_OPENING_PANEL_ID = 'open-item-opening-file'
@@ -71,8 +76,9 @@ export function OpenItemOpeningBatchPanel({ companyId, namespace, canPrepare, ca
   return <section id={OPEN_ITEM_OPENING_PANEL_ID} aria-label={T.title} className={styles.page} data-panel="open-item-opening">
     <h2>{T.title}</h2>
     <p>{T.intro}</p>
-    {canPrepare ? <OpeningUpload binding={binding} /> : null}
-    {canApprove ? <OpeningApprovals binding={binding} namespace={namespace} /> : null}
+    <OpeningLateTransferNotice companyId={companyId} namespace={namespace} forDecision={!canPrepare} />
+    {canPrepare ? <OpeningUpload binding={binding} namespace={namespace} /> : null}
+    {canApprove ? <OpeningApprovals binding={binding} namespace={namespace} canPrepare={canPrepare} /> : null}
   </section>
 }
 
@@ -98,7 +104,7 @@ function IssueTable({ issues, label }: { readonly issues: readonly OpenItemOpeni
     <th scope="col">{T.lineColumn}</th><th scope="col">{T.fieldColumn}</th><th scope="col">{T.reasonColumn}</th>
   </tr></thead><tbody>
     {issues.map((item, index) => <tr key={`${item.lineNumber}:${item.field}:${item.code}:${index}`}>
-      <td>{item.lineNumber}</td><td>{openItemOpeningFieldText(item.field)}</td><td>{openItemOpeningIssueText(item.code)}</td>
+      <td>{item.lineNumber}</td><td>{openItemOpeningFieldText(item.field)}</td><td>{openItemOpeningIssueSentence(item)}</td>
     </tr>)}
   </tbody></table></div>
 }
@@ -134,7 +140,7 @@ type UploadPhase =
   | { readonly kind: 'unknown'; readonly file: OpenItemOpeningFile; readonly preview: OpenItemOpeningPreview; readonly key: string }
   | { readonly kind: 'submitted'; readonly batch: OpenItemOpeningBatchView; readonly replayed: boolean }
 
-function OpeningUpload({ binding }: { readonly binding: OpenItemOpeningKeyBinding }) {
+function OpeningUpload({ binding, namespace }: { readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string }) {
   const boundary = useAuthBoundary()
   const companyId = binding.companyId
   const storeKey = openItemOpeningKeyStoreKey(binding, 'submit')
@@ -236,6 +242,8 @@ function OpeningUpload({ binding }: { readonly binding: OpenItemOpeningKeyBindin
         <h4>{T.submittedTitle}</h4>
         {phase.replayed ? <p>{T.submittedReplay}</p> : null}
         <BatchFacts batch={phase.batch} />
+        <OpeningLateLedgerPanel binding={binding} namespace={namespace} batchKind="openItems" batchId={phase.batch.batchId}
+          canPropose canDecide={false} />
       </div>
       : null}
     {shown === null ? null : <div aria-label={T.previewTitle}>
@@ -249,6 +257,10 @@ function OpeningUpload({ binding }: { readonly binding: OpenItemOpeningKeyBindin
       <TotalsTable totals={shown.preview.totals} />
       {issues.length === 0 ? <p role="status">{T.noIssues}</p> : <IssueTable issues={issues} label={T.issuesTitle} />}
       {shown.preview.warnings.length === 0 ? null : <IssueTable issues={shown.preview.warnings} label={T.warningsTitle} />}
+      {shown.preview.completions.length === 0 ? null : <div className={styles.warningCard} role="status" aria-label={T.completionsTitle}>
+        <h4>{T.completionsTitle}</h4>
+        {shown.preview.completions.map((item) => <OpenItemOpeningCompletionFacts key={item.lineNumber} item={item} />)}
+      </div>}
       <div className={styles.actions}>
         {shown.kind === 'unknown'
           ? <Button type="button" variant="primary" onClick={() => void submit(shown.file, shown.preview, shown.key)}>{T.resendAction}</Button>
@@ -262,7 +274,9 @@ function OpeningUpload({ binding }: { readonly binding: OpenItemOpeningKeyBindin
   </div>
 }
 
-function OpeningApprovals({ binding, namespace }: { readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string }) {
+function OpeningApprovals({ binding, namespace, canPrepare }: {
+  readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string; readonly canPrepare: boolean
+}) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
   const [selected, setSelected] = useState<string | null>(null)
@@ -299,7 +313,7 @@ function OpeningApprovals({ binding, namespace }: { readonly binding: OpenItemOp
           </tr>)}
         </tbody></table></div>}
     {selected === null ? null
-      : <OpeningReview key={selected} binding={binding} namespace={namespace} batchId={selected}
+      : <OpeningReview key={selected} binding={binding} namespace={namespace} batchId={selected} canPrepare={canPrepare}
         onDecided={() => void queue.refetch()} />}
   </div>
 }
@@ -315,8 +329,9 @@ type Attempt =
   | { readonly kind: 'refused'; readonly message: string; readonly issues: readonly OpenItemOpeningIssue[] }
   | { readonly kind: 'decided'; readonly result: OpenItemOpeningDecisionResult; readonly replayed: boolean }
 
-function OpeningReview({ binding, namespace, batchId, onDecided }: {
-  readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string; readonly batchId: string; readonly onDecided: () => void
+function OpeningReview({ binding, namespace, batchId, canPrepare, onDecided }: {
+  readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string; readonly batchId: string
+  readonly canPrepare: boolean; readonly onDecided: () => void
 }) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
@@ -324,6 +339,9 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
   const [reason, setReason] = useState('')
   const [hint, setHint] = useState<string | null>(null)
   const [attempt, setAttempt] = useState<Attempt>({ kind: 'idle' })
+  // kural (rule B): every completion line of the batch and the ones the approver acknowledged one by one.
+  const [acknowledgement, setAcknowledgement] = useState<{ readonly all: readonly number[]; readonly checked: readonly number[] }>(
+    { all: [], checked: [] })
   const review = useQuery({
     queryKey: ['open-item-opening-review', namespace, batchId, shell.routeEntryGeneration],
     retry: false,
@@ -372,14 +390,21 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
   function decide(approve: boolean) {
     const trimmed = reason.trim()
     if (!approve && trimmed === '') { setHint(T.rejectNeedsReason); return }
+    const acknowledging = approve && acknowledgement.all.length > 0
+    if (acknowledging && acknowledgement.all.some((number) => !acknowledgement.checked.includes(number))) {
+      setHint(T.ackNeedsAll)
+      return
+    }
     setHint(null)
+    // kural: the reason travels with an approval too (mandatory for a late batch; the server decides which one is late).
     start({ kind: 'decide', decision: { approve, expectedVersion: batch.version, contentSha256: batch.contentSha256,
-      reason: approve ? null : trimmed } })
+      reason: trimmed === '' ? null : trimmed,
+      ...(acknowledging ? { acknowledgedCompletionLines: acknowledgement.checked } : {}) } })
   }
 
   function exclude(lineNumbers: readonly number[], excludeReason: string, version: number) {
-    start({ kind: 'exclude', exclusion: { expectedVersion: version, contentSha256: batch.contentSha256, lineNumbers,
-      reason: excludeReason } })
+    start({ kind: 'exclude', exclusion: { expectedVersion: version, contentSha256: batch.contentSha256,
+      lineNumbers, reason: excludeReason } })
   }
 
   const busy = attempt.kind === 'sending' || attempt.kind === 'unknown' || attempt.kind === 'decided'
@@ -388,7 +413,8 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
     {attempt.kind === 'decided'
       ? <p className={styles.successCard} role="status">
         {attempt.result.batch.status === 'Approved'
-          ? T.approvedResult(attempt.result.appliedLines, attempt.result.totalLines) : T.rejectedResult}
+          ? T.approvedResult(attempt.result.appliedLines, attempt.result.totalLines)
+          : attempt.result.batch.status === 'AwaitingPeriodDecision' ? T.awaitingResult : T.rejectedResult}
         {attempt.replayed ? ` ${T.decisionReplay}` : ''}
       </p>
       : incomplete
@@ -401,9 +427,13 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
             </Button>
           </div>
           <PendingLines binding={binding} namespace={namespace} batch={batch} busy={busy} onExclude={exclude} />
+          <OpeningLateLedgerPanel binding={binding} namespace={namespace} batchKind="openItems" batchId={batchId}
+            canPropose={canPrepare} canDecide onDecided={() => void review.refetch()} />
         </div>
-        : batch.status === 'Submitted' ? <>
-          <label>{T.rejectReasonLabel}
+        : batch.status === 'Submitted' || batch.status === 'AwaitingPeriodDecision' ? <>
+          <OpenItemOpeningCompletionAcknowledgement companyId={companyId} namespace={namespace} batchId={batchId}
+            checked={acknowledgement.checked} busy={busy} onChange={(all, checked) => setAcknowledgement({ all, checked })} />
+          <label>{T.approveReasonLabel}
             <textarea value={reason} maxLength={1000} disabled={busy} onChange={(event) => setReason(event.target.value)} />
           </label>
           {hint === null ? null : <p className={styles.error} role="alert">{hint}</p>}
@@ -428,7 +458,8 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
 /** YOL-D55: the pending lines of an incomplete approval; only blocked lines can be selected and excluded with a reason. */
 function PendingLines({ binding, namespace, batch, busy, onExclude }: {
   readonly binding: OpenItemOpeningKeyBinding; readonly namespace: string; readonly batch: OpenItemOpeningBatchView
-  readonly busy: boolean; readonly onExclude: (lineNumbers: readonly number[], reason: string, version: number) => void
+  readonly busy: boolean
+  readonly onExclude: (lineNumbers: readonly number[], reason: string, version: number) => void
 }) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
@@ -479,7 +510,8 @@ function PendingLines({ binding, namespace, batch, busy, onExclude }: {
         <td className={styles.mono}>{`${line.outstandingAmount} ${line.currencyCode}`}</td>
         <td>{line.blocks.length === 0 ? T.noBlock : <ul>{line.blocks.map((item) => <li key={`${item.field}:${item.code}`}>
           {`${openItemOpeningFieldText(item.field)}: ${openItemOpeningIssueText(item.code)}`}
-        </li>)}</ul>}</td>
+        </li>)}</ul>}
+        {line.completion === null ? null : <OpenItemOpeningCompletionFacts item={line.completion} />}</td>
       </tr>)}
     </tbody></table></div>
     <label>{T.excludeReasonLabel}
@@ -487,7 +519,7 @@ function PendingLines({ binding, namespace, batch, busy, onExclude }: {
     </label>
     {hint ? <p className={styles.error} role="alert">{T.excludeNeedsSelection}</p> : null}
     <div className={styles.actions}>
-      <Button type="button" variant="danger" disabled={busy} onClick={submit}>{T.excludeAction}</Button>
+      <Button type="button" variant="danger" disabled={busy} onClick={() => submit()}>{T.excludeAction}</Button>
     </div>
   </div>
 }
@@ -534,8 +566,9 @@ function LinesPanel({ binding, namespace, batch }: {
           <td className={styles.mono}>{line.exchangeRate ?? T.none}</td>
           <td className={styles.mono}>{line.functionalAmount === null ? T.none : `${line.functionalAmount} TRY`}</td>
           <td className={styles.mono}>{line.mikroFunctionalAmount === null ? T.none : `${line.mikroFunctionalAmount} TRY`}</td>
-          <td>{OPEN_ITEM_OPENING_LINE_STATE_TEXT[line.state]}</td>
-          <td>{line.warnings.length === 0 ? T.none : line.warnings.map(openItemOpeningIssueText).join(' ')}</td>
+          <td>{line.exclusion === null ? OPEN_ITEM_OPENING_LINE_STATE_TEXT[line.state] : openingLineExclusionText(line.exclusion)}</td>
+          <td>{line.warnings.length === 0 ? T.none : line.warnings.map(openItemOpeningIssueText).join(' ')}
+            {line.completion === null ? null : <OpenItemOpeningCompletionFacts item={line.completion} />}</td>
         </tr>)}
       </tbody></table></div>}
     <div className={styles.pager}>

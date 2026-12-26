@@ -48,6 +48,7 @@ import {
   decodeDraftRevisions,
   decodeDeliverySchedules,
   decodeDeliveryProgress,
+  decodeShipmentStatus,
   decodeLoadingProgress,
   decodeCustomerReturns,
   decodeCancellation,
@@ -61,6 +62,7 @@ import {
   salesDraftDeliverySchedulePath,
   salesDraftDeliverySchedulesPath,
   salesDraftDeliveryProgressPath,
+  salesDraftShipmentStatusPath,
   salesDraftLoadingProgressPath,
   salesDraftCustomerReturnsPath,
   salesDraftCancellationImpactPath,
@@ -68,6 +70,10 @@ import {
   salesDraftForceCloseImpactPath,
   salesDraftForceClosePath,
   salesDraftUserClosePath,
+  salesDraftCashConversionPath,
+  decodeCashConversion,
+  type CashConversionRead,
+  type DraftCashConversionRequest,
   salesDraftOverDeliveryApprovalPath,
   salesDraftLineClosurePath,
   salesDraftSourcePlanPath,
@@ -89,6 +95,7 @@ import {
   type DraftDeliveryScheduleRequest,
   type DeliverySchedules,
   type DeliveryProgress,
+  type ShipmentStatus,
   type LoadingProgress,
   type LoadingProgressBinding,
   type CustomerReturns,
@@ -318,6 +325,22 @@ export async function fetchDraftDeliveryProgress(
 }
 
 /**
+ * H-8 / YOL-D143: per line of `detail` the API-41 open remainder and the active allocation kg (the Sevkiyat raporu's own
+ * figures), read-only under the draft read, afresh on every request. Data only when it describes exactly this detail.
+ */
+export async function fetchDraftShipmentStatus(
+  detail: DraftDetail,
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<ViewOutcome<ShipmentStatus>> {
+  const raw = await request(salesDraftShipmentStatusPath(detail.draft.id), { headers: headers(companyId) }, signal)
+  if ('failure' in raw) return readFailure(raw.failure)
+  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+  const status = decodeShipmentStatus(raw.body, detail)
+  return status === null ? { type: 'malformed' } : { type: 'ok-single', data: status }
+}
+
+/**
  * DEC-SAL-005: the loading facts of every line of one order (#684), read-only under the draft read; the server reads
  * them from the loading owner (Logistics) afresh on every request. One request for the whole order — no selector, no
  * read per line. Data only when it describes exactly the detail on screen (`bound`); anything else is `malformed`,
@@ -514,6 +537,19 @@ export async function fetchDraftUserClosure(
   if ('failure' in raw) return readFailure(raw.failure)
   if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
   const read = decodeUserClosure(raw.body)
+  return read === null ? { type: 'malformed' } : { type: 'ok-single', data: read }
+}
+
+/** SAT-D538: the recorded conversion to cash (or null) under the draft read. */
+export async function fetchDraftCashConversion(
+  draftId: string,
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<ViewOutcome<CashConversionRead>> {
+  const raw = await request(salesDraftCashConversionPath(draftId), { headers: headers(companyId) }, signal)
+  if ('failure' in raw) return readFailure(raw.failure)
+  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+  const read = decodeCashConversion(raw.body)
   return read === null ? { type: 'malformed' } : { type: 'ok-single', data: read }
 }
 
@@ -1263,6 +1299,49 @@ export async function sendDraftClose(
 ): Promise<OrderCommandOutcome<DraftMutation>> {
   const raw = await request(
     salesDraftUserClosePath(context.draftId),
+    {
+      method: 'POST',
+      headers: {
+        ...headers(context.companyId),
+        'Content-Type': 'application/json',
+        'Idempotency-Key': context.idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    },
+    signal,
+  )
+  if ('failure' in raw) {
+    if (raw.failure === 'aborted') return { type: 'aborted' }
+    if (raw.failure === 'offline') return { type: 'offline' }
+    return { type: 'network-error' }
+  }
+  if (raw.status !== STATE_COMMAND_STATUS) {
+    if (raw.status >= 200 && raw.status < 300) return { type: 'malformed' }
+    return { type: 'http', status: raw.status, problem: decodeProblem(raw.body, raw.status) }
+  }
+  const mutation = decodeDraftMutation(raw.body)
+  if (
+    mutation === null ||
+    mutation.isReplay !== raw.replayed ||
+    mutation.detail.draft.id !== context.draftId ||
+    mutation.detail.draft.companyId !== context.companyId
+  ) {
+    return { type: 'malformed' }
+  }
+  return { type: 'succeeded', data: mutation }
+}
+
+/**
+ * SAT-D538: convert an approved credit order to cash with the reason the user wrote. The user closure's keyed-attempt rules: 200
+ * with the detail whose replay flag agrees with the header and whose identity is the command's; anything else is malformed.
+ */
+export async function sendDraftCashConversion(
+  payload: DraftCashConversionRequest,
+  context: CommandContext,
+  signal?: AbortSignal,
+): Promise<OrderCommandOutcome<DraftMutation>> {
+  const raw = await request(
+    salesDraftCashConversionPath(context.draftId),
     {
       method: 'POST',
       headers: {

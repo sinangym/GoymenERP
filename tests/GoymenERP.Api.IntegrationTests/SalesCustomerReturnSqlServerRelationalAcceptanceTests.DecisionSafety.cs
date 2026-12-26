@@ -222,7 +222,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         var db = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>().UseSqlServer(run.Factory.DatabaseConnectionString, x => x.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
             .AddInterceptors(new AuditSaveChangesInterceptor(collector, company)).AddInterceptors(interceptors).Options, company);
         var store = new SalesStore(db, company, collector, TimeProvider.System, officialCancellationAuditWriter: writer); var authority = new ReturnSafetyAuthority(); var user = new FixedUser(actor, CompanyA);
-        var service = new SalesCustomerReturnService(company, user, authority, new FixedCorrelation("SENTETIK-return-owned-original"), store, store, TimeProvider.System).WithCustomerReturnDecisionSafety();
+        var service = new SalesCustomerReturnService(company, user, authority, new FixedCorrelation("SENTETIK-return-owned-original"), store, store, TimeProvider.System, acceptedReturns: new WarehouseAccepted(1_000_000m)).WithCustomerReturnDecisionSafety();
         return new(scope, db, store, service, authority, writer, collector);
     }
     private sealed class ReturnSafetyScope(AsyncServiceScope scope, SalesDbContext db, SalesStore store, SalesCustomerReturnService service, ReturnSafetyAuthority authority, IAuditTransactionWriterV1 writer, AuditEventCollector collector) : IAsyncDisposable

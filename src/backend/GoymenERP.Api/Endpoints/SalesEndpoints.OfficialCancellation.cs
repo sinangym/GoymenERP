@@ -64,7 +64,9 @@ public static partial class SalesEndpoints
                     SalesDraftProblemCodesV1.StateConflict, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange)
                 .ProducesErpServiceUnavailable("official_cancellation_source_unavailable", "official_cancellation_evidence_unavailable")
                 .ProducesErpAuthenticatedProblems();
+            MapCancellationDeclaration(group, path, kind, name);
         }
+        MapCancellationDeclarationDecisions(group);
         group.MapPost("/official-cancellations/{id:guid}/finance-retry", async (Guid id, HttpContext context,
             [FromServices] ISalesOfficialInvoiceCancellationServiceV1 service, ICorrelationContext correlation, CancellationToken ct) =>
         {

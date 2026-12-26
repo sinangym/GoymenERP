@@ -34,7 +34,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// the Ö2 scale check against Settings' REAL approved GDC/TRY money profile. Every identity is synthetic
 /// (SENTETIK) in this test's own database. This is API and SQL evidence, not the browser user outcome.
 /// </summary>
-public sealed class AccountingApiSqlServerRelationalAcceptanceTests
+public sealed partial class AccountingApiSqlServerRelationalAcceptanceTests
 {
     private const string PeriodsPath = "/api/v1/accounting/periods";
     private const string JournalsPath = "/api/v1/accounting/journals";
@@ -201,8 +201,9 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
         {
             var debit = new AccountRef(CompanyA, Guid.NewGuid());
             var credit = new AccountRef(CompanyA, Guid.NewGuid());
+            // FNS-D264 B: an automatic (cancelled invoice) source, so this fact keeps testing the one-step reversal mechanics.
             sourceJournal = (await store.Postings.ReceiveAsync(
-                Request(Guid.NewGuid(), "SENTETIK-reversal-source", debit, credit, 100m),
+                await FnsD264CancelledInvoiceSourceAsync(run, Request(Guid.NewGuid(), "SENTETIK-reversal-source", debit, credit, 100m)),
                 periodId,
                 run.Metadata())).Journal!;
         }
@@ -451,8 +452,8 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             secondSource = (await store.Postings.ReceiveAsync(
-                Request(Guid.NewGuid(), "SENTETIK-reversal-second-source",
-                    new AccountRef(CompanyA, Guid.NewGuid()), new AccountRef(CompanyA, Guid.NewGuid()), 50m),
+                await FnsD264CancelledInvoiceSourceAsync(run, Request(Guid.NewGuid(), "SENTETIK-reversal-second-source",
+                    new AccountRef(CompanyA, Guid.NewGuid()), new AccountRef(CompanyA, Guid.NewGuid()), 50m)),
                 periodId,
                 run.Metadata())).Journal!;
         }
@@ -529,7 +530,8 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
                 await using (var store = run.Store(CompanyA))
                 {
                     source = (await store.Postings.ReceiveAsync(
-                        Request(Guid.NewGuid(), $"SENTETIK-reversal-race-source-{Guid.NewGuid():N}", debit, credit, 25m),
+                        await FnsD264CancelledInvoiceSourceAsync(run,
+                            Request(Guid.NewGuid(), $"SENTETIK-reversal-race-source-{Guid.NewGuid():N}", debit, credit, 25m)),
                         periodId,
                         run.Metadata())).Journal!;
                 }
@@ -1126,7 +1128,8 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
             new AccountPlanMirrorRowV1(debit, "SENTETIK-100", "Sentetik borc hesabi"),
             new AccountPlanMirrorRowV1(credit, "SENTETIK-120", "Sentetik alacak hesabi"),
         ]);
-        var rule = new NormalJournalPostingRuleV1(mirror, "approved-normal-journal", ruleVersion, approver, approvedAt,
+        // FNS-D264 C: a Finance source, as the receipt these facts book really is; a manual purpose would need a reason and the General Manager.
+        var rule = new NormalJournalPostingRuleV1(mirror, "finance.approved-normal-journal", ruleVersion, approver, approvedAt,
         [
             new NormalJournalMappingV1("approved-debit", PostingSide.Debit, debit),
             new NormalJournalMappingV1("approved-credit", PostingSide.Credit, credit),
@@ -1224,7 +1227,7 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureServices);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, SyntheticJournalGeneralManagerLimit.With(configureServices));
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");
@@ -1269,7 +1272,8 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
                 .Options, companyContext);
             var settings = new ApprovedSettingsPrerequisiteProvider(companyContext, new FixedCurrentUser(Writer, company));
             return new StoreScope(dbContext, new AccountingStore(dbContext, companyContext, collector, TimeProvider.System,
-                new AccountingAmountScaleVerifier(settings)));
+                new AccountingAmountScaleVerifier(settings), generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+                generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies()));
         }
 
         public async Task<Guid> GrantAsync(string developmentUser, Guid company, params string[] permissions)
@@ -1360,6 +1364,8 @@ public sealed class AccountingApiSqlServerRelationalAcceptanceTests
     private sealed class StoreScope(AccountingDbContext dbContext, AccountingStore store) : IAsyncDisposable
     {
         public IAccountingPostingStore Postings => store;
+
+        public IAccountingNormalJournalDraftStore Drafts => store;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }

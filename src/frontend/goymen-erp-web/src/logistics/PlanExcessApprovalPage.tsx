@@ -1,3 +1,4 @@
+import { NOTHING_YET_TEXT } from './logisticsText'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useShellState } from '../shell/shellContext'
@@ -32,10 +33,11 @@ function Approval({ company, namespace }: { readonly company: string; readonly n
   const page = query.data?.type === 'ok-single' ? query.data.data : null
   return <><PlanExcessCommandNotice command={command} /><Button type="button" disabled={command.frozen} onClick={() => void query.refetch()}>{T.refresh}</Button>
     {page === null || query.isFetching ? <StateBlock subject={T.subject} state={query.isFetching ? { kind: 'initial-loading' } : classifyOutcome(query.data ?? { type: 'loading' })} onRetry={() => void query.refetch()} />
+      : page.items.length === 0 && page.nextCursor !== null ? <p role="status">{NOTHING_YET_TEXT}</p>
       : page.items.length === 0 ? <StateBlock subject={T.subject} state={{ kind: cursor === null ? 'empty-no-data' : 'empty-filtered' }} />
-        : <table><caption>{T.title}</caption><thead><tr><th scope="col">{T.instruction}</th><th scope="col">{T.line}</th><th scope="col">{T.instructed}</th><th scope="col">{T.quantity}</th><th scope="col">{T.reason}</th><th scope="col">{T.proposer}</th><th scope="col">{T.proposedAt}</th><th scope="col">{T.approve}</th></tr></thead>
+        : <div className={styles.tableWrap}><table className={styles.table}><caption>{T.title}</caption><thead><tr><th scope="col">{T.instruction}</th><th scope="col">{T.line}</th><th scope="col">{T.instructed}</th><th scope="col">{T.quantity}</th><th scope="col">{T.reason}</th><th scope="col">{T.proposer}</th><th scope="col">{T.proposedAt}</th><th scope="col">{T.approve}</th></tr></thead>
           <tbody>{page.items.map(item => <tr key={item.exceptionId}><td>{item.instructionId}</td><td>{item.lineId}</td><td>{item.instructed}</td><td>{item.quantity}</td><td>{item.reason}</td><td>{item.proposedBy}</td><td>{formatInstant(item.proposedAtUtc)}</td>
-            <td>{item.status === 'Pending' ? <Button type="button" disabled={command.frozen} onClick={() => command.submit(approvePlanExcessPath(item.exceptionId), { expectedVersion: item.version, expectedInstructionVersion: item.instructionVersion })}>{T.approve}</Button> : T.approved}</td></tr>)}</tbody></table>}
+            <td>{item.status === 'Pending' ? <Button type="button" disabled={command.frozen} onClick={() => command.submit(approvePlanExcessPath(item.exceptionId), { expectedVersion: item.version, expectedInstructionVersion: item.instructionVersion })}>{T.approve}</Button> : T.approved}</td></tr>)}</tbody></table></div>}
     {page?.nextCursor !== null && page?.nextCursor !== undefined ? <Button type="button" disabled={command.frozen || query.isFetching} onClick={() => setCursor(page.nextCursor)}>{T.next}</Button> : null}
     {cursor !== null ? <Button type="button" disabled={command.frozen || query.isFetching} onClick={() => setCursor(null)}>{T.previous}</Button> : null}
   </>

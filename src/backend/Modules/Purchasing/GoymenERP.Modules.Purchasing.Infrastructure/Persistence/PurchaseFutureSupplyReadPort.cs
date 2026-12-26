@@ -43,7 +43,7 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
             .Where(row => row.OrderId == orderId && row.LineId == lineId && !row.IsService)
             .Select(row => new LineFacts(row.CompanyId, row.OrderId, row.LineId, row.LineNo, row.Kind, row.ParentLineId,
                 row.SourceRequestLineId, row.ProductId, row.ProductVersion, row.UnitId, row.UnitIsKilogram, row.Ordered, row.Technical,
-                row.Accepted, row.Cancelled, row.Closed, row.DefinitiveReturned))
+                row.Accepted, row.Cancelled, row.Closed, row.DefinitiveReturned, row.AcceptedExcess))
             .SingleOrDefaultAsync(cancellationToken);
         if (line is null)
         {
@@ -82,7 +82,7 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
             .Where(row => row.OrderId == orderId && row.ParentLineId == lineId && row.Kind == TechnicalKind)
             .GroupBy(row => row.OrderId)
             .Select(group => new SliceTotals(group.Sum(row => row.Ordered), group.Sum(row => row.Accepted), group.Sum(row => row.Cancelled),
-                group.Sum(row => row.Closed), group.Sum(row => row.DefinitiveReturned)))
+                group.Sum(row => row.Closed), group.Sum(row => row.DefinitiveReturned), group.Sum(row => row.AcceptedExcess)))
             .SingleOrDefaultAsync(cancellationToken) ?? SliceTotals.None;
 
         var salesIntent = await SalesIntentAsync(order.SourceRequestId, line.SourceRequestLineId is { } requestLineId ? [requestLineId] : [],
@@ -129,7 +129,10 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
             let sliceReturned = technical
                 .Where(slice => slice.CompanyId == line.CompanyId && slice.OrderId == line.OrderId && slice.ParentLineId == line.LineId)
                 .Sum(slice => (decimal?)slice.DefinitiveReturned) ?? 0m
-            where line.Ordered - line.Technical + sliceOrdered - line.Accepted - sliceAccepted - line.Cancelled - sliceCancelled
+            let sliceExcess = technical
+                .Where(slice => slice.CompanyId == line.CompanyId && slice.OrderId == line.OrderId && slice.ParentLineId == line.LineId)
+                .Sum(slice => (decimal?)slice.AcceptedExcess) ?? 0m
+            where line.Ordered + line.AcceptedExcess + sliceExcess - line.Technical + sliceOrdered - line.Accepted - sliceAccepted - line.Cancelled - sliceCancelled
                 - line.Closed - sliceClosed - line.DefinitiveReturned - sliceReturned > 0m
             select new
             {
@@ -157,11 +160,13 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
                 line.Cancelled,
                 line.Closed,
                 line.DefinitiveReturned,
+                line.AcceptedExcess,
                 SliceOrdered = sliceOrdered,
                 SliceAccepted = sliceAccepted,
                 SliceCancelled = sliceCancelled,
                 SliceClosed = sliceClosed,
                 SliceReturned = sliceReturned,
+                SliceExcess = sliceExcess,
             };
 
         if (cursor is not null)
@@ -196,8 +201,8 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
                     row.Status, row.Version, row.EffectiveOn);
                 var line = new LineFacts(row.LineCompanyId, row.OrderId, row.LineId, row.LineNo, row.Kind, row.ParentLineId,
                     row.SourceRequestLineId, row.ProductId, row.ProductVersion, row.UnitId, row.UnitIsKilogram, row.Ordered, row.Technical,
-                    row.Accepted, row.Cancelled, row.Closed, row.DefinitiveReturned);
-                items.Add(Compose(companyId, order, line, new SliceTotals(row.SliceOrdered, row.SliceAccepted, row.SliceCancelled, row.SliceClosed, row.SliceReturned),
+                    row.Accepted, row.Cancelled, row.Closed, row.DefinitiveReturned, row.AcceptedExcess);
+                items.Add(Compose(companyId, order, line, new SliceTotals(row.SliceOrdered, row.SliceAccepted, row.SliceCancelled, row.SliceClosed, row.SliceReturned, row.SliceExcess),
                     salesIntent));
             }
         }
@@ -243,8 +248,9 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
         var cancelled = line.Cancelled + slices.Cancelled;
         var closed = line.Closed + slices.Closed;
         var returned = line.DefinitiveReturned + slices.DefinitiveReturned;
-        var allocatable = committed - accepted - cancelled - closed - returned;
-        if (committed < 0m || accepted < 0m || cancelled < 0m || closed < 0m || returned < 0m || allocatable < 0m)
+        var excess = line.AcceptedExcess + slices.AcceptedExcess;
+        var allocatable = committed + excess - accepted - cancelled - closed - returned;
+        if (committed < 0m || accepted < 0m || cancelled < 0m || closed < 0m || returned < 0m || excess < 0m || allocatable < 0m)
         {
             // Fail closed: an over-accepted or over-cancelled record is never answered as a guessed (clamped) amount.
             throw Unreadable();
@@ -265,11 +271,11 @@ internal sealed class PurchaseFutureSupplyReadPort(PurchasingDbContext dbContext
 
     private sealed record LineFacts(Guid CompanyId, Guid OrderId, Guid LineId, int LineNo, int Kind, Guid? ParentLineId, Guid? SourceRequestLineId,
         Guid ProductId, string ProductVersion, Guid UnitId, bool UnitIsKilogram, decimal Ordered, decimal Technical, decimal Accepted, decimal Cancelled,
-        decimal Closed, decimal DefinitiveReturned);
+        decimal Closed, decimal DefinitiveReturned, decimal AcceptedExcess);
 
-    private sealed record SliceTotals(decimal Ordered, decimal Accepted, decimal Cancelled, decimal Closed, decimal DefinitiveReturned)
+    private sealed record SliceTotals(decimal Ordered, decimal Accepted, decimal Cancelled, decimal Closed, decimal DefinitiveReturned, decimal AcceptedExcess)
     {
-        public static readonly SliceTotals None = new SliceTotals(0m, 0m, 0m, 0m, 0m);
+        public static readonly SliceTotals None = new SliceTotals(0m, 0m, 0m, 0m, 0m, 0m);
     }
 
     private sealed record SalesIntent(Guid? SalesOrderId, Guid? SalesOrderLineId);

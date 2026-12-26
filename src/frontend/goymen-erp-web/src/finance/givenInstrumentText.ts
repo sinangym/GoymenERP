@@ -4,6 +4,7 @@
  */
 
 import type { GivenInstrumentAction, GivenInstrumentKind, GivenInstrumentStatus } from './givenInstrumentContract'
+import { PURPOSE_ISSUE_TEXT } from './outgoingPaymentPurposeText'
 
 export const REGISTER_TITLE = 'Verilen çek ve senetler'
 export const REGISTER_SUBJECT = 'verilen çek/senet listesi'
@@ -111,6 +112,8 @@ export const MESSAGE = {
 
 /** A refusal code in the user's words where one is known; the code itself otherwise (never hidden). */
 export const ISSUE_TEXT: Readonly<Record<string, string>> = {
+  // inceleme-A: the bank number's confirmer never finalises the source.
+  bank_transaction_confirmer_excluded: 'Bu banka numarasını teyit eden kişi bu kaydı kesinleştiremez, hazırlamış veya kaydetmiş olamaz; kaydı başka bir kişi kesinleştirmeli.',
   given_instrument_serial_clash: 'Bu banka hesabında aynı seri numaralı geçerli bir çek/senet zaten var.',
   given_instrument_payee_not_supplier: 'Cari hesap tedarikçi değil; çek/senet yalnız tedarikçiye verilir.',
   given_instrument_transition_not_allowed: 'Bu durumdayken bu işlem yapılamaz.',
@@ -125,4 +128,6 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   settings_money_profile_not_found: 'Bu para birimi için onaylı para profili yok.',
   party_account_ineligible: 'Cari hesap uygun değil.',
   bank_transaction_already_claimed: 'Bu banka hareketi başka bir kayda bağlı.',
+  // FNS-D166: the outgoing payment purpose (422, field "purpose").
+  ...PURPOSE_ISSUE_TEXT,
 }

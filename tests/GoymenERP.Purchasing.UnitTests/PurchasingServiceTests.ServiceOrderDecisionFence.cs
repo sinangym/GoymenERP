@@ -45,6 +45,44 @@ public sealed partial class PurchasingServiceTests
         Assert.Equal(2, store.Writes); // Native create + native approval, no extra command.
     }
 
+    /// <summary>ASSUMPTION-ALSD165-1: the one approval of a service order is not given by who prepared or priced an earlier version of it.</summary>
+    [Theory]
+    [InlineData("prepared")] [InlineData("priced")]
+    public async Task Service_order_is_not_approved_by_who_prepared_or_priced_an_earlier_version(string part)
+    {
+        var (service, store, _, user, id) = await ServiceDecisionFixtureAsync();
+        var saved = store.Saved!;
+        store.Earlier.Add(part == "prepared" ? saved with { PreparedBy = Approver }
+            : saved with { Lines = [.. saved.Lines.Select(line => line with { PricedBy = Approver })] });
+        user.CurrentActor = Approver;
+
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => service.ApproveAsync(id, new("1", "SENTETIK onay"), Metadata("service-author")));
+
+        Assert.Equal((409, PurchaseServiceOrder.SameActor), (refused.Status, refused.Code));
+        Assert.Same(saved, store.Saved);
+    }
+
+    /// <summary>ALS-D165: whoever enters a service line's price after a supplier change is its author, although the preparer stays the same.</summary>
+    [Fact]
+    public async Task Service_order_is_not_approved_by_who_priced_its_line_after_a_supplier_change()
+    {
+        var (service, store, _, user, id) = await ServiceDecisionFixtureAsync();
+        var revised = store.Saved! with { SupplierRevisionOrigin = new(Guid.NewGuid(), 5, new string('A', 64)),
+            Lines = [.. store.Saved!.Lines.Select(line => line with { UnitPrice = null })] };
+        store.Seed(PurchaseServiceOrder.SetSupplierRevisionPrices(revised, 1,
+            revised.Lines.ToDictionary(line => line.LineId, _ => 7m), Approver, "SENTETIK yeni fiyat", DateTimeOffset.UtcNow));
+        var priced = store.Saved!;
+        Assert.NotEqual(Approver, priced.PreparedBy);
+        user.CurrentActor = Approver;
+
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => service.ApproveAsync(id, new("2", "SENTETIK onay"), Metadata("service-supplier-price")));
+
+        Assert.Equal((409, PurchaseServiceOrder.SameActor), (refused.Status, refused.Code));
+        Assert.Same(priced, store.Saved);
+        user.CurrentActor = "SENTETIK-independent";
+        Assert.Equal("Approved", (await service.ApproveAsync(id, new("2", "SENTETIK onay"), Metadata("service-supplier-price-other"))).Order.Status);
+    }
+
     [Fact]
     public async Task Service_order_approval_can_retry_after_disclosure_boundary_refusal_and_replay_checks_authority_again()
     {

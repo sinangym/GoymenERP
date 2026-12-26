@@ -37,6 +37,34 @@ public sealed class PurchaseIncomingInvoicePersistenceModelTests
     }
 
     [Fact]
+    public void The_correction_migration_only_adds_the_waiting_status_and_its_Down_refuses_while_an_invoice_waits()
+    {
+        var migration = new AddPurchaseInvoiceCorrection();
+        Assert.Equal(PurchasingDbContext.IncomingInvoiceSnapshotCheck, Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        Assert.Contains("IN (1,2,3,4,5,6)", PurchasingDbContext.IncomingInvoiceSnapshotCheck, StringComparison.Ordinal);
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52760", guard, StringComparison.Ordinal);
+        Assert.Contains("[IncomingInvoiceRevisions] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 6", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
+    public void The_closure_migration_only_widens_three_checks_and_its_Down_refuses_while_a_closed_invoice_or_an_order_price_return_exists()
+    {
+        var migration = new AddPurchaseInvoiceClosure();
+        Assert.Empty(migration.UpOperations.OfType<SqlOperation>());
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("[PurchaseSupplierReturns] WITH (UPDLOCK, HOLDLOCK) WHERE [CostBasis] = 3", guard, StringComparison.Ordinal);
+        Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(), check => check.Sql == PurchasingDbContext.SupplierReturnDecisionCheck);
+        Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(), check => check.Name == "CK_PurchaseSupplierReturns_Status"
+            && check.Sql.EndsWith("[CostBasis] IN (1, 2, 3)", StringComparison.Ordinal));
+        Assert.Contains("THROW 52692", guard, StringComparison.Ordinal);
+        Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+    }
+
+    [Fact]
     public void Invoice_history_and_receipt_bindings_cannot_be_deleted_or_overwritten_before_database_access()
     {
         foreach (var deleted in new[] { false, true })

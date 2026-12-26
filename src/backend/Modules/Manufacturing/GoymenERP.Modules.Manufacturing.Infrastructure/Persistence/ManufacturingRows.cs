@@ -481,6 +481,21 @@ internal sealed class FactRow : IManufacturingTenantRow
     /// <summary>AK-7: the source evidence (card, formula, policy and unit-profile versions) of the theoretical figure.</summary>
     public string? OutputTheoreticalKgPerPieceSource { get; set; }
 
+    /// <summary>URT-D124: the width measured on a slit roll, in millimetres; null when nobody measured it.</summary>
+    public decimal? OutputWidthMm { get; set; }
+
+    /// <summary>
+    /// URT-D125: the business day of the shift the work happened in. The hours are null outside every shift; all four values are null for a fact
+    /// stored before shifts were kept, or while the calendar could not be read.
+    /// </summary>
+    public DateOnly? ShiftDay { get; set; }
+
+    public TimeOnly? ShiftStart { get; set; }
+    public TimeOnly? ShiftEnd { get; set; }
+
+    /// <summary>The work center calendar revision that answered.</summary>
+    public long? ShiftCalendarVersion { get; set; }
+
     public string PayloadHash { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;

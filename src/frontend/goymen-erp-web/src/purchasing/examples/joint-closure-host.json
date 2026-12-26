@@ -1,0 +1,145 @@
+{
+  "closureId": "10000000-0000-4000-8000-000000000041",
+  "order": {
+    "orderId": "10000000-0000-4000-8000-000000000001",
+    "orderVersion": "5",
+    "isJoint": true,
+    "canRequest": false,
+    "isSuggested": false,
+    "goods": [
+      {
+        "serviceOrderId": null,
+        "documentNumber": null,
+        "lineId": "10000000-0000-4000-8000-000000000011",
+        "lineNo": 1,
+        "name": null,
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "unitCode": null,
+        "ordered": "10",
+        "accepted": "6",
+        "remaining": "4",
+        "canSelect": true
+      }
+    ],
+    "services": [
+      {
+        "serviceOrderId": "10000000-0000-4000-8000-000000000020",
+        "documentNumber": "SENTETIK-HS-1",
+        "lineId": "10000000-0000-4000-8000-000000000021",
+        "lineNo": null,
+        "name": "SENTETIK dilme",
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "unitCode": "kg",
+        "ordered": "10",
+        "accepted": "4",
+        "remaining": "6",
+        "canSelect": true
+      },
+      {
+        "serviceOrderId": "10000000-0000-4000-8000-000000000022",
+        "documentNumber": "SENTETIK-HS-2",
+        "lineId": "10000000-0000-4000-8000-000000000023",
+        "lineNo": null,
+        "name": "SENTETIK boya",
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "unitCode": "kg",
+        "ordered": "2.5",
+        "accepted": "0",
+        "remaining": "2.5",
+        "canSelect": false
+      }
+    ],
+    "serviceOrders": [
+      {
+        "serviceOrderId": "10000000-0000-4000-8000-000000000020",
+        "documentNumber": "SENTETIK-HS-1",
+        "version": "3",
+        "materialState": "Found",
+        "materials": [
+          {
+            "subcontractorPartyId": "10000000-0000-4000-8000-000000000050",
+            "transferId": "10000000-0000-4000-8000-000000000051",
+            "place": "OnTheWayBack",
+            "labelCode": "SENTETIK-BOBIN",
+            "quantityKg": null,
+            "sharedWithOtherSource": true
+          }
+        ]
+      },
+      {
+        "serviceOrderId": "10000000-0000-4000-8000-000000000022",
+        "documentNumber": "SENTETIK-HS-2",
+        "version": "1",
+        "materialState": "Unavailable",
+        "materials": []
+      }
+    ],
+    "closures": [
+      {
+        "closureId": "10000000-0000-4000-8000-000000000040",
+        "state": "Refused",
+        "goods": {
+          "serviceOrderId": null,
+          "documentNumber": null,
+          "lineId": "10000000-0000-4000-8000-000000000011",
+          "lineNo": 1,
+          "name": null,
+          "unitId": "10000000-0000-4000-8000-000000000030",
+          "unitCode": null,
+          "ordered": "10",
+          "accepted": "6",
+          "closing": "4"
+        },
+        "services": [],
+        "noLinkedLine": true,
+        "reason": "SENTETIK",
+        "requestedAtUtc": "2026-12-24T09:00:00\u002B00:00",
+        "decisionReason": "SENTETIK gelecek",
+        "decidedAtUtc": "2026-12-24T10:00:00\u002B00:00",
+        "balanceChanged": false,
+        "canApprove": false,
+        "canRefuse": false
+      },
+      {
+        "closureId": "10000000-0000-4000-8000-000000000041",
+        "state": "Requested",
+        "goods": {
+          "serviceOrderId": null,
+          "documentNumber": null,
+          "lineId": "10000000-0000-4000-8000-000000000011",
+          "lineNo": 1,
+          "name": null,
+          "unitId": "10000000-0000-4000-8000-000000000030",
+          "unitCode": null,
+          "ordered": "10",
+          "accepted": "6",
+          "closing": "4"
+        },
+        "services": [
+          {
+            "serviceOrderId": "10000000-0000-4000-8000-000000000020",
+            "documentNumber": "SENTETIK-HS-1",
+            "lineId": "10000000-0000-4000-8000-000000000021",
+            "lineNo": null,
+            "name": "SENTETIK dilme",
+            "unitId": "10000000-0000-4000-8000-000000000030",
+            "unitCode": "kg",
+            "ordered": "10",
+            "accepted": "4",
+            "closing": "6"
+          }
+        ],
+        "noLinkedLine": false,
+        "reason": "SENTETIK",
+        "requestedAtUtc": "2026-12-24T11:00:00\u002B00:00",
+        "decisionReason": null,
+        "decidedAtUtc": null,
+        "balanceChanged": false,
+        "canApprove": true,
+        "canRefuse": true
+      }
+    ]
+  },
+  "isReplay": false,
+  "originalCorrelationId": "SENTETIK-original"
+}

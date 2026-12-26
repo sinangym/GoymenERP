@@ -19,7 +19,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
     ILogisticsWeighingDifferencePolicyReadPortV1 policies,
     ILogisticsWeighingDifferenceStockReadPortV1 stock,
     ICorrelationContext correlation,
-    TimeProvider timeProvider, IDispatchKilogramDocumentReadPortV1? documents = null) : ILogisticsWeighingDifferenceServiceV1
+    TimeProvider timeProvider, IDispatchKilogramDocumentReadPortV1? documents = null,
+    LogisticsRecordVisibilityV1? recordVisibility = null) : ILogisticsWeighingDifferenceServiceV1
 {
     public async Task<WeighingDifferenceResponseV1> RecordAsync(RecordWeighingDifferenceV1 request,
         LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
@@ -35,6 +36,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
                 || external.ExpectedDocumentSha256 is not { Length: 64 } || !external.ExpectedDocumentSha256.All(Uri.IsHexDigit)))
             throw Validation();
         var scope = await scopes.RequireAsync(bindings.RecordPermission, cancellationToken);
+        await RequireVisibleAsync(records.SeesDispatchNoteAsync(scope.CompanyId, scope.ActorId, request.DispatchNoteId, cancellationToken),
+            LogisticsWeighingDifferenceCodesV1.DispatchNoteNotFound);
         var envelope = Envelope(scope, bindings.RecordPermission, metadata);
         try
         {
@@ -65,6 +68,12 @@ public sealed partial class LogisticsWeighingDifferenceService(
             var free = await stock.ReadAsync(scope.CompanyId, productIds, cancellationToken);
             await scopes.RequireStillAsync(scope, bindings.RecordPermission, cancellationToken);
             var remaining = RemainingPhysical(free, productIds);
+            var entry = await stock.ReadEnteredAsync(scope.CompanyId,
+                source.Lines.Select(line => line.ShipmentId).Distinct().ToArray(), cancellationToken);
+            await scopes.RequireStillAsync(scope, bindings.RecordPermission, cancellationToken);
+            // Unreadable entries refuse the record: an invoice never proceeds on a guess about what entered.
+            if (!entry.IsReadable)
+                throw new LogisticsWeighingDifferenceServiceException(503, LogisticsWeighingDifferenceCodesV1.StockUnavailable);
 
             var noteLines = source.Lines.Select(line => new WeighingDifferenceNoteLine(line.LineNo, line.ShipmentId,
                 line.ProductId, Quantity.Of(line.WeighedKilograms!.Value, QuantityUnit.Kilogram))).ToArray();
@@ -74,7 +83,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
                 : request.Products;
             var measurements = measuredProducts.Select(item => new WeighingDifferenceProductMeasurement(item.ProductId,
                 Quantity.Of(item.ScaleKg, QuantityUnit.Kilogram),
-                remaining.TryGetValue(item.ProductId, out var physical) ? physical : Quantity.Zero(QuantityUnit.Kilogram)))
+                remaining.TryGetValue(item.ProductId, out var physical) ? physical : Quantity.Zero(QuantityUnit.Kilogram),
+                entry.FreeKgByProduct.GetValueOrDefault(item.ProductId)))
                 .ToArray();
             var evaluation = WeighingDifferenceCalculator.Evaluate(noteLines, measurements, policy);
             var allocation = await PrepareKilogramsAsync(scope, source, evaluation, request.FinalizedDocument, cancellationToken);
@@ -107,6 +117,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
         ArgumentNullException.ThrowIfNull(metadata);
         if (recordId == Guid.Empty || request.ExpectedVersion < 1) throw Validation();
         var scope = await scopes.RequireAsync(bindings.ApprovePermission, cancellationToken);
+        await RequireVisibleAsync(records.SeesWeighingDifferenceAsync(scope.CompanyId, scope.ActorId, recordId, cancellationToken),
+            LogisticsWeighingDifferenceCodesV1.NotFound);
         var envelope = Envelope(scope, bindings.ApprovePermission, metadata);
         try
         {
@@ -137,6 +149,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
     {
         if (dispatchNoteId == Guid.Empty) throw Validation();
         var scope = await scopes.RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleAsync(records.SeesDispatchNoteAsync(scope.CompanyId, scope.ActorId, dispatchNoteId, cancellationToken),
+            LogisticsWeighingDifferenceCodesV1.NotFound);
         try
         {
             var record = await store.FindByDispatchNoteAsync(dispatchNoteId, cancellationToken);
@@ -148,6 +162,18 @@ public sealed partial class LogisticsWeighingDifferenceService(
         {
             throw Store(exception);
         }
+    }
+
+    private readonly LogisticsRecordVisibilityV1 records = recordVisibility ?? new LogisticsRecordVisibilityV1(null);
+
+    /// <summary>AG-006 (Q-14): a record is seen with its instruction; a hidden one answers like a missing one before replay and state.</summary>
+    private static async Task RequireVisibleAsync(Task<bool> sees, string missingCode)
+    {
+        bool visible;
+        try { visible = await sees; }
+        catch (LogisticsInstructionServiceException exception)
+        { throw new LogisticsWeighingDifferenceServiceException(exception.Status, exception.Code); }
+        if (!visible) throw new LogisticsWeighingDifferenceServiceException(404, missingCode);
     }
 
     /// <summary>
@@ -206,7 +232,8 @@ public sealed partial class LogisticsWeighingDifferenceService(
             evaluation.TheoreticalKg.Value, evaluation.ScaleKg.Value, evaluation.DifferenceKg, evaluation.BandLevel.ToString(),
             evaluation.Bands?.WarningPercent, evaluation.Bands?.ApprovalPercent, evaluation.Bands?.BlockPercent,
             evaluation.TotalExcessKg.Value,
-            WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value, evaluation.TheoreticalKg.Value),
+            WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value, evaluation.TheoreticalKg.Value,
+                evaluation.Products.Sum(product => product.EnteredKg)),
             evaluation.ApprovalRatePercent, evaluation.Decision.ToString(), item.Status.ToString(), item.Version,
             [.. item.Products.Select(product => new WeighingDifferenceProductViewV1(product.ProductId, product.NoteKg.Value,
                 product.ScaleKg.Value, product.DifferenceKg, product.RemainingPhysicalKg.Value,

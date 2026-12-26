@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.SalesContracts;
 
@@ -296,7 +297,7 @@ public interface ISalesContractStore
     Task<SalesContract?> FindContractAsync(Guid contractId, CancellationToken cancellationToken = default);
 
     /// <summary>The company's contracts, newest first, at most <paramref name="limit"/>.</summary>
-    Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

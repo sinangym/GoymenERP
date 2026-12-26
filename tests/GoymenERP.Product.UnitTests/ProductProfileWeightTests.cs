@@ -124,6 +124,61 @@ public sealed class ProductProfileWeightTests
         Assert.Equal((null, null), (rows[4].ProfileSeries, rows[4].ProfileSize));
     }
 
+    /// <summary>AG-020: bars, angles and rebar stand in the table under either header with exactly their own measures.</summary>
+    [Theory]
+    [InlineData("FlatBar;40;;;5;1.57", 40.0, null, null, 5.0)]
+    [InlineData("FlatBar;40;;;40;12.5", 40.0, null, null, 40.0)]
+    [InlineData("SquareBar;20;;;;3.14", 20.0, null, null, null)]
+    [InlineData("EqualAngle;50;;;5;3.77", 50.0, null, null, 5.0)]
+    [InlineData("UnequalAngle;100;50;;6;6.85", 100.0, 50.0, null, 6.0)]
+    [InlineData("Rebar;;;12;;0.888", null, null, 12.0, null)]
+    public void A_bar_angle_or_rebar_row_is_read_with_its_own_measures(string line, double? width, double? height, double? diameter,
+        double? thickness)
+    {
+        foreach (var file in new[] { Header + "\n" + line + "\n", ProductProfileWeightFileFormatV1.ExtendedHeader + "\n" + line + ";;\n" })
+        {
+            Assert.Null(ProductProfileWeightFile.Refusal(Encoding.UTF8.GetBytes(file), out var rows));
+            var row = Assert.Single(rows);
+            Assert.Equal(((decimal?)width, (decimal?)height, (decimal?)diameter, (decimal?)thickness),
+                (row.WidthMm, row.HeightMm, row.OuterDiameterMm, row.WallThicknessMm));
+            Assert.True(row.KgPerMetre > 0m);
+        }
+    }
+
+    [Theory]
+    [InlineData("FlatBar;40;;;;1.57")]
+    [InlineData("FlatBar;5;;;40;1.57")]
+    [InlineData("FlatBar;40;5;;5;1.57")]
+    [InlineData("FlatBar;40;;;5;")]
+    [InlineData("SquareBar;20;;;20;3.14")]
+    [InlineData("SquareBar;;;20;;3.14")]
+    [InlineData("EqualAngle;50;;;50;3.77")]
+    [InlineData("EqualAngle;50;50;;5;3.77")]
+    [InlineData("UnequalAngle;50;50;;5;3.77")]
+    [InlineData("UnequalAngle;100;50;;50;6.85")]
+    [InlineData("Rebar;12;;;;0.888")]
+    [InlineData("Rebar;;;12;1;0.888")]
+    [InlineData("RoundBar;;;12;;0.888")]
+    [InlineData("WeldedMesh;;;5;;0.888")]
+    public void A_bar_angle_or_rebar_row_with_other_measures_or_without_weight_is_refused(string line)
+    {
+        var refusal = ProductProfileWeightFile.Refusal(Encoding.UTF8.GetBytes(Header + "\n" + line + "\n"), out var rows);
+        Assert.Contains("Satır 2", refusal, StringComparison.Ordinal);
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public void The_bar_and_angle_migration_widens_only_the_row_check_and_its_Down_refuses_first_with_52668()
+    {
+        var migration = new AddBarAngleRebarWeightRows();
+        Assert.Equal([typeof(DropCheckConstraintOperation), typeof(AddCheckConstraintOperation)],
+            migration.UpOperations.Select(operation => operation.GetType()));
+        Assert.Equal(ProductPriceListDbContext.ProfileWeightLineShapeCheck,
+            migration.UpOperations.OfType<AddCheckConstraintOperation>().Single().Sql);
+        Assert.Contains("THROW 52668", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+    }
+
     [Theory]
     // A structural row is accepted only under the extended header.
     [InlineData(Header + "\nStructuralProfile;;;;;22.4\n", "Satır 2")]
@@ -235,8 +290,8 @@ public sealed class ProductProfileWeightTests
     {
         using var context = Context();
         Assert.Equal(["AddProductProfileWeightImports", "AddProductPackageStandards", "AddProductSectionFamilies",
-                "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships"],
-            context.Database.GetMigrations().TakeLast(5).Select(name => name.Split('_', 2)[1]));
+                "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships", "AddBarAngleRebarWeightRows"],
+            context.Database.GetMigrations().TakeLast(6).Select(name => name.Split('_', 2)[1]));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new AddProductProfileWeightImports();

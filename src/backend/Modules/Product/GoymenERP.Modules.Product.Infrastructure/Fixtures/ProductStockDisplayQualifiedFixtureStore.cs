@@ -185,7 +185,7 @@ internal sealed class ProductStockDisplayQualifiedFixtureStore(
 
     private static bool MatchesPreparedRegistry(ProductFamilyDefinitionV2 actual)
     {
-        var genuine = ProductInitialTechnicalDefinitionV1.Definition();
+        var genuine = ProductReleasedTechnicalDefinitionV1.Definition();
         var synthetic = ProductTechnicalCardFixture.Definition();
         var expected = new ProductFamilyDefinitionV2(
             [.. genuine.Families, .. synthetic.Families],

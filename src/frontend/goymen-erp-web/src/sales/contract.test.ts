@@ -486,10 +486,24 @@ describe('decodeDraftRevisions', () => {
   const body = () => JSON.parse(revisionsResponse) as {
     items: Array<Record<string, any> & { lines: Array<Record<string, any>> }>
   }
+  // SAT-D556: an archived line without the member (this example, an archive older than the field) reads "NotSpecified".
+  const decoded = (input: ReturnType<typeof body>) => ({
+    items: input.items.map((item) => ({ ...item, lines: item.lines.map((line) => ({ certificateRequest: 'NotSpecified', ...line })) })),
+  })
+
+  it('SAT-D556: keeps an archived line\'s certificate request and refuses an unknown one', () => {
+    const input = body()
+    input.items[0].lines[0].certificateRequest = 'Type31'
+    expect(decodeDraftRevisions(input)?.items[0].lines[0].certificateRequest).toBe('Type31')
+    for (const wrong of ['3.1', 'type31', '', null, 31]) {
+      input.items[0].lines[0].certificateRequest = wrong
+      expect(decodeDraftRevisions(input)).toBeNull()
+    }
+  })
 
   it('preserves every archived snapshot and decimal/version text without rounding', () => {
     const input = body()
-    expect(decodeDraftRevisions(input)).toEqual(input)
+    expect(decodeDraftRevisions(input)).toEqual(decoded(input))
     expect(decodeDraftRevisions(input)?.items[0].lines[0]).toMatchObject({
       quantity: '1000.000', unitPrice: '12.500000', productVersion: '9007199254740993', discountPercent: '0',
     })
@@ -499,7 +513,7 @@ describe('decodeDraftRevisions', () => {
     expect(decodeDraftRevisions({ items: [] })).toEqual({ items: [] })
     const input = body()
     Object.assign(input.items[0], { submittedBy: null, submittedAtUtc: null, approvedBy: null, approvedAtUtc: null, moneyScale: 0 })
-    expect(decodeDraftRevisions(input)).toEqual(input)
+    expect(decodeDraftRevisions(input)).toEqual(decoded(input))
   })
 
   it('distinguishes Visible zero, Visible unpriced and Withheld without inventing money', () => {
@@ -522,7 +536,7 @@ describe('decodeDraftRevisions', () => {
   it('accepts numeric revision order through Rev.10, allowing the same line in different snapshots', () => {
     const input = body()
     input.items = ['Rev.0', 'Rev.2', 'Rev.10'].map((revision) => ({ ...clone(input.items[0]), revision }))
-    expect(decodeDraftRevisions(input)).toEqual(input)
+    expect(decodeDraftRevisions(input)).toEqual(decoded(input))
   })
 
   it.each([null, [], {}, { items: null }, { items: [], nextCursor: null }])('rejects a malformed history envelope %j', (input) => {

@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openingBalanceAttemptStoreKey, PROPOSAL_TARGET } from './OpeningBalanceCommand'
@@ -26,7 +27,9 @@ import {
   OB_CASH,
   OB_COMPANY,
   OB_CURRENCY,
+  OB_OTHER_COMPANY,
   OB_PARTY,
+  obId,
   partyProposed,
   period,
   proposed,
@@ -35,6 +38,8 @@ import {
   reversed,
   succeeded,
 } from './openingBalanceFixtures'
+import { TREASURY_OPENING_TEXT as TT } from './TreasuryOpeningBatchText'
+import { approvedTreasuryView, tobJson, treasuryLines, treasuryPreview, treasuryView } from './treasuryOpeningFixtures'
 
 // Synthetic consumer tests, NOT_ENV: they prove neither real grants nor a real browser, API or SQL.
 const boundary = vi.hoisted(() => ({ capture: vi.fn(() => ({ token: 1 })), report: vi.fn() }))
@@ -403,6 +408,35 @@ describe('OpeningBalancePage reversal (FNS-D85)', () => {
 })
 
 describe('OpeningBalancePage proposal', () => {
+  // YOL-D268: "12.500" is never read; the screen stops with the one sentence and sends nothing.
+  it('refuses 12.500 with the one sentence and sends nothing', async () => {
+    const user = userEvent.setup()
+    const calls = serve({})
+    renderPage(true)
+    const propose = await waitFor(() => form('propose'))
+    await within(propose).findByLabelText(T.currency)
+    await user.type(within(propose).getByLabelText(T.amount), '12.500')
+    await user.click(within(propose).getByRole('button', { name: T.proposeSubmit }))
+    expect(within(propose).getByText(`${NUMBER_ENTRY_TEXT.ambiguous} 12 virgül 500 için 12,500 yazın.`)).not.toBeNull()
+    expect(posts(calls)).toHaveLength(0)
+  })
+
+  it.each([['12500', '12500'], ['12,5', '12.5'], ['843,996', '843.9960']])(
+    'sends %s as the system form %s', async (typed, sent) => {
+      const user = userEvent.setup()
+      const calls = serve({}, () => jsonResponse(succeeded(proposed())))
+      renderPage(true)
+      const propose = await waitFor(() => form('propose'))
+      await user.selectOptions(within(propose).getByLabelText(T.targetKind), 'CashAccount')
+      await user.type(within(propose).getByLabelText(T.targetId), OB_CASH)
+      await user.selectOptions(await within(propose).findByLabelText(T.currency), OB_CURRENCY)
+      await user.type(within(propose).getByLabelText(T.amount), typed)
+      await user.type(within(propose).getByLabelText(T.asOfDate), '2026-11-01')
+      await user.click(within(propose).getByRole('button', { name: T.proposeSubmit }))
+      expect(await screen.findByText(OPENING_BALANCE_SUCCESS.propose)).not.toBeNull()
+      expect((posts(calls)[0].body as { amount: string }).amount).toBe(sent)
+    })
+
   it('validates the form and sends nothing while it is invalid', async () => {
     const user = userEvent.setup()
     const calls = serve({})
@@ -519,5 +553,167 @@ describe('OpeningBalancePage open item opening file (P2-e)', () => {
     renderPage(true, true)
     await screen.findByText(OPENING_PERIOD_NOTICE.Closed)
     expect(panel()).toBeNull()
+  })
+})
+
+describe('OpeningBalancePage cash / bank opening file (Q-04 B)', () => {
+  const panel = () => root().querySelector('[data-panel="treasury-opening"]')
+
+  it('offers the file under the propose answer only while the period is open', async () => {
+    const calls = serve({})
+    renderPage(true, false)
+    await row(proposed().id)
+    expect(panel()).not.toBeNull()
+    expect(panel()?.querySelector('[data-part="upload"]')).not.toBeNull()
+    expect(panel()?.querySelector('[data-part="approvals"]')).toBeNull()
+    expect(calls.some((call) => call.url.includes('/treasury-opening-batches'))).toBe(false)
+  })
+
+  it('reads the approver queue under the approve answer', async () => {
+    const calls = serve({ list: (call) => call.url.endsWith('/treasury-opening-batches/review-queue')
+      ? jsonResponse({ items: [] }) : jsonResponse(listPage([proposed()])) })
+    renderPage(false, true)
+    await row(proposed().id)
+    await waitFor(() => expect(panel()?.querySelector('[data-part="approvals"]')).not.toBeNull())
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/treasury-opening-batches/review-queue'))).toBe(true))
+    expect(panel()?.querySelector('[data-part="upload"]')).toBeNull()
+  })
+
+  it('is not offered to a reader or while the period is closed', async () => {
+    serve({})
+    renderPage()
+    await row(proposed().id)
+    expect(panel()).toBeNull()
+    cleanup()
+    serve({ period: () => jsonResponse(period('Closed')) })
+    renderPage(true, true)
+    await screen.findByText(OPENING_PERIOD_NOTICE.Closed)
+    expect(panel()).toBeNull()
+  })
+})
+
+describe('OpeningBalancePage cash / bank opening file across a company switch (Q-04 B)', () => {
+  const panel = () => root().querySelector('[data-panel="treasury-opening"]') as HTMLElement | null
+  const B_OPENING = obId(2)
+
+  function deferred() {
+    let resolve!: (response: Response) => void
+    const promise = new Promise<Response>((done) => { resolve = done })
+    return { promise, resolve }
+  }
+
+  /** `answer` first; else each company's own period, currencies and list (company B's list holds another opening). */
+  function serveCompanies(answer: (call: Call) => Response | Promise<Response> | null) {
+    const calls: Call[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+      const headers = (init.headers ?? {}) as Record<string, string>
+      const call: Call = {
+        url,
+        method: init.method ?? 'GET',
+        company: headers['X-Company-Id'],
+        key: headers['Idempotency-Key'],
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
+      }
+      calls.push(call)
+      const answered = answer(call)
+      if (answered !== null) return answered
+      const company = call.company ?? ''
+      if (url.endsWith('/period')) return jsonResponse(period('Open', '7', company))
+      if (url.endsWith('/currency-candidates')) return jsonResponse(currencyCandidates(company))
+      if (/\/finance\/opening-balances$/.test(url)) {
+        return jsonResponse(listPage([company === OB_OTHER_COMPANY ? proposed({ id: B_OPENING, companyId: company }) : proposed()], company))
+      }
+      return new Response(null, { status: 404 })
+    }))
+    return calls
+  }
+
+  function renderSwitchable(canPropose: boolean, canApprove: boolean) {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } })
+    const tree = () => <QueryClientProvider client={client}>
+      <MemoryRouter><OpeningBalancePage canPropose={canPropose} canApprove={canApprove} /></MemoryRouter>
+    </QueryClientProvider>
+    const view = render(tree())
+    return () => view.rerender(tree())
+  }
+
+  async function switchToB(rerender: () => void) {
+    signIn(OB_OTHER_COMPANY)
+    rerender()
+    await row(B_OPENING)
+  }
+
+  async function settle() {
+    for (let turn = 0; turn < 5; turn += 1) await act(async () => { await new Promise((done) => setTimeout(done, 0)) })
+  }
+
+  it('does not write company A\'s late preview into company B and sends B\'s preview under B', async () => {
+    const late = deferred()
+    const calls = serveCompanies((call) => call.method === 'POST' && call.url.endsWith('/treasury-opening-batches/preview')
+      ? call.company === OB_COMPANY ? late.promise : tobJson(treasuryPreview({ fileName: 'SENTETIK-sirket-b.csv' }))
+      : null)
+    const rerender = renderSwitchable(true, false)
+    await row(proposed().id)
+    await userEvent.upload(within(panel()!).getByLabelText(TT.fileLabel), new File(['SENTETIK\n'], 'SENTETIK-sirket-a.csv', { type: 'text/csv' }))
+    await userEvent.click(within(panel()!).getByRole('button', { name: TT.previewAction }))
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.company === OB_COMPANY)).toBe(true))
+    expect(within(panel()!).getByRole('button', { name: TT.previewing })).toBeTruthy()
+
+    const atSwitch = calls.length
+    await switchToB(rerender)
+    late.resolve(tobJson(treasuryPreview({ fileName: 'SENTETIK-sirket-a.csv' })))
+    await settle()
+    // Company A's answer is not shown on company B's screen: no preview, no A file, the upload is idle.
+    expect(screen.queryByText('SENTETIK-sirket-a.csv')).toBeNull()
+    expect(screen.queryByText(TT.previewTitle)).toBeNull()
+    expect(screen.queryByText('SENTETIK BANKA TL HESABI')).toBeNull()
+    expect(within(panel()!).getByRole('button', { name: TT.previewAction })).toBeTruthy()
+
+    await userEvent.upload(within(panel()!).getByLabelText(TT.fileLabel), new File(['SENTETIK\n'], 'SENTETIK-sirket-b.csv', { type: 'text/csv' }))
+    await userEvent.click(within(panel()!).getByRole('button', { name: TT.previewAction }))
+    expect(await screen.findByText('SENTETIK-sirket-b.csv')).toBeTruthy()
+    const afterSwitch = calls.slice(atSwitch)
+    expect(afterSwitch.filter((call) => call.method === 'POST').map((call) => [call.url.replace(/^.*\/finance\//, ''), call.company, call.body]))
+      .toEqual([['treasury-opening-batches/preview', OB_OTHER_COMPANY, expect.objectContaining({ fileName: 'SENTETIK-sirket-b.csv' })]])
+    expect(afterSwitch.length).toBeGreaterThan(1)
+    expect(afterSwitch.filter((call) => call.company !== OB_OTHER_COMPANY)).toEqual([])
+  })
+
+  it('does not write company A\'s late approval into company B and reads B\'s queue under B', async () => {
+    const late = deferred()
+    const calls = serveCompanies((call) => {
+      if (!call.url.includes('/treasury-opening-batches')) return null
+      if (call.method === 'POST') return call.company === OB_COMPANY && call.url.endsWith('/decision') ? late.promise : new Response(null, { status: 503 })
+      if (call.url.endsWith('/review-queue')) return tobJson({ items: call.company === OB_COMPANY ? [treasuryView()] : [] })
+      if (call.company !== OB_COMPANY) return new Response(null, { status: 404 })
+      if (call.url.includes('/review/lines')) return tobJson(treasuryLines())
+      if (call.url.endsWith('/review')) return tobJson(treasuryView())
+      return new Response(null, { status: 404 })
+    })
+    const rerender = renderSwitchable(false, true)
+    await row(proposed().id)
+    await userEvent.click(await within(panel()!).findByRole('button', { name: TT.reviewAction }))
+    await userEvent.click(await within(panel()!).findByRole('button', { name: TT.approveAction }))
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith('/decision') && call.company === OB_COMPANY)).toBe(true))
+
+    const atSwitch = calls.length
+    await switchToB(rerender)
+    await waitFor(() => expect(within(panel()!).getByText(TT.queueEmpty)).toBeTruthy())
+    late.resolve(tobJson({ batch: approvedTreasuryView(), appliedLines: 2, totalLines: 2 }))
+    await settle()
+    // Company A's decision answer is not shown on company B's screen, and B's empty queue stays as B read it.
+    expect(screen.queryByText(TT.approvedResult(2, 2))).toBeNull()
+    expect(panel()!.querySelector('[data-part="review"]')).toBeNull()
+    expect(within(panel()!).getByText(TT.queueEmpty)).toBeTruthy()
+    const afterSwitch = calls.slice(atSwitch)
+    expect(afterSwitch.some((call) => call.url.endsWith('/treasury-opening-batches/review-queue') && call.company === OB_OTHER_COMPANY))
+      .toBe(true)
+    expect(afterSwitch.filter((call) => call.method === 'POST')).toEqual([])
+    // Every request of company B's screen carries B. The unmounted company A screen's own queue refresh after its late
+    // decision answer is a read of A's queue under A (A's cache entry, never shown on B's screen); nothing else goes as A.
+    for (const call of afterSwitch.filter((each) => each.company !== OB_OTHER_COMPANY)) {
+      expect([call.method, call.url.replace(/^.*\/finance\//, ''), call.company])
+        .toEqual(['GET', 'treasury-opening-batches/review-queue', OB_COMPANY])
+    }
   })
 })

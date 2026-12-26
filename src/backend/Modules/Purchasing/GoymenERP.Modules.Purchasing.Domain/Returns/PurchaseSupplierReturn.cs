@@ -21,6 +21,12 @@ public enum PurchaseSupplierReturnCostBasis
 
     /// <summary>SAT-D393: the invoice cost could not be read; a manual cost entered with the return, valid only after its exception approval.</summary>
     ManualCostWithException = 2,
+
+    /// <summary>
+    /// ALS-D157: no invoice bills the receipt yet, so the goods leave at the order's price, the cost they entered stock with. Nobody
+    /// enters or approves a cost; the invoice settles a difference later (SAT-D392).
+    /// </summary>
+    OrderUnitCost = 3,
 }
 
 /// <summary>The stable refusal codes of the supplier return cost-exception rules.</summary>

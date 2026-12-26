@@ -22,7 +22,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
                     { PermissionCode = PurchaseIncomingInvoicePermissionNamesV1.Import }, _ => Task.CompletedTask);
                 ids.Add(answer.Reservation.Id);
             }
-            var first = await store.ListAsync(0); var second = await store.ListAsync(1);
+            var first = await store.ListAsync(0, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1.All); var second = await store.ListAsync(1, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1.All);
             Assert.True(first.HasNext); Assert.False(second.HasNext);
             Assert.Equal(25, first.Items.Count); Assert.Single(second.Items);
             Assert.True(ids.SetEquals(first.Items.Concat(second.Items).Select(x => x.Id)));
@@ -30,7 +30,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         }
         await using (var scope = run.Store(CompanyB))
         {
-            var page = await ((IPurchaseInvoiceImportReservationStoreV1)scope.Store).ListAsync(0);
+            var page = await ((IPurchaseInvoiceImportReservationStoreV1)scope.Store).ListAsync(0, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1.All);
             Assert.Equal(CompanyB, page.CompanyId); Assert.Empty(page.Items); Assert.False(page.HasNext);
         }
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.IncomingInvoices"));

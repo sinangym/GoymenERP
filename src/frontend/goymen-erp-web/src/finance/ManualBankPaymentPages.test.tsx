@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FinancePortProvider } from './financePort'
 import type { ManualBankPaymentView } from './manualBankPaymentContract'
 import type { FinanceReceiptPort } from './port'
 import { bankAccount, found, renderFinance, shellFor } from './testHarness'
 import { MANUAL_BANK_PAYMENT_LIST_TEXT, MANUAL_BANK_PAYMENT_STATUS_LABEL } from './manualBankPaymentText'
-import { BANK_NAME_UNAVAILABLE } from './financeText'
+import { BANK_NAME_UNAVAILABLE, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
+import { createHttpFinancePort } from './httpPort'
 import {
   ManualBankPaymentCreatePage,
   ManualBankPaymentDetailPage,
@@ -19,6 +20,11 @@ const ACCOUNT = '44444444-4444-4444-8444-444444444444'
 const BANK = '55555555-5555-4555-8555-555555555555'
 const CURRENCY = '66666666-6666-4666-8666-666666666666'
 const PROFILE = '77777777-7777-4777-8777-777777777777'
+const CREATE_ENTRY = {
+  partyId: PARTY, companyAccountId: ACCOUNT, treasuryAccountId: BANK, currencyId: CURRENCY,
+  profile: { profileId: PROFILE, version: '1' },
+}
+const CASH_USE_REFUSAL = 'Sevkte kullanılan tutar geçici olarak okunamadı; iade kaydedilmedi. Lütfen tekrar deneyin.'
 
 function view(status: 'Draft' | 'Approved' | 'Recorded') {
   return {
@@ -302,6 +308,120 @@ describe('manual bank payment pages', () => {
       { companyId: COMPANY }, expect.any(String), { paymentId: PAYMENT, expectedVersion: '1' },
     ))
     await screen.findByRole('button', { name: 'Kesin kaydet' })
+  })
+
+  it('explains a passive refund held for the shipped prepayment use (503) and keeps the draft', async () => {
+    const refund = { ...view('Draft'), preparation: { ...view('Draft').preparation, purpose: 'CustomerAdvanceRefund' as const } }
+    const detail = vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: refund } }))
+    const approve = vi.fn(async () => ({ kind: 'body' as const, body: {
+      outcome: 'Unavailable', resource: null, isReplay: false, originalCorrelationId: 'SENTETIK',
+      issues: [{ field: 'money.amount', code: 'finance_customer_refund_cash_use_unavailable' }],
+    } }))
+    render(<FinancePortProvider port={provider({ manualBankPaymentDetail: detail, approveManualBankPayment: approve })}>
+      <ManualBankPaymentDetailPage companyId={COMPANY} actorId="checker" paymentId={PAYMENT}
+        canEdit={false} canApprove canRecord onOpen={() => undefined} />
+    </FinancePortProvider>)
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
+    await screen.findByText(CASH_USE_REFUSAL)
+    expect(approve).toHaveBeenCalledOnce()
+    expect(screen.getByText(MANUAL_BANK_PAYMENT_STATUS_LABEL.Draft)).toBeDefined()
+    expect(screen.queryByRole('button', { name: 'Kesin kaydet' })).toBeNull()
+  })
+
+  describe('over the HTTP port (stubbed fetch)', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    function refundDetail() {
+      const refund = { ...view('Draft'), preparation: { ...view('Draft').preparation, purpose: 'CustomerAdvanceRefund' as const } }
+      return vi.fn(async () => ({ kind: 'body' as const, body: { outcome: 'Found', resource: refund } }))
+    }
+
+    function stub503(problem: Record<string, unknown>) {
+      const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(problem),
+        { status: 503, headers: { 'Content-Type': 'application/problem+json' } }))
+      vi.stubGlobal('fetch', fetchMock)
+      return fetchMock
+    }
+
+    // Only the commands (POST) are counted: the refund detail also reads its reserved refunds through fetch (GET).
+    function posts(fetchMock: ReturnType<typeof stub503>) {
+      return fetchMock.mock.calls.filter((call) => call[1]?.method === 'POST')
+    }
+
+    function sentKey(fetchMock: ReturnType<typeof stub503>, call: number): string {
+      return (posts(fetchMock)[call][1]?.headers as Record<string, string>)['Idempotency-Key']
+    }
+
+    it('reads the coded cash-use 503 as a definite refusal and sends the next approval with a new key', async () => {
+      const fetchMock = stub503({
+        type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4', title: 'SENTETIK', status: 503,
+        code: 'finance_customer_refund_cash_use_unavailable', field: 'money.amount', correlationId: 'SENTETIK-correlation',
+      })
+      const http = createHttpFinancePort()
+      render(<FinancePortProvider port={provider({ manualBankPaymentDetail: refundDetail(),
+        approveManualBankPayment: http.approveManualBankPayment })}>
+        <ManualBankPaymentDetailPage companyId={COMPANY} actorId="checker" paymentId={PAYMENT}
+          canEdit={false} canApprove canRecord onOpen={() => undefined} />
+      </FinancePortProvider>)
+      fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
+      await screen.findByText(CASH_USE_REFUSAL)
+      expect(screen.queryByText(MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.unknown)).toBeNull()
+      expect(screen.queryByRole('button', { name: MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.retry })).toBeNull()
+
+      // The refused attempt's key is dropped: sending again is a new attempt.
+      fireEvent.click(screen.getByRole('button', { name: 'Onayla' }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(2))
+      expect(sentKey(fetchMock, 1)).not.toBe(sentKey(fetchMock, 0))
+    })
+
+    it.each([
+      ['code-less', { type: 'https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4', title: 'SENTETIK', status: 503,
+        code: 'service_unavailable', correlationId: 'SENTETIK-correlation' }],
+      ['unknown-code', { status: 503, code: 'SENTETIK_unknown_code', field: 'money.amount' }],
+      ['cash-use code with an unknown key', { status: 503, code: 'finance_customer_refund_cash_use_unavailable',
+        field: 'money.amount', issues: [] }],
+    ])('keeps a %s 503 an unknown outcome and retries it with the same key', async (_label, problem) => {
+      const fetchMock = stub503(problem)
+      const http = createHttpFinancePort()
+      render(<FinancePortProvider port={provider({ manualBankPaymentDetail: refundDetail(),
+        approveManualBankPayment: http.approveManualBankPayment })}>
+        <ManualBankPaymentDetailPage companyId={COMPANY} actorId="checker" paymentId={PAYMENT}
+          canEdit={false} canApprove canRecord onOpen={() => undefined} />
+      </FinancePortProvider>)
+      fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }))
+      await screen.findByText(MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.unknown)
+      expect(screen.queryByText(CASH_USE_REFUSAL)).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.retry }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(2))
+      expect(sentKey(fetchMock, 1)).toBe(sentKey(fetchMock, 0))
+    })
+
+    it('drops the create key after the coded cash-use 503 and keeps it after a code-less 503', async () => {
+      const fetchMock = stub503({ status: 503, code: 'finance_customer_refund_cash_use_unavailable', field: 'money.amount' })
+      const http = createHttpFinancePort()
+      render(<FinancePortProvider port={provider({ saveManualBankPaymentDraft: http.saveManualBankPaymentDraft })}>
+        <ManualBankPaymentCreatePage companyId={COMPANY} entry={CREATE_ENTRY} onOpen={() => undefined} />
+      </FinancePortProvider>)
+      fireEvent.change(screen.getByLabelText('Tutar'), { target: { value: '500' } })
+      fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-09-23' } })
+      fireEvent.change(screen.getByLabelText(MANUAL_BANK_PAYMENT_PURPOSE_TEXT.label),
+        { target: { value: 'CustomerAdvanceRefund' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+      await screen.findByText(CASH_USE_REFUSAL)
+
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ status: 503, code: 'service_unavailable' }),
+        { status: 503 }))
+      fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(2))
+      await waitFor(() => expect(screen.queryByText(CASH_USE_REFUSAL)).toBeNull())
+      expect(sentKey(fetchMock, 1)).not.toBe(sentKey(fetchMock, 0))
+      fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+      await waitFor(() => expect(posts(fetchMock)).toHaveLength(3))
+      expect(sentKey(fetchMock, 2)).toBe(sentKey(fetchMock, 1))
+    })
   })
 
   it('hides approval and record controls without their capabilities', async () => {

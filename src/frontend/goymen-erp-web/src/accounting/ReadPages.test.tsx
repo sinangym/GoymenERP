@@ -19,10 +19,20 @@ import {
   requestsFor,
   SOURCE,
 } from './testHarness'
-import { ACCOUNTING_CAPABILITY } from './capabilities'
+import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE } from './capabilities'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+})
+
+describe('M-01 balances without the invoice vouchers', () => {
+  it.each([[`/muhasebe/fisler?periodId=${PERIOD_SEPTEMBER}`, /Bu listeden çıkan bakiye resmî bakiye değildir/], [ACCOUNTING_ROUTE.trialBalance, /satış maliyeti fişleri burada eksik olabilir.*Bu mizan resmî bakiye değildir/]])(
+    'says on %s that no balance there is the official one', async (route, note) => {
+      installFetch({ capabilities: [...READER_CAPABILITIES, ACCOUNTING_CAPABILITY.journalsList, ACCOUNTING_CAPABILITY.trialBalance],
+        respond: (url) => (url.includes('/accounting/journals') ? json({ items: [], nextCursor: null }) : undefined) })
+      renderAt(route)
+      expect(await screen.findByText(note)).toBeTruthy()
+    })
 })
 
 describe('M-04 journals', () => {

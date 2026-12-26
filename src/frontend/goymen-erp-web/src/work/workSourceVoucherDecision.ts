@@ -1,4 +1,4 @@
-import type { SourceVoucher } from '../accounting/sourceVoucherApi'
+import { EMPLOYEE_SOURCE_VOUCHER_KINDS, isKnownSourceVoucherKind, type SourceVoucher } from '../accounting/sourceVoucherApi'
 import { decodeJournalReversalProposal, type JournalReversalProposal } from '../accounting/journalReversalContract'
 import { isBoundUuid } from '../finance/contract'
 import { hasExactKeys } from '../finance/wireShape'
@@ -8,9 +8,14 @@ import { catalogVersion } from './workApprovedSourceCatalogDecision'
 // Candidate only: root owns the generic Work adapter and paired publication separately.
 export const SOURCE_VOUCHER_WORK_CAPABILITY = 'accounting.source-voucher.work-decision'
 export const SOURCE_VOUCHER_WORK_KIND = 'accounting.source-voucher.v1'
-export type WorkSourceVoucher = Omit<SourceVoucher,'finalizedVersion'|'version'|'mappingVersion'> & {
+export type WorkSourceVoucher = Omit<SourceVoucher,'finalizedVersion'|'version'|'mappingVersion'|'partyId'|'employeeId'> & {
   readonly finalizedVersion:string;readonly version:string;readonly mappingVersion:string
+  /** KLN-D124/KLN-D129: exactly one counterpart: a party, or (an employee kind) an employee with no party. */
+  readonly partyId:string|null;readonly employeeId?:string
 }
+const SOURCE_VOUCHER_WORK_EMPLOYEE_PREFIX='Personel '
+/** The employee's caption as the server writes it ("Personel <kısa ref>"; no name port exists). */
+export const employeeCaption=(employeeId:string)=>`${SOURCE_VOUCHER_WORK_EMPLOYEE_PREFIX}${employeeId.toLowerCase().slice(0,8)}`
 export interface WorkSourceVoucherPreview {
   readonly voucher:WorkSourceVoucher;readonly createdAtUtc:string;readonly sourceCancelled:boolean;readonly periodOpen:boolean
 }
@@ -20,7 +25,7 @@ export const SOURCE_VOUCHER_WORK_TEXT = {
   lines:'Fatura fişi satırları',reversal:'Kaynak iptali ters kayıt önerisi',absent:'—',yes:'Evet',no:'Hayır',
   retained:'Önceki onayınız yeniden doğrulanıyor. Karar verdiğiniz sürüm korunuyor; güncel fiş bilgileri bu isteğin yerine kullanılmıyor.',
   fields:{id:'Fiş kimliği',companyId:'Şirket',documentKind:'Kaynak türü',sourceDocumentId:'Kaynak belge',invoiceId:'Fatura',finalizedVersion:'Kesinleşen fatura sürümü',
-    sourceActorId:'Faturayı kesinleştiren',partyId:'Cari',documentCurrencyId:'Belge para birimi',exchangeRate:'Döviz kuru',documentDate:'Fatura tarihi',dueDate:'Vade tarihi',
+    sourceActorId:'Faturayı kesinleştiren',partyId:'Cari',employeeId:'Personel',documentCurrencyId:'Belge para birimi',exchangeRate:'Döviz kuru',documentDate:'Fatura tarihi',dueDate:'Vade tarihi',
     status:'Durum',version:'Fiş sürümü',mappingVersion:'Hesap eşleme sürümü',periodId:'Muhasebe dönemi',journalId:'Yevmiye kaydı',approvedBy:'Onaylayan',approvedAtUtc:'Onay zamanı',
     cancellationReason:'İptal gerekçesi',officialInvoiceNo:'Resmî fatura numarası',functionalPayable:'Ödenecek TL',cancellationId:'Kaynak iptal kaydı',
     createdAtUtc:'Fiş kayıt zamanı',sourceCancelled:'Kaynak iptal edilmiş',periodOpen:'Fatura dönemi açık',lineNumber:'Satır',mappingKey:'Hesap eşleme anahtarı',side:'Yön',
@@ -52,10 +57,14 @@ export function decodeWorkSourceVoucherPreview(value:unknown,company:string,id:s
     ||!utc(value.createdAtUtc)||typeof value.sourceCancelled!=='boolean'||typeof value.periodOpen!=='boolean')return null
   const v=value.voucher
   const amount=(x:unknown)=>canonicalAmount(x)&&nativeAmount(x.startsWith('-')?x.slice(1):x)
-  if(!hasExactKeys(v,voucherKeys,['cancellationId','reversalProposal'])||!guid(v.companyId)||!same(v.companyId,company)||!guid(v.id)||!same(v.id,id)
-    ||!['sourceDocumentId','invoiceId','sourceActorId','partyId','documentCurrencyId'].every(k=>guid(v[k]))
+  if(!hasExactKeys(v,voucherKeys,['cancellationId','reversalProposal','employeeId'])||!guid(v.companyId)||!same(v.companyId,company)||!guid(v.id)||!same(v.id,id)
+    ||!['sourceDocumentId','invoiceId','sourceActorId','documentCurrencyId'].every(k=>guid(v[k]))
+    // Exactly one counterpart, paired with the kind as the server's owner check pairs them; an absent employee is omitted.
+    ||(typeof v.documentKind==='string'&&(EMPLOYEE_SOURCE_VOUCHER_KINDS as readonly string[]).includes(v.documentKind)
+      ? v.partyId!==null||!guid(v.employeeId) : !guid(v.partyId)||v.employeeId!==undefined)
     ||!['finalizedVersion','version','mappingVersion'].every(k=>catalogVersion(v[k]))
-    ||v.documentKind!=='sales-invoice'&&v.documentKind!=='purchase-invoice'
+    // One record is decided here: an unknown kind stays undecidable instead of being approved under a wrong name.
+    ||typeof v.documentKind!=='string'||!isKnownSourceVoucherKind(v.documentKind)
     ||typeof v.status!=='string'||!['AwaitingApproval','PeriodWaiting','Posted','Cancelled','CancellationReversalPending','CancelledByReversal'].includes(v.status)
     ||!date(v.documentDate)||v.dueDate!==null&&!date(v.dueDate)||v.exchangeRate!==null&&(typeof v.exchangeRate!=='string'||v.exchangeRate!==v.exchangeRate.trim()||!/^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,8})?$/.test(v.exchangeRate)||/^0(?:\.0+)?$/.test(v.exchangeRate)||!nativeAmount(v.exchangeRate))
     ||!['periodId','journalId','approvedBy'].every(k=>nullableGuid(v[k]))||!nullableUtc(v.approvedAtUtc)
@@ -94,7 +103,8 @@ export function validSourceVoucherPreview(value:Record<string,unknown>,company:s
     ||value.pending!==(!h.sourceCancelled&&(h.voucher.status==='AwaitingApproval'||h.voucher.status==='PeriodWaiting'))
     ||value.approvalReasonRequired!==false||value.rejectionSupported!==false)return false
   const v=h.voucher,label=v.officialInvoiceNo===null||v.officialInvoiceNo.trim()===''||v.officialInvoiceNo.length>200?v.invoiceId.toLowerCase().slice(0,8):v.officialInvoiceNo
-  if(value.documentLabel!==label||!Array.isArray(value.rules)||value.rules.length!==(h.periodOpen?1:2)||!rec(value.rules[0]))return false
+  const employee=v.partyId===null&&v.employeeId!==undefined?employeeCaption(v.employeeId):null
+  if(value.documentLabel!==(employee??label)||!Array.isArray(value.rules)||value.rules.length!==(h.periodOpen?1:2)||!rec(value.rules[0]))return false
   const rule=value.rules[0]
   if(!hasExactKeys(rule,['ruleCode','threshold','actual','deviation','unit'])||rule.ruleCode!=='accounting.source-voucher-approval-required'
     ||rule.threshold!==null||rule.deviation!==null||rule.unit!==null||rule.actual!==v.functionalPayable)return false
@@ -102,7 +112,7 @@ export function validSourceVoucherPreview(value:Record<string,unknown>,company:s
     ||waiting.ruleCode!=='accounting.source-voucher-period-waiting'||[waiting.threshold,waiting.actual,waiting.deviation,waiting.unit].some(x=>x!==null))return false}
   if(!Array.isArray(value.references)||value.references.length!==4)return false
   const refs=[['invoice',v.invoiceId,label],['source-document',v.sourceDocumentId,v.sourceDocumentId.toLowerCase().slice(0,8)],
-    ['party',v.partyId,v.partyId.toLowerCase().slice(0,8)],['currency',v.documentCurrencyId,v.documentCurrencyId.toLowerCase().slice(0,8)]] as const
+    v.partyId===null?['employee',v.employeeId??'',employee??'']:['party',v.partyId,v.partyId.toLowerCase().slice(0,8)],['currency',v.documentCurrencyId,v.documentCurrencyId.toLowerCase().slice(0,8)]] as const
   const references=value.references
   return refs.every(([role,recordId,caption],index)=>{const r=references[index];return rec(r)&&hasExactKeys(r,['role','label','recordId','link'])&&r.role===role&&same(r.recordId,recordId)&&r.label===caption&&r.link===null})
 }

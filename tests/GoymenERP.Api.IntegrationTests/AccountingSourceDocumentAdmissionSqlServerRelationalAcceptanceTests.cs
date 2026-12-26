@@ -12,6 +12,7 @@ using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Identity.Domain.Roles;
 using GoymenERP.Modules.Identity.Domain.Users;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -42,6 +43,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     private static readonly Guid Expense770 = Guid.Parse("e0420000-0000-4000-8000-000000000770");
     private static readonly Guid VatInput191 = Guid.Parse("e0420000-0000-4000-8000-000000000191");
     private static readonly Guid Withholding360 = Guid.Parse("e0420000-0000-4000-8000-000000000360");
+    private static Guid Account(string code) => Guid.Parse($"e0420000-0000-4000-8000-000000000{code}");
     private static readonly Guid Invoice = Guid.Parse("e0420000-0000-4000-8000-000000000001");
     private static readonly Guid SourceDocument = Guid.Parse("e0420000-0000-4000-8000-000000000002");
     private static readonly DateOnly DocumentDate = new(2026, 11, 8);
@@ -145,18 +147,25 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             DocumentTotals = new("1200", "240", "60", "1380"),
             FunctionalTotals = new("1200", "240", "60", "1380"),
             Lines = [new(1, "Goods", "production-input", null, "20", "1000", "200", "60"),
-                new(2, "Service", "service", null, "20", "200", "40", "0")],
+                new(2, "Goods", "resale", null, "20", "200", "40", "0")],
         };
+        // FNS-D149: transport on the invoice keeps the whole invoice waiting, with and without a mapping.
+        var transport = Guid.Parse("e0420000-0000-4000-8000-000000000071");
+        var mixed = request with { SourceDocumentId = transport, InvoiceId = transport,
+            IdempotencyKey = AccountingSourceDocumentKindsV1.PurchaseInvoiceKey(transport, 1),
+            Lines = [request.Lines[0], request.Lines[1] with { ItemType = "Service", LinePurpose = "service" }] };
         var waiting = await run.AdmitAsync(CompanyA, request);
         Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, waiting.Reason);
         Assert.Equal(new Counts(1, 0, 0, 1), await run.CountsAsync(CompanyA));
-        await run.ConfigureMappingAsync(purchase: true);
+        await run.ConfigureMappingAsync(purchase: true, fiscalResale: true);
         var admitted = await run.AdmitAsync(CompanyA, request);
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, admitted.Outcome);
         var replay = await run.AdmitAsync(CompanyA, request);
         Assert.True(replay.IsReplay);
         Assert.Equal(admitted.VoucherDraftId, replay.VoucherDraftId);
         Assert.Equal(new Counts(1, 1, 5, 2), await run.CountsAsync(CompanyA));
+        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.PurchaseExpenseDepartmentPending, (await run.AdmitAsync(CompanyA, mixed)).Reason);
+        Assert.Equal(new Counts(2, 1, 5, 3), await run.CountsAsync(CompanyA));
         Assert.Equal(new Counts(0, 0, 0, 0), await run.CountsAsync(CompanyB));
         Assert.Equal(0m, await run.ScalarAsync<decimal>(
             "SELECT SUM(CASE WHEN Side = 1 THEN Amount ELSE -Amount END) FROM accounting.SourceDocumentVoucherDraftLines WHERE CompanyId = @c", ("@c", CompanyA)));
@@ -166,10 +175,17 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             "SELECT Amount FROM accounting.SourceDocumentVoucherDraftLines WHERE CompanyId = @c AND MappingKey = 'withholding-payable'", ("@c", CompanyA)));
     }
 
+    /// <summary>
+    /// The one TL currency id of this host: Settings' real TRY identity, the id Finance writes on its TL events
+    /// (cash, bank, cheque, virman) and the only TRY candidate <see cref="VoucherCurrencies"/> answers. A second synthetic
+    /// TRY id would make a real TL Finance voucher look foreign to the FNS-D259 lock.
+    /// </summary>
+    internal static readonly Guid VoucherTurkishLira = SettingsCurrencyIdentitiesV1.TurkishLira;
+
     private static AccountingSourceDocumentAdmissionRequestV1 Request(Guid company) =>
         new(company, "SENTETIK-actor", "SENTETIK-corr", null, AccountingSourceDocumentKindsV1.SalesInvoiceKey(Invoice, 1),
             AccountingSourceDocumentKindsV1.SalesInvoice, SourceDocument, Invoice, 1, Guid.Parse("e0420000-0000-4000-8000-000000000003"),
-            Guid.Parse("e0420000-0000-4000-8000-000000000004"), Guid.Parse("e0420000-0000-4000-8000-000000000005"), null,
+            Guid.Parse("e0420000-0000-4000-8000-000000000004"), VoucherTurkishLira, null,
             DocumentDate, DocumentDate.AddDays(30), new("1200", "240", "0", "1440"), new("1200", "240", "0", "1440"),
             [
                 new(1, null, null, false, "20", "1000", "200", "0"),
@@ -201,19 +217,36 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     {
         private readonly string baseConnectionString;
 
-        private Run(string baseConnectionString, SqlServerRelationalApiFactory factory)
+        private Run(string baseConnectionString, string databaseName, Action<IServiceCollection> configureServices)
         {
             this.baseConnectionString = baseConnectionString;
-            Factory = factory;
+            Factory = new(baseConnectionString, services =>
+            {
+                services.AddSingleton<IAccountingVoucherOwnerReadPortV1>(Owners);
+                configureServices(services);
+            }, databaseName: databaseName);
         }
+
+        /// <summary>M-01: the synthetic ownership record; every invoice belongs to the ERP unless a test says otherwise.</summary>
+        public SyntheticVoucherOwner Owners { get; } = new();
 
         public SqlServerRelationalApiFactory Factory { get; }
 
-        public static async Task<Run> StartAsync(bool withMapping)
+        public static Task<Run> StartAsync(bool withMapping, Action<IServiceCollection>? configureServices = null) =>
+            StartAsync(withMapping, (services, _) => configureServices?.Invoke(services));
+
+        /// <param name="configureServices">
+        /// Host services for one suite, given the database connection the host uses (Q-19: the Product runtime of the
+        /// opening stock chain).
+        /// </param>
+        public static async Task<Run> StartAsync(bool withMapping, Action<IServiceCollection, string> configureServices)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var run = new Run(baseConnectionString, new SqlServerRelationalApiFactory(baseConnectionString));
+            var databaseName = $"goymen_erp_ci_{Guid.NewGuid():N}";
+            var databaseConnectionString = SqlServerRelationalApiFactory.BuildDatabaseConnectionString(baseConnectionString,
+                databaseName, Environment.GetEnvironmentVariable("GOYMEN_ERP_TEST_SQLSERVER_DATA_DIRECTORY"));
+            var run = new Run(baseConnectionString, databaseName, services => configureServices(services, databaseConnectionString));
             try
             {
                 using (var client = run.Factory.CreateClient())
@@ -303,7 +336,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var service = new AccountingSourceDocumentAdmissionServiceV1(
                 provider.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
                 provider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(),
-                new HostAuthority(), companyContext, provider.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>());
+                new HostAuthority(), companyContext, provider.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(),
+                voucherOwners: provider.GetRequiredService<IAccountingVoucherOwnerReadPortV1>());
             return await service.AdmitAsync(request);
         }
 
@@ -315,7 +349,9 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 "SELECT COUNT(*) FROM audit.AuditEvents WHERE CompanyId = @c AND EntityType = N'Accounting.SourceDocumentAdmission'",
                 ("@c", company)));
 
-        public async Task ConfigureMappingAsync(bool purchase = false, bool fiscalResale = false, Guid? resaleAccount = null)
+        public async Task ConfigureMappingAsync(bool purchase = false, bool fiscalResale = false, Guid? resaleAccount = null,
+            bool customerReturn = false, bool separateScrapAndExport = false,
+            bool withholdingCounter = false, int previousVersion = 0)
         {
             await GrantAsync(Preparer, AccountingPostingAccountMappingPermissionNamesV1.Prepare);
             await GrantAsync(Checker, AccountingPostingAccountMappingPermissionNamesV1.Activate);
@@ -324,7 +360,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var prepare = Command(HttpMethod.Post, MappingsPath, Key("prepare"));
             prepare.Content = JsonContent.Create(new
             {
-                expectedLatestMappingVersion = 0,
+                expectedLatestMappingVersion = previousVersion,
                 effectiveFrom = "2026-11-01",
                 rows = purchase ? new object[]
                 {
@@ -341,17 +377,39 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                     new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120 },
                     new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Revenue600 },
                     new { purpose = "sales-invoice", mappingKey = "vat-output", accountId = VatOutput391 },
-                },
+                }.Concat(customerReturn ? new object[]
+                {
+                    new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120, linePurpose = "sales-return" },
+                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Export601, linePurpose = "sales-return" },
+                    new { purpose = "sales-invoice", mappingKey = "vat-output", accountId = VatInput191, linePurpose = "sales-return" },
+                } : Array.Empty<object>()).Concat(separateScrapAndExport ? new object[]
+                {
+                    new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Inventory150, linePurpose = "sales-return", itemType = "Scrap" },
+                } : Array.Empty<object>()).Concat(withholdingCounter ? new object[]
+                {
+                    new { purpose = "sales-invoice", mappingKey = "withholding-receivable", accountId = Withholding360 },
+                    new { purpose = "sales-invoice", mappingKey = "withholding-receivable", accountId = Withholding360, linePurpose = "sales-return" },
+                } : Array.Empty<object>()).ToArray(),
             });
             using (var prepared = await preparerClient.SendAsync(prepare))
             {
                 Assert.Equal(HttpStatusCode.Created, prepared.StatusCode);
             }
 
-            var activate = Command(HttpMethod.Post, $"{MappingsPath}/1/activation", Key("activate"));
-            activate.Content = JsonContent.Create(new { expectedVersion = 1, expectedActiveMappingVersion = 0 });
+            var activate = Command(HttpMethod.Post, $"{MappingsPath}/{previousVersion + 1}/activation", Key("activate"));
+            activate.Content = JsonContent.Create(new { expectedVersion = 1, expectedActiveMappingVersion = previousVersion });
             using var activated = await checkerClient.SendAsync(activate);
             Assert.Equal(HttpStatusCode.OK, activated.StatusCode);
+            if (separateScrapAndExport)
+            {
+                // The command refuses export rows until Sales publishes the scenario; they are stored behind it to keep their rule tested.
+                await ExecuteAsync($"""
+                    INSERT INTO accounting.PostingAccountMappingRows
+                        (CompanyId, MappingVersion, LineNumber, Purpose, MappingKey, LinePurpose, IsExport, AccountId, AccountCode) VALUES
+                        ('{CompanyA}', {previousVersion + 1}, 98, N'sales-invoice', N'revenue', N'sales-return', 1, '{Expense770}', N'770.01'),
+                        ('{CompanyA}', {previousVersion + 1}, 99, N'sales-invoice', N'revenue', NULL, 1, '{Payable320}', N'320.01');
+                    """);
+            }
         }
 
         public async Task ExecuteAsync(string sql)
@@ -407,7 +465,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
                 + $"{Inventory150:D},150.01,SENTETIK stok\n"
                 + $"{Expense770:D},770.01,SENTETIK hizmet\n"
                 + $"{VatInput191:D},191.01,SENTETIK indirilecek kdv\n"
-                + $"{Withholding360:D},360.01,SENTETIK tevkifat\n");
+                + $"{Withholding360:D},360.01,SENTETIK tevkifat\n"
+                + string.Concat(new[] { "153", "602", "610", "620", "621" }.Select(code => $"{Account(code):D},{code}.01,SENTETIK {code}\n")));
             var mappings = Encoding.UTF8.GetBytes(
                 ApprovedAccountingSourcePackageTemplateV1.MappingsHeader + "\n"
                 + $"30000000-0000-4000-8000-000000000001,{NormalJournalSourceKindsV1.RecordedManualReceipt},v1,profile,"

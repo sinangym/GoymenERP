@@ -51,6 +51,7 @@ public static class FinanceCreditRuntimeExtensions
     public static IServiceCollection AddFinanceCreditLenderOwnerRead(this IServiceCollection services)
     {
         services.AddScoped<IFinanceCreditAccountingPeriodPortV1, FinanceCreditAccountingPeriodPortV1>();
+        services.AddScoped<IFinanceOpeningLedgerPeriodPortV1, FinanceOpeningLedgerPeriodPortV1>();
         return services.AddScoped<IFinanceCreditLenderPortV1, CounterpartyFinanceCreditLenderPortV1>();
     }
 }

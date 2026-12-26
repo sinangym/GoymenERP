@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Purchasing.Domain.Returns;
 using System.Globalization;
 using System.Numerics;
 using GoymenERP.BuildingBlocks.Monetary;
@@ -121,6 +122,12 @@ public sealed record PurchaseSupplierReturnQuantityPriceLineV1(bool IsTurkishLir
     decimal? UnitPrice, decimal? DiscountPercent = null, decimal? DiscountAmount = null, bool IsPieceLine = false,
     bool HasDocumentDiscount = false);
 
+/// <summary>
+/// The invoiced net price in TL: per kilogram on a line priced by weight, otherwise per purchase unit (SAT-D536). <see cref="Exact"/> is the
+/// same price before it was rounded to four decimals.
+/// </summary>
+public sealed record PurchaseSupplierReturnBilledPriceV1(decimal UnitPriceTry, bool PerKilogram, ExactRatio? Exact = null);
+
 public enum PurchaseSupplierReturnQuantityPriceOutcomeV1
 {
     Priced = 1,
@@ -140,14 +147,16 @@ public enum PurchaseSupplierReturnQuantityPriceOutcomeV1
 
 /// <summary><see cref="PerPiece"/>: the price is TL per piece of a piece order line (SAT-D455), otherwise TL per kg.</summary>
 public sealed record PurchaseSupplierReturnQuantityPriceV1(PurchaseSupplierReturnQuantityPriceOutcomeV1 Outcome, decimal? UnitPriceTry,
-    bool PerPiece = false)
+    bool PerPiece = false, ExactRatio? Exact = null)
 {
     public decimal? UnitPriceTryPerKg => PerPiece ? null : UnitPriceTry;
 }
 
 /// <summary>
-/// SAT-D444 / SAT-D451 / SAT-D453 / SAT-D455, THE single rule point for "the chosen purchase order's unit price" of a quantity
-/// return (Sinan, 2026-11-22, <c>docs/decisions/SINAN_KARARLARI_2026-11-22_WORK_AI_DALGALAR.md</c>).
+/// SAT-D536 / SAT-D444 / SAT-D451 / SAT-D453 / SAT-D455, THE single rule point for the unit price a quantity return records. Goods
+/// that are invoiced at one certain price take the purchase invoice's price (<see cref="ResolveBilled"/>). OPEN-SATD536-1: for goods without
+/// one the chosen order's price below still applies, and no return invoice
+/// exists until a purchase invoice has billed them. The stock leaves at the moving average either way.
 /// <list type="bullet">
 /// <item>SAT-D451: the chosen order line's NET unit price AFTER the discount; the maturity difference is NOT included. The
 /// discount arithmetic is the shared <see cref="CommercialLinePriceCalculator"/> (exact).</item>
@@ -170,6 +179,15 @@ public static class PurchaseSupplierReturnQuantityPriceRuleV1
     /// <summary>SAT-D453/SAT-D456: quantity × the (rounded) net price, rounded once to kuruş, half away from zero.</summary>
     public static decimal Amount(decimal quantity, decimal unitPriceTry) =>
         decimal.Round(quantity * unitPriceTry, AmountScale, MidpointRounding.AwayFromZero);
+
+    /// <summary>SAT-D536: goods that are invoiced take their part of the invoice's own net amount, rounded once like the return invoice.</summary>
+    public static decimal Amount(decimal quantity, PurchaseSupplierReturnQuantityPriceV1 price)
+    {
+        ArgumentNullException.ThrowIfNull(price);
+        return price.Exact is { } exact ? (exact * quantity).Round(AmountScale)
+            : Amount(quantity, price.UnitPriceTry ?? throw new ArgumentException("Fiyat yok.", nameof(price)));
+    }
+
     private const decimal UnitCostUpperBound = 100_000_000_000_000m;
 
     public static PurchaseSupplierReturnQuantityPriceV1 Resolve(PurchaseSupplierReturnQuantityPriceLineV1 line,
@@ -195,6 +213,26 @@ public static class PurchaseSupplierReturnQuantityPriceRuleV1
             price = decimal.Round(price, UnitPriceScale, MidpointRounding.AwayFromZero);
         }
 
+        return Representable(price, perPiece);
+    }
+
+    /// <summary>
+    /// SAT-D536: the invoice's own net price, shown at the four decimals of SAT-D453. The amount comes from the unrounded price, so the
+    /// physical return and the return invoice agree.
+    /// </summary>
+    public static PurchaseSupplierReturnQuantityPriceV1 ResolveBilled(PurchaseSupplierReturnQuantityPriceLineV1 line, PurchaseSupplierReturnBilledPriceV1 billed)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        ArgumentNullException.ThrowIfNull(billed);
+        // A line bought neither by the kilogram nor by the piece has no quantity a return can record.
+        if (!line.IsTurkishLira || billed.UnitPriceTry <= 0m || !line.IsKilogramLine && !line.IsPieceLine)
+            return new(PurchaseSupplierReturnQuantityPriceOutcomeV1.NotAKilogramTryLine, null);
+        return Representable(decimal.Round(billed.UnitPriceTry, UnitPriceScale, MidpointRounding.AwayFromZero), !line.IsKilogramLine && !billed.PerKilogram)
+            with { Exact = billed.Exact };
+    }
+
+    private static PurchaseSupplierReturnQuantityPriceV1 Representable(decimal price, bool perPiece)
+    {
         if (price <= 0m || price >= UnitCostUpperBound) return new(PurchaseSupplierReturnQuantityPriceOutcomeV1.NotRepresentable, null);
         return new(PurchaseSupplierReturnQuantityPriceOutcomeV1.Priced, price, perPiece);
     }

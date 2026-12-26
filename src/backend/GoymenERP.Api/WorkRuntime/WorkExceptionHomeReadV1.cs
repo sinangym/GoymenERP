@@ -133,7 +133,8 @@ internal sealed class WorkExceptionHomeReadV1(IWorkExceptionHomeSourcesV1 source
         var items = page.Items.Select(item => new WorkExceptionHomeItemV1(item.Kind, item.ItemId, item.DocumentLabel,
             item.Link, item.DueAtUtc, item.RuleVersion, item.ApproverPermission, null)).ToArray();
         // These are native unresolved follow-up observations. An empty window is not proof that every owner was scanned.
-        return new("Partial", items.Length, page.HasMore, null, items);
+        // Records the caller may not see are more than the items here; the follow-up view counts them.
+        return new("Partial", items.Length, page.HasMore || page.Hidden.Count > 0, null, items);
     }
     private static WorkExceptionHomeSectionV1 Tasks(WorkExceptionHomeSourceV1<WorkTaskPageV1> source, Guid companyId, Guid actor, DateTimeOffset now)
     {

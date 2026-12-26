@@ -14,7 +14,7 @@
       "cancelledBy": null,
       "cancelledAtUtc": null,
       "cancelReason": null,
-      "unloadRecord": "NotApplicable"
+      "unloadRecord": "NotApplicable", "closedBy": null, "closedAtUtc": null, "closeReason": null
     }
   ],
   "nextCursor": null

@@ -18,7 +18,8 @@ public static class PurchaseInvoiceImportHost
 
 /// <summary>The owner proof reads Purchasing's reservation contract, avoiding any vault/service dependency cycle.</summary>
 public sealed class PurchaseInvoiceImportOwnerLink(ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority, IPurchaseInvoiceImportReservationStoreV1 reservations) : IDocumentOwnerLinkPortV1
+    IErpAuthorityRevalidationService authority, IPurchaseInvoiceImportReservationStoreV1 reservations,
+    IPurchasingRecordGateV1? records = null) : IDocumentOwnerLinkPortV1
 {
     public string Kind => DocumentOwnerLinkKindsV1.PurchasingInvoiceImport;
     public IReadOnlyCollection<DocumentFileKind> AcceptedFileKinds => DocumentContentPolicy.PurchaseInvoiceImportKinds;
@@ -45,6 +46,9 @@ public sealed class PurchaseInvoiceImportOwnerLink(ICompanyContext company, ICur
             var reservation = await reservations.FindAsync(ownerId, cancellationToken);
             if (!await Allowed()) return DocumentOwnerAccessV1.Denied;
             if (reservation is null) return DocumentOwnerAccessV1.NotFound;
+            // ROL-D60: the file of an import the person does not see is not found either.
+            if (records is not null && !(await records.VisibleAsync(await records.MeasureAsync(companyId, actor!, cancellationToken),
+                PurchasingRecordKindV1.InvoiceImport, companyId, [ownerId], cancellationToken)).Contains(ownerId)) return DocumentOwnerAccessV1.NotFound;
             return reservation.CompanyId == companyId && reservation.Id == ownerId && reservation.Version == "1"
                 ? DocumentOwnerAccessV1.Readable : DocumentOwnerAccessV1.Unavailable;
         }

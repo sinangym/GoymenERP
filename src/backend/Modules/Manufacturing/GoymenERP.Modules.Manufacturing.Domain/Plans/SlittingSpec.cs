@@ -98,6 +98,14 @@ public sealed record SlittingSpec
     /// </summary>
     public decimal? NetUsableWidthMm { get; }
 
+    /// <summary>
+    /// URT-D124: one narrower roll out of each parent roll — an edge trim (kenar dilme). It is the slitting engine's own
+    /// answer for one line of one band, so it is read from the plan's content and never entered a second time.
+    /// </summary>
+    public bool IsEdgeTrim => IsEdgeTrimOf(Lines.Count, Lines[0].Count);
+
+    public static bool IsEdgeTrimOf(int lineCount, int bandCount) => lineCount == 1 && bandCount == 1;
+
     public bool Equals(SlittingSpec? other) =>
         other is not null && WindingTargetKg == other.WindingTargetKg && NetUsableWidthMm == other.NetUsableWidthMm
         && Lines.SequenceEqual(other.Lines);

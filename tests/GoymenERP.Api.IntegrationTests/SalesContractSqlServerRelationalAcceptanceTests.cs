@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -109,7 +110,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
         await using (var other = run.SalesStore(CompanyB))
         {
             Assert.Null(await other.Store.FindContractAsync(pending.Id));
-            Assert.Empty(await other.Store.ListContractsAsync(50));
+            Assert.Empty(await other.Store.ListContractsAsync(50, RecordVisibilityV1.All));
         }
     }
 
@@ -121,7 +122,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
 
         await using (var context = run.SalesContext(CompanyA))
         {
-            var listed = Assert.Single(await new SalesWorkInboxApprovalStoreV1(context).ListPendingDiscountContractsAsync(CompanyA, 10, default));
+            var listed = Assert.Single(await new SalesWorkInboxApprovalStoreV1(context).ListPendingDiscountContractsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
             Assert.Equal((pending.Id, CompanyA, pending.ContractNo, Seller, (decimal?)null),
                 (listed.Id, listed.CompanyId, listed.ContractNo, listed.CreatedBy, listed.DiscountLimitPercent));
             Assert.Equal(pending.DiscountRules.Select(rule => (rule.RuleNo, rule.RatePercent)),
@@ -132,8 +133,8 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
         await using (var other = run.SalesContext(CompanyB))
         {
             var store = new SalesWorkInboxApprovalStoreV1(other);
-            Assert.Empty(await store.ListPendingDiscountContractsAsync(CompanyB, 10, default));
-            Assert.Empty(await store.ListPendingDiscountContractsAsync(CompanyA, 10, default));
+            Assert.Empty(await store.ListPendingDiscountContractsAsync(CompanyB, 10, RecordVisibilityV1.All, default));
+            Assert.Empty(await store.ListPendingDiscountContractsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
         }
 
         await using (var scope = run.SalesStore(CompanyA))
@@ -145,7 +146,7 @@ public sealed partial class SalesContractSqlServerRelationalAcceptanceTests
 
         await using (var context = run.SalesContext(CompanyA))
         {
-            Assert.Empty(await new SalesWorkInboxApprovalStoreV1(context).ListPendingDiscountContractsAsync(CompanyA, 10, default));
+            Assert.Empty(await new SalesWorkInboxApprovalStoreV1(context).ListPendingDiscountContractsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
         }
     }
 

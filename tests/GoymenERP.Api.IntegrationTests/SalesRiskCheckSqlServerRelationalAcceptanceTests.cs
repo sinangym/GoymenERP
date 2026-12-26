@@ -224,7 +224,7 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
             var approved = await run.ApprovedDraftAsync(CompanyA, customer, prefix, "1.25", acceptanceRequired: true);
             await run.ShippedInstructionAsync(CompanyA, approved, prefix, instructed: instructed, shipped: shipped);
             var rejected = await run.CustomerRejectedAsync(CompanyA, approved, prefix, rejectedQuantity);
-            Assert.Equal((10L, 1, 0, rejectedQuantity), (rejected.Version, rejected.Revision, rejected.CustomerAcceptedFallback!.Revision,
+            Assert.Equal((rejectedQuantity == "2" ? 11L : 10L, 1, 0, rejectedQuantity), (rejected.Version, rejected.Revision, rejected.CustomerAcceptedFallback!.Revision,
                 Assert.Single(rejected.Lines).QuantityText));
 
             var check = await run.RiskCheckAsync(client, $"{SalesEndpoints.DraftsPath}/{approved.Id:D}/risk-check");
@@ -305,6 +305,8 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
     private sealed class SalesScope(SalesDbContext dbContext, SalesStore store) : IAsyncDisposable
     {
         public ISalesOrderDraftStore Store => store;
+
+        public SalesDbContext Context => dbContext;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }
@@ -409,7 +411,8 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
 
         /// <summary>
         /// The approved Rev.0 (version 5) accepted by the customer, revised to <paramref name="quantity"/>, approved inside and
-        /// rejected by the customer, through the real Sales store: version 10, Rev.1, the order continuing on Rev.0.
+        /// rejected by the customer, through the real Sales store: version 10 (11 after an increase, whose discount is approved
+        /// again: SAT-D553), Rev.1, the order continuing on Rev.0.
         /// </summary>
         public async Task<SalesOrderDraft> CustomerRejectedAsync(Guid company, SalesOrderDraft approved, string keyPrefix, string quantity)
         {
@@ -422,14 +425,30 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
                 (d, now) => d.ReviseQuantities(6, [new LineQuantityInput(line, quantity,
                     decimal.Parse(quantity, System.Globalization.CultureInfo.InvariantCulture))], Actor, "SENTETIK miktar revizyonu", now),
                 QuantityRevised, (_, _) => Task.CompletedTask);
+            // SAT-D553 (a): an increase drops the line's discount approval; another person approves it again (one more version).
+            var shift = 0;
+            if (decimal.Parse(quantity, System.Globalization.CultureInfo.InvariantCulture) > approved.Lines[0].Quantity.Value)
+            {
+                await scope.Store.ReviseDraftCommercialAsync(SalesEnvelope($"{keyPrefix}-discount-1", actor: "SENTETIK-manager"),
+                    Hash($"{Correlation}-{keyPrefix}-discount-1"), SalesDraftCommands.ApproveDiscountExceptionsV1, approved.Id,
+                    (target, now) =>
+                    {
+                        target.ApproveDiscountExceptions(target.Version, [new LineDiscountExceptionApprovalInput(line, "SENTETIK artış onayı")],
+                            "SENTETIK-manager", now);
+                        return null;
+                    }, new SalesDraftStateAudit("sales.order-draft.discount-exceptions-approved.v1", "ApproveDiscountExceptions", "SENTETIK"),
+                    _ => Task.CompletedTask, default, ReplayResult);
+                shift = 1;
+            }
+
             await scope.Store.UpdateDraftStateAsync(SalesEnvelope($"{keyPrefix}-submit-1"), Hash($"{Correlation}-{keyPrefix}-submit-1"),
-                SalesDraftCommands.SubmitV1, approved.Id, (d, now) => d.Submit(7, Actor, now), Submitted);
+                SalesDraftCommands.SubmitV1, approved.Id, (d, now) => d.Submit(7 + shift, Actor, now), Submitted);
             await scope.Store.UpdateDraftStateAsync(SalesEnvelope($"{keyPrefix}-approve-1", actor: "SENTETIK-approver"),
                 Hash($"{Correlation}-{keyPrefix}-approve-1"), SalesDraftCommands.ApproveV1, approved.Id,
-                (d, now) => d.Approve(8, "SENTETIK-approver", now), Approved);
+                (d, now) => d.Approve(8 + shift, "SENTETIK-approver", now), Approved);
             var rejected = await scope.Store.UpdateDraftStateAsync(SalesEnvelope($"{keyPrefix}-reject"), Hash($"{Correlation}-{keyPrefix}-reject"),
                 SalesDraftCommands.RecordCustomerRejectionV1, approved.Id,
-                (d, now) => d.RecordCustomerRejection(9, "SENTETIK-recorder", "SENTETIK müşteri istemedi", now), CustomerRejected);
+                (d, now) => d.RecordCustomerRejection(9 + shift, "SENTETIK-recorder", "SENTETIK müşteri istemedi", now), CustomerRejected);
             return rejected!.Draft;
         }
 
@@ -456,6 +475,36 @@ public sealed partial class SalesRiskCheckSqlServerRelationalAcceptanceTests
                 LogisticsCommands.RecordShipmentV1, id, (instruction, now) => instruction.MarkShipped(loaded.Version, Guid.NewGuid(), lineId, Kg(shipped), now),
                 Shipped);
             return id;
+        }
+
+        /// <summary>SAT-D538: an instruction for the draft's one line, created and issued (not loaded or shipped), through the real Logistics store.</summary>
+        public async Task<(Guid Id, Guid LineId, long Version)> IssuedInstructionAsync(Guid company, SalesOrderDraft draft, string keyPrefix,
+            decimal instructed)
+        {
+            var orderLine = Assert.Single(draft.Lines);
+            await using var scope = LogisticsStore(company);
+            var stored = (await scope.Store.StoreInstructionAsync(LogisticsEnvelope($"{keyPrefix}-i-create"), Hash($"{keyPrefix}-i-create"), Day, () =>
+            {
+                var instruction = LoadingInstruction.Create(Guid.NewGuid(), company, draft.Header.PartyId, draft.Header.CompanyAccountId, T0);
+                instruction.AddLine(instruction.Version, Guid.NewGuid(), new SourceOrderLineRef(draft.Id, orderLine.Id, draft.Revision),
+                    orderLine.Product.ProductId, KgUnit, null, Kg(instructed), T0);
+                return instruction;
+            })).Instruction.Instruction;
+            var issued = (await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-i-issue"), Hash($"{keyPrefix}-i-issue"),
+                LogisticsCommands.IssueV1, stored.Id, (instruction, now) => instruction.Issue(stored.Version, now), Issued))!.Instruction.Instruction;
+            return (stored.Id, Assert.Single(stored.Lines).Id, issued.Version);
+        }
+
+        /// <summary>SAT-D538: the issued instruction loaded in full and shipped, through the real Logistics store.</summary>
+        public async Task ShipIssuedAsync(Guid company, Guid id, Guid lineId, long issuedVersion, string keyPrefix, decimal quantity)
+        {
+            await using var scope = LogisticsStore(company);
+            var loaded = (await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-i-load"), Hash($"{keyPrefix}-i-load"),
+                LogisticsCommands.RecordLoadV1, id, (instruction, now) => instruction.RecordLoad(issuedVersion, Guid.NewGuid(), lineId, Kg(quantity),
+                    MeasurementKind.Measured, now), Loaded))!.Instruction.Instruction;
+            await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-i-ship"), Hash($"{keyPrefix}-i-ship"),
+                LogisticsCommands.RecordShipmentV1, id, (instruction, now) => instruction.MarkShipped(loaded.Version, Guid.NewGuid(), lineId, Kg(quantity), now),
+                Shipped);
         }
 
         public async Task<JsonElement> RiskCheckAsync(HttpClient client, string path)

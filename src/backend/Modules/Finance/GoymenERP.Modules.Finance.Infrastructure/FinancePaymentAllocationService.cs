@@ -29,7 +29,10 @@ public sealed class FinancePaymentAllocationService(
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
     TimeProvider timeProvider,
-    IFinanceTryRateSourceV1? tryRates = null) : IFinancePaymentAllocationService
+    IFinanceTryRateSourceV1? tryRates = null,
+    IFinanceSupplierReturnPendingPortV1? supplierReturns = null,
+    IFinancePurchaseOrderReadPortV1? purchaseOrders = null,
+    IFinanceInvoiceOrderSharePortV1? orderShares = null) : IFinancePaymentAllocationService
 {
     internal const string CreateCommandName = "finance.payment-allocation.create.v1";
     internal const string ReleaseCommandName = "finance.payment-allocation.release.v1";
@@ -68,8 +71,78 @@ public sealed class FinancePaymentAllocationService(
             return await TerminalAsync(context, metadata, CreateCommandName, payloadHash,
                 payment?.Id, request.AllocationId, refusal, cancellationToken);
         }
+        // FNS-D262 (KT-39): a supplier payment may be an advance its supplier paid (partly) back. Its allocation is measured
+        // under the supplier account's lock, the same lock a refund receipt and the AG-043 offset take first, so two of them
+        // never use one amount twice.
+        if (payment.Purpose == (int)ManualBankPaymentPurpose.SupplierPayment && dbContext.Database.IsRelational()
+            && dbContext.Database.CurrentTransaction is null)
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            if (!await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId, payment.CompanyAccountId,
+                    payment.CurrencyId, cancellationToken))
+                return Refused(context, CommandOutcome.Unavailable, Issue("paymentId", FinanceSupplierAdvanceCodesV1.Unavailable));
+            var locked = await CreateLockedAsync(context, metadata, request, normalizedRequest, payloadHash, payment, openItem,
+                cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return locked;
+        }
+        return await CreateLockedAsync(context, metadata, request, normalizedRequest, payloadHash, payment, openItem,
+            cancellationToken);
+    }
+
+    private async Task<FinancePaymentAllocationCommandResult> CreateLockedAsync(FinanceContext context, CommandMetadata metadata,
+        CreateFinancePaymentAllocationRequest request, CreateFinancePaymentAllocationRequest normalizedRequest, string payloadHash,
+        ManualBankPaymentRow payment, FinanceOpenItemRow openItem, CancellationToken cancellationToken)
+    {
         var paymentState = await dbContext.PaymentAllocationStates.SingleOrDefaultAsync(
             row => row.PaymentId == payment.Id, cancellationToken);
+        // FNS-D253: an advance linked to an order never pays older debt while that order is open; FNS-D277: on an invoice of
+        // several orders it closes at most its own order's certain share.
+        switch (await FinanceSupplierAdvanceServiceV1.LinkedAdvanceGateAsync(dbContext, purchaseOrders, context.CompanyId,
+                    payment.Id, openItem, normalizedRequest.Amount, orderShares, supplierReturns, cancellationToken))
+        {
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.OffsetPending:
+                return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, payment.Id, request.AllocationId,
+                    Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("paymentId", FinanceSupplierAdvanceCodesV1.LinkedOffsetPending)), cancellationToken);
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.LinkedToOpenOrder:
+                return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, payment.Id, request.AllocationId,
+                    Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("openItemId", FinanceSupplierAdvanceCodesV1.LinkedToOpenOrder)), cancellationToken);
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.InvoiceHasOtherOrders:
+                return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, payment.Id, request.AllocationId,
+                    Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("openItemId", FinanceSupplierAdvanceCodesV1.InvoiceHasOtherOrders)), cancellationToken);
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.ExceedsOrderShare:
+                return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, payment.Id, request.AllocationId,
+                    Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("amount", FinanceSupplierAdvanceCodesV1.ExceedsOrderShare)), cancellationToken);
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.ReturnShareUnproven:
+                return await TerminalAsync(context, metadata, CreateCommandName, payloadHash, payment.Id, request.AllocationId,
+                    Refused(context, CommandOutcome.ValidationFailed,
+                        Issue("amount", FinanceSupplierAdvanceCodesV1.ReturnShareUnproven)), cancellationToken);
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.ShareUnavailable:
+                // Temporary, like an unreadable order.
+                return Refused(context, CommandOutcome.Unavailable, Issue("openItemId", FinanceSupplierAdvanceCodesV1.OrderShareUnavailable));
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.OrderNotFound:
+                // The bond stays: the advance waits until Purchasing finds its order again; not a recorded terminal answer.
+                return Refused(context, CommandOutcome.Unavailable, Issue("paymentId", FinanceSupplierAdvanceCodesV1.OrderNotFound));
+            case FinanceSupplierAdvanceServiceV1.LinkedAdvanceGate.OrderUnavailable:
+                // Temporary: not a recorded terminal answer, the same key may try again.
+                return Refused(context, CommandOutcome.Unavailable, Issue("paymentId", FinanceSupplierAdvanceCodesV1.OrderUnavailable));
+        }
+
+        // FNS-D262: what the supplier paid back of this advance (a marked refund, or unmarked money spread over the account's
+        // open advances — the one rule of the AG-043 offset, RefundSharesAsync) is never allocated; a partial refund leaves
+        // only the rest. Unreadable: temporarily unavailable, not a recorded answer.
+        FinanceExactDecimalText? refundShare = null;
+        if (payment.Purpose == (int)ManualBankPaymentPurpose.SupplierPayment)
+        {
+            if (await FinanceSupplierAdvanceServiceV1.RefundSharesAsync(dbContext, context.CompanyId, payment.CompanyAccountId,
+                    payment.CurrencyId, cancellationToken) is not { } shares)
+                return Refused(context, CommandOutcome.Unavailable, Issue("paymentId", FinanceSupplierAdvanceCodesV1.Unavailable));
+            if (shares.TryGetValue(payment.Id, out var share) && !share.IsZero) refundShare = share;
+        }
 
         FinanceAllocationMutation mutation;
         FinanceCrossCurrencyPlan? crossCurrency = null;
@@ -111,7 +184,12 @@ public sealed class FinancePaymentAllocationService(
             var sourceAmount = crossCurrency?.SourceAmount ?? normalizedRequest.Amount;
             var itemAmount = crossCurrency?.ItemAmount ?? normalizedRequest.Amount;
             FinanceAllocationPositions.RequireAvailable(sourceOwner, sourceAmount);
+            if (refundShare is { } refund)
+                RequireNotRefunded(paymentState?.UnallocatedAmountText ?? payment.AmountText, refund, sourceAmount);
             FinanceAllocationPositions.RequireAvailable(itemOwner, itemAmount);
+            // AG-080 / R6: returned goods awaiting their return invoice still sit in the payable; never pay them.
+            await FinanceSupplierReturnPaymentCap.RequireAsync(dbContext, supplierReturns, context.CompanyId, openItem,
+                itemAmount, cancellationToken);
             sourcePositions.Spend(sourceOwner, sourceAmount);
             itemPositions.Spend(itemOwner, itemAmount);
         }
@@ -172,6 +250,17 @@ public sealed class FinancePaymentAllocationService(
             EconomicDate = request.EconomicDate,
         };
         dbContext.PaymentAllocations.Add(allocation);
+        // FNS-D150: an advance to the supplier bound to this invoice item — its part leaves the advance (applied event).
+        try
+        {
+            await FinanceAdvanceAllocationOutboxV1.PaymentAppliedAsync(dbContext, context, payment, allocation, openItem, now,
+                cancellationToken);
+        }
+        catch (FinanceAdvanceAmountUnreadableException)
+        {
+            dbContext.ChangeTracker.Clear();
+            return Refused(context, CommandOutcome.Unavailable, Issue("paymentId", FinanceAdvanceAmountUnreadableException.Code));
+        }
         // FX-C (FNS-D158): the TL measurement of a foreign settlement rides the same SaveChanges; no money moves.
         if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
                 FinanceRealizedExchangeDifferenceSources.PaymentAllocation, context.CompanyId, allocation.Id, openItem,
@@ -242,8 +331,10 @@ public sealed class FinancePaymentAllocationService(
                 allocation.PaymentId, allocation.Id, PolicyRefusal(context, exception), cancellationToken);
         }
 
-        var originalAccount = await dbContext.ManualBankPayments.AsNoTracking()
-            .Where(x => x.Id == allocation.PaymentId).Select(x => x.CompanyAccountId).SingleAsync(cancellationToken);
+        var original = await dbContext.ManualBankPayments.AsNoTracking()
+            .Where(x => x.Id == allocation.PaymentId).Select(x => new { x.CompanyAccountId, x.Version })
+            .SingleAsync(cancellationToken);
+        var originalAccount = original.CompanyAccountId;
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Payment,
             allocation.PaymentId, originalAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.OpenItem,
@@ -267,6 +358,9 @@ public sealed class FinancePaymentAllocationService(
         openItem.Version = checked(openItem.Version + 1);
         openItem.UpdatedBy = context.ActorId;
         openItem.UpdatedAtUtc = now;
+        // FNS-D150: the advance part this allocation took goes back to the advance (released event).
+        FinanceAdvanceAllocationOutboxV1.PaymentReleased(dbContext, context, allocation.PaymentId, original.Version, allocation,
+            openItem, now);
 
         if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
                 FinanceRealizedExchangeDifferenceSources.PaymentAllocation, allocation.Id, request.EconomicDate,
@@ -416,6 +510,20 @@ public sealed class FinancePaymentAllocationService(
     private static string PayloadHash<T>(string command, T request) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(command + "|" + JsonSerializer.Serialize(request, Json))))
             .ToLowerInvariant();
+
+    /// <summary>
+    /// FNS-D262: the advance's usable part is its unallocated part less its refund share (never below zero); more than that
+    /// is refused with the AG-043 offset's own code — it may pass once the refund money is allocated or reversed.
+    /// </summary>
+    internal static void RequireNotRefunded(string unallocatedText, FinanceExactDecimalText refund, string sourceAmount)
+    {
+        if (!FinanceExactDecimalText.TryParseNonNegative(unallocatedText, out var unallocated)
+            || !FinanceExactDecimalText.TryParsePositive(sourceAmount, out var amount))
+            throw new FinanceAllocationPolicyException("paymentId", "finance_allocation_state_invalid");
+        var usable = unallocated.CompareTo(refund) <= 0 ? new FinanceExactDecimalText(System.Numerics.BigInteger.Zero, 0) : unallocated.Subtract(refund);
+        if (amount.CompareTo(usable) > 0)
+            throw new FinanceAllocationPolicyException("amount", FinanceSupplierAdvanceCodesV1.RefundPending);
+    }
 
     private static CreateFinancePaymentAllocationRequest Normalize(CreateFinancePaymentAllocationRequest request) =>
         request with

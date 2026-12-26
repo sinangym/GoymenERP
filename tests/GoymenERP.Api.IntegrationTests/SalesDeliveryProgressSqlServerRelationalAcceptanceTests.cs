@@ -45,7 +45,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// against the real Settings catalogue. No tolerance is judged (OPEN-004). SENTETIK / NOT_ENV.
 /// </para>
 /// </summary>
-public sealed class SalesDeliveryProgressSqlServerRelationalAcceptanceTests
+public sealed partial class SalesDeliveryProgressSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -460,16 +460,17 @@ public sealed class SalesDeliveryProgressSqlServerRelationalAcceptanceTests
         /// loaded in full and shipped <paramref name="shipped"/> kg through the real Logistics store: its id, line, shipment, version.
         /// </summary>
         public async Task<(Guid InstructionId, Guid LineId, Guid ShipmentId, long Version)> ShippedInstructionAsync(Guid company,
-            SalesOrderDraft draft, string keyPrefix, decimal shipped)
+            SalesOrderDraft draft, string keyPrefix, decimal shipped, LoadingRequestLink link = default)
         {
             var orderLine = Assert.Single(draft.Lines);
+            var planned = Math.Max(6m, shipped);
             var shipmentId = Guid.NewGuid();
             await using var scope = LogisticsStore(company);
             var stored = (await scope.Store.StoreInstructionAsync(LogisticsEnvelope($"{keyPrefix}-l-create"), Hash($"{keyPrefix}-l-create"), Day, () =>
             {
                 var instruction = LoadingInstruction.Create(Guid.NewGuid(), company, draft.Header.PartyId, draft.Header.CompanyAccountId, T0);
                 instruction.AddLine(instruction.Version, Guid.NewGuid(), new SourceOrderLineRef(draft.Id, orderLine.Id, draft.Revision),
-                    orderLine.Product.ProductId, KgUnit, null, Kg(6m), T0);
+                    orderLine.Product.ProductId, KgUnit, null, Kg(planned), T0, link);
                 return instruction;
             })).Instruction.Instruction;
             var lineId = Assert.Single(stored.Lines).Id;
@@ -477,7 +478,7 @@ public sealed class SalesDeliveryProgressSqlServerRelationalAcceptanceTests
             var issued = (await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-l-issue"), Hash($"{keyPrefix}-l-issue"),
                 LogisticsCommands.IssueV1, id, (instruction, now) => instruction.Issue(stored.Version, now), Issued))!.Instruction.Instruction;
             var loaded = (await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-l-load"), Hash($"{keyPrefix}-l-load"),
-                LogisticsCommands.RecordLoadV1, id, (instruction, now) => instruction.RecordLoad(issued.Version, Guid.NewGuid(), lineId, Kg(6m),
+                LogisticsCommands.RecordLoadV1, id, (instruction, now) => instruction.RecordLoad(issued.Version, Guid.NewGuid(), lineId, Kg(planned),
                     MeasurementKind.Measured, now), Loaded))!.Instruction.Instruction;
             var shippedInstruction = (await scope.Store.MutateInstructionAsync(LogisticsEnvelope($"{keyPrefix}-l-ship"), Hash($"{keyPrefix}-l-ship"),
                 LogisticsCommands.RecordShipmentV1, id, (instruction, now) => instruction.MarkShipped(loaded.Version, shipmentId, lineId, Kg(shipped), now),

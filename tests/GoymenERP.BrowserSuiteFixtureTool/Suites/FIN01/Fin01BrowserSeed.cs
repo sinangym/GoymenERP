@@ -282,7 +282,8 @@ public sealed class Fin01BrowserSeed : IBrowserSuiteFixture
 
         const int itemCount = 51;
         const string batchVersion = "SENTETIK-browser-suite:fin01/FI04-OPEN-ITEMS-0001";
-        var csv = new StringBuilder(FinanceOfficialInvoiceImportTemplateV1.Header).Append('\n');
+        // v3: only a file with invoice dates is admitted (YOL-D259).
+        var csv = new StringBuilder(FinanceOfficialSalesInvoiceImportTemplateV3.Header).Append('\n');
         var ids = new Guid[itemCount];
         for (var index = 1; index <= itemCount; index++)
         {
@@ -298,7 +299,14 @@ public sealed class Fin01BrowserSeed : IBrowserSuiteFixture
                 companyAccountId.ToString("D"),
                 currencyId.ToString("D"),
                 (1_000m + index / 100m).ToString("0.00", CultureInfo.InvariantCulture),
-                new DateOnly(2026, 11, 30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                new DateOnly(2026, 11, 30).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                $"SNT2026{index:D9}",
+                Guid.Parse($"b6800000-0000-4000-8000-{suffix}").ToString("D"),
+                (1_000m + index / 100m).ToString("0.00", CultureInfo.InvariantCulture),
+                "0",
+                "0",
+                new DateOnly(2026, 11, 1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                (1_000m + index / 100m).ToString("0.00", CultureInfo.InvariantCulture));
             csv.Append('\n');
         }
         var utf8Csv = Convert.ToBase64String(Encoding.UTF8.GetBytes(csv.ToString()));

@@ -18,6 +18,19 @@ public sealed class FinanceOfficialSalesInvoiceWorkInboxSourceV1Tests : FinanceW
 
     private protected override string ExpectedPermission => FinanceOfficialSalesInvoicePermissionNamesV1.Approve;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        // Withdrawn by its recorder: a decision with its own actor and time.
+        var row = Invoice(company, at, Maker, FinanceOfficialSalesInvoiceStatusV1.Withdrawn);
+        row.WithdrawnBy = Maker;
+        row.WithdrawnAtUtc = at.AddHours(2);
+        db.OfficialSalesInvoices.Add(row);
+        return (row.Id, WorkInboxDecisionsV1.Withdrawn, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceOfficialSalesInvoiceWorkInboxSourceV1(db, fence);
 

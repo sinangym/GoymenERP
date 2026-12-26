@@ -28,19 +28,24 @@ public sealed class SalesFinanceAdmissionContractTests
         var parameters = constructor.GetParameters();
 
         Assert.Equal(["CompanyId", "ActorId", "CorrelationId", "CausationId", "IdempotencyKey", "AdmissionId", "InvoiceId", "InvoiceVersion",
-            "PartyId", "CompanyAccountId", "CurrencyId", "ExchangeRate", "Instalments", "OfficialInvoiceNo", "Ettn", "EconomicDate"],
+            "PartyId", "CompanyAccountId", "CurrencyId", "ExchangeRate", "Instalments", "OfficialInvoiceNo", "Ettn", "EconomicDate",
+            "ClosesEarlierDocument", "DocumentDate"],
             parameters.Select(parameter => parameter.Name!));
-        Assert.All(parameters[^3..^1], parameter =>
+        Assert.All(parameters[^5..^3], parameter =>
         {
             Assert.Equal(typeof(string), parameter.ParameterType);
             Assert.True(parameter.HasDefaultValue);
             Assert.Null(parameter.DefaultValue);
         });
         // 30 Nov dated beneficiary positions: the economic date is appended last, optional and omitted from JSON when null.
-        Assert.Equal(typeof(DateOnly?), parameters[^1].ParameterType);
-        Assert.True(parameters[^1].HasDefaultValue);
-        Assert.Null(parameters[^1].DefaultValue);
-        Assert.All(parameters[..^3], parameter => Assert.False(parameter.HasDefaultValue));
+        Assert.Equal(typeof(DateOnly?), parameters[^3].ParameterType);
+        Assert.True(parameters[^3].HasDefaultValue);
+        Assert.Null(parameters[^3].DefaultValue);
+        // ALS-D99(3): appended after it, optional and false; it is never part of the serialized content.
+        Assert.Equal((typeof(bool), false), (parameters[^2].ParameterType, (bool)parameters[^2].DefaultValue!));
+        // The document date is appended last, optional and omitted from JSON when null.
+        Assert.Equal((typeof(DateOnly?), true), (parameters[^1].ParameterType, parameters[^1].HasDefaultValue));
+        Assert.All(parameters[..^5], parameter => Assert.False(parameter.HasDefaultValue));
     }
 
     [Fact]
@@ -55,5 +60,17 @@ public sealed class SalesFinanceAdmissionContractTests
         Assert.Equal(before, withNulls);
         Assert.NotEqual(before, withReference);
         Assert.Equal(before, withReference with { OfficialInvoiceNo = null, Ettn = null });
+    }
+
+    [Fact]
+    public void A_missing_document_date_leaves_the_serialized_offer_as_it_was_and_a_filled_one_is_carried()
+    {
+        var before = new SalesFinanceAdmissionRequestV1(Company, "synthetic-actor", "synthetic-correlation", null,
+            "sales-invoice:synthetic:4", Admission, Invoice, "4", Party, Account, Currency, null, Instalments);
+        var dated = before with { DocumentDate = new DateOnly(2027, 1, 3) };
+
+        Assert.DoesNotContain("DocumentDate", System.Text.Json.JsonSerializer.Serialize(before), StringComparison.Ordinal);
+        Assert.Contains("\"DocumentDate\":\"2027-01-03\"", System.Text.Json.JsonSerializer.Serialize(dated), StringComparison.Ordinal);
+        Assert.Equal(before, dated with { DocumentDate = null });
     }
 }

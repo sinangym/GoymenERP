@@ -464,6 +464,10 @@ public sealed partial class SalesDraftServiceTests
         public Func<SalesDispatchNotePageQueryV1, SalesDispatchNotePageAnswerV1> Answer { get; set; } =
             _ => new(SalesDispatchReadOutcomeV1.Found, Company, [], null);
         public List<SalesDispatchNotePageQueryV1> Asked { get; } = [];
+        public Dictionary<Guid, IReadOnlyList<Guid>> OrdersOf { get; } = [];
+
+        public Task<IReadOnlyList<Guid>?> FindDispatchNoteOrdersAsync(Guid dispatchNoteId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(OrdersOf.GetValueOrDefault(dispatchNoteId));
 
         public Task<SalesDispatchNotePageAnswerV1> ListSalesDispatchNotesAsync(SalesDispatchNotePageQueryV1 query,
             CancellationToken cancellationToken = default)

@@ -13,13 +13,15 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 /// <para>
 /// Maker ≠ checker as the owner enforces it (ROL-D14, locked): the approve command refuses the draft's preparer
 /// (<c>accounting_normal_journal_draft_self_approval</c>; a draft whose source is a credit movement proposal keeps its Q9
-/// code <c>accounting_credit_journal_self_approval</c>), so the preparer is always the maker and no one else is excluded
-/// (YOL-D23). The approve command accepts only a company-wide grant (D11: no scoped approver).
+/// code <c>accounting_credit_journal_self_approval</c>), so the preparer is always the maker (YOL-D23). FNS-D248: on the
+/// virman journal the cash transfer's Finance recorder is refused too (coded 422 <c>excluded_actor:recorder</c>) and is the
+/// item's one excluded decider. The approve command accepts only a company-wide grant (D11: no scoped approver).
 /// </para>
 /// </summary>
 internal sealed partial class AccountingNormalJournalDraftWorkInboxSourceV1(
     AccountingDbContext dbContext,
-    AccountingWorkInboxFence fence, INormalJournalDraftDecisionReadV1? owner = null) : IWorkInboxSourceV1
+    AccountingWorkInboxFence fence, INormalJournalDraftDecisionReadV1? owner = null,
+    FinanceCashTransferRecorderReadV1? cashTransferRecorders = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.normal-journal-draft.v1";
@@ -42,29 +44,47 @@ internal sealed partial class AccountingNormalJournalDraftWorkInboxSourceV1(
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            async token =>
-            {
-                var company = context.CompanyId;
-                var drafts = await dbContext.NormalJournalDrafts.AsNoTracking()
-                    .Where(row => row.CompanyId == company && row.Status == (int)NormalJournalDraftStatusV1.Draft)
-                    .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
-                    .Take(maxCount + 1)
-                    .ToListAsync(token);
-                var sourceIds = drafts.Take(maxCount).Select(row => row.SourceId).Distinct().ToArray();
-                var creditSources = await dbContext.CreditMovementProposals.AsNoTracking()
-                    .Where(row => row.CompanyId == company && sourceIds.Contains(row.Id))
-                    .Select(row => row.Id)
-                    .ToListAsync(token);
-                return (drafts, credit: creditSources.ToHashSet());
-            },
-            snapshot => AccountingWorkInboxFence.Page(snapshot.drafts, maxCount,
-                row => Item(row, snapshot.credit.Contains(row.SourceId))),
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
+            snapshot => BuildPendingPage(snapshot, maxCount),
             cancellationToken);
 
-    private static WorkInboxItemV1? Item(NormalJournalDraftRow row, bool creditSource)
+    /// <summary>
+    /// The one pending read of the screen list and the follow-up list: the company's Draft records (oldest first, at most
+    /// <paramref name="maxCount"/> + 1) and which of the page's sources are credit movement proposals.
+    /// </summary>
+    private async Task<PendingDrafts> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
+    {
+        var drafts = await dbContext.NormalJournalDrafts.AsNoTracking()
+            .Where(row => row.CompanyId == company && row.Status == (int)NormalJournalDraftStatusV1.Draft)
+            .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
+            .Take(maxCount + 1)
+            .ToListAsync(token);
+        var sourceIds = drafts.Take(maxCount).Select(row => row.SourceId).Distinct().ToArray();
+        var creditSources = await dbContext.CreditMovementProposals.AsNoTracking()
+            .Where(row => row.CompanyId == company && sourceIds.Contains(row.Id))
+            .Select(row => row.Id)
+            .ToListAsync(token);
+        // FNS-D248: the virman drafts' Finance recorders (excluded deciders, so the reminders skip them).
+        var recorders = await AccountingStore.CashTransferRecordersAsync(dbContext, company, drafts.Take(maxCount), token,
+            cashTransferRecorders);
+        return new PendingDrafts(drafts, creditSources.ToHashSet(), recorders);
+    }
+
+    /// <summary>The one item builder of the screen list and the follow-up list.</summary>
+    private static (IReadOnlyList<WorkInboxItemV1>? Items, bool HasMore) BuildPendingPage(PendingDrafts snapshot, int maxCount) =>
+        // inceleme: a virman whose recorder source cannot be read stays listed (no recorder to exclude); its decision read
+        // is unavailable, so the decision answers 503, and the other rows are unaffected.
+        AccountingWorkInboxFence.Page(snapshot.Drafts, maxCount, row => Item(row, snapshot.Credit.Contains(row.SourceId),
+            snapshot.Recorders.GetValueOrDefault(row.Id, AccountingStore.CashTransferRecorderV1.None).RecordedBy));
+
+    private sealed record PendingDrafts(IReadOnlyList<NormalJournalDraftRow> Drafts, IReadOnlySet<Guid> Credit,
+        IReadOnlyDictionary<Guid, AccountingStore.CashTransferRecorderV1> Recorders);
+
+    private static WorkInboxItemV1? Item(NormalJournalDraftRow row, bool creditSource, Guid? transferRecordedBy)
     {
         if (row.Id == Guid.Empty || row.PreparedByUserId == Guid.Empty || row.SourceId == Guid.Empty
-            || row.CurrencyId == Guid.Empty || row.ApprovedByUserId is not null || row.PostedJournalId is not null)
+            || row.CurrencyId == Guid.Empty || row.ApprovedByUserId is not null || row.PostedJournalId is not null
+            || transferRecordedBy == Guid.Empty)
         {
             return null;
         }
@@ -82,8 +102,12 @@ internal sealed partial class AccountingNormalJournalDraftWorkInboxSourceV1(
             rules.Add(new(CreditMakerCheckerRule, null, null, null, null));
         }
 
+        // FNS-D248: the virman's Finance recorder, when another person than the preparer, may not approve it either.
+        IReadOnlyList<string>? excluded = transferRecordedBy is { } recorder && recorder != row.PreparedByUserId
+            ? [AccountingWorkInboxFence.Actor(recorder)]
+            : null;
         return new WorkInboxItemV1(ModuleName, KindName, row.Id, AccountingWorkInboxFence.ShortReference(row.Id),
             row.PreparedAtUtc.ToUniversalTime(), AccountingWorkInboxFence.Link(ScreenPath, row.Id),
-            AccountingWorkInboxFence.Actor(row.PreparedByUserId), rules, references);
+            AccountingWorkInboxFence.Actor(row.PreparedByUserId), rules, references, excluded);
     }
 }

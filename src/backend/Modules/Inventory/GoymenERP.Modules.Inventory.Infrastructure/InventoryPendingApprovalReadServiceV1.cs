@@ -358,9 +358,7 @@ public sealed class InventoryPendingApprovalReadServiceV1(
         && !string.IsNullOrWhiteSpace(item.OwnerKind)
         && !string.IsNullOrWhiteSpace(item.CustodianKind)
         && !string.IsNullOrWhiteSpace(item.Block)
-        && !string.IsNullOrWhiteSpace(item.BookKg)
-        && !string.IsNullOrWhiteSpace(item.ScrapKg)
-        && !string.IsNullOrWhiteSpace(item.RemainingKg)
+        && InventoryPendingApprovalReadContractV1.HasOneScrapQuantity(item)
         && !string.IsNullOrWhiteSpace(item.Reason)
         && !string.IsNullOrWhiteSpace(item.SubmittedBy)
         && item.SubmittedAtUtc.Offset == TimeSpan.Zero

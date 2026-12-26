@@ -19,13 +19,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { fetchApprovalDetail, fetchApprovalPage } from './approvalInboxApi'
+import { mergeUnreadable } from './approvalInboxContract'
 import type {
   ApprovalItem,
   FinanceApprovalItem,
   InventoryApprovalItem,
   InventoryStockCountApprovalItem,
   InventoryStockScrapApprovalItem,
+  StockScrapQuantity,
   SalesApprovalItem,
+  ApprovalKind,
+  UnreadableApprovalItem,
 } from './approvalInboxContract'
 import {
   APPROVAL_KIND_TEXT,
@@ -47,6 +51,8 @@ import { contextKey, contextKeyString, hasCapability, type ShellState } from '..
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import styles from './Work.module.css'
+import { GM_JOURNAL_COLUMNS, GeneralManagerJournalDetail, GeneralManagerJournalRows } from './GeneralManagerJournalRows'
+import { isGmJournalKind, type GmJournalApprovalItem } from './gmJournalDecisionContract'
 
 function useBoundCompany() {
   const shell = useShellState()
@@ -171,6 +177,7 @@ function SourceInbox({ source, filtered, generation, closed, onClosed, onRestart
     },
   })
   const [more, setMore] = useState<readonly ApprovalItem[]>([])
+  const [moreUnreadable, setMoreUnreadable] = useState<readonly UnreadableApprovalItem[]>([])
   const [cursor, setCursor] = useState<string | null | undefined>(undefined)
   const [continuation, setContinuation] = useState<'idle' | 'loading' | RemoteViewState<unknown>>('idle')
   const loadingRef = useRef(false)
@@ -200,6 +207,7 @@ function SourceInbox({ source, filtered, generation, closed, onClosed, onRestart
         const seen = new Set([...(firstPage?.items ?? []), ...rows].map((row) => row.approvalId))
         return [...rows, ...outcome.data.items.filter((row) => !seen.has(row.approvalId))]
       })
+      setMoreUnreadable((rows) => mergeUnreadable([...(firstPage?.unreadable ?? []), ...rows], outcome.data.unreadable).slice(firstPage?.unreadable.length ?? 0))
       setCursor(outcome.data.nextCursor)
       setContinuation('idle')
       return
@@ -219,6 +227,7 @@ function SourceInbox({ source, filtered, generation, closed, onClosed, onRestart
     attemptRef.current += 1
     loadingRef.current = false
     setMore([])
+    setMoreUnreadable([])
     setCursor(undefined)
     setContinuation('idle')
     onRestart()
@@ -243,16 +252,18 @@ function SourceInbox({ source, filtered, generation, closed, onClosed, onRestart
   }
 
   const rows = [...firstPage.items, ...more]
+  const unreadable = [...firstPage.unreadable, ...moreUnreadable]
   return <>
-    {rows.length === 0
+    {rows.length === 0 && unreadable.length === 0
       ? <StateBlock state={{ kind: filtered ? 'empty-filtered' : 'empty-no-data' }} subject={source.subject} />
       : <div className={`${styles.tableWrap} ${styles.inboxTableWrap}`} tabIndex={0} role="region" aria-label={source.caption}>
         <table className={`${styles.table} ${styles.inboxTable}`} data-testid="work-approvals-table" data-kind={source.kind}>
           <caption className={styles.caption}>{source.caption}</caption>
           <SourceRows rows={rows} source={source} />
+          <UnreadableRows rows={unreadable} kind={source.kind} />
         </table>
       </div>}
-    {rows.length === 0 ? null : <div className={styles.continuation}>
+    {rows.length === 0 && unreadable.length === 0 ? null : <div className={styles.continuation}>
       {typeof continuation === 'object'
         ? <div role="alert">
           <p>{T.nextPageFailed}</p>
@@ -279,7 +290,32 @@ function SourceRows({ rows, source }: { readonly rows: readonly ApprovalItem[]; 
       return <StockCountRows rows={rows.filter((row): row is InventoryStockCountApprovalItem => row.kind === source.kind)} source={source} />
     case 'inventory.stock-scrap.v1':
       return <StockScrapRows rows={rows.filter((row): row is InventoryStockScrapApprovalItem => row.kind === source.kind)} source={source} />
+    case 'accounting.journal-reversal-general-manager.v1':
+    case 'accounting.normal-journal-draft-general-manager.v1':
+      return <GeneralManagerJournalRows rows={rows.filter((row): row is GmJournalApprovalItem => row.kind === source.kind)} source={source} />
   }
+}
+
+/** Each kind's own column count, so an unreadable item spans its table's whole row. */
+const COLUMNS: { readonly [K in ApprovalKind]: number } = {
+  'finance.official-invoice-import.v1': 5,
+  'sales.order-draft.v1': 6,
+  'inventory.stock-count.v1': 8,
+  'inventory.stock-scrap.v1': 8,
+  'accounting.journal-reversal-general-manager.v1': GM_JOURNAL_COLUMNS,
+  'accounting.normal-journal-draft-general-manager.v1': GM_JOURNAL_COLUMNS,
+}
+
+/**
+ * The page's items this screen could not read: named as such, with no fact, no link and no decision, after the readable
+ * rows. The readable rows stay usable; a broken page (envelope, company, repeated id) still closes the whole list.
+ */
+function UnreadableRows({ rows, kind }: { readonly rows: readonly UnreadableApprovalItem[]; readonly kind: ApprovalKind }) {
+  if (rows.length === 0) return null
+  return <tbody data-testid="work-approvals-unreadable">{rows.map((row, index) =>
+    <tr key={row.approvalId ?? `unreadable-${index}-${row.position}`} data-unreadable="true">
+      <td colSpan={COLUMNS[kind]} className={styles.muted}>{T.unreadableRow}</td>
+    </tr>)}</tbody>
 }
 
 function RecordLinks({ source, item }: { readonly source: ApprovalSource; readonly item: ApprovalItem }) {
@@ -359,13 +395,19 @@ function StockCountRows({ rows, source }: { readonly rows: readonly InventorySto
   </>
 }
 
+/** One scrap quantity in Turkish digits with its own unit: "6 kg", or the server's unit code ("4 adet", "3,25 m"). */
+function scrapQuantityText(quantity: StockScrapQuantity, which: 'book' | 'scrap' | 'remaining'): string {
+  const value = formatKg(quantity[which])
+  return `${value} ${quantity.measure === 'kg' ? T.unitKg : quantity.unitCode}`
+}
+
 function StockScrapRows({ rows, source }: { readonly rows: readonly InventoryStockScrapApprovalItem[]; readonly source: ApprovalSource }) {
   return <>
     <thead><tr>
       <th scope="col">{T.labelCode}</th>
-      <th scope="col" className={styles.numeric}>{T.bookKg}</th>
-      <th scope="col" className={styles.numeric}>{T.scrapKg}</th>
-      <th scope="col" className={styles.numeric}>{T.remainingKg}</th>
+      <th scope="col" className={styles.numeric}>{T.scrapBook}</th>
+      <th scope="col" className={styles.numeric}>{T.scrapQuantity}</th>
+      <th scope="col" className={styles.numeric}>{T.scrapRemaining}</th>
       <th scope="col">{T.reason}</th>
       <th scope="col">{T.submittedBy}</th>
       <th scope="col">{T.submittedAt}</th>
@@ -373,9 +415,9 @@ function StockScrapRows({ rows, source }: { readonly rows: readonly InventorySto
     </tr></thead>
     <tbody>{rows.map((row) => <tr key={row.approvalId} data-approval-id={row.approvalId} data-label-id={row.labelId}>
       <td className={styles.code} data-label={T.labelCode}>{row.labelCode}</td>
-      <td className={styles.numeric} data-label={T.bookKg}>{formatKg(row.bookKg)}</td>
-      <td className={styles.numeric} data-label={T.scrapKg}>{formatKg(row.scrapKg)}</td>
-      <td className={styles.numeric} data-label={T.remainingKg}>{formatKg(row.remainingKg)}</td>
+      <td className={styles.numeric} data-label={T.scrapBook}>{scrapQuantityText(row.quantity, 'book')}</td>
+      <td className={styles.numeric} data-label={T.scrapQuantity}>{scrapQuantityText(row.quantity, 'scrap')}</td>
+      <td className={styles.numeric} data-label={T.scrapRemaining}>{scrapQuantityText(row.quantity, 'remaining')}</td>
       <td data-label={T.reason}>{row.reason}</td>
       <td data-label={T.submittedBy}>{row.submittedBy}</td>
       <td data-label={T.submittedAt}>{formatInstant(row.submittedAtUtc)}</td>
@@ -389,15 +431,16 @@ function InventoryFacts({ item, companyId }: { readonly item: InventoryApprovalI
   return <>
     <div><dt>{T.labelCode}</dt><dd data-label-id={item.labelId}>{item.labelCode}</dd></div>
     <div><dt>{T.status}</dt><dd>{T.statusPending}</dd></div>
-    <div><dt>{T.bookKg}</dt><dd>{formatKg(item.bookKg)}</dd></div>
     {item.kind === 'inventory.stock-count.v1'
       ? <>
+        <div><dt>{T.bookKg}</dt><dd>{formatKg(item.bookKg)}</dd></div>
         <div><dt>{T.countedKg}</dt><dd>{formatKg(item.countedKg)}</dd></div>
         <div><dt>{T.differenceKg}</dt><dd>{formatSignedKg(item.differenceKg)}</dd></div>
       </>
       : <>
-        <div><dt>{T.scrapKg}</dt><dd>{formatKg(item.scrapKg)}</dd></div>
-        <div><dt>{T.remainingKg}</dt><dd>{formatKg(item.remainingKg)}</dd></div>
+        <div><dt>{T.scrapBook}</dt><dd>{scrapQuantityText(item.quantity, 'book')}</dd></div>
+        <div><dt>{T.scrapQuantity}</dt><dd>{scrapQuantityText(item.quantity, 'scrap')}</dd></div>
+        <div><dt>{T.scrapRemaining}</dt><dd>{scrapQuantityText(item.quantity, 'remaining')}</dd></div>
       </>}
     <div><dt>{T.reason}</dt><dd>{item.reason}</dd></div>
     <div><dt>{T.block}</dt><dd>{item.block === 'Blocked' ? T.blockBlocked : T.blockFree}</dd></div>
@@ -417,6 +460,9 @@ export function ApprovalInboxDetailPage() {
   if (source === null || !hasCapability(shell, source.capability) || (approvalId ?? '').length === 0) {
     return <StateBlock state={{ kind: 'not-found' }} subject="sayfa" />
   }
+  // WRK-03: a General Manager journal record is read through its preview and decided there, as on its row.
+  if (isGmJournalKind(source.kind)) return <GeneralManagerJournalDetail key={`${namespace ?? 'no-context'}:${source.kind}:${approvalId ?? ''}`}
+    source={source} approvalId={approvalId ?? ''} backLink={<Link className={styles.backLink} to={sourceListPath(source)}>← {T.backToList}</Link>} />
   return <ApprovalDetail key={`${namespace ?? 'no-context'}:${source.kind}:${approvalId ?? ''}`}
     source={source} approvalId={approvalId ?? ''} />
 }

@@ -68,6 +68,12 @@ internal sealed class FinanceCreditLimitOpeningBatchLineRow : IFinanceTenantRow
     public Guid LimitId { get; set; }
 
     /// <summary>
+    /// Peşin müşteri kuralı (22 Aralık 2026): the account's working terms revision at submission ("0" before any record).
+    /// The approval re-checks it: a working terms change in between makes the line stale.
+    /// </summary>
+    public long WorkingTermsBaseRevision { get; set; }
+
+    /// <summary>
     /// Set when the batch is rejected, or when an approver excludes the pending line from an approved batch with a reason
     /// (YOL-D55): the line no longer holds its account, so a corrected file can carry it again, and an approved batch never
     /// records it.

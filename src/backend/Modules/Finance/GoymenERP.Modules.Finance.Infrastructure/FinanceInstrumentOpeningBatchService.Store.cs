@@ -1,3 +1,4 @@
+using System.Data;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -28,7 +29,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
     private const string BatchEntityType = "Finance.InstrumentOpeningBatch";
     private const string CustomerInstrumentEntityType = "Finance.CustomerInstrument";
     private const string GivenInstrumentEntityType = "Finance.GivenInstrument";
-    private const int BatchSubmitted = 1, BatchApproved = 2, BatchRejected = 3;
+    private const int BatchSubmitted = 1, BatchApproved = 2, BatchRejected = 3, BatchAwaitingPeriod = 4;
     private const int CustomerReversed = (int)CustomerInstrumentStatus.OpeningReversed;
     private const int GivenReversed = (int)GivenInstrumentStatus.OpeningReversed;
 
@@ -82,7 +83,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
 
     private async Task<StoredAnswer> StoreDecisionAsync(Scope scope, FinanceContext context, CommandMetadata metadata,
         string keyHash, string payloadHash, Guid batchId, DecideFinanceInstrumentOpeningBatchV1 request, string? reason,
-        CancellationToken cancellationToken)
+        bool awaitingPeriod, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
@@ -91,7 +92,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                 ?? throw new FinanceInstrumentOpeningBatchException(404, FinanceInstrumentOpeningBatchCodesV1.NotFound);
             // An approved batch whose application stopped is continued by an approve decision at its approved version.
             var continues = row.Status == BatchApproved && request.Approve;
-            if (row.Status != BatchSubmitted && !continues)
+            if (row.Status != BatchSubmitted && row.Status != BatchAwaitingPeriod && !continues)
                 throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.AlreadyDecided);
             if (row.Version != request.ExpectedVersion)
                 throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.VersionConflict);
@@ -100,14 +101,40 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             // YOL-D51: the preparer never decides their own file (the schema enforces it too).
             if (string.Equals(row.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
                 throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.SelfDecision);
+            if (request.Approve && awaitingPeriod && row.Status == BatchAwaitingPeriod)
+                throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.PeriodDecisionPending);
             var lines = await LinesAsync(batchId, cancellationToken);
             var progress = await ProgressAsync(row, cancellationToken);
             var before = View(row, lines, progress);
-            if (continues)
+            if (request.Approve && awaitingPeriod)
             {
+                // YOL-D264 item 4: nothing is recorded and no journal is suggested; the lines keep their serials and wait.
+                var waitingVersion = row.Version;
+                row.Status = BatchAwaitingPeriod;
+                row.DecidedBy = scope.ActorId;
+                row.DecidedAtUtc = timeProvider.GetUtcNow();
+                row.DecisionReason = reason;
+                row.Version = checked(row.Version + 1);
+                var waiting = View(row, lines, new Progress(0, 0, 0));
+                AddCommand(scope, context, DecideCommand, keyHash, payloadHash, row.Id, waiting);
+                AuditBatch(scope, context, metadata, row.Id, "finance.instrument-opening-batch.awaiting-period-decision.v1", "Approve",
+                    waitingVersion, row.Version, Serialize(before), waiting,
+                    reason ?? throw new FinanceInstrumentOpeningBatchException(400, FinanceInstrumentOpeningBatchCodesV1.LateReasonRequired));
+                before = waiting;
+            }
+            else if (continues)
+            {
+                // ASSUMPTION-GECDEVIR-6: a late batch without a reason gets it here, once; its lines are then recorded.
+                if (row.DecisionReason is null && reason is not null)
+                {
+                    row.DecisionReason = reason;
+                    row.Version = checked(row.Version + 1);
+                    before = View(row, lines, progress);
+                }
+
                 AddCommand(scope, context, DecideCommand, keyHash, payloadHash, row.Id, before);
                 AuditBatch(scope, context, metadata, row.Id, "finance.instrument-opening-batch.apply-continued.v1", "Approve",
-                    row.Version, row.Version, Serialize(before), before,
+                    request.ExpectedVersion, row.Version, Serialize(before), before,
                     $"Çek/senet açılış dosyasının uygulaması sürdürüldü ({progress.Applied}/{row.LineCount - progress.Excluded} kayıtlı)");
             }
             else
@@ -157,12 +184,16 @@ public sealed partial class FinanceInstrumentOpeningBatchService
 
     private async Task<StoredAnswer> StoreExclusionAsync(Scope scope, FinanceContext context, CommandMetadata metadata,
         string keyHash, string payloadHash, Guid batchId, long expectedVersion, string contentSha256, int[] ordered,
-        string reason, IReadOnlySet<int> blocked, CancellationToken cancellationToken)
+        string reason, IReadOnlySet<int> blocked, IReadOnlySet<Guid> approvedDays, CancellationToken cancellationToken)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             var row = await LockApprovedAsync(scope, batchId, expectedVersion, contentSha256, cancellationToken);
+            // A late day approved since the lines were judged: they are read again, not taken out.
+            if (!(await FinanceOpeningLedgerDay.ApprovedDecisionsAsync(dbContext, FinanceOpeningLateLedgerDecisionRow.InstrumentBatch, batchId,
+                    ordered, cancellationToken)).IsSubsetOf(approvedDays))
+                throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.VersionConflict);
             var progress = await ProgressAsync(row, cancellationToken);
             var lines = await LinesAsync(batchId, cancellationToken);
             if (progress.Applied + progress.Excluded + progress.Reversed >= row.LineCount)
@@ -176,7 +207,15 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                 throw new FinanceInstrumentOpeningBatchException(422, FinanceInstrumentOpeningBatchCodesV1.LinesInvalid,
                     [.. invalid.Select(item => new FinanceInstrumentOpeningIssueV1(item.number, "lineNumbers", item.code!))]);
             var before = Serialize(View(row, lines, progress) with { Version = expectedVersion });
-            foreach (var number in ordered) pending[number].Released = true;
+            var excludedAt = timeProvider.GetUtcNow();
+            foreach (var line in ordered.Select(number => pending[number]))
+            {
+                line.Released = true;
+                line.ExcludedReason = reason;
+                line.ExcludedBy = scope.ActorId;
+                line.ExcludedAtUtc = excludedAt;
+            }
+
             var view = View(row, lines, progress with { Excluded = progress.Excluded + ordered.Length });
             AddCommand(scope, context, ExcludeCommand, keyHash, payloadHash, row.Id, view);
             var text = $"Çek/senet açılış dosyasından {ordered.Length} satır çıkarıldı ({string.Join(", ", ordered)}): {reason}";
@@ -217,7 +256,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
         string keyHash, string payloadHash, Guid batchId, long expectedVersion, string contentSha256, int[] ordered, string reason,
         CancellationToken cancellationToken)
     {
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         try
         {
             var row = await LockApprovedAsync(scope, batchId, expectedVersion, contentSha256, cancellationToken);
@@ -240,8 +279,24 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                 if (code is not null) invalid.Add(new FinanceInstrumentOpeningIssueV1(number, "lineNumbers", code));
             }
 
+            // FNS-D310: an instrument recorded on an approved late day is reversed on that day, so its month must still be open.
+            // One recorded on the cut-off day is judged by the opening cut-off guard, as before.
+            foreach (var late in ordered.Where(number => lines.ContainsKey(number) && OpeningDayOf(lines[number]) != lines[number].AsOfDate)
+                         .GroupBy(number => OpeningDayOf(lines[number])).ToArray())
+                switch (await FinanceOpeningLedgerDay.PeriodAsync(recordPeriods, context, late.Key, cancellationToken))
+                {
+                    case RecordPeriodOutcome.Open: break;
+                    case RecordPeriodOutcome.NotOpen:
+                        invalid.AddRange(late.Select(number => new FinanceInstrumentOpeningIssueV1(number, "lineNumbers",
+                            FinanceOpeningLedgerDayCodesV1.PeriodNotOpen)));
+                        break;
+                    default:
+                        throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable);
+                }
+
             if (invalid.Count > 0)
-                throw new FinanceInstrumentOpeningBatchException(422, FinanceInstrumentOpeningBatchCodesV1.LinesInvalid, invalid);
+                throw new FinanceInstrumentOpeningBatchException(422, FinanceInstrumentOpeningBatchCodesV1.LinesInvalid,
+                    [.. invalid.OrderBy(issue => issue.LineNumber)]);
             var progress = await ProgressAsync(row, cancellationToken);
             var allLines = await LinesAsync(batchId, cancellationToken);
             var before = Serialize(View(row, allLines, progress) with { Version = expectedVersion });
@@ -262,7 +317,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                     dbContext.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
                     {
                         Id = Derive(customer.Id, "reversal-movement", 2), CompanyId = scope.CompanyId, InstrumentId = customer.Id,
-                        Version = 2, FromStatus = from, ToStatus = CustomerReversed, OccurredOn = line.AsOfDate,
+                        Version = 2, FromStatus = from, ToStatus = CustomerReversed, OccurredOn = OpeningDayOf(line),
                         TreasuryAccountId = customer.TreasuryAccountId, Note = note, RecordedBy = scope.ActorId, RecordedAtUtc = now,
                         CorrelationId = context.CorrelationId.Trim(),
                     });
@@ -283,7 +338,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                         Id = Derive(own.Id, "reversal-movement", 2), CompanyId = scope.CompanyId, InstrumentId = own.Id, Version = 2,
                         FromStatus = (int)GivenInstrumentStatus.Issued, ToStatus = GivenReversed, PartyId = own.PartyId,
                         CompanyAccountId = own.CompanyAccountId, BankAccountId = own.BankAccountId, CurrencyId = own.CurrencyId,
-                        AmountText = own.AmountText, OccurredOn = line.AsOfDate, Note = note, RecordedBy = scope.ActorId,
+                        AmountText = own.AmountText, OccurredOn = OpeningDayOf(line), Note = note, RecordedBy = scope.ActorId,
                         RecordedAtUtc = now, CorrelationId = context.CorrelationId.Trim(),
                     });
                     Audit(scope, context, metadata, GivenInstrumentEntityType, own.Id, "finance.given-instrument.opening-reversed.v1",
@@ -291,6 +346,10 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                         Truncate($"Açılış verilen çeki/senedi ters kaydedildi (satır {number}): {reason}", ReasonMaximumLength));
                 }
             }
+
+            DateOnly OpeningDayOf(FinanceInstrumentOpeningBatchLineRow line) =>
+                customers.TryGetValue(line.InstrumentId, out var received) ? received.OpeningOn ?? line.AsOfDate
+                : given.TryGetValue(line.InstrumentId, out var issued) ? issued.OpeningOn ?? line.AsOfDate : line.AsOfDate;
 
             var view = View(row, allLines, progress with
             {
@@ -357,7 +416,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService
         for (var round = 1; ; round++)
         {
             dbContext.ChangeTracker.Clear();
-            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            // SERIALIZABLE: Accounting's period answer is held until this line commits (FNS-D310).
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             try
             {
                 var batch = await dbContext.InstrumentOpeningBatches.SingleOrDefaultAsync(row => row.Id == batchId, cancellationToken);
@@ -370,10 +430,36 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                     return null;
                 }
 
+                // FNS-D310: the opening day of the instrument: the cut-off day, or its batch's approved late day.
+                var day = await FinanceOpeningLedgerDay.ForLineAsync(dbContext, context, FinanceOpeningLateLedgerDecisionRow.InstrumentBatch,
+                    batchId, batch.ContentSha256, lineNumber, line.CurrencyId, openingCutoff, openingRelease, recordPeriods, timeProvider, cancellationToken);
+                if (day.Waiting is { } waiting)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return waiting;
+                }
+
+                if (day is not { LedgerOn: { } ledgerOn, CutoffOn: { } cutoffOn })
+                    throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable);
+                if (line.AsOfDate != cutoffOn)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return FinanceInstrumentOpeningBatchCodesV1.AsOfDateNotCutoff;
+                }
+
+                if (day.Decision is { } late)
+                {
+                    // kural: the line keeps who let it in, when and why; written once, with the record itself.
+                    dbContext.Attach(line);
+                    line.LateAcceptedBy = late.DecidedBy;
+                    line.LateAcceptedAtUtc = late.DecidedAtUtc;
+                    line.LateAcceptanceReason = late.DecisionReason ?? late.Reason;
+                }
+
                 var now = timeProvider.GetUtcNow();
                 var approval = ApprovalJson(batch, lineNumber, line);
-                if (line.Direction == ReceivedDirection) AddCustomerInstrument(scope, context, metadata, batch, line, approval, now);
-                else AddGivenInstrument(scope, context, metadata, batch, line, approval, now);
+                if (line.Direction == ReceivedDirection) AddCustomerInstrument(scope, context, metadata, batch, line, ledgerOn, approval, now);
+                else AddGivenInstrument(scope, context, metadata, batch, line, ledgerOn, approval, now);
                 dbContext.Entry(batch).Property(row => row.Version).IsModified = true;
                 await dbContext.SaveChangesAsync(cancellationToken);
                 await RequireStillAsync(scope, cancellationToken);
@@ -394,6 +480,12 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                 if (round < LineAttempts) continue;
                 return FinanceInstrumentOpeningBatchCodesV1.VersionConflict;
             }
+            catch (Exception exception) when (round < LineAttempts && FinanceOpeningLedgerDay.IsDeadlock(exception))
+            {
+                // SQL Server already rolled the victim back: nothing of this line was written, so it is read again.
+                await FinanceOpeningLedgerDay.RollbackVictimAsync(transaction);
+                dbContext.ChangeTracker.Clear();
+            }
             catch
             {
                 await transaction.RollbackAsync(CancellationToken.None);
@@ -409,7 +501,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService
     /// in Mikro, so neither balance moves now; its later dishonour is the party step that re-opens both.
     /// </summary>
     private void AddCustomerInstrument(Scope scope, FinanceContext context, CommandMetadata metadata,
-        FinanceInstrumentOpeningBatchRow batch, FinanceInstrumentOpeningBatchLineRow line, string approval, DateTimeOffset now)
+        FinanceInstrumentOpeningBatchRow batch, FinanceInstrumentOpeningBatchLineRow line, DateOnly openingOn,
+        string approval, DateTimeOffset now)
     {
         var status = (int)FinanceInstrumentOpeningBatchFormatV1.ReceivedStatusOf(line.StatusText);
         var atBank = status == (int)CustomerInstrumentStatus.AtBankForCollection;
@@ -421,17 +514,17 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             Drawer = line.Drawer!, BankName = line.BankName, BranchName = line.BranchName, DueOn = line.DueOn,
             ReceivedOn = line.IssuedOrReceivedOn, CurrencyId = line.CurrencyId, AmountText = line.AmountText,
             ProfileId = line.ProfileId, ProfileVersion = line.ProfileVersion,
-            TreasuryAccountId = atBank ? line.BankAccountId : null, StatusChangedOn = line.AsOfDate,
+            TreasuryAccountId = atBank ? line.BankAccountId : null, StatusChangedOn = openingOn,
             EndorseePartyId = endorsed ? line.EndorseePartyId : null,
             EndorseeCompanyAccountId = endorsed ? line.EndorseeCompanyAccountId : null,
-            OpeningOn = line.AsOfDate, OpeningStatus = status,
+            OpeningOn = openingOn, OpeningStatus = status,
             ReceivedBy = scope.ActorId, ReceivedAtUtc = now, UpdatedBy = scope.ActorId, UpdatedAtUtc = now,
         };
         dbContext.CustomerInstruments.Add(row);
         dbContext.CustomerInstrumentMovements.Add(new CustomerInstrumentMovementRow
         {
             Id = Derive(row.Id, "opening-movement", 1), CompanyId = scope.CompanyId, InstrumentId = row.Id, Version = 1,
-            FromStatus = null, ToStatus = status, OccurredOn = line.AsOfDate, TreasuryAccountId = row.TreasuryAccountId,
+            FromStatus = null, ToStatus = status, OccurredOn = openingOn, TreasuryAccountId = row.TreasuryAccountId,
             Note = Truncate($"Açılış ({batch.FileName}, satır {line.LineNumber})", CustomerInstrumentRules.NoteMaximumLength),
             RecordedBy = scope.ActorId, RecordedAtUtc = now, CorrelationId = context.CorrelationId.Trim(),
         });
@@ -446,7 +539,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService
     /// is a bank outflow only.
     /// </summary>
     private void AddGivenInstrument(Scope scope, FinanceContext context, CommandMetadata metadata,
-        FinanceInstrumentOpeningBatchRow batch, FinanceInstrumentOpeningBatchLineRow line, string approval, DateTimeOffset now)
+        FinanceInstrumentOpeningBatchRow batch, FinanceInstrumentOpeningBatchLineRow line, DateOnly openingOn,
+        string approval, DateTimeOffset now)
     {
         var row = new GivenInstrumentRow
         {
@@ -454,8 +548,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             Status = (int)GivenInstrumentStatus.Issued, PartyId = line.PartyId, CompanyAccountId = line.CompanyAccountId,
             BankAccountId = line.BankAccountId!.Value, SerialNumber = line.SerialNumber, DueOn = line.DueOn,
             IssuedOn = line.IssuedOrReceivedOn, CurrencyId = line.CurrencyId, AmountText = line.AmountText,
-            ProfileId = line.ProfileId, ProfileVersion = line.ProfileVersion, StatusChangedOn = line.AsOfDate,
-            OpeningOn = line.AsOfDate, IssuedBy = scope.ActorId, IssuedAtUtc = now, UpdatedBy = scope.ActorId, UpdatedAtUtc = now,
+            ProfileId = line.ProfileId, ProfileVersion = line.ProfileVersion, StatusChangedOn = openingOn,
+            OpeningOn = openingOn, IssuedBy = scope.ActorId, IssuedAtUtc = now, UpdatedBy = scope.ActorId, UpdatedAtUtc = now,
         };
         dbContext.GivenInstruments.Add(row);
         dbContext.GivenInstrumentMovements.Add(new GivenInstrumentMovementRow
@@ -463,7 +557,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             Id = Derive(row.Id, "opening-movement", 1), CompanyId = scope.CompanyId, InstrumentId = row.Id, Version = 1,
             FromStatus = null, ToStatus = (int)GivenInstrumentStatus.Issued, PartyId = row.PartyId,
             CompanyAccountId = row.CompanyAccountId, BankAccountId = row.BankAccountId, CurrencyId = row.CurrencyId,
-            AmountText = row.AmountText, OccurredOn = line.AsOfDate,
+            AmountText = row.AmountText, OccurredOn = openingOn,
             Note = Truncate($"Açılış ({batch.FileName}, satır {line.LineNumber})", GivenInstrumentRules.NoteMaximumLength),
             RecordedBy = scope.ActorId, RecordedAtUtc = now, CorrelationId = context.CorrelationId.Trim(),
         });
@@ -604,6 +698,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             var state = recorded is null
                 ? line.Released && row.Status == BatchApproved ? FinanceInstrumentOpeningLineStatesV1.Excluded
                     : line.Released ? FinanceInstrumentOpeningLineStatesV1.Released
+                    : row.Status == BatchAwaitingPeriod ? FinanceInstrumentOpeningLineStatesV1.AwaitingPeriodDecision
                     : FinanceInstrumentOpeningLineStatesV1.Pending
                 : entry.Customer == CustomerReversed || entry.Given == GivenReversed ? FinanceInstrumentOpeningLineStatesV1.Reversed
                 : FinanceInstrumentOpeningLineStatesV1.Applied;
@@ -613,7 +708,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService
                 line.LegalName, line.PartyId, line.CompanyAccountId, line.IssuedOrReceivedOn, line.AsOfDate, line.DueOn,
                 line.CurrencyCode, line.AmountText, line.ExchangeRateText, line.FunctionalAmountText, line.MikroFunctionalAmountText,
                 line.BankAccountName, line.BankAccountId, line.EndorseePartyCode, line.EndorseeLegalName, line.InstrumentId, state,
-                line.Warnings.Length == 0 ? [] : line.Warnings.Split(','));
+                line.Warnings.Length == 0 ? [] : line.Warnings.Split(','),
+                FinanceOpeningLedgerDay.Exclusion(line.ExcludedReason, line.ExcludedBy, line.ExcludedAtUtc));
         })]);
     }
 
@@ -621,7 +717,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
     private async Task<IReadOnlyList<FinanceInstrumentOpeningBatchViewV1>> ListOpenAsync(int take, CancellationToken cancellationToken)
     {
         var rows = await dbContext.InstrumentOpeningBatches.AsNoTracking()
-            .Where(batch => batch.Status == BatchSubmitted || batch.Status == BatchApproved)
+            .Where(batch => batch.Status == BatchSubmitted || batch.Status == BatchApproved || batch.Status == BatchAwaitingPeriod)
             .OrderByDescending(batch => batch.SubmittedAtUtc).ThenBy(batch => batch.Id).Take(take).ToListAsync(cancellationToken);
         var open = new List<FinanceInstrumentOpeningBatchViewV1>(rows.Count);
         foreach (var row in rows)
@@ -734,6 +830,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService
             BatchSubmitted => FinanceInstrumentOpeningBatchStatusesV1.Submitted,
             BatchApproved => FinanceInstrumentOpeningBatchStatusesV1.Approved,
             BatchRejected => FinanceInstrumentOpeningBatchStatusesV1.Rejected,
+            BatchAwaitingPeriod => FinanceInstrumentOpeningBatchStatusesV1.AwaitingPeriodDecision,
             _ => throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable),
         },
         row.FileName, row.ContentSha256, row.LineCount, row.WarningCount,

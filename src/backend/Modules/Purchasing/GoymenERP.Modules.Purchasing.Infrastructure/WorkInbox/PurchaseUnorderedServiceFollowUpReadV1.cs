@@ -13,7 +13,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 /// <summary>ALS-D133 derived information for actual company-wide control holders. Human assignment determines
 /// the relevant department official; this reader neither invents a department id nor grants one.</summary>
 public sealed class PurchaseUnorderedServiceFollowUpReadV1(PurchasingDbContext db, ICompanyContext company,
-    ICurrentUser user, IErpAuthorityRevalidationService authority, IPurchaseUnorderedServiceControlV1 controls)
+    ICurrentUser user, IErpAuthorityRevalidationService authority, IPurchaseUnorderedServiceControlV1 controls, IPurchasingRecordGateV1? records = null)
     : IPurchaseUnorderedServiceFollowUpReadV1
 {
     private sealed record Cursor(Guid CompanyId, Guid AcceptanceId, Guid LineId);
@@ -21,9 +21,21 @@ public sealed class PurchaseUnorderedServiceFollowUpReadV1(PurchasingDbContext d
     public async Task<PurchaseUnorderedServiceFollowUpPageV1> ListMineAsync(string? cursor, CancellationToken token = default)
     {
         var scope = await Require(token); var after = ReadCursor(cursor, scope.Company);
+        // ROL-D60: a receipt recorded by another person is followed up only by whoever sees all purchasing records.
+        return await records.ReadVisibleAsync(scope.Company, scope.Actor, visibility => ListAsync(scope, after, visibility, token), token);
+    }
+    private async Task<PurchaseUnorderedServiceFollowUpPageV1> ListAsync((Guid Company, string Actor) scope, Cursor? after, RecordVisibilityV1 visibility,
+        CancellationToken token)
+    {
         if (db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null || db.ChangeTracker.HasChanges()) throw Failure(503);
         // Bounded immutable occurrence scan, not a broad material list or reservation. Empty pages remain navigable.
         var query = db.UnorderedAcceptances.AsNoTracking().Where(x => x.CompanyId == scope.Company);
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            var visible = db.UnorderedAcceptanceAttempts.AsNoTracking().VisibleTo(visibility);
+            query = query.Where(x => visible.Any(own => own.CompanyId == x.CompanyId && own.AcceptanceId == x.AcceptanceId));
+        }
+
         if (after is not null) query = query.Where(x => x.AcceptanceId.CompareTo(after.AcceptanceId) > 0
             || x.AcceptanceId == after.AcceptanceId && x.AcceptanceLineId.CompareTo(after.LineId) > 0);
         var rows = await query.OrderBy(x => x.AcceptanceId).ThenBy(x => x.AcceptanceLineId).Take(21).ToArrayAsync(token);

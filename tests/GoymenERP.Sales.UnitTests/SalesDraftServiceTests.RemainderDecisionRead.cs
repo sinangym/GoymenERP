@@ -85,7 +85,7 @@ public sealed partial class SalesDraftServiceTests
     private sealed partial class FakeStore : ISalesRemainderDecisionReadStoreV1
     {
         internal int RemainderOwnerReads, RemainderOriginalReads;
-        public async Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take, Func<CancellationToken, Task> fence, CancellationToken token = default)
+        public async Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take, RecordVisibilityV1 visibility, Func<CancellationToken, Task> fence, CancellationToken token = default)
         {
             await fence(token); var rows = _drafts.Where(x => x.PendingRemainderChange is not null).Select(x =>
             { var r = x.PendingRemainderChange!.Request; return new SalesRemainderPendingV1(x.CompanyId, x.Id, x.DocumentNo, x.CreatedBy, x.Version, r.ChangeNo, r.Revision, r.LineId, r.RequestedBy, r.RequestedAtUtc); })

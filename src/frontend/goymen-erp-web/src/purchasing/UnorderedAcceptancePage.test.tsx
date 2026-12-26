@@ -1,3 +1,4 @@
+import { COST_CLASS_UNAVAILABLE, COST_CLASS_UNAVAILABLE_TEXT, RECEIPT_COST_CLASS_LABEL, RECEIPT_COST_CLASS_TEXT, RECEIPT_COST_CLASS_WARNING } from './receiptCostClass'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -109,10 +110,48 @@ it('reloads a known occurrence using only receipt authority without opening broa
   mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
   await screen.findByText(`${P.baseQuantity}: 2`)
   expect(screen.queryByLabelText(P.kg)).toBeNull()
+  expect(screen.queryByLabelText(RECEIPT_COST_CLASS_LABEL)).toBeNull()
+  expect(screen.queryByText(RECEIPT_COST_CLASS_WARNING)).toBeNull()
   expect(calls.filter(c => c.url.includes('/physical-options'))).toHaveLength(1)
   expect(calls.some(c => /form-suppliers|product-candidates|form-units/.test(c.url))).toBe(false)
 })
 
+
+it('says a cost class cannot be stored yet and lets the same form be sent without one',async()=>{
+ const occurrence=knownOccurrence()
+ const calls=installFetch({capabilities:[C.unorderedAcceptanceRecord],respond:(url,init)=>{
+  if(url.endsWith('/physical-options'))return json({occurrence,locations:[{locationId:id(30),locationCode:'DEP-1',locationName:'SENTETIK depo',siteName:'SENTETIK tesis'}],searchWindowFull:false})
+  if(url.endsWith('/physical-receipt')&&init?.method==='POST')return problem(422,{code:COST_CLASS_UNAVAILABLE})
+  return undefined
+ }})
+ mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
+ const user=userEvent.setup()
+ await screen.findByRole('option',{name:'SENTETIK tesis — DEP-1 — SENTETIK depo'})
+ await user.selectOptions(screen.getByRole('combobox',{name:P.location}),id(30))
+ fireEvent.change(screen.getByLabelText(P.label),{target:{value:'SENTETIK-sinif'}})
+ fireEvent.change(screen.getByLabelText(P.kg),{target:{value:'2'}})
+ await user.selectOptions(screen.getByLabelText(RECEIPT_COST_CLASS_LABEL),RECEIPT_COST_CLASS_TEXT.Trade)
+ await user.click(screen.getByRole('button',{name:P.save}));await screen.findByText(COST_CLASS_UNAVAILABLE_TEXT)
+ await user.selectOptions(screen.getByLabelText(RECEIPT_COST_CLASS_LABEL),'')
+ await user.click(screen.getByRole('button',{name:P.save}))
+ await waitFor(()=>expect(calls.filter(c=>c.url.endsWith('/physical-receipt'))).toHaveLength(2))
+ const [first,second]=calls.filter(c=>c.url.endsWith('/physical-receipt'))
+ expect(second.body).not.toHaveProperty('costClass');expect(second.headers['Idempotency-Key']).not.toBe(first.headers['Idempotency-Key'])
+})
+
+it.each([['Trade','Satmak için (ticari mal)'],[undefined,'Maliyet sınıfı seçilmedi']] as const)('shows the class %s a recorded orderless receipt was given',async(costClass,text)=>{
+ const occurrence=knownOccurrence()
+ const physical={receiptId:id(41),expectedAcceptanceVersion:'1',lotId:id(42),labelId:id(43),movementId:id(44),locationId:id(30),labelCode:'SENTETIK',
+  heatNumber:null,coilNumber:null,measuredQuantityKg:'2',pieceCount:null,...(costClass===undefined?{}:{costClass})}
+ installFetch({capabilities:[C.unorderedAcceptanceRecord],respond:url=>url.endsWith('/physical-options')?json({occurrence,locations:[],searchWindowFull:false,
+  existingReceipt:{occurrence,physical,recordedBy:IDENTITY.userId,recordedAtUtc:'2026-11-28T06:02:00Z',stock:{
+   companyId:COMPANY_A,receiptId:physical.receiptId,acceptanceId:occurrence.source.acceptanceId,acceptanceLineId:occurrence.source.acceptanceLineId,
+   acceptanceVersion:'1',productId:product.productId,productVersion:product.productVersion,unitId:unit.unitId,
+   unitProfileId:unit.profileId,unitProfileVersion:8,acceptedQuantity:'2',businessDate:'2026-11-27',occurredAtUtc:occurrence.source.occurredAtUtc,
+   lotId:physical.lotId,labelId:physical.labelId,labelVersion:'1',movementId:physical.movementId,quantityKg:'2',pieceCount:null,originalCorrelationId:'SENTETIK-original'}}}):undefined})
+ mount(`/nopo-test?acceptanceId=${id(20)}&lineId=${id(21)}`)
+ await screen.findByText(`Kabulde seçilen maliyet sınıfı: ${text}`)
+})
 
 it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('retains physical receipt retry after unknown and %s/%s without another stock attempt',async(status,code)=>{
  const occurrence=knownOccurrence();let count=0
@@ -135,6 +174,9 @@ it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('retains
  await screen.findByRole('option',{name:'SENTETIK tesis — DEP-1 — SENTETIK depo'})
  await user.selectOptions(screen.getByRole('combobox',{name:P.location}),id(30))
  fireEvent.change(screen.getByLabelText(P.label),{target:{value:'SENTETIK-physical-retry'}})
+ screen.getByText(RECEIPT_COST_CLASS_WARNING)
+ await user.selectOptions(screen.getByLabelText(RECEIPT_COST_CLASS_LABEL),RECEIPT_COST_CLASS_TEXT.Production)
+ expect(screen.queryByText(RECEIPT_COST_CLASS_WARNING)).toBeNull()
  fireEvent.change(screen.getByLabelText(P.kg),{target:{value:'2'}})
  await user.click(screen.getByRole('button',{name:P.save}));await screen.findByText(P.unknown)
  await user.click(screen.getByRole('button',{name:P.retry}));await waitFor(()=>expect(count).toBe(2))
@@ -143,5 +185,6 @@ it.each([[409,'concurrent_change'],[422,'validation_failed']] as const)('retains
  const writes=calls.filter(c=>c.url.endsWith('/physical-receipt'))
  expect(writes).toHaveLength(3)
  expect(writes[0].headers['Idempotency-Key']).toBeTruthy()
+ expect(writes[0].body).toMatchObject({costClass:'Production'})
  for(const write of writes){expect(write.headers['Idempotency-Key']).toBe(writes[0].headers['Idempotency-Key']);expect(write.body).toEqual(writes[0].body)}
 })

@@ -1,0 +1,215 @@
+{
+  "waiting": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "companyId": "10000000-0000-0000-0000-000000000001",
+    "version": "3",
+    "status": "AwaitingCorrection",
+    "supplierPartyId": "10000000-0000-4000-8000-000000000003",
+    "companyAccountId": "10000000-0000-4000-8000-000000000004",
+    "currencyId": "10000000-0000-4000-8000-000000000006",
+    "functionalCurrencyId": "10000000-0000-4000-8000-000000000006",
+    "moneyScale": 2,
+    "functionalScale": 2,
+    "officialRate": null,
+    "officialNumber": "SENTETIK-WRONG",
+    "ettn": "10000000-0000-4000-8000-000000000201",
+    "invoiceDate": "2026-12-22",
+    "documentId": "10000000-0000-4000-8000-000000000101",
+    "documentVersion": "1",
+    "amounts": {
+      "net": "100.00",
+      "vat": "20.00",
+      "withholding": "0.00",
+      "payable": "120.00"
+    },
+    "functionalAmounts": null,
+    "lines": [
+      {
+        "id": "10000000-0000-4000-8000-000000000301",
+        "lineNo": 1,
+        "productId": "10000000-0000-4000-8000-000000000009",
+        "unitId": "10000000-0000-4000-8000-000000000010",
+        "quantity": "10",
+        "itemType": "material",
+        "linePurpose": "resale",
+        "vatPercent": "20",
+        "amounts": {
+          "net": "100.00",
+          "vat": "20.00",
+          "withholding": "0.00",
+          "payable": "120.00"
+        },
+        "functionalAmounts": null,
+        "kgPrice": {
+          "theoreticalKgPrice": null,
+          "theoreticalUnavailable": "TheoreticalKgUnavailable",
+          "realKgPrice": null,
+          "realUnavailable": "WeighedKgUnavailable"
+        }
+      }
+    ],
+    "variances": [],
+    "varianceDecision": null,
+    "finalizedVersion": null,
+    "kgPrice": {
+      "theoreticalKgPrice": null,
+      "theoreticalUnavailable": "NotAllLinesHaveKg",
+      "realKgPrice": null,
+      "realUnavailable": "NotAllLinesHaveKg"
+    },
+    "closure": {
+      "kind": "CorrectedInvoiceExpected",
+      "reason": "SENTETIK 2 iade",
+      "closedBy": "SENTETIK-closer",
+      "closedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+      "returns": [
+        {
+          "supplierReturnId": "10000000-0000-4000-8000-000000000020",
+          "purchaseOrderId": "10000000-0000-4000-8000-000000000021",
+          "purchaseOrderLineId": "10000000-0000-4000-8000-000000000022",
+          "goodsAcceptanceId": "10000000-0000-4000-8000-000000000023",
+          "productId": "10000000-0000-4000-8000-000000000009",
+          "unitId": "10000000-0000-4000-8000-000000000010",
+          "quantity": "2"
+        }
+      ],
+      "correction": {
+        "correctedInvoiceId": "10000000-0000-4000-8000-000000000002",
+        "officialNumber": "SENTETIK-RIGHT",
+        "linkedBy": "SENTETIK-linker",
+        "linkedAtUtc": "2026-12-24T08:00:00\u002B00:00"
+      }
+    }
+  },
+  "correction": {
+    "invoiceId": "10000000-0000-4000-8000-000000000001",
+    "invoiceVersion": "3",
+    "currencyId": "10000000-0000-4000-8000-000000000006",
+    "expectedNet": "80.00",
+    "confirmedPayable": "96.00",
+    "receipts": [
+      {
+        "purchaseOrderId": "10000000-0000-4000-8000-000000000021",
+        "purchaseOrderNumber": "SENTETIK-PO",
+        "orderLineNo": 1,
+        "goodsAcceptanceId": "10000000-0000-4000-8000-000000000023",
+        "acceptedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "productId": "10000000-0000-4000-8000-000000000009",
+        "unitId": "10000000-0000-4000-8000-000000000010",
+        "acceptedQuantity": "10",
+        "returnedQuantity": "2",
+        "remainingQuantity": "8",
+        "invoicedQuantity": "8",
+        "expectedNet": "80.00"
+      }
+    ],
+    "documents": [
+      {
+        "invoiceId": "10000000-0000-4000-8000-000000000002",
+        "officialNumber": "SENTETIK-RIGHT",
+        "invoiceDate": "2026-12-22",
+        "status": "FinanceAccepted",
+        "net": "80.00",
+        "payable": "96.00",
+        "linked": true
+      },
+      {
+        "invoiceId": "10000000-0000-4000-8000-000000000005",
+        "officialNumber": "SENTETIK-OTHER",
+        "invoiceDate": "2026-12-22",
+        "status": "Recorded",
+        "net": "80.00",
+        "payable": "96.00",
+        "linked": false,
+        "blockedCode": "purchasing_invoice_correction_already_used"
+      }
+    ]
+  },
+  "settled": {
+    "id": "10000000-0000-4000-8000-000000000001",
+    "companyId": "10000000-0000-0000-0000-000000000001",
+    "version": "4",
+    "status": "Closed",
+    "supplierPartyId": "10000000-0000-4000-8000-000000000003",
+    "companyAccountId": "10000000-0000-4000-8000-000000000004",
+    "currencyId": "10000000-0000-4000-8000-000000000006",
+    "functionalCurrencyId": "10000000-0000-4000-8000-000000000006",
+    "moneyScale": 2,
+    "functionalScale": 2,
+    "officialRate": null,
+    "officialNumber": "SENTETIK-WRONG",
+    "ettn": "10000000-0000-4000-8000-000000000201",
+    "invoiceDate": "2026-12-22",
+    "documentId": "10000000-0000-4000-8000-000000000101",
+    "documentVersion": "1",
+    "amounts": {
+      "net": "100.00",
+      "vat": "20.00",
+      "withholding": "0.00",
+      "payable": "120.00"
+    },
+    "functionalAmounts": null,
+    "lines": [
+      {
+        "id": "10000000-0000-4000-8000-000000000301",
+        "lineNo": 1,
+        "productId": "10000000-0000-4000-8000-000000000009",
+        "unitId": "10000000-0000-4000-8000-000000000010",
+        "quantity": "10",
+        "itemType": "material",
+        "linePurpose": "resale",
+        "vatPercent": "20",
+        "amounts": {
+          "net": "100.00",
+          "vat": "20.00",
+          "withholding": "0.00",
+          "payable": "120.00"
+        },
+        "functionalAmounts": null,
+        "kgPrice": {
+          "theoreticalKgPrice": null,
+          "theoreticalUnavailable": "TheoreticalKgUnavailable",
+          "realKgPrice": null,
+          "realUnavailable": "WeighedKgUnavailable"
+        }
+      }
+    ],
+    "variances": [],
+    "varianceDecision": null,
+    "finalizedVersion": null,
+    "kgPrice": {
+      "theoreticalKgPrice": null,
+      "theoreticalUnavailable": "NotAllLinesHaveKg",
+      "realKgPrice": null,
+      "realUnavailable": "NotAllLinesHaveKg"
+    },
+    "closure": {
+      "kind": "CorrectedInvoiceExpected",
+      "reason": "SENTETIK 2 iade",
+      "closedBy": "SENTETIK-closer",
+      "closedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+      "returns": [
+        {
+          "supplierReturnId": "10000000-0000-4000-8000-000000000020",
+          "purchaseOrderId": "10000000-0000-4000-8000-000000000021",
+          "purchaseOrderLineId": "10000000-0000-4000-8000-000000000022",
+          "goodsAcceptanceId": "10000000-0000-4000-8000-000000000023",
+          "productId": "10000000-0000-4000-8000-000000000009",
+          "unitId": "10000000-0000-4000-8000-000000000010",
+          "quantity": "2"
+        }
+      ],
+      "correction": {
+        "correctedInvoiceId": "10000000-0000-4000-8000-000000000002",
+        "officialNumber": "SENTETIK-RIGHT",
+        "linkedBy": "SENTETIK-linker",
+        "linkedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "settlement": {
+          "settledBy": "SENTETIK-checker",
+          "reason": "SENTETIK kontrol",
+          "settledAtUtc": "2026-12-24T08:00:00\u002B00:00"
+        }
+      }
+    }
+  }
+}

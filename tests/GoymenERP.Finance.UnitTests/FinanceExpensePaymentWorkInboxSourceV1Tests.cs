@@ -18,6 +18,18 @@ public sealed class FinanceExpensePaymentWorkInboxSourceV1Tests : FinanceWorkInb
 
     private protected override string ExpectedPermission => FinancePermissionNames.ExpensePaymentApprove;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        // Recorded after its approval: the approval keeps its approver and time.
+        var row = Payment(company, at, Maker, ExpensePaymentStatuses.Recorded);
+        row.ApprovedAtUtc = at.AddHours(2);
+        db.ExpensePayments.Add(row);
+        return (row.Id, WorkInboxDecisionsV1.Approved, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceExpensePaymentWorkInboxSourceV1(db, fence);
 

@@ -357,6 +357,14 @@ public sealed class SalesCustomerReturnHttpAcceptanceTests(GoymenErpApiFactory f
         public Task<SalesCustomerReturnCommandResult> CancelCustomerReturnAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
             SalesCommandMetadata metadata, CancellationToken cancellationToken = default) => Record("cancel", customerReturnId, request);
 
+        public Task<SalesCustomerReturnCommandResult> CloseCustomerReturnAfterFinanceRefusalAsync(Guid customerReturnId,
+            SalesDraftStateCommandRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default) =>
+            Record("finance-refusal-closure", customerReturnId, request);
+
+        public Task<SalesCustomerReturnFinanceClosureView> GetCustomerReturnFinanceClosureAsync(Guid customerReturnId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SalesCustomerReturnFinanceClosureView(customerReturnId, "Approved", "3", null, "Unavailable", null, "Unknown"));
+
         public Task<SalesCustomerReturnCommandResult> SubmitCustomerReturnAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
             SalesCommandMetadata metadata, CancellationToken cancellationToken = default) => Record("submit", customerReturnId, request);
 
@@ -396,7 +404,7 @@ public sealed class SalesCustomerReturnHttpAcceptanceTests(GoymenErpApiFactory f
         public Task<SalesCustomerReturnView> GetCustomerReturnAsync(Guid customerReturnId, CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("not called");
 
-        public Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId,
+        public Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId, string? cursor = null,
             CancellationToken cancellationToken = default) => throw new InvalidOperationException("not called");
     }
 }

@@ -19,6 +19,7 @@
  * Strict and fail-closed: every object carries exactly the declared members, and anything outside these shapes makes the whole
  * answer `null` ("Beklenmeyen yanıt") — never a partial list or a partial detail.
  */
+import { decodeListParties, type PartyDisplay } from './contract'
 import { isDateOnly, isReferenceId, isVersionString } from './wirePrimitives'
 
 export const SALES_CUSTOMER_RETURNS_PATH = '/sales/customer-returns'
@@ -26,11 +27,42 @@ export const salesCustomerReturnApiPath = (id: string) => `${SALES_CUSTOMER_RETU
 
 /** FNS-D81: the outstanding installments of the original invoice an approved return may reduce, with Finance's prefill. */
 export const salesCustomerReturnInstallmentsPath = (id: string) => `${salesCustomerReturnApiPath(id)}/installments`
+/** KT-16: POST closes an approved return Finance refused for good; GET reads the closure, Finance's reading and the arrival. */
+export const salesCustomerReturnFinanceClosurePath = (id: string) => `${salesCustomerReturnApiPath(id)}/finance-refusal-closure`
 
-export function salesCustomerReturnsListPath(invoiceId: string | null): string {
-  if (invoiceId === null) return SALES_CUSTOMER_RETURNS_PATH
-  return `${SALES_CUSTOMER_RETURNS_PATH}?${new URLSearchParams({ invoiceId }).toString()}`
+export const FINANCE_READINGS = ['RefusedPermanent', 'RefusedTemporary', 'RefusedOtherVersion', 'Accepted', 'None', 'Unavailable'] as const
+export type FinanceReading = (typeof FINANCE_READINGS)[number]
+export const PHYSICAL_RECEIPTS = ['Received', 'NotReceived', 'Unknown'] as const
+export type PhysicalReceipt = (typeof PHYSICAL_RECEIPTS)[number]
+
+/** KT-16: `SalesCustomerReturnFinanceClosureView`. */
+export interface CustomerReturnFinanceClosure {
+  readonly customerReturnId: string
+  readonly state: CustomerReturnState
+  readonly version: string
+  readonly closure: {
+    readonly closedBy: string
+    readonly closedAtUtc: string
+    readonly reason: string
+    readonly financeRefusalId: string
+    readonly financeRefusalCode: string
+  } | null
+  readonly financeReading: FinanceReading
+  readonly financeRefusalCode: string | null
+  readonly physicalReceipt: PhysicalReceipt
 }
+
+/** The list read: optionally narrowed to one invoice, and the previous page's `nextCursor` for the older returns. */
+export function salesCustomerReturnsListPath(invoiceId: string | null, cursor: string | null = null): string {
+  const query = new URLSearchParams()
+  if (invoiceId !== null) query.set('invoiceId', invoiceId)
+  if (cursor !== null) query.set('cursor', cursor)
+  const text = query.toString()
+  return text === '' ? SALES_CUSTOMER_RETURNS_PATH : `${SALES_CUSTOMER_RETURNS_PATH}?${text}`
+}
+
+/** `SalesCustomerReturnApiV1.MaximumListed`: the returns one list page — and so one export file — carries. */
+export const CUSTOMER_RETURN_PAGE_SIZE = 200
 
 /** `SalesCustomerReturn.MaximumCustomerDocumentNoLength`: the customer's own document number. */
 export const CUSTOMER_RETURN_DOCUMENT_NO_MAX = 64
@@ -43,7 +75,8 @@ export const CUSTOMER_RETURN_MAX_LINES = 500
  */
 export const CUSTOMER_RETURN_REASON_MAX = 4000
 
-export const CUSTOMER_RETURN_STATES = ['Draft', 'PendingApproval', 'Approved', 'Finalized', 'Rejected', 'Cancelled'] as const
+// KT-16 / YOL-D153: FinanceRefusedClosed — an approved return Finance refused for good, closed in Sales ("Finans reddetti, kapatıldı").
+export const CUSTOMER_RETURN_STATES = ['Draft', 'PendingApproval', 'Approved', 'Finalized', 'Rejected', 'Cancelled', 'FinanceRefusedClosed'] as const
 export type CustomerReturnState = (typeof CUSTOMER_RETURN_STATES)[number]
 
 export interface CustomerReturnAmounts {
@@ -277,13 +310,22 @@ function decodeSummary(value: unknown): CustomerReturnSummary | null {
   }
 }
 
+/** One page of the list and the server's cursor of the older returns (null on the last page). */
+export interface CustomerReturnListPage {
+  /** Each row with its customer's Cari presentation, or null when the server could not read it (D list finding). */
+  readonly items: readonly (CustomerReturnSummary & { readonly partyDisplay: PartyDisplay | null })[]
+  readonly nextCursor: string | null
+}
+
 /**
- * The list as the server wrote it; a repeated id is not this contract. With `invoiceId`, every row must belong to that
- * invoice — a row of another invoice under a filtered read fails the whole answer.
+ * The page as the server wrote it; a repeated id is not this contract. With `invoiceId`, every row must belong to that
+ * invoice — a row of another invoice under a filtered read fails the whole answer. D list finding: the list pages on with the
+ * server's opaque `nextCursor` (a non-empty text, or null on the last page); the client never builds or reads it.
  */
-export function decodeCustomerReturnList(value: unknown, invoiceId: string | null): readonly CustomerReturnSummary[] | null {
-  const o = exact(value, ['items'])
-  if (o === null || !Array.isArray(o.items)) return null
+export function decodeCustomerReturnList(value: unknown, invoiceId: string | null): CustomerReturnListPage | null {
+  const o = exact(value, ['items', 'nextCursor', 'parties'])
+  if (o === null || !Array.isArray(o.items)
+    || !(o.nextCursor === null || (typeof o.nextCursor === 'string' && o.nextCursor.length > 0))) return null
   const items: CustomerReturnSummary[] = []
   const seen = new Set<string>()
   for (const entry of o.items) {
@@ -293,7 +335,10 @@ export function decodeCustomerReturnList(value: unknown, invoiceId: string | nul
     seen.add(item.id.toLowerCase())
     items.push(item)
   }
-  return items
+  // D list finding: each row carries its customer's name when the server could read it (null = shown by identity).
+  const parties = decodeListParties(o.parties, items.map((item) => item.partyId))
+  if (parties === undefined) return null
+  return { items: items.map((item) => ({ ...item, partyDisplay: parties?.get(item.partyId.toLowerCase()) ?? null })), nextCursor: o.nextCursor }
 }
 
 export const CUSTOMER_RETURN_LINE_FIELDS = [
@@ -421,6 +466,9 @@ function factsAgreeWithState(o: Obj, state: CustomerReturnState): boolean {
     case 'Cancelled':
       // Cancelled before approval: from Draft (not submitted) or from PendingApproval (submitted, both facts or neither).
       return (submitted || none(o.submittedBy, o.submittedAtUtc)) && notApprovedNorFinalized && notRejected && cancelled
+    case 'FinanceRefusedClosed':
+      // KT-16: an approved return, never finalised; its closure facts are read on their own route.
+      return submitted && approved && none(o.finalizedBy, o.finalizedAtUtc) && open
     default:
       return false
   }
@@ -621,5 +669,32 @@ export function decodeCustomerReturnInstallments(value: unknown, returnId: strin
     appliedAmount: o.appliedAmount,
     advanceAmount: o.advanceAmount,
     installments,
+  }
+}
+
+/** KT-16: the closure read of exactly `returnId`, read exactly; the closure is present exactly in FinanceRefusedClosed. */
+export function decodeCustomerReturnFinanceClosure(value: unknown, returnId: string): CustomerReturnFinanceClosure | null {
+  const o = exact(value, ['customerReturnId', 'state', 'version', 'closure', 'financeReading', 'financeRefusalCode', 'physicalReceipt'])
+  if (
+    o === null || o.customerReturnId !== returnId || !isState(o.state) || !isVersionString(o.version)
+    || typeof o.financeReading !== 'string' || !(FINANCE_READINGS as readonly string[]).includes(o.financeReading)
+    || typeof o.physicalReceipt !== 'string' || !(PHYSICAL_RECEIPTS as readonly string[]).includes(o.physicalReceipt)
+    || !isNullableText(o.financeRefusalCode)
+    || (o.state === 'FinanceRefusedClosed') !== (o.closure !== null)
+  ) return null
+  let closure: CustomerReturnFinanceClosure['closure'] = null
+  if (o.closure !== null) {
+    const c = exact(o.closure, ['closedBy', 'closedAtUtc', 'reason', 'financeRefusalId', 'financeRefusalCode'])
+    if (
+      c === null || !isText(c.closedBy) || !isInstant(c.closedAtUtc) || !isText(c.reason) || !isReferenceId(c.financeRefusalId)
+      || !isText(c.financeRefusalCode)
+    ) return null
+    closure = { closedBy: c.closedBy, closedAtUtc: c.closedAtUtc, reason: c.reason, financeRefusalId: c.financeRefusalId,
+      financeRefusalCode: c.financeRefusalCode }
+  }
+  return {
+    customerReturnId: returnId, state: o.state, version: o.version, closure,
+    financeReading: o.financeReading as FinanceReading, financeRefusalCode: o.financeRefusalCode,
+    physicalReceipt: o.physicalReceipt as PhysicalReceipt,
   }
 }

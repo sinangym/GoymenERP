@@ -37,8 +37,8 @@ internal sealed partial class SalesContractDiscountWorkInboxSourceV1(
     protected override bool CarriesPriceFigures => true;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken) =>
-        Project(companyId, await store.ListPendingDiscountContractsAsync(companyId, take + 1, cancellationToken), take,
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken) =>
+        Project(companyId, await store.ListPendingDiscountContractsAsync(companyId, take + 1, visibility, cancellationToken), take,
             disclosePrices);
 
     internal static (IReadOnlyList<WorkInboxItemV1> Items, bool HasMore) Project(Guid companyId,

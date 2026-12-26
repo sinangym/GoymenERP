@@ -323,6 +323,10 @@ describe('factBody', () => {
       .toMatchObject({ remnantClassification: 'SecondQuality' })
     // A missing choice or any other class sends no member: the server applies its own fixed mapping.
     expect(factBody({ ...output, remnantClassification: null })).not.toHaveProperty('remnantClassification')
+    expect(factBody({ ...output, accountClass: 'FinishedProduced' })).toMatchObject({ accountClass: 'FinishedProduced' })
+    expect(factBody({ ...output, accountClass: 'FinishedProduced', outputClass: 'Scrap' })).not.toHaveProperty('accountClass')
+    expect(factBody({ ...output, accountClass: 'FinishedProduced', ownerKind: 'Counterparty' })).not.toHaveProperty('accountClass')
+    expect(factBody(output)).not.toHaveProperty('accountClass')
     for (const outputClass of ['GoodProduct', 'SecondQuality', 'Scrap'] as const) {
       expect(factBody({ ...output, outputClass }), outputClass).not.toHaveProperty('remnantClassification')
     }

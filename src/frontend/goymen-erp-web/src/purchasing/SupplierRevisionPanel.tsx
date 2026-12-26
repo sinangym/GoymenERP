@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { PurchaseOrderLine, PurchaseOrderSummary, PurchasingSupplierOffer } from './contract'
 import { fetchPurchasingSupplierOptions } from './api'
 import { clearSupplierRevisionAttempt, fetchSupplierRevisions, readSupplierRevisionAttempt, saveSupplierRevisionAttempt,
-  sendSupplierRevision, SUPPLIER_REVISION_ALLOCATION_CODES, supplierRevisionAttemptKey, type SupplierRevisionAttempt, type SupplierRevisionCommand,
+  sendSupplierRevision, SUPPLIER_REVISION_ALLOCATION_CODES, SUPPLIER_REVISION_RECEIPT_PENDING, supplierRevisionAttemptKey, type SupplierRevisionAttempt, type SupplierRevisionCommand,
   type SupplierRevisionHistory, type SupplierRevisionPriceRequest } from './supplierRevisionApi'
 import { fetchPurchaseOrderFutureAllocations } from './allocationLinkApi'
 import type { PurchaseOrderFutureAllocationLink } from './allocationLinkContract'
@@ -89,7 +89,8 @@ function SupplierRevisionBody(props: Props) {
       return
     }
     setMessage(result.type === 'applied' ? T.saved : result.status === 401 || result.status === 403 ? T.denied
-      : result.status === 404 ? T.missing : result.code === 'purchasing_supplier_revision_blocked' ? T.blocked : result.status === 409 ? T.stale : T.failed)
+      : result.status === 404 ? T.missing : result.code === 'purchasing_supplier_revision_blocked' ? T.blocked
+      : result.code === SUPPLIER_REVISION_RECEIPT_PENDING ? [T.receiptPending, result.detail].filter(Boolean).join(' ') : result.status === 409 ? T.stale : T.failed)
     if (result.type === 'applied' || result.status === 409) { await onSettled(); if (alive.current) await history.refetch() }
   }
   async function reviewAllocations(command: Extract<SupplierRevisionCommand, { kind: 'supplier' }>) {

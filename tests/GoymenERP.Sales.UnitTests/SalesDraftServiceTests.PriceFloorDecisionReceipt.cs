@@ -107,28 +107,52 @@ public sealed partial class SalesDraftServiceTests
         SalesStore.RestoreOriginalPriceFloorReceipt(f.Attempt, [AuditEvent.Create(new(f.Audit, AuditEventIntegrity.Compute(f.Audit)))],
             f.Envelope, f.Hash, response ?? f.Response);
 
-    // Synthetic immutable artifact codec fixture. Real same-TX artifacts are covered by the separate SQL source.
+    /// <summary>SAT-D553: a line approved earlier and unchanged by this decision is in the receipt as it stood, not as a decided line.</summary>
     [Fact]
-    public async Task Floor_original_receipt_keeps_original_JSON_when_native_replay_refreshes_the_creators_current_persona_restriction()
+    public async Task SAT_D553_a_floor_receipt_beside_an_already_approved_line_restores_and_proves_only_the_decided_one()
     {
-        var f = await FloorReceiptFixture(creatorApproves: true); var storedJson = f.Attempt.ResultJson;
-        var first = Assert.IsType<SalesPriceFloorOriginalReceiptV1>(FloorRestore(f));
-        Assert.True(f.Response.Detail.IsOwnDraft); Assert.False(f.Response.Detail.IsOwnDecisionRestricted);
-        f.World.ActiveRoleCodes.Codes.Add(ErpPersonaRoleCodes.SalesSupport);
-        var replay = await f.World.Service().ApprovePriceFloorExceptionsAsync(f.Response.Detail.Draft.Id, f.Request,
-            Metadata("SENTETIK-floor-receipt", correlation: "persona-retry"));
-        Assert.True(replay.IsReplay); Assert.True(replay.Detail.IsOwnDraft); Assert.True(replay.Detail.IsOwnDecisionRestricted);
-        var receipt = Assert.IsType<SalesPriceFloorOriginalReceiptV1>(FloorRestore(f, replay));
-        Assert.Equal(first.OriginalResultDigest, receipt.OriginalResultDigest); Assert.Equal(first.OriginalDecisionDigest, receipt.OriginalDecisionDigest);
-        Assert.NotEqual(first.CurrentResponseDigest, receipt.CurrentResponseDigest);
-        Assert.Equal(SalesPriceFloorDecisionDigestsV1.CurrentResponseDigest(replay), receipt.CurrentResponseDigest);
-        Assert.Equal(storedJson, f.Attempt.ResultJson);
-        Assert.Null(FloorRestore(f, replay with { Detail = replay.Detail with { IsOwnDraft = false } }));
+        var world = new World { PriceReferences = new FakePriceReferences { Price = 12.50m, Floor = 12m } }.AllowDiscountsUpTo(10m);
+        world.Bindings = world.Bindings with { PriceFloorExceptionApprovePermission = SchedulePermission };
+        var created = (await world.Service().CreateDraftAsync(Request(2), Metadata("SENTETIK-floor-two-create"))).Detail;
+        await world.Service().ReviseCommercialAsync(created.Draft.Id, Revision(created.Draft.Version, created.Lines.Select(line =>
+            new SalesDraftLineCommercialV1(line.LineId, "11", KgUnit, null, new SalesDraftPriceReferenceRequestV1(PriceList, 1))).ToArray()),
+            Metadata("SENTETIK-floor-two-price"));
+        var draft = Assert.Single(world.Store.Drafts);
+        var at = draft.UpdatedAtUtc;
+        draft.ApprovePriceFloorExceptions(draft.Version, draft.Lines.Select(x => new LinePriceFloorExceptionApprovalInput(x.Id, "SENTETIK ilk")).ToArray(),
+            "SENTETIK-first-approver", at);
+        var (kept, raised) = (draft.Lines[0], draft.Lines[1]);
+        draft.ReviseQuantities(draft.Version, [new(kept.Id, kept.QuantityText, kept.Quantity.Value), new(raised.Id, "3", 3m)],
+            "SENTETIK-raiser", "SENTETIK artış", at);
+        world.User.Id = "SENTETIK-independent-floor-approver";
+
+        var f = await FloorReceiptFor(world, draft.Id, canonicalVersion: true);
+        Assert.Equal(raised.Id, Assert.Single(f.Request.Lines).LineId);
+        var receipt = Assert.IsType<SalesPriceFloorOriginalReceiptV1>(FloorRestore(f));
+        var (keptLine, decided) = (receipt.Lines.Single(x => x.LineId == kept.Id), receipt.Lines.Single(x => x.LineId == raised.Id));
+        Assert.Equal(("SENTETIK-first-approver", keptLine.After), (keptLine.Before.FloorException!.ApprovedBy, keptLine.Before));
+        Assert.Equal((false, "SENTETIK-independent-floor-approver"), (decided.Before.FloorException!.IsApproved, decided.After.FloorException!.ApprovedBy));
     }
 
-    private static async Task<FloorReceiptFixtureV1> FloorReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
+    // Synthetic immutable artifact codec fixture. Real same-TX artifacts are covered by the separate SQL source.
+    [Fact]
+    public async Task SAT_D553_the_orders_preparer_never_approves_its_price_floor_exception_even_when_another_person_wrote_the_price()
     {
-        var (world, id) = await FloorPurposeWorld(creatorApproves);
+        // ASSUMPTION-SATD553-1: the price-floor approval reads the same person list as the discount approval — the preparer too.
+        var (world, id) = await FloorPurposeWorld(creatorApproves: true);
+        var draft = Assert.Single(world.Store.Drafts);
+        var request = new SalesDraftPriceFloorExceptionApprovalRequest(draft.Version.ToString(CultureInfo.InvariantCulture),
+            draft.Lines.Where(line => line.Commercial.FloorException is { IsApproved: false })
+                .Select(line => new SalesDraftPriceFloorExceptionApprovalLineV1(line.Id, "SENTETIK")).ToArray());
+        var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApprovePriceFloorExceptionsAsync(id, request,
+            Metadata("SENTETIK-floor-preparer")));
+        Assert.Equal((422, GoymenERP.Modules.Sales.Domain.SalesRuleCodes.PriceFloorExceptionSameActor), (refused.Status, Assert.Single(refused.Errors).Code));
+        Assert.DoesNotContain(world.Store.Transitions, x => x.Command == SalesDraftCommands.ApprovePriceFloorExceptionsV1);
+    }
+
+    private static async Task<FloorReceiptFixtureV1> FloorReceiptFixture(bool canonicalVersion = false)
+    {
+        var (world, id) = await FloorPurposeWorld();
         return await FloorReceiptFor(world, id, canonicalVersion);
     }
 
@@ -138,12 +162,12 @@ public sealed partial class SalesDraftServiceTests
         var draft = Assert.Single(world.Store.Drafts);
         var expected = draft.Version; var before = FloorAuditPicture(draft);
         var request = new SalesDraftPriceFloorExceptionApprovalRequest((canonicalVersion ? "" : "0") + expected.ToString(CultureInfo.InvariantCulture),
-            draft.Lines.Where(SalesOrderDraft.IsBelowPriceFloor)
+            draft.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x) && x.Commercial.FloorException is not { IsApproved: true })
                 .Select(x => new SalesDraftPriceFloorExceptionApprovalLineV1(x.Id, "  SENTETIK gerekçe  ")).ToArray());
         var response = await world.Service().ApprovePriceFloorExceptionsAsync(id, request, Metadata("SENTETIK-floor-receipt", correlation: "SENTETIK-floor-original"));
         var after = FloorAuditPicture(draft); var stored = world.Store.FloorPurposeStoredResult("SENTETIK-floor-receipt");
         var hash = SalesDraftRequestHash.Compute(SalesDraftCommands.ApprovePriceFloorExceptionsV1, id, request);
-        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines.First(SalesOrderDraft.IsBelowPriceFloor).Commercial.FloorException!.ApprovedAtUtc!.Value;
+        var key = SalesStore.IdempotencyKeyHash("SENTETIK-floor-receipt"); var now = draft.Lines.First(x => x.Id == request.Lines[0].LineId).Commercial.FloorException!.ApprovedAtUtc!.Value;
         var envelope = new SalesDraftWriteEnvelope(world.User.Id, SalesPermissionManifestV1.OrdersPriceFloorExceptionApprove, [],
             "SENTETIK-floor-original", null, "SENTETIK-floor-receipt", "Web");
         var attempt = new DraftAttemptRow { CompanyId = Company, DraftId = id, CommandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1,

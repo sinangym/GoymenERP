@@ -76,4 +76,64 @@ public sealed class PurchaseReceiptReversalPieceCountTests
         Assert.Equal((422, PurchaseReceiptAdjustmentCodesV1.PieceCountRequired), (refused.Status, refused.Code));
         Assert.Equal("replacementReceipt.acceptedQuantity", Assert.Single(refused.Errors).Field);
     }
+
+    private const string Kg = "1200";
+
+    private static PurchaseReceiptAdjustmentTargetV1 Target(bool kilogram, bool measure = false) => new(Guid.NewGuid(), Guid.NewGuid(),
+        Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "7", Guid.NewGuid(), kilogram, "4", Kg, "0") { UnitIsMeasure = measure };
+
+    private static int? Undo(PurchaseReceiptAdjustmentTargetV1 target, string kg, int? entered, int? received, bool supplierReturn = false) =>
+        PurchaseReceiptReversalHost.UndoPiecesOf(target, "3", kg, entered, Kg, received, supplierReturn);
+
+    [Fact]
+    public void A_kilogram_label_gives_back_all_its_pieces_with_all_its_kilograms_and_keeps_one_with_a_part()
+    {
+        var target = Target(kilogram: true);
+        Assert.Equal(100, Undo(target, "1200.000", 100, 100));
+        Assert.Equal(40, Undo(target, "480", 40, 100));
+
+        foreach (var (kg, entered) in new[] { ("1200", 99), ("480", 100), ("480", 101) })
+        {
+            var refused = Assert.Throws<PurchasingServiceException>(() => Undo(target, kg, entered, 100));
+            Assert.Equal((422, PurchaseReceiptAdjustmentCodesV1.PieceCountMismatch), (refused.Status, refused.Code));
+            Assert.Equal("pieceCount", Assert.Single(refused.Errors).Field);
+        }
+
+        var missing = Assert.Throws<PurchasingServiceException>(() => Undo(target, Kg, null, 100));
+        Assert.Equal((422, PurchaseReceiptAdjustmentCodesV1.PieceCountRequired), (missing.Status, missing.Code));
+    }
+
+    [Fact]
+    public void A_kilogram_label_received_without_a_count_is_undone_and_returned_in_kilograms_alone()
+    {
+        var target = Target(kilogram: true);
+        Assert.Null(Undo(target, Kg, null, null));
+        Assert.Null(Undo(target, Kg, null, null, supplierReturn: true));
+        var refused = Assert.Throws<PurchasingServiceException>(() => Undo(target, Kg, 100, null));
+        Assert.Equal((422, PurchaseReceiptAdjustmentCodesV1.PieceCountNotExpected), (refused.Status, refused.Code));
+    }
+
+    [Fact]
+    public void A_counted_kilogram_label_is_not_returned_to_its_supplier_without_its_pieces()
+    {
+        var refused = Assert.Throws<PurchasingServiceException>(() => Undo(Target(kilogram: true), Kg, null, 100, supplierReturn: true));
+        Assert.Equal((422, PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported), (refused.Status, refused.Code));
+    }
+
+    [Fact]
+    public void A_piece_line_keeps_its_undo_quantity_as_the_count_and_a_measure_line_has_none()
+    {
+        Assert.Equal(3, Undo(Target(kilogram: false), "36", null, 12));
+        Assert.Throws<PurchasingServiceException>(() => Undo(Target(kilogram: false), "36", 3, 12));
+        Assert.Null(Undo(Target(kilogram: false, measure: true), "36", null, null));
+    }
+
+    [Fact]
+    public void A_replay_names_the_pieces_of_the_first_attempt()
+    {
+        Assert.Equal(3, PurchaseReceiptReversalHost.ReplayPiecesOf(Target(kilogram: false), "3", null, isSupplierReturn: false));
+        Assert.Equal(40, PurchaseReceiptReversalHost.ReplayPiecesOf(Target(kilogram: true), "480", 40, isSupplierReturn: false));
+        Assert.Null(PurchaseReceiptReversalHost.ReplayPiecesOf(Target(kilogram: true), "480", null, isSupplierReturn: false));
+        Assert.Null(PurchaseReceiptReversalHost.ReplayPiecesOf(Target(kilogram: false, measure: true), "2.5", null, isSupplierReturn: false));
+    }
 }

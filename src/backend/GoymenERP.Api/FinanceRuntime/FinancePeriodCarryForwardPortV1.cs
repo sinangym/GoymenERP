@@ -13,7 +13,7 @@ namespace GoymenERP.Api.FinanceRuntime;
 /// <summary>FNS-D42 host bridge: each owner writes only its own schema in one borrowed transaction.</summary>
 public sealed class FinancePeriodCarryForwardPortV1(AccountingDbContext accounting, ICompanyContext company,
     ICurrentUser user, IErpAuthorityRevalidationService authority, IFinancePermissionPort financePermissions,
-    IAuditEventCollector audit, IAuditTransactionWriterV1 auditOwner) : IAccountingPeriodCarryForwardPortV1
+    IAuditEventCollector audit, IAuditTransactionWriterV1 auditOwner, IServiceProvider services) : IAccountingPeriodCarryForwardPortV1
 {
     public async Task<AccountingPeriodCarryReceiptV1> RecordAsync(AccountingPeriodCarryRequestV1 request,
         AccountingCommandMetadata metadata, CancellationToken cancellationToken)
@@ -73,7 +73,7 @@ public sealed class FinancePeriodCarryForwardPortV1(AccountingDbContext accounti
         try
         {
             return await FinancePeriodCarryForwardSession.EnlistAsync(accounting.Database.GetDbConnection(), transaction.GetDbTransaction(),
-                company, user, financePermissions, Fence, audit, auditOwner, cancellationToken);
+                company, user, financePermissions, Fence, audit, auditOwner, services, cancellationToken);
         }
         catch (UnauthorizedAccessException exception)
         { throw new AccountingStoreException(AccountingStoreCodes.CompanyContextMismatch, "Finans devir bağlamı değişti.", exception); }

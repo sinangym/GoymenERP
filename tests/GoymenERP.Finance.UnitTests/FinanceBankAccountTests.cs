@@ -167,8 +167,24 @@ public sealed class FinanceBankAccountTests
                 "20261214113014_AddReopenedReceivableInstrumentSettlement",
                 "20261214203721_AddCashTreasuryMovements",
                 "20261214230133_AddCashReceiptRejections",
-                "20261215110653_AddExpensePaymentRecordApproval" },
-            migrations.TakeLast(31));
+                "20261215110653_AddExpensePaymentRecordApproval", "20261215111433_AddCashTransferApprovals",
+                "20261219173401_AddDbsLines", "20261219194744_AddCompanyCards",
+                "20261219214918_AddCompanyCardPayableSpends", "20261220011929_AddCompanyCardPayableExchangeDifferences",
+                "20261220093237_AddExpenseClaims", "20261220111830_AddExpenseClaimApproval",
+                "20261222135048_AddEmployeeAdvances",
+            "20261222143901_AddTreasuryOpeningBatches", "20261222154649_AddEmployeeAdvanceMovements",
+                "20261222210243_AddPartyWorkingTerms", "20261222213444_AddBankConfirmations",
+                "20261223025619_AddSupplierAdvanceOffsets", "20261223121121_AddEmployeeAdvanceBankMovements",
+                "20261223133148_AddAdvanceAmountsAndOutgoingPurpose", "20261223142708_AddExpensePaymentRejectionReceivables",
+                "20261223165033_AddReceiptPurposeAndAdvanceRefund", "20261223170413_AddEndorsementSettlementEvidence",
+                "20261223170433_AddEmployeeAdvanceCancellationAndReversal", "20261223170801_AddInvoiceAdmissionDocumentIdentity",
+                "20261223170855_AddManualBankPaymentClosure", "20261224001423_AddEmployeeAdvancePaymentMoneyKept",
+                "20261224012450_AddOpeningLateTransfer",
+                "20261226034348_AddOpeningLedgerDay",
+                "20261226050758_AddSupplierReturnRefund",
+                "20261226115324_AddCustomerReturnRefusals",
+                "20261226134500_AddOpeningCompletionDeclaration" },
+            migrations.TakeLast(58));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

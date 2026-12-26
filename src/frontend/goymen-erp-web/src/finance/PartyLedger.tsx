@@ -24,6 +24,7 @@ import {
 import type { AmountView } from './contract'
 import { WithCurrencyCodes, currencyShown, type CurrencyCodes } from './currencyCodes'
 import { isDateOnly } from './dateOnly'
+import { formatDecimalTextTr } from './decimalText'
 import { useFinanceRead } from './financePort'
 import {
   decodePartyBalanceAnswer,
@@ -31,7 +32,21 @@ import {
   type PartyLedgerBalance,
   type PartyLedgerCurrency,
   type PartyLedgerEntry,
+  type PartyLedgerTryBalance,
 } from './partyLedgerContract'
+import {
+  TRY_CLOSING,
+  TRY_COLUMN,
+  TRY_CREDIT,
+  TRY_DEBIT,
+  TRY_OPENING,
+  TRY_RATE_DAY,
+  TRY_RATE_DAY_HINT,
+  TRY_SUMMARY_TITLE,
+  TRY_WITHHELD,
+  tryRateLine,
+  tryUnavailable,
+} from './partyLedgerText'
 import {
   BALANCE_COLUMN_BALANCE,
   BALANCE_COLUMN_CREDIT,
@@ -63,6 +78,7 @@ import {
   LEDGER_PERIOD_CARRY,
   LEDGER_OPENING_BALANCE,
   LEDGER_CARRY_SOURCE,
+  LEDGER_MIKRO_NOTICE,
   LEDGER_NOTICE,
   LEDGER_PER_CURRENCY,
   LEDGER_RANGE_INVALID,
@@ -76,7 +92,9 @@ import {
   OPEN_GIVEN_INSTRUMENT,
   OPEN_INSTRUMENT,
   OPEN_ITEM_NO_SCREEN,
+  COMPANY_CARD_SPEND_SOURCE,
   OPENING_BALANCE_SOURCE,
+  EXPENSE_PAYMENT_SOURCE,
   OPEN_ORIGINAL,
   OPEN_PAYMENT,
   OPEN_REVERSED_PAYMENT,
@@ -181,12 +199,52 @@ function SourceLinks({ entry }: { readonly entry: PartyLedgerEntry }) {
     case 'OpeningBalanceDebitReversal':
     case 'OpeningBalanceCreditReversal':
       return <span>{`${OPENING_BALANCE_SOURCE} · ${reference(entry.sourceId)}`}</span>
+    case 'ExpensePaymentReceivable':
+      return <span>{`${EXPENSE_PAYMENT_SOURCE} · ${reference(entry.sourceId)}`}</span>
+    case 'CompanyCardPayment':
+    case 'CompanyCardPaymentCancellation':
+      // KK-1b: the card spend has no screen of its own yet (the company card screen is KK-2).
+      return <span>{`${COMPANY_CARD_SPEND_SOURCE} · ${reference(entry.sourceId)}`}</span>
   }
+}
+
+/** AG-029: a server TL figure as shown; the wire text is formatted, never computed here. */
+function tlText(wire: string): string {
+  return `${formatDecimalTextTr(wire) ?? wire} TL`
+}
+
+function tryBalanceText(balance: PartyLedgerTryBalance): string {
+  return balance.side === 'Zero' ? tlText('0') : `${tlText(balance.amount)}${BALANCE_SIDE_SUFFIX[balance.side]}`
+}
+
+/** AG-029: the block's informational TL summary (or why there is none). Nothing is converted or added here. */
+function TrySummary({ currency }: { readonly currency: PartyLedgerCurrency }) {
+  const summary = currency.tryEquivalent
+  if (summary === undefined || (summary.state === 'Calculated' && summary.rate === null)) return null
+  if (summary.state === 'Withheld') return <p className={styles.hint} data-ledger-try="Withheld">{TRY_WITHHELD}</p>
+  if (summary.state === 'Unavailable') {
+    return <p role="status" className={styles.notice} data-ledger-try="Unavailable">
+      {tryUnavailable(summary.rateDay === null ? null : dayText(summary.rateDay))}
+    </p>
+  }
+  return (
+    <dl className={styles.notice} data-ledger-try="Calculated" aria-label={TRY_SUMMARY_TITLE}>
+      <dt>{TRY_SUMMARY_TITLE}</dt>
+      <dd>{tryRateLine(dayText(summary.rateDay!), formatDecimalTextTr(summary.rate!) ?? summary.rate!)}</dd>
+      {summary.openingBalance ? <><dt>{TRY_OPENING}</dt><dd data-ledger-try-opening>{tryBalanceText(summary.openingBalance)}</dd></> : null}
+      <dt>{TRY_DEBIT}</dt><dd data-ledger-try-debit>{tlText(summary.debitTotal!)}</dd>
+      <dt>{TRY_CREDIT}</dt><dd data-ledger-try-credit>{tlText(summary.creditTotal!)}</dd>
+      <dt>{TRY_CLOSING}</dt><dd data-ledger-try-closing>{tryBalanceText(summary.closingBalance!)}</dd>
+    </dl>
+  )
 }
 
 function CurrencyTable({ currency, codes }: { readonly currency: PartyLedgerCurrency; readonly codes: CurrencyCodes }) {
   const code = currencyShown(currency.currencyId, codes)
+  // AG-029: the TL column appears only for a foreign currency whose day rate was found.
+  const tl = currency.tryEquivalent?.state === 'Calculated' && currency.tryEquivalent.rate !== null
   return (
+    <>
     <table data-ledger-currency={currency.currencyId}>
       <caption>{`${LEDGER_TITLE} — ${code}`}</caption>
       <thead>
@@ -198,12 +256,14 @@ function CurrencyTable({ currency, codes }: { readonly currency: PartyLedgerCurr
           <th scope="col">{COLUMN_DEBIT}</th>
           <th scope="col">{COLUMN_CREDIT}</th>
           <th scope="col">{COLUMN_BALANCE}</th>
+          {tl ? <th scope="col">{TRY_COLUMN}</th> : null}
         </tr>
       </thead>
       <tbody>
         {currency.openingBalance ? <tr data-ledger-opening>
           <th scope="row" colSpan={6}>{LEDGER_OPENING_BALANCE}</th>
           <td data-amount-kind={amountShown(currency.openingBalance.amount).kind}>{balanceText(currency.openingBalance)}</td>
+          {tl ? <td /> : null}
         </tr> : null}
         {currency.entries.map((entry) => (
           <tr key={`${entry.kind}:${entry.entryId}`} data-ledger-entry={entry.entryId} data-ledger-kind={entry.kind}>
@@ -216,6 +276,7 @@ function CurrencyTable({ currency, codes }: { readonly currency: PartyLedgerCurr
             <td data-ledger-balance data-amount-kind={amountShown(entry.runningBalance.amount).kind}>
               {balanceText(entry.runningBalance)}
             </td>
+            {tl ? <td data-ledger-try-amount>{entry.tryAmount === undefined ? '' : tlText(entry.tryAmount)}</td> : null}
           </tr>
         ))}
       </tbody>
@@ -225,13 +286,17 @@ function CurrencyTable({ currency, codes }: { readonly currency: PartyLedgerCurr
           {amountCell(currency.debitTotal)}
           {amountCell(currency.creditTotal)}
           <td />
+          {tl ? <td /> : null}
         </tr>
         <tr data-ledger-closing>
           <th scope="row" colSpan={6}>{CLOSING_BALANCE}</th>
           <td data-amount-kind={amountShown(currency.closingBalance.amount).kind}>{balanceText(currency.closingBalance)}</td>
+          {tl ? <td /> : null}
         </tr>
       </tfoot>
     </table>
+    <TrySummary currency={currency} />
+    </>
   )
 }
 
@@ -239,13 +304,17 @@ function LedgerBody({
   partyId,
   companyAccountId,
   range,
+  rateDay,
 }: {
   readonly partyId: string
   readonly companyAccountId: string
   readonly range: PartyLedgerRange
+  readonly rateDay?: string
 }) {
-  const ledger = useFinanceRead('party-ledger', [partyId, companyAccountId, range.from, range.to],
-    (port, scope, signal) => port.partyLedger(scope, { partyId, companyAccountId, from: range.from, to: range.to }, signal),
+  const ledger = useFinanceRead('party-ledger', [partyId, companyAccountId, range.from, range.to, rateDay ?? ''],
+    (port, scope, signal) => port.partyLedger(scope, {
+      partyId, companyAccountId, from: range.from, to: range.to, ...(rateDay === undefined ? {} : { rateDay }),
+    }, signal),
     decodePartyLedgerAnswer)
 
   if (ledger.state.kind === 'forbidden') return <p role="status">{LEDGER_FORBIDDEN}</p>
@@ -350,6 +419,9 @@ export function PartyLedger({
   const [from, setFrom] = useState(range.from)
   const [to, setTo] = useState(range.to)
   const [invalid, setInvalid] = useState(false)
+  // AG-029: the TL equivalents' rate day; empty is the server's business day.
+  const [rateDayInput, setRateDayInput] = useState('')
+  const [rateDay, setRateDay] = useState<string | undefined>(undefined)
   // The URL is the truth: when it changes (back / forward), the form shows it again.
   const [shown, setShown] = useState(range)
   if (shown.from !== range.from || shown.to !== range.to) {
@@ -362,11 +434,12 @@ export function PartyLedger({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const next = { from, to }
-    if (!isRange(next)) {
+    if (!isRange(next) || (rateDayInput !== '' && !isDateOnly(rateDayInput))) {
       setInvalid(true)
       return
     }
     setInvalid(false)
+    setRateDay(rateDayInput === '' ? undefined : rateDayInput)
     if (next.from !== range.from || next.to !== range.to) onRange(next)
   }
 
@@ -376,6 +449,7 @@ export function PartyLedger({
       <p className={styles.hint}>{accountReference(partyId, companyAccountId)}</p>
       <BalanceSummary partyId={partyId} companyAccountId={companyAccountId} />
       <p className={styles.notice}>{LEDGER_NOTICE}</p>
+      <p className={styles.notice} role="note">{LEDGER_MIKRO_NOTICE}</p>
       <p className={styles.notice}>{LEDGER_PER_CURRENCY}</p>
       <form className={styles.actions} aria-label={LEDGER_TITLE} onSubmit={submit}>
         <div className={styles.field}>
@@ -386,11 +460,17 @@ export function PartyLedger({
           <label htmlFor="party-ledger-to">{LEDGER_TO}</label>
           <input id="party-ledger-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} />
         </div>
+        <div className={styles.field}>
+          <label htmlFor="party-ledger-rate-day">{TRY_RATE_DAY}</label>
+          <input id="party-ledger-rate-day" type="date" value={rateDayInput} aria-describedby="party-ledger-rate-day-hint"
+            onChange={(event) => setRateDayInput(event.target.value)} />
+        </div>
         <button type="submit">{LEDGER_SHOW}</button>
       </form>
+      <p id="party-ledger-rate-day-hint" className={styles.hint}>{TRY_RATE_DAY_HINT}</p>
       {invalid ? <p role="alert" className={styles.error}>{LEDGER_RANGE_INVALID}</p> : null}
       {isRange(range)
-        ? <LedgerBody partyId={partyId} companyAccountId={companyAccountId} range={range} />
+        ? <LedgerBody partyId={partyId} companyAccountId={companyAccountId} range={range} rateDay={rateDay} />
         : <p role="status">{LEDGER_RANGE_INVALID}</p>}
     </section>
   )

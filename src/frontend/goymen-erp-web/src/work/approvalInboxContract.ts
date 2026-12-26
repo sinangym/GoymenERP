@@ -25,6 +25,13 @@ import {
 import { decodeStockCountView } from '../inventory/stockCountContract'
 import { decodeStockScrapView } from '../inventory/stockScrapContract'
 import { STOCK_PARTY_KINDS, type StockPartyKind } from '../inventory/stockDisplayContract'
+import {
+  GM_JOURNAL_REVERSAL_KIND,
+  GM_NORMAL_JOURNAL_DRAFT_KIND,
+  decodeGmJournalItem,
+  type GmJournalApprovalItem,
+  type GmJournalApprovalItemOf,
+} from './gmJournalDecisionContract'
 
 export const FINANCE_OFFICIAL_INVOICE_IMPORT_KIND = 'finance.official-invoice-import.v1'
 export const SALES_ORDER_DRAFT_KIND = 'sales.order-draft.v1'
@@ -35,8 +42,12 @@ export type ApprovalKind =
   | typeof SALES_ORDER_DRAFT_KIND
   | typeof INVENTORY_STOCK_COUNT_KIND
   | typeof INVENTORY_STOCK_SCRAP_KIND
+  // WRK-03 (KLN-D129): the two General Manager journal kinds, read from the Work inbox and decided row by row.
+  | typeof GM_JOURNAL_REVERSAL_KIND
+  | typeof GM_NORMAL_JOURNAL_DRAFT_KIND
 export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   FINANCE_OFFICIAL_INVOICE_IMPORT_KIND, SALES_ORDER_DRAFT_KIND, INVENTORY_STOCK_COUNT_KIND, INVENTORY_STOCK_SCRAP_KIND,
+  GM_JOURNAL_REVERSAL_KIND, GM_NORMAL_JOURNAL_DRAFT_KIND,
 ]
 export const isApprovalKind = (value: unknown): value is ApprovalKind =>
   typeof value === 'string' && (APPROVAL_KINDS as readonly string[]).includes(value)
@@ -121,21 +132,64 @@ export interface InventoryStockCountApprovalItem extends InventoryApprovalFacts 
   readonly countedKg: string
 }
 
-export interface InventoryStockScrapApprovalItem extends InventoryApprovalFacts {
+/**
+ * A scrap's quantity in the label's own measure (H, Inventory ebe9bb5b): a kilogram label publishes `bookKg`, `scrapKg` and
+ * `remainingKg`; a piece or metre label publishes `baseQuantity` instead, in its unit profile's own scale. Exactly one of the
+ * two comes; both or neither is not an answer. Every quantity is the producer's decimal text, never parsed into a number.
+ */
+export type StockScrapQuantity =
+  | { readonly measure: 'kg'; readonly book: string; readonly scrap: string; readonly remaining: string }
+  | {
+      readonly measure: 'base'; readonly unitId: string
+      /** The unit's code as Settings names it ("adet", "m"), published by the server for display; never a computation input. */
+      readonly unitCode: string
+      readonly unitProfileId: string; readonly unitProfileVersion: string
+      readonly quantityScale: number; readonly book: string; readonly scrap: string; readonly remaining: string
+    }
+
+export interface InventoryStockScrapApprovalItem extends Omit<InventoryApprovalFacts, 'bookKg'> {
   readonly kind: typeof INVENTORY_STOCK_SCRAP_KIND
-  readonly scrapKg: string
-  /** book − scrap. */
-  readonly remainingKg: string
+  /** book, scrap and remaining (book − scrap), in the label's measure. */
+  readonly quantity: StockScrapQuantity
 }
 
 export type InventoryApprovalItem = InventoryStockCountApprovalItem | InventoryStockScrapApprovalItem
 
-export type ApprovalItem = FinanceApprovalItem | SalesApprovalItem | InventoryApprovalItem
+export type ApprovalItem = FinanceApprovalItem | SalesApprovalItem | InventoryApprovalItem | GmJournalApprovalItem
 export type ApprovalItemOf<K extends ApprovalKind> = Extract<ApprovalItem, { readonly kind: K }>
+
+/**
+ * An item of a readable page that this client cannot read (proje kuralı: one unknown or malformed item must not stop
+ * every approval). It carries no fact and no decision: the screen names it as unreadable and sends the user to the record's
+ * own screen. `approvalId` is kept only when it is itself a well-formed id, for a stable row key; nothing is shown from it.
+ */
+export interface UnreadableApprovalItem {
+  readonly position: number
+  readonly approvalId: string | null
+}
+
+/**
+ * The unreadable items of several pages, each once: one whose id is readable is kept once by that id (a page boundary that
+ * repeats it shows it once, as a readable row would be); one without a readable id cannot be matched and is kept as it is.
+ */
+export function mergeUnreadable(shown: readonly UnreadableApprovalItem[], next: readonly UnreadableApprovalItem[]): UnreadableApprovalItem[] {
+  const seen = new Set(shown.map((item) => item.approvalId).filter((id): id is string => id !== null))
+  const merged = [...shown]
+  for (const item of next) {
+    if (item.approvalId !== null) {
+      if (seen.has(item.approvalId)) continue
+      seen.add(item.approvalId)
+    }
+    merged.push(item)
+  }
+  return merged
+}
 
 export interface ApprovalPage<I extends ApprovalItem = ApprovalItem> {
   readonly companyId: string
   readonly items: readonly I[]
+  /** The page's items this client could not read, in wire order. The readable ones are in `items`. */
+  readonly unreadable: readonly UnreadableApprovalItem[]
   /** Opaque; null is the end of the queue. */
   readonly nextCursor: string | null
 }
@@ -179,6 +233,47 @@ const INVENTORY_SCRAP_ITEM_KEYS = [
   'submittedBy', 'submittedAtUtc', 'labelVersion', 'ownerKind', 'ownerId', 'custodianKind', 'custodianId', 'block',
   'bookKg', 'remainingKg', 'reason', 'labelCode',
 ] as const
+const SCRAP_KG_KEYS = ['bookKg', 'scrapKg', 'remainingKg'] as const
+/** A piece or metre scrap (ebe9bb5b): the same members, the three kilogram ones replaced by `baseQuantity`. */
+const INVENTORY_BASE_SCRAP_ITEM_KEYS = [
+  ...INVENTORY_SCRAP_ITEM_KEYS.filter((key) => !(SCRAP_KG_KEYS as readonly string[]).includes(key)), 'baseQuantity',
+] as const
+const BASE_QUANTITY_KEYS = ['unitId', 'unitCode', 'unitProfileId', 'unitProfileVersion', 'quantityScale', 'bookQuantity', 'scrapQuantity',
+  'remainingQuantity'] as const
+/** A unit code as Settings publishes it: non-empty, untrimmed-free, short, one line. */
+const isUnitCode = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= 32
+  && value.trim() === value && !/[\u0000-\u001f]/.test(value)
+/** The highest scale a unit profile carries (the transfer and fiscal-classification readers' bound). */
+const MAX_QUANTITY_SCALE = 28
+
+/** Canonical non-negative decimal text within `scale` fraction digits: no sign, no leading or trailing zeros. */
+function isScaledQuantity(value: unknown, scale: number): value is string {
+  return typeof value === 'string' && /^(0|[1-9][0-9]*)(\.[0-9]*[1-9])?$/.test(value) && value.replace('.', '').length <= 29
+    && (value.split('.')[1]?.length ?? 0) <= scale
+}
+const scaled = (value: string, scale: number): bigint => {
+  const [whole, fraction = ''] = value.split('.')
+  return BigInt(whole + fraction.padEnd(scale, '0'))
+}
+
+/** The base-unit quantity of a piece or metre scrap: positive scrap no larger than the book, remaining = book − scrap exactly. */
+function decodeBaseScrapQuantity(value: unknown): StockScrapQuantity | null {
+  if (!isObject(value) || !exact(value, BASE_QUANTITY_KEYS) || !isId(value.unitId) || !isUnitCode(value.unitCode)
+    || !isId(value.unitProfileId)
+    || typeof value.unitProfileVersion !== 'string' || !VERSION.test(value.unitProfileVersion)
+    || typeof value.quantityScale !== 'number' || !Number.isSafeInteger(value.quantityScale) || value.quantityScale < 0
+    || value.quantityScale > MAX_QUANTITY_SCALE) return null
+  const scale = value.quantityScale
+  if (!isScaledQuantity(value.bookQuantity, scale) || !isScaledQuantity(value.scrapQuantity, scale)
+    || !isScaledQuantity(value.remainingQuantity, scale)) return null
+  const book = scaled(value.bookQuantity, scale)
+  const scrap = scaled(value.scrapQuantity, scale)
+  if (scrap <= 0n || scrap > book || scaled(value.remainingQuantity, scale) !== book - scrap) return null
+  return {
+    measure: 'base', unitId: value.unitId, unitCode: value.unitCode, unitProfileId: value.unitProfileId, unitProfileVersion: value.unitProfileVersion,
+    quantityScale: scale, book: value.bookQuantity, scrap: value.scrapQuantity, remaining: value.remainingQuantity,
+  }
+}
 
 type Obj = Record<string, unknown>
 
@@ -321,7 +416,12 @@ function decodeInventoryCountItem(value: Obj): InventoryStockCountApprovalItem |
 
 /** The Inventory scrap this Work item projects, under the same reading of its one instant. */
 function decodeInventoryScrapItem(value: Obj): InventoryStockScrapApprovalItem | null {
-  if (!exact(value, INVENTORY_SCRAP_ITEM_KEYS) || value.kind !== INVENTORY_STOCK_SCRAP_KIND || !inventoryFactsHold(value)) return null
+  if (value.kind !== INVENTORY_STOCK_SCRAP_KIND || !inventoryFactsHold(value)) return null
+  // Exactly one measure: the kilogram members (all three) or `baseQuantity`, never both, never neither.
+  const kgMembers = SCRAP_KG_KEYS.filter((key) => Object.hasOwn(value, key)).length
+  const base = Object.hasOwn(value, 'baseQuantity')
+  if (base) return kgMembers === 0 && exact(value, INVENTORY_BASE_SCRAP_ITEM_KEYS) ? decodeInventoryBaseScrapItem(value) : null
+  if (!exact(value, INVENTORY_SCRAP_ITEM_KEYS)) return null
   const view = decodeStockScrapView({
     scrapId: value.approvalId, companyId: value.companyId, labelId: value.labelId, labelVersion: value.labelVersion,
     ownerKind: value.ownerKind, ownerId: value.ownerId, custodianKind: value.custodianKind, custodianId: value.custodianId,
@@ -338,17 +438,44 @@ function decodeInventoryScrapItem(value: Obj): InventoryStockScrapApprovalItem |
     productId: view.productId, locationId: view.locationId, labelVersion: view.labelVersion,
     ownerKind: value.ownerKind as StockPartyKind, ownerId: view.ownerId,
     custodianKind: value.custodianKind as StockPartyKind, custodianId: view.custodianId,
-    block: view.block as 'Free' | 'Blocked', bookKg: view.bookKg, scrapKg: view.scrapKg,
-    remainingKg: view.remainingKg, reason: view.reason,
+    block: view.block as 'Free' | 'Blocked',
+    quantity: { measure: 'kg', book: view.bookKg, scrap: view.scrapKg, remaining: view.remainingKg },
+    reason: view.reason,
     submittedBy: value.submittedBy as string, submittedAtUtc: value.submittedAtUtc as string,
   }
 }
+
+/** A piece or metre scrap: the shared label facts as for kilograms, the quantity in the label's own unit profile. */
+function decodeInventoryBaseScrapItem(value: Obj): InventoryStockScrapApprovalItem | null {
+  const quantity = decodeBaseScrapQuantity(value.baseQuantity)
+  if (quantity === null || (value.block !== 'Free' && value.block !== 'Blocked')
+    || typeof value.reason !== 'string' || value.reason.trim().length === 0) return null
+  return {
+    kind: INVENTORY_STOCK_SCRAP_KIND,
+    approvalId: value.approvalId as string, companyId: value.companyId as string, status: 'PendingApproval',
+    version: value.version as string, labelId: value.labelId as string, labelCode: value.labelCode as string,
+    productId: value.productId as string, locationId: value.locationId as string, labelVersion: value.labelVersion as string,
+    ownerKind: value.ownerKind as StockPartyKind, ownerId: value.ownerId as string,
+    custodianKind: value.custodianKind as StockPartyKind, custodianId: value.custodianId as string,
+    block: value.block, quantity, reason: value.reason,
+    submittedBy: value.submittedBy as string, submittedAtUtc: value.submittedAtUtc as string,
+  }
+}
+
+// WRK-03 (KLN-D129): a General Manager journal item (one Work inbox item of the kind, see gmJournalDecisionContract.ts).
+const decodeGeneralManagerJournalItem = <K extends typeof GM_JOURNAL_REVERSAL_KIND | typeof GM_NORMAL_JOURNAL_DRAFT_KIND>(kind: K) =>
+  (value: Obj): GmJournalApprovalItemOf<K> | null => {
+    const item = decodeGmJournalItem(value)
+    return item !== null && item.kind === kind ? item as GmJournalApprovalItemOf<K> : null
+  }
 
 const ITEM_DECODERS: { readonly [K in ApprovalKind]: (value: Obj) => ApprovalItemOf<K> | null } = {
   [FINANCE_OFFICIAL_INVOICE_IMPORT_KIND]: decodeFinanceItem,
   [SALES_ORDER_DRAFT_KIND]: decodeSalesItem,
   [INVENTORY_STOCK_COUNT_KIND]: decodeInventoryCountItem,
   [INVENTORY_STOCK_SCRAP_KIND]: decodeInventoryScrapItem,
+  [GM_JOURNAL_REVERSAL_KIND]: decodeGeneralManagerJournalItem(GM_JOURNAL_REVERSAL_KIND),
+  [GM_NORMAL_JOURNAL_DRAFT_KIND]: decodeGeneralManagerJournalItem(GM_NORMAL_JOURNAL_DRAFT_KIND),
 }
 
 /** One item of the kind that was asked for; any other kind is not an answer to that request. */
@@ -367,15 +494,24 @@ export function decodeApprovalPage<K extends ApprovalKind>(value: unknown, kind:
   if (!isId(value.companyId)) return null
   if (!(value.nextCursor === null || (typeof value.nextCursor === 'string' && value.nextCursor.length > 0))) return null
   const items: ApprovalItemOf<K>[] = []
+  const unreadable: UnreadableApprovalItem[] = []
   const ids = new Set<string>()
-  for (const entry of value.items) {
+  const pageCompany = value.companyId.toLowerCase()
+  for (const [position, entry] of value.items.entries()) {
+    // A repeated id or another company's id is the page's own fault, not one item's: the whole page closes (tenant fence).
+    const rawId = isObject(entry) && isId(entry.approvalId) ? entry.approvalId.toLowerCase() : null
+    if (rawId !== null && ids.has(rawId)) return null
+    if (isObject(entry) && isId(entry.companyId) && entry.companyId.toLowerCase() !== pageCompany) return null
+    if (rawId !== null) ids.add(rawId)
     const item = decodeApprovalItem(entry, kind)
-    const id = item?.approvalId.toLowerCase()
-    if (item === null || id === undefined || ids.has(id) || item.companyId.toLowerCase() !== value.companyId.toLowerCase()) return null
-    ids.add(id)
+    if (item === null) {
+      unreadable.push({ position, approvalId: rawId })
+      continue
+    }
+    if (item.companyId.toLowerCase() !== pageCompany) return null
     items.push(item)
   }
-  return { companyId: value.companyId, items, nextCursor: value.nextCursor }
+  return { companyId: value.companyId, items, unreadable, nextCursor: value.nextCursor }
 }
 
 /**

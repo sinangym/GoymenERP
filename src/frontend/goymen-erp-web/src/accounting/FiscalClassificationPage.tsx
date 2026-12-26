@@ -14,6 +14,6 @@ export function FiscalClassificationPage() {
   return <section className={styles.page} aria-labelledby="fiscal-classification-page-title">
     <h1 id="fiscal-classification-page-title">{T.pageTitle}</h1>
     {!single || namespace === null ? <StateBlock state={{ kind: 'no-authorized-company' }} subject={T.subject} />
-      : <><FiscalClassificationPanel key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace} /><FiscalCorrectionPanel /></>}
+      : <><p role="note">{T.mikroNote}</p><FiscalClassificationPanel key={`${namespace}:${shell.routeEntryGeneration}`} namespace={namespace} /><FiscalCorrectionPanel /></>}
   </section>
 }

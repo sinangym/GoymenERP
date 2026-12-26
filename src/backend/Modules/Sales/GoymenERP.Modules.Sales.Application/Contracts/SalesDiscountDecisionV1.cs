@@ -89,8 +89,10 @@ public static class SalesDiscountDecisionDigestsV1
                     : throw new ArgumentException("İskonto limit profili eksik.");
             if (check.LimitPercent is null && (check.LimitProfileId is not null || check.LimitProfileVersion is not null)) return false;
             var expected = SalesOrderDraft.WithDiscountLimitCheck(commercial with { DiscountCheck = null }, limit, check.CheckedBy, check.CheckedAtUtc).DiscountCheck;
-            if (expected is null || expected != (check with { ApprovedBy = null, ApprovedAtUtc = null, Reason = null })) return false;
+            if (expected is null || expected != check.WithoutApproval()) return false;
+            // SAT-D553: the approved quantity/revision exist only on an approved check.
             return check.ApprovedBy is null ? check.ApprovedAtUtc is null && check.Reason is null
+                    && check.ApprovedQuantityText is null && check.ApprovedRevision is null
                 : check.RequiresApproval && !string.IsNullOrWhiteSpace(check.ApprovedBy) && check.ApprovedAtUtc is not null
                     && (commercial.Reference is null || check.ApprovedBy != check.CheckedBy)
                     && !string.IsNullOrWhiteSpace(check.Reason) && check.Reason == check.Reason.Trim()

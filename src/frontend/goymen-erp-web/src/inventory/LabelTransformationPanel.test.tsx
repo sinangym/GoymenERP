@@ -277,15 +277,38 @@ describe('LabelTransformationPanel on the label detail', () => {
     expect(api.record).toHaveBeenCalledTimes(1)
   })
 
-  it('treats a coded pre-write 503 as definite: nothing recorded, form editable, no resend offered', async () => {
-    api.record.mockResolvedValueOnce({ type: 'failed', status: 503, code: 'inventory_permission_unregistered' })
+  it('keeps one key when the saved answer is lost and the resend meets a coded 503', async () => {
+    api.record
+      .mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+      .mockResolvedValueOnce({ type: 'unknown', reason: 'service-unavailable', code: 'inventory_label_genealogy_unavailable' })
     const user = userEvent.setup(); mount(); await panel()
     await fillSplit(user, [['LBL-100-A', '600.5'], ['LBL-100-B', '650']])
     await user.click(screen.getByRole('button', { name: 'Bölmeyi kaydet' }))
-    expect(await screen.findByText(/henüz yayımlanmadı; hiçbir şey kaydedilmedi/)).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
-    expect((screen.getByRole('button', { name: 'Bölmeyi kaydet' }) as HTMLButtonElement).disabled).toBe(false)
-    expect(sessionStorage.length).toBe(0)
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
+    expect(await screen.findByText(/sonucu belirsiz; kaydı açıp kontrol edin.*kayıtlı durumu okunamadı/)).toBeTruthy()
+    expect(screen.queryByText(/hiçbir şey kaydedilmedi/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Bölmeyi kaydet' })).toBeNull()
+    expect(sessionStorage.length).toBe(1)
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(3))
+    expect(new Set(api.record.mock.calls.map((call) => call[1].idempotencyKey)).size).toBe(1)
+    expect(new Set(api.record.mock.calls.map((call) => call[0].transformationId)).size).toBe(1)
+  })
+
+  it.each([401, 403])('keeps the key of an unknown outcome when the resend is answered %s, also when the label is opened again', async (status) => {
+    api.record.mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+      .mockResolvedValueOnce({ type: 'failed', status, code: null })
+    const user = userEvent.setup(); const first = mount(); await panel()
+    await fillSplit(user, [['LBL-100-A', '600.5'], ['LBL-100-B', '650']])
+    await user.click(screen.getByRole('button', { name: 'Bölmeyi kaydet' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(2))
+    expect(await screen.findByText(/sonucu belirsiz/)).toBeTruthy()
+    first.unmount(); mount(); await panel()
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(3))
+    expect(api.record.mock.calls[2]).toEqual(api.record.mock.calls[0])
+    await waitFor(() => expect(sessionStorage.length).toBe(0))
   })
 
   it('refuses output codes that differ only by case, as the writer does', async () => {

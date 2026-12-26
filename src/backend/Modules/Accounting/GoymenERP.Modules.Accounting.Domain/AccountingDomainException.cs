@@ -40,4 +40,17 @@ public static class AccountingErrorCodes
     public const string PeriodNotOpen = "accounting_period_not_open";
     public const string CorrectionIdentityConflict = "accounting_correction_identity_conflict";
     public const string CorrectionContentConflict = "accounting_correction_content_conflict";
+
+    /// <summary>
+    /// FNS-D264 A2 (safe hold): the period was closed and then reopened; a journal into it is written only on a General
+    /// Manager's decision. Until that release exists, nothing is written and the source stays waiting.
+    /// </summary>
+    public const string ReopenedPeriodGeneralManagerPending = "accounting_reopened_period_general_manager_pending";
+
+    /// <summary>
+    /// FNS-D265 (temporary hold): a cost correction whose account the user chooses (invoice line COGS correction,
+    /// inventory cost counter account, manufacturing cost difference accounts) needs the General Manager at any amount.
+    /// Until the General Manager step (THROW 52697) exists, the approval writes no journal and the proposal stays pending.
+    /// </summary>
+    public const string CostCorrectionGeneralManagerPending = "accounting_cost_correction_general_manager_pending";
 }

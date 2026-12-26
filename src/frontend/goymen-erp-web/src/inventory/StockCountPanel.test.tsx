@@ -190,6 +190,67 @@ describe('StockCountPanel on the label detail', () => {
     expect(api.record.mock.calls[1]).toEqual(api.record.mock.calls[0])
   })
 
+  it('stores one record when the saved answer is lost and the resend meets a coded 503', async () => {
+    const user = userEvent.setup(); mount(); await panel()
+    // The server as it is: the first send is saved, its answer is lost; one record per key.
+    const saved = new Map<string, string>()
+    const keep = (request: { readonly countId: string }, context: { readonly idempotencyKey: string }) => {
+      if (!saved.has(context.idempotencyKey)) saved.set(context.idempotencyKey, request.countId)
+    }
+    api.record
+      .mockImplementationOnce(async (request, context) => { keep(request, context); return { type: 'unknown', reason: 'network-error' } })
+      .mockImplementationOnce(async () => ({ type: 'unknown', reason: 'service-unavailable', code: 'inventory_stock_count_unavailable' }))
+      .mockImplementationOnce(async (request, context) => { keep(request, context); return { type: 'unknown', reason: 'network-error' } })
+    await user.type(screen.getByLabelText('Sayılan kg'), '1250,5')
+    await user.type(screen.getByLabelText('Fark gerekçesi'), 'Kontrol sayımı')
+    await user.click(screen.getByRole('button', { name: 'Sayımı kaydet' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
+    expect(await screen.findByText('Sayımın kayıtlı durumu okunamadı.')).toBeTruthy()
+    expect(screen.getByText(/sonucu belirsiz; kaydı açıp kontrol edin/)).toBeTruthy()
+    expect(screen.queryByText(/hiçbir şey kaydedilmedi/)).toBeNull()
+    expect((screen.getByLabelText('Sayılan kg') as HTMLInputElement).matches(':disabled')).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(3))
+    expect(saved.size).toBe(1)
+  })
+
+  it.each([401, 403])('keeps the key of an unknown outcome when the resend is answered %s, also after a new sign-in', async (status) => {
+    const user = userEvent.setup(); const first = mount(); await panel()
+    api.record.mockResolvedValueOnce({ type: 'unknown', reason: 'network-error' })
+      .mockResolvedValueOnce({ type: 'failed', status, code: null })
+    await user.type(screen.getByLabelText('Sayılan kg'), '1250,5')
+    await user.type(screen.getByLabelText('Fark gerekçesi'), 'Kontrol sayımı')
+    await user.click(screen.getByRole('button', { name: 'Sayımı kaydet' }))
+    await user.click(await screen.findByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(scenario.report).toHaveBeenCalledWith(status, expect.anything()))
+    expect(await screen.findByText(/sonucu belirsiz/)).toBeTruthy()
+
+    // Somebody else at the same screen is not offered it; the same person is, with the same key and content.
+    first.unmount(); scenario.userId = 'actor-b'
+    const other = mount(); await panel()
+    expect(screen.queryByText(/sonucu belirsiz/)).toBeNull()
+    other.unmount(); scenario.userId = 'actor-a'
+    mount(); await panel()
+    await user.click(screen.getByRole('button', { name: 'Yeniden gönder' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(3))
+    expect(api.record.mock.calls[2]).toEqual(api.record.mock.calls[0])
+    await waitFor(() => expect(screen.queryByText(/sonucu belirsiz/)).toBeNull())
+    expect(Object.keys(sessionStorage).filter((key) => key.includes('pending-command'))).toEqual([])
+  })
+
+  it.each([401, 403])('opens the form again when the first send is answered %s', async (status) => {
+    const user = userEvent.setup(); mount(); await panel()
+    api.record.mockResolvedValueOnce({ type: 'failed', status, code: null })
+    await user.type(screen.getByLabelText('Sayılan kg'), '1250,5')
+    await user.type(screen.getByLabelText('Fark gerekçesi'), 'Kontrol sayımı')
+    await user.click(screen.getByRole('button', { name: 'Sayımı kaydet' }))
+    await waitFor(() => expect(scenario.report).toHaveBeenCalledWith(status, expect.anything()))
+    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Sayımı kaydet' }))
+    await waitFor(() => expect(api.record).toHaveBeenCalledTimes(2))
+    expect(api.record.mock.calls[1][1].idempotencyKey).not.toBe(api.record.mock.calls[0][1].idempotencyKey)
+  })
+
   it('lets an approver approve a pending difference with a note and a refusal leaves the decision open for a new attempt', async () => {
     scenario.canRecord = false; scenario.canApprove = true
     api.counts.mockResolvedValue({ type: 'ok-single', data: { labelId: LABEL, items: [view()], windowFull: false } })

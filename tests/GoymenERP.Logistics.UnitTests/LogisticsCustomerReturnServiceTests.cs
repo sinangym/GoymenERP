@@ -62,7 +62,7 @@ public sealed partial class LogisticsCustomerReturnServiceTests
         var service = CreateService(scope, store, runner, new FakeSource());
 
         var exception = await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => service.RejectAsync(
-            Guid.NewGuid(), new RejectCustomerReturnV1("1", null), Metadata()));
+            Guid.NewGuid(), new RejectCustomerReturnV1("1", "SENTETIK", "SENTETIK raf", "SENTETIK sorumlu"), Metadata()));
 
         Assert.Equal((403, "access_denied"), (exception.Status, exception.Code));
         Assert.True(state.RollbackObserved);
@@ -137,7 +137,7 @@ public sealed partial class LogisticsCustomerReturnServiceTests
         var service = CreateService(scope, store, runner, new FakeSource());
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => service.RejectAsync(
-            Guid.NewGuid(), new RejectCustomerReturnV1("1", null), Metadata()));
+            Guid.NewGuid(), new RejectCustomerReturnV1("1", "SENTETIK", "SENTETIK raf", "SENTETIK sorumlu"), Metadata()));
 
         Assert.True(state.RollbackObserved);
         Assert.Equal(0, scope.FaultChecks);
@@ -188,17 +188,153 @@ public sealed partial class LogisticsCustomerReturnServiceTests
         Assert.Equal(1, store.StoreRequestCalls);
     }
 
+    private sealed class FakeCredits(IReadOnlyDictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>? answer)
+        : ILogisticsSalesReturnCreditReadPortV1
+    {
+        public List<LogisticsSalesReturnCreditQueryV1> Asked { get; } = [];
+
+        public Task<IReadOnlyDictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>?> ReadAsync(Guid companyId,
+            IReadOnlyCollection<LogisticsSalesReturnCreditQueryV1> queries, CancellationToken cancellationToken = default)
+        {
+            Asked.AddRange(queries);
+            return Task.FromResult(answer);
+        }
+    }
+
+    [Fact]
+    public async Task Entered_returns_are_listed_until_sales_says_they_are_credited_and_unknown_is_never_read_as_credited()
+    {
+        CustomerReturnEntryV1 Entry()
+        {
+            var item = PendingReturn();
+            item.Approve(1, "approver", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+            return new(item, Guid.NewGuid(), Guid.NewGuid());
+        }
+
+        CustomerReturnEntryV1[] entries = [Entry(), Entry(), Entry()];
+        var state = new FaultState();
+        LogisticsCustomerReturnService Service(ILogisticsSalesReturnCreditReadPortV1? credits) => UncreditedService(state, entries, credits,
+            new FakeReturnedStock(entries.ToDictionary(entry => entry.Return.Id, entry => new LogisticsReturnedStockV1(entry.Return.Quantity.Value, 0m, 0m))));
+
+        static LogisticsSalesReturnCreditKeyV1 Key(CustomerReturnEntryV1 entry) =>
+            new(entry.Return.SourceShipmentId, entry.ProductId, entry.Return.UnitId);
+        var port = new FakeCredits(new Dictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>
+        {
+            [Key(entries[0])] = new("Finalized", Credited: true),
+            [Key(entries[1])] = new("Rejected", Credited: false),
+            // Another product credited on the third entry's shipment does not credit it.
+            [Key(entries[2]) with { ProductId = Guid.NewGuid() }] = new("Finalized", Credited: true),
+        });
+        var answered = await Service(port).ListUncreditedEntriesAsync();
+        Assert.Contains(new LogisticsSalesReturnCreditQueryV1(entries[0].Return.SourceShipmentId, entries[0].ProductId,
+            entries[0].Return.UnitId, entries[0].Return.Quantity.Value), port.Asked);
+        Assert.Equal(["Rejected", LogisticsSalesReturnCreditStatusesV1.NoDocument], answered.Items.Select(item => item.SalesReturnStatus));
+        Assert.False(answered.HasMore);
+
+        var unread = await Service(null).ListUncreditedEntriesAsync();
+        Assert.Equal(3, unread.Items.Count);
+        Assert.All(unread.Items, item => Assert.Equal(LogisticsSalesReturnCreditStatusesV1.Unknown, item.SalesReturnStatus));
+    }
+
+    // KT-16 / SAT-D554: 1000 came in, 700 were accepted and 300 went back. The credit due is 700, so the entry closes when it is given.
+    [Fact]
+    public async Task Only_accepted_goods_wait_for_a_credit_and_every_entry_of_the_shipment_counts_also_beyond_the_page()
+    {
+        static CustomerReturn Entered(Guid? shipment = null, Guid? unit = null)
+        {
+            var item = CustomerReturn.Request(Guid.NewGuid(), Company, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), shipment ?? Guid.NewGuid(),
+                Guid.NewGuid(), Guid.NewGuid(), unit ?? Guid.NewGuid(), Quantity.Positive(1000m, QuantityUnit.Kilogram),
+                Quantity.Positive(2000m, QuantityUnit.Kilogram), "return", "requester", DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
+            item.Approve(1, "approver", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+            return item;
+        }
+
+        var partly = Entered();
+        var second = Entered(partly.SourceShipmentId, partly.UnitId);
+        var (waiting, refused, sentBack, noRecord) = (Entered(), Entered(), Entered(), Entered());
+        var entries = new[] { partly, waiting, refused, sentBack, noRecord }
+            .Select(item => new CustomerReturnEntryV1(item, Guid.NewGuid(), Guid.NewGuid())).ToArray();
+        var stock = new Dictionary<Guid, LogisticsReturnedStockV1>
+        {
+            [partly.Id] = new(700m, 0m, 0m), [second.Id] = new(50m, 0m, 0m), [waiting.Id] = new(400m, 600m, 0m),
+            [refused.Id] = new(0m, 0m, 1000m), [sentBack.Id] = new(0m, 0m, 0m),
+        };
+        var key = new LogisticsSalesReturnCreditKeyV1(partly.SourceShipmentId, entries[0].ProductId, partly.UnitId);
+        var state = new FaultState();
+
+        var port = new FakeCredits(new Dictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1> { [key] = new("Finalized", true) });
+        var listed = await UncreditedService(state, entries, port, new FakeReturnedStock(stock), [second]).ListUncreditedEntriesAsync();
+        Assert.Contains(new LogisticsSalesReturnCreditQueryV1(key.ShipmentId, key.ProductId, key.UnitId, 750m), port.Asked);
+        Assert.Equal([(waiting.Id, LogisticsSalesReturnCreditStatusesV1.AwaitingInspection), (refused.Id, LogisticsSalesReturnCreditStatusesV1.RejectedGoods),
+            (noRecord.Id, LogisticsSalesReturnCreditStatusesV1.Unknown)], listed.Items.Select(item => (item.CustomerReturnId, item.SalesReturnStatus)));
+
+        // Goods of a subcontract delivery: Sales is not asked and no missing sales document is claimed.
+        var noAnswer = new FakeCredits(new Dictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>());
+        var processed = await UncreditedService(state, [entries[0] with { IsSubcontractDelivery = true }], noAnswer, new FakeReturnedStock(stock)).ListUncreditedEntriesAsync();
+        Assert.Equal(LogisticsSalesReturnCreditStatusesV1.SubcontractDelivery, Assert.Single(processed.Items).SalesReturnStatus);
+        Assert.Empty(noAnswer.Asked);
+
+        // An entry beyond the page without a stock record leaves the total unknown: Sales is not asked with a smaller one.
+        stock.Remove(second.Id);
+        var unasked = new FakeCredits(new Dictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1> { [key] = new("Finalized", true) });
+        var incomplete = await UncreditedService(state, entries, unasked, new FakeReturnedStock(stock), [second]).ListUncreditedEntriesAsync();
+        Assert.DoesNotContain(unasked.Asked, query => query.ShipmentId == key.ShipmentId);
+        Assert.Equal(LogisticsSalesReturnCreditStatusesV1.Unknown, incomplete.Items[0].SalesReturnStatus);
+
+        // Unreadable stock lists everything as unknown.
+        var unread = await UncreditedService(state, entries, port, new FakeReturnedStock(null)).ListUncreditedEntriesAsync();
+        Assert.Equal(5, unread.Items.Count);
+        Assert.All(unread.Items, item => Assert.Equal(LogisticsSalesReturnCreditStatusesV1.Unknown, item.SalesReturnStatus));
+    }
+
+    private sealed class FakeReturnedStock(IReadOnlyDictionary<Guid, LogisticsReturnedStockV1>? answer) : ILogisticsReturnedStockReadPortV1
+    {
+        public Task<IReadOnlyDictionary<Guid, LogisticsReturnedStockV1>?> ReadAsync(Guid companyId, IReadOnlyCollection<CustomerReturn> returns,
+            CancellationToken cancellationToken = default) => Task.FromResult(answer);
+    }
+
+    private static LogisticsCustomerReturnService UncreditedService(FaultState state, IReadOnlyList<CustomerReturnEntryV1> entries,
+        ILogisticsSalesReturnCreditReadPortV1? credits, ILogisticsReturnedStockReadPortV1? stock, IReadOnlyList<CustomerReturn>? beyondPage = null) =>
+        new(new FakeScope(state), new FakeSource(), new FakeStore(state) { Entered = entries, BeyondPage = beyondPage ?? [] },
+            new FakeRunner(state, new FakeStock(state)),
+            new(LogisticsPermissionManifestV1.CustomerReturnsRequest, LogisticsPermissionManifestV1.CustomerReturnsDecision,
+                LogisticsPermissionManifestV1.CustomerReturnsRead, ErpPermissions.InventoryPhysicalAllocationWrite),
+            new FixedCorrelation(), TimeProvider.System, salesCredits: credits, returnedStock: stock);
+
+    [Fact]
+    public async Task A_refused_return_stays_listed_with_its_reason_place_and_person()
+    {
+        var rejected = PendingReturn();
+        rejected.Reject(1, "approver", DateTimeOffset.UtcNow, "SENTETIK neden", "SENTETIK raf", "SENTETIK sorumlu");
+        var state = new FaultState();
+        var store = new FakeStore(state) { Held = [new(rejected, Guid.NewGuid(), Guid.NewGuid())] };
+        var service = CreateService(new FakeScope(state), store, new FakeRunner(state, new FakeStock(state)), new FakeSource());
+
+        var missing = await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() =>
+            service.RejectAsync(Guid.NewGuid(), new RejectCustomerReturnV1("1", "SENTETIK", new string('r', 201), "SENTETIK"), Metadata()));
+        var noPlace = await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() =>
+            service.RejectAsync(Guid.NewGuid(), new RejectCustomerReturnV1("1", "SENTETIK"), Metadata()));
+        var held = Assert.Single((await service.ListUncreditedEntriesAsync()).Held);
+
+        Assert.Equal((422, "heldLocation"), (missing.Status, string.Join(",", missing.Errors.Select(error => error.Field))));
+        Assert.Equal((422, LogisticsCustomerReturnCodesV1.HeldPlaceRequired, "heldLocation,heldResponsible"),
+            (noPlace.Status, noPlace.Code, string.Join(",", noPlace.Errors.Select(error => error.Field))));
+        Assert.Equal(("Rejected", "SENTETIK raf", "SENTETIK neden", "SENTETIK sorumlu"),
+            (held.Status, held.HeldLocation, held.RejectionReason, held.HeldResponsible));
+    }
+
     private static LogisticsCustomerReturnService CreateService(
         ILogisticsCustomerReturnScopeV1 scope,
         ILogisticsCustomerReturnStoreV1 store,
         ILogisticsCustomerReturnTransactionRunnerV1 runner,
-        ILogisticsCustomerReturnSourceReadV1 source) =>
+        ILogisticsCustomerReturnSourceReadV1 source,
+        LogisticsRecordVisibilityV1? visibility = null) =>
         new(scope, source, store, runner,
             new(LogisticsPermissionManifestV1.CustomerReturnsRequest,
                 LogisticsPermissionManifestV1.CustomerReturnsDecision,
                 LogisticsPermissionManifestV1.CustomerReturnsRead,
                 ErpPermissions.InventoryPhysicalAllocationWrite),
-            new FixedCorrelation(), TimeProvider.System);
+            new FixedCorrelation(), TimeProvider.System, visibility);
 
     private static LogisticsCommandMetadata Metadata() =>
         new("fault-key", "fault-correlation", null, DateTimeOffset.UtcNow);
@@ -370,6 +506,23 @@ public sealed partial class LogisticsCustomerReturnServiceTests
 
         public Task<CustomerReturn?> FindAsync(Guid customerReturnId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Pending);
+
+        public IReadOnlyList<CustomerReturnEntryV1> Entered { get; init; } = [];
+
+        /// <summary>Entered returns of the page's shipments that lie beyond the page.</summary>
+        public IReadOnlyList<CustomerReturn> BeyondPage { get; init; } = [];
+
+        public Task<IReadOnlyList<CustomerReturn>> ListByShipmentsAsync(IReadOnlyCollection<Guid> sourceShipmentIds,
+            CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<CustomerReturn>>(
+                [.. Entered.Select(entry => entry.Return).Concat(BeyondPage).Where(item => sourceShipmentIds.Contains(item.SourceShipmentId))]);
+
+        public Task<IReadOnlyList<CustomerReturnEntryV1>> ListEnteredAsync(int take, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CustomerReturnEntryV1>>([.. Entered.Take(take)]);
+
+        public IReadOnlyList<CustomerReturnEntryV1> Held { get; init; } = [];
+
+        public Task<IReadOnlyList<CustomerReturnEntryV1>> ListHeldAsync(int take, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CustomerReturnEntryV1>>([.. Held.Take(take)]);
 
         public Task<IReadOnlyList<CustomerReturn>> ListOrderReturnsAsync(
             Guid salesOrderId,

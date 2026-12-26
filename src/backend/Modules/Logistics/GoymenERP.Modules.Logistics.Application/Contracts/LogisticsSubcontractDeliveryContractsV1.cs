@@ -11,7 +11,9 @@ public sealed record ShipSubcontractDeliveryV1(string ExpectedVersion, DateTimeO
 public sealed record SubcontractDeliveryShipmentLineV1(Guid LineId, Guid ShipmentId, Guid MovementId, string ExpectedAllocationVersion, string ExpectedLabelVersion,
     Guid SalesOrderId, Guid SalesOrderLineId, Guid ManufacturingOrderId, Guid OutputFactId, Guid LabelId,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsPlanExcessUseV1>? PlanExcessUses = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsSubcontractAdditionalAllocationRequestV1>? AdditionalAllocations = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsSubcontractAdditionalAllocationRequestV1>? AdditionalAllocations = null,
+    // KIM-D66: required when the delivered label is tracked in pieces, refused otherwise.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 public sealed record LogisticsSubcontractAdditionalAllocationRequestV1(Guid AllocationId, string ExpectedVersion, string QuantityKg);
 public sealed record CorrectSubcontractWeighingV1(string ExpectedVersion, Guid WeighingId, int ExpectedWeighingRevision, Guid CorrectionId,
     string Direction, string FirstWeighingKg, string SecondWeighingKg, string Reason);
@@ -45,7 +47,9 @@ public sealed record LogisticsSubcontractInstructionV1(Guid CompanyId, Guid Inst
 public sealed record LogisticsSubcontractLineV1(Guid LineId, LogisticsSubcontractSourceV1 Source, Guid AllocationId,
     string InstructedKg, string LoadedKg, string ShippedKg, string DeliveredKg, string? AllocationVersion, string? LabelVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ApprovedPlanExcess = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsPlanExcessAdditionalAllocationV1>? AdditionalAllocations = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsPlanExcessAdditionalAllocationV1>? AdditionalAllocations = null,
+    // KIM-D66: the label's pieces now in stock; present only on a label tracked in pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? LabelPieces = null);
 public sealed record LogisticsSubcontractWeighingV1(Guid WeighingId, int Revision, string Direction, string FirstKg, string SecondKg, string NetKg,
     string LoadedKg, string DifferenceKg);
 public sealed record LogisticsSubcontractCorrectionV1(Guid CorrectionId, int Revision, string Direction, string FirstKg, string SecondKg,

@@ -8,6 +8,7 @@ using GoymenERP.Modules.Manufacturing.Domain.Common;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -49,7 +50,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         Assert.Equal((LinkSalesOrder, LinkSalesLine, LinkCustomerParty, LinkCustomerAccount, LinkProduct, 3, actor.ToString("D")),
             (snapshot.SalesOrderId, snapshot.SalesOrderLineId, snapshot.CustomerPartyId, snapshot.CustomerAccountId,
                 snapshot.ProductId, snapshot.LineRevision, snapshot.LinkedBy));
-        Assert.Equal(1, sales.Reads);
+        // URT-D113: once before the save and once more under the sales line's lock.
+        Assert.Equal(2, sales.Reads);
 
         // Replay: the stored answer, without asking Sales again.
         var replay = await client.PostWithKeyAsync(path, link, "link-1");
@@ -59,7 +61,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
             replay.Headers.GetValues("Idempotency-Original-Correlation-Id").Single());
         Assert.Equal(JsonSerializer.Serialize(view),
             JsonSerializer.Serialize(await replay.Content.ReadFromJsonAsync<PlanViewV1>()));
-        Assert.Equal(1, sales.Reads);
+        Assert.Equal(2, sales.Reads);
 
         // The plan read answers the link from storage.
         var reread = (await client.GetFromJsonAsync<PlanViewV1>($"{Base}/plans/{planId}"))!;
@@ -69,8 +71,8 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         var stale = await client.PostWithKeyAsync(path, link, "link-stale");
         await AssertSalesLinkProblemAsync(stale, HttpStatusCode.Conflict, ManufacturingRuleCodes.PlanSalesOrderLinkChanged);
         Assert.Equal(1L, await SalesLinkRevisionAsync(run, planId));
-        // Sales is asked before the store checks the link revision.
-        Assert.Equal(2, sales.Reads);
+        // Sales is asked, both times, before the store checks the link revision.
+        Assert.Equal(4, sales.Reads);
 
         // Unlink: neither id, at the current link revision; Sales is not asked again.
         var unlinked = await client.PostWithKeyAsync(path, new ChangePlanSalesOrderLinkRequestV1(1, 1, null, null), "unlink-1");
@@ -78,9 +80,68 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         var unlinkedView = (await unlinked.Content.ReadFromJsonAsync<PlanViewV1>())!;
         Assert.Null(unlinkedView.SalesOrderLink);
         Assert.Equal((1L, 2L), (unlinkedView.Version, unlinkedView.SalesOrderLinkRevision));
-        Assert.Equal(2, sales.Reads);
+        Assert.Equal(4, sales.Reads);
         // The link and the unlink each write the one link-change audit event.
         Assert.Equal(2, await SalesLinkedAuditCountAsync(run));
+    }
+
+    /// <summary>URT-D125 over the host: the day's shifts come from the line's own calendar, for an order reader of the company.</summary>
+    [SqlServerFact]
+    public async Task The_shift_records_of_a_line_answer_its_calendar_and_refuse_a_wrong_day_line_or_reader()
+    {
+        await using var run = await Run.StartAsync();
+        var workCenter = await run.WorkCenterOfAsync(CompanyA);
+        using var client = run.ClientFor(await run.GrantAsync(TestUsers.CompanyA, CompanyA, [ErpPermissions.ManufacturingOrdersRead]), CompanyA);
+        string Path(string day, Guid? center = null) => $"{Base}/shift-records?workCenterId={center ?? workCenter}&day={day}";
+
+        var monday = (await client.GetFromJsonAsync<ManufacturingShiftRecordsViewV1>(Path("2027-01-04")))!;
+        Assert.Equal((workCenter, new DateOnly(2027, 1, 4), "Europe/Istanbul", false), (monday.WorkCenterId, monday.Day, monday.TimeZoneId, monday.HasMore));
+        Assert.Equal([new ManufacturingShiftHoursViewV1("08:00", "16:00")], monday.Shifts);
+        Assert.Empty(monday.Records);
+        Assert.Empty((await client.GetFromJsonAsync<ManufacturingShiftRecordsViewV1>(Path("2027-01-03")))!.Shifts);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Path("04.01.2027"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Path("2027-01-04", Guid.NewGuid()))).StatusCode);
+
+        using var planner = run.ClientFor(await run.GrantAsync(TestUsers.CompanyB, CompanyB, [ErpPermissions.ManufacturingPlansRead]), CompanyB);
+        Assert.Equal(HttpStatusCode.Forbidden, (await planner.GetAsync(Path("2027-01-04"))).StatusCode);
+    }
+
+    /// <summary>URT-D113 over the host: a plan reader sees which plans wait; nobody else does.</summary>
+    [SqlServerFact]
+    public async Task A_plan_of_a_cancelled_sales_order_is_listed_only_for_a_plan_reader_of_the_company()
+    {
+        await using var run = await Run.StartAsync();
+        var user = await run.GrantAsync(TestUsers.CompanyA, CompanyA, [.. AllWrites, ErpPermissions.ManufacturingPlansRead]);
+        var planId = await SalesLinkDraftPlanAsync(run, user, "SYN-MFG-CANCELLED-ORDER");
+        await using var host = SalesLinkHost(run, new FixedSalesLines(_ => Task.FromResult(ApprovedSalesLine(CompanyA, revision: 1))));
+        using var client = SalesLinkClient(host, user);
+        const string undecided = $"{Base}/sales-cancellations/undecided";
+        Assert.Equal(HttpStatusCode.OK, (await client.PostWithKeyAsync($"{Base}/plans/{planId}/sales-order-link",
+            new ChangePlanSalesOrderLinkRequestV1(1, 0, LinkSalesOrder, LinkSalesLine), "cancelled-link")).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<ManufacturingUndecidedSalesCancellationsV1>(undecided))!.Items);
+
+        await using (var scope = host.Services.CreateAsyncScope())
+        await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
+        {
+            await connection.OpenAsync();
+            scope.ServiceProvider.GetRequiredService<GoymenERP.BuildingBlocks.Multitenancy.ICompanyContext>().Set(CompanyA);
+            await using var transaction = await connection.BeginTransactionAsync();
+            Assert.Equal(1, await scope.ServiceProvider.GetRequiredService<IManufacturingSalesCancellationParticipantV1>().HoldLinkedProductionAsync(connection,
+                transaction, CompanyA, LinkSalesOrder, [LinkSalesLine], new ManufacturingCommandMetadata("SENTETIK-sales", "sales.orders.cancel", ["SENTETIK"], "SENTETIK-cancel", null,
+                    "SENTETIK-key", "Web")));
+            await transaction.CommitAsync();
+        }
+
+        using var listed = await client.GetAsync($"{undecided}?planId={planId}");
+        Assert.True(listed.Headers.CacheControl is { Private: true, NoStore: true });
+        var item = Assert.Single((await listed.Content.ReadFromJsonAsync<ManufacturingUndecidedSalesCancellationsV1>())!.Items);
+        Assert.Equal((planId, (Guid?)null, false, LinkSalesOrder, LinkSalesLine),
+            (item.PlanId, item.OrderId, item.ProductionStarted, item.SalesOrderId, item.SalesOrderLineId));
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"{undecided}?planId={Guid.Empty}")).StatusCode);
+
+        var stranger = await run.GrantAsync(TestUsers.CompanyB, CompanyB, [ErpPermissions.ManufacturingOrdersRead]);
+        using var other = SalesLinkClient(host, stranger, CompanyB);
+        Assert.Equal(HttpStatusCode.Forbidden, (await other.GetAsync(undecided)).StatusCode);
     }
 
     [SqlServerFact]
@@ -118,12 +179,12 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostWithKeyAsync(path, link, "failed")).StatusCode);
         Assert.Equal(4, sales.Reads);
 
-        // An unknown plan is the code-less 404 even with an approved line (Sales is read before the plan) ...
+        // An unknown plan is the code-less 404 even with an approved line (Sales is read, and read again under the line's lock, before the plan) ...
         failure = null;
         answer = ApprovedSalesLine(CompanyA, revision: 1);
         await AssertSalesLinkCodeLessAsync(await client.PostWithKeyAsync(
             $"{Base}/plans/{Guid.NewGuid()}/sales-order-link", link, "unknown-plan"), HttpStatusCode.NotFound);
-        Assert.Equal(5, sales.Reads);
+        Assert.Equal(6, sales.Reads);
         // ... and so is another company's plan; an unlink does not ask Sales.
         var userB = await run.GrantAsync(TestUsers.CompanyB, CompanyB, [.. AllWrites, ErpPermissions.ManufacturingPlansRead]);
         using (var other = SalesLinkClient(host, userB, CompanyB))
@@ -132,7 +193,7 @@ public sealed partial class ManufacturingApiSqlServerRelationalAcceptanceTests
                 new ChangePlanSalesOrderLinkRequestV1(1, 0, null, null), "foreign-plan"), HttpStatusCode.NotFound);
         }
 
-        Assert.Equal(5, sales.Reads);
+        Assert.Equal(6, sales.Reads);
 
         var plan = (await client.GetFromJsonAsync<PlanViewV1>($"{Base}/plans/{planId}"))!;
         Assert.Equal((1L, 0L, (PlanSalesOrderLinkViewV1?)null), (plan.Version, plan.SalesOrderLinkRevision, plan.SalesOrderLink));

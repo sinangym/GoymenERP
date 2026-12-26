@@ -11,7 +11,7 @@
  * returns null for anything it cannot vouch for; the caller fails closed.
  */
 
-import { buildBuyerTax, START_BUYER_SITUATION, type BuyerSituationOption, type BuyerTax, type BuyerTaxInput, type BuyerTaxRequest } from './orderTax'
+import { buildBuyerTax, START_BUYER_SITUATION, type BuyerTaxBuildError, type BuyerSituationOption, type BuyerTax, type BuyerTaxInput, type BuyerTaxRequest } from './orderTax'
 import { salesDraftDetailPath } from './contract'
 import { isReferenceId, isVersionString, parseDecimalInput } from './wirePrimitives'
 
@@ -191,7 +191,7 @@ export type HeaderFormError =
   | { readonly kind: 'days'; readonly row: number }
   | { readonly kind: 'share'; readonly row: number }
   | { readonly kind: 'no-change' }
-  | { readonly kind: 'buyer-tax'; readonly error: 'situation-required' | 'document-incomplete' }
+  | { readonly kind: 'buyer-tax'; readonly error: BuyerTaxBuildError }
 
 export type BuiltHeaderRevision =
   | { readonly ok: true; readonly payload: HeaderRevisionRequest }

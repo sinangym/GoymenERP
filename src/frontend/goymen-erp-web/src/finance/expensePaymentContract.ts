@@ -24,13 +24,28 @@ export type ExpensePaymentStatus = 'Draft' | 'Approved' | 'Recorded'
 /** FNS-D208: where a record-first payment stands; a payment prepared before that order carries none. */
 export type ExpensePaymentRecordApprovalStatus = 'AwaitingRecord' | 'Pending' | 'Approved' | 'Rejected'
 
-/** FNS-D208/D213/D215: the decision after the record; a rejection names its reason and its reversal day. */
+/**
+ * FNS-D208/D213/D215: the decision after the record; a rejection names its reason and its day. FNS-D249: a rejection from
+ * FNS-D249 on books no reversal (reversalOn null) — the amount became the payee's receivable on receivableOn; an earlier
+ * rejection omits receivableOn.
+ */
 export interface ExpensePaymentRecordApproval {
   readonly status: ExpensePaymentRecordApprovalStatus
   readonly decidedBy: string | null
   readonly decidedAtUtc: string | null
   readonly rejectionReason: string | null
   readonly reversalOn: string | null
+  readonly receivableOn?: string
+}
+
+export type ExpensePaymentPayeeKind = 'Employee' | 'Party'
+
+/** FNS-D249 (2a): who receives the money; mandatory on every new draft. An employee names employeeId only, a party both party ids. */
+export interface ExpensePaymentPayee {
+  readonly kind: ExpensePaymentPayeeKind
+  readonly employeeId: string | null
+  readonly partyId: string | null
+  readonly partyAccountId: string | null
 }
 
 export const EXPENSE_SOURCE_KINDS: readonly ExpensePaymentSourceKind[] = ['Bank', 'Cash']
@@ -49,6 +64,8 @@ export interface ExpensePaymentPreparation {
   readonly valueOn: string | null
   readonly reference: string | null
   readonly description: string
+  /** Absent only on a payment saved before FNS-D249 (its rejection waits). */
+  readonly payee?: ExpensePaymentPayee
 }
 
 export interface ExpensePaymentDraftSaveRequest {
@@ -109,6 +126,8 @@ export interface ExpenseItem {
   readonly id: string
   readonly code: string
   readonly displayName?: string
+  /** FNS-D201: the one Settings expense type the company card statement payment is made with. */
+  readonly isCardStatementPayment?: true
 }
 
 export interface ExpenseItemCatalog {
@@ -201,8 +220,23 @@ const PREPARATION_KEYS = [
   'description',
 ] as const
 
+function decodePayee(value: unknown): ExpensePaymentPayee | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['kind', 'employeeId', 'partyId', 'partyAccountId'])) return null
+  if (value.kind === 'Employee' && isBoundUuid(value.employeeId) && value.partyId === null && value.partyAccountId === null) {
+    return { kind: 'Employee', employeeId: value.employeeId, partyId: null, partyAccountId: null }
+  }
+  if (value.kind === 'Party' && value.employeeId === null && isBoundUuid(value.partyId) && isBoundUuid(value.partyAccountId)) {
+    return { kind: 'Party', employeeId: null, partyId: value.partyId, partyAccountId: value.partyAccountId }
+  }
+  return null
+}
+
 function decodePreparation(value: unknown, dateValidator: (value: string) => boolean = isDateOnly): ExpensePaymentPreparation | null {
-  if (!isRecord(value) || !hasExactKeys(value, PREPARATION_KEYS)) return null
+  if (!isRecord(value)) return null
+  const named = Object.hasOwn(value, 'payee')
+  if (!hasExactKeys(value, named ? [...PREPARATION_KEYS, 'payee'] : PREPARATION_KEYS)) return null
+  const payee = named ? decodePayee(value.payee) : undefined
+  if (payee === null) return null
   const profile = decodeProfile(value.profile)
   if (
     !isSourceKind(value.sourceKind)
@@ -233,6 +267,7 @@ function decodePreparation(value: unknown, dateValidator: (value: string) => boo
     valueOn: value.valueOn,
     reference: value.reference,
     description: value.description,
+    ...(payee === undefined ? {} : { payee }),
   }
 }
 
@@ -254,14 +289,20 @@ const VIEW_KEYS = [
 const RECORD_APPROVAL_STATUSES: readonly ExpensePaymentRecordApprovalStatus[] = ['AwaitingRecord', 'Pending', 'Approved', 'Rejected']
 
 function decodeRecordApproval(value: unknown, dateValidator: (value: string) => boolean): ExpensePaymentRecordApproval | null {
-  if (!isRecord(value) || !hasExactKeys(value, ['status', 'decidedBy', 'decidedAtUtc', 'rejectionReason', 'reversalOn'])
+  const keys = ['status', 'decidedBy', 'decidedAtUtc', 'rejectionReason', 'reversalOn']
+  const receivable = isRecord(value) && Object.hasOwn(value, 'receivableOn')
+  if (!isRecord(value) || !hasExactKeys(value, receivable ? [...keys, 'receivableOn'] : keys)
     || typeof value.status !== 'string' || !(RECORD_APPROVAL_STATUSES as readonly string[]).includes(value.status)) return null
   const status = value.status as ExpensePaymentRecordApprovalStatus
   const undecided = value.decidedBy === null && value.decidedAtUtc === null
   const decided = isActor(value.decidedBy) && isInstant(value.decidedAtUtc)
-  const noRejection = value.rejectionReason === null && value.reversalOn === null
+  const noRejection = value.rejectionReason === null && value.reversalOn === null && !receivable
+  // FNS-D249: exactly one of the reversal day (an earlier rejection) or the receivable day.
+  const day = receivable
+    ? value.reversalOn === null && typeof value.receivableOn === 'string' && dateValidator(value.receivableOn)
+    : typeof value.reversalOn === 'string' && dateValidator(value.reversalOn)
   const rejection = typeof value.rejectionReason === 'string' && value.rejectionReason.trim().length > 0
-    && value.rejectionReason === value.rejectionReason.trim() && typeof value.reversalOn === 'string' && dateValidator(value.reversalOn)
+    && value.rejectionReason === value.rejectionReason.trim() && day
   const valid = status === 'AwaitingRecord' || status === 'Pending' ? undecided && noRejection
     : status === 'Approved' ? decided && noRejection : decided && rejection
   return valid ? {
@@ -270,6 +311,7 @@ function decodeRecordApproval(value: unknown, dateValidator: (value: string) => 
     decidedAtUtc: value.decidedAtUtc as string | null,
     rejectionReason: value.rejectionReason as string | null,
     reversalOn: value.reversalOn as string | null,
+    ...(receivable ? { receivableOn: value.receivableOn as string } : {}),
   } : null
 }
 
@@ -320,7 +362,9 @@ export function decodeExpensePaymentView(value: unknown, companyId: string, date
         : recordApproval.status === 'Approved'
           ? recorded && value.approvedBy === recordApproval.decidedBy && value.approvedAtUtc === recordApproval.decidedAtUtc
             && value.approvedBy !== value.recordedBy
-          : unapproved && (recordApproval.status === 'Pending' || recordApproval.decidedBy !== value.recordedBy)
+          // FNS-D233: neither the recorder nor the preparer decides; a rejection by either is malformed too.
+          : unapproved && (recordApproval.status === 'Pending'
+            || (recordApproval.decidedBy !== value.recordedBy && recordApproval.decidedBy !== value.preparedBy))
     if (!consistent) return FAIL
   }
 
@@ -405,7 +449,11 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
   for (const raw of value.items) {
     if (!isRecord(raw)) return null
     const named = Object.hasOwn(raw, 'displayName')
-    if (!hasExactKeys(raw, named ? ['id', 'code', 'displayName'] : ['id', 'code'])) return null
+    // The server writes the card statement payment flag only when it is true.
+    const statement = Object.hasOwn(raw, 'isCardStatementPayment')
+    if (statement && (raw.isCardStatementPayment !== true || !named)) return null
+    const fields = named ? ['id', 'code', 'displayName'] : ['id', 'code']
+    if (!hasExactKeys(raw, statement ? [...fields, 'isCardStatementPayment'] : fields)) return null
     if (!isBoundUuid(raw.id) || typeof raw.code !== 'string') return null
     // Settings-owned entries carry their stored name; the two-field legacy contract remains unchanged.
     if (named) {
@@ -415,7 +463,10 @@ export function decodeExpenseItemCatalog(value: unknown, companyId: string): Exp
     } else if (!CODE_PATTERN.test(raw.code)) return null
     if (seen.has(raw.id)) return null
     seen.add(raw.id)
-    items.push({ id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}) })
+    items.push({
+      id: raw.id, code: raw.code, ...(named ? { displayName: raw.displayName as string } : {}),
+      ...(statement ? { isCardStatementPayment: true as const } : {}),
+    })
   }
   return { companyId, items }
 }

@@ -8,7 +8,9 @@ import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
 import { isReferenceId, parseQuantityInput } from './contract'
 import { attemptBinding } from './instructionAttempt'
+import { formatInstant } from './format'
 import { fetchPlanExcess, type PlanExcessUse } from './planExcessApi'
+import { NOTHING_YET_TEXT } from './logisticsText'
 import { PLAN_EXCESS_TEXT as T } from './planExcessText'
 
 /** Input normalization only; limits, allocation and capacity calculations stay on the server. */
@@ -43,12 +45,14 @@ function Editor(props: Parameters<typeof PlanExcessUseEditor>[0] & { readonly co
   return <section aria-label={T.use}><h3>{T.use}</h3><p>{T.useNote}</p>
     {props.value.length > 0 ? <p role="note">{T.useWarning}</p> : null}
     {page === null || query.isFetching ? <StateBlock subject={T.subject} state={query.isFetching ? { kind: 'initial-loading' } : classifyOutcome(query.data ?? { type: 'loading' })} onRetry={() => void query.refetch()} /> : null}
-    {page !== null && !query.isFetching && choices.length === 0 ? <p role="status">{T.noApproved}</p> : null}
+    {page !== null && !query.isFetching && choices.length === 0 ? <p role="status">{page.nextCursor === null ? T.noApproved : NOTHING_YET_TEXT}</p> : null}
     <fieldset disabled={props.disabled}><legend>{T.use}</legend>{choices.map(item => {
       const selected = props.value.find(x => x.exceptionId === item.exceptionId)
       return <div key={item.exceptionId}><label><input type="checkbox" checked={selected !== undefined} onChange={event => props.onChange(event.target.checked
         ? [...props.value, { exceptionId: item.exceptionId, expectedVersion: item.version, quantity: '' }] : props.value.filter(x => x.exceptionId !== item.exceptionId))} />{T.exception} {item.exceptionId}</label>
-        <dl><dt>{T.instructed}</dt><dd>{item.instructed}</dd><dt>{T.quantity}</dt><dd>{item.quantity}</dd><dt>{props.purpose === 'load' ? T.availableLoad : T.availableShip}</dt><dd>{props.purpose === 'load' ? item.availableToLoad : item.availableToShip}</dd></dl>
+        <dl><dt>{T.instructed}</dt><dd>{item.instructed}</dd><dt>{T.quantity}</dt><dd>{item.quantity}</dd><dt>{props.purpose === 'load' ? T.availableLoad : T.availableShip}</dt><dd>{props.purpose === 'load' ? item.availableToLoad : item.availableToShip}</dd>
+          {/* SAT-D543: the one approval of this excess, seen on both screens: who, when and (above) how much. */}
+          {item.approvedBy === null || item.approvedAtUtc === null ? null : <><dt>{T.approvedOnLoad}</dt><dd>{item.approvedBy}, {formatInstant(item.approvedAtUtc)}</dd></>}</dl>
         {selected === undefined ? null : <Field label={T.useQuantity}>{control => <input {...control} inputMode="decimal" value={selected.quantity} onChange={event => props.onChange(props.value.map(x => x.exceptionId === item.exceptionId ? { ...x, quantity: event.target.value } : x))} />}</Field>}
       </div>
     })}</fieldset>

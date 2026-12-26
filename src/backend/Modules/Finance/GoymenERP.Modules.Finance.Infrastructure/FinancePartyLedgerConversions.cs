@@ -46,7 +46,7 @@ internal static class FinancePartyLedgerConversions
         var facts = new List<PartyLedgerFact>();
         foreach (var row in receipts.Concat(payments))
         {
-            var createdOn = row.EconomicDate ?? DateOnly.FromDateTime(row.CreatedAtUtc.UtcDateTime);
+            var createdOn = row.EconomicDate ?? FinanceBusinessDay.DateOf(row.CreatedAtUtc);
             var (sourceKind, itemKind) = row.Payment
                 ? (PartyLedgerEntryKind.CurrencyConversionCredit, PartyLedgerEntryKind.CurrencyConversionDebit)
                 : (PartyLedgerEntryKind.CurrencyConversionDebit, PartyLedgerEntryKind.CurrencyConversionCredit);
@@ -68,7 +68,7 @@ internal static class FinancePartyLedgerConversions
                 return null;
             }
 
-            var releasedOn = row.ReleaseEconomicDate ?? DateOnly.FromDateTime(releasedAt.UtcDateTime);
+            var releasedOn = row.ReleaseEconomicDate ?? FinanceBusinessDay.DateOf(releasedAt);
             if (Within(releasedOn, from, to))
             {
                 facts.Add(new PartyLedgerFact(Reverse(sourceKind), row.Id, releasedOn, releasedAt, row.SourceCurrencyId,

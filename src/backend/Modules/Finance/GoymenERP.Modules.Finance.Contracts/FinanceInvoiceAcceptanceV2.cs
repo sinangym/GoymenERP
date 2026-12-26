@@ -23,11 +23,20 @@ namespace GoymenERP.Modules.Finance.Contracts;
 // (finance_customer_return_allocation_required) and no automatic nearest-due order (FNS-D54) is applied. Only an invoice
 // with exactly one outstanding installment may omit the selection.
 
-/// <summary>The document kinds version 2 accepts. Only the customer return invoice exists today.</summary>
+/// <summary>The document kinds version 2 accepts.</summary>
 public enum FinanceInvoiceAcceptanceKindV2
 {
     /// <summary>The customer's return invoice against one of our finalised sales invoices (API-40).</summary>
     CustomerReturn = 1,
+
+    /// <summary>
+    /// AG-080: our return invoice to a supplier against one of the supplier's admitted purchase invoices, reported by
+    /// Purchasing. The mirror of <see cref="CustomerReturn"/> on the payable side: the credit first reduces the invoice's
+    /// outstanding payable installments and the rest — the part already paid — is the amount due from the supplier
+    /// (reported in <see cref="FinanceInvoiceAcceptanceResultV2.DueFromSupplierAmount"/>). Finance never computes the return amount:
+    /// it accepts the producer's exact amount and stores it with its source until the amount rule (Q-06) is decided.
+    /// </summary>
+    SupplierReturn = 2,
 }
 
 /// <summary>
@@ -113,7 +122,11 @@ public sealed record FinanceInvoiceAcceptanceResultV2(
     string? AdvanceAmount,
     bool IsReplay,
     string OriginalCorrelationId,
-    IReadOnlyList<ValidationIssue> Issues);
+    IReadOnlyList<ValidationIssue> Issues,
+    // AG-080 / Q-06: for a supplier return, the part the returned payable no longer holds is due
+    // from the supplier — not an advance. It is reported here and AdvanceAmount stays null; a customer return is unchanged.
+    // Shown on its own: never offset against another invoice, paid out or classified as an advance automatically.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DueFromSupplierAmount = null);
 
 /// <summary>
 /// Host-owned fresh authority measurement for one acceptance (the F-03 pattern). No permission string or grant is declared
@@ -183,4 +196,16 @@ public interface IFinanceCustomerReturnInstallmentReadPortV2
         FinanceContext context,
         FinanceCustomerReturnInstallmentQueryV2 query,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// AG-176.1: the economic day of the return document already accepted, so that a producer whose own record was lost
+    /// repeats the first acceptance unchanged. Same fence as the acceptance; writes nothing.
+    /// </summary>
+    Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(
+        FinanceContext context,
+        Guid documentId,
+        CancellationToken cancellationToken);
 }
+
+/// <summary><paramref name="BusinessDate"/> is null when the document has no acceptance (or on a refusal).</summary>
+public sealed record FinanceCustomerReturnAcceptedV2(CommandOutcome Outcome, DateOnly? BusinessDate);

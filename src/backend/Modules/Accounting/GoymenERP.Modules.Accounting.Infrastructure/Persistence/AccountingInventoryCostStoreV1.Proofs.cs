@@ -8,6 +8,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
 public sealed partial class AccountingInventoryCostStoreV1
 {
+    private async Task<AccountingInventoryCostSourceV1> StoredSource(Guid eventId, CancellationToken token) => Decode<AccountingInventoryCostSourceV1>(
+        await ApprovalRead(() => db.InventoryCostSources.AsNoTracking().Where(x => x.EventId == eventId).Select(x => x.SourceJson).SingleAsync(token), token));
+
     private async Task<AccountingInventoryCostProposalV1> ReadStored(AccountingInventoryCostProposalRow row, CancellationToken token)
     {
         AccountingInventoryCostProposalV1 view;
@@ -101,6 +104,23 @@ public sealed partial class AccountingInventoryCostStoreV1
         return new(value.Classification, value.AccountId, "Product", value.ProductVersion, value.ClassificationVersion, value.MappingVersion, 0);
     }
 
+    /// <summary>
+    /// KIM-D152: the stock account of the product on the voucher's day, from the one reader. Its warehouse is known only for a purchase
+    /// difference. Product gives no group here, so a company that maps a group separately needs the product's own rule until it does.
+    /// </summary>
+    private async Task<(Guid AccountId, AccountingInventoryCostStockAccountV1 Rule)> StockAccount(AccountingInventoryCostProposalV1 view,
+        AccountingInventoryCostClassificationV1 classification, DateOnly day, CancellationToken token)
+    {
+        if (!AccountingInventoryCostClassV1.Agrees(view.Component.CostClass, classification.Classification)) throw Refuse("inventory_cost_class_undecided");
+        var role = AccountingInventoryCostStockAccountV1.RoleOf(classification.Classification);
+        var answers = productAccounts is null ? [] : await productAccounts.ReadAsync(view.CompanyId,
+            [new AccountingProductAccountQuestionV1(view.Component.ProductId, role, day, LocationId: view.Component.LocationId)], token);
+        RequireCompany(view.CompanyId);
+        return answers is [{ WaitingReason: null, AccountId: { } account, Basis: { } basis, RuleVersion: { } version } answer] && answer.Role == role
+            ? (account, new AccountingInventoryCostStockAccountV1(role, basis, answer.RuleId, version, answer.AccountVerified))
+            : throw Refuse("inventory_cost_stock_account_missing");
+    }
+
     private async Task<ApprovedAccountingSourceCatalogRecordV1> Plan(CancellationToken token)
     {
         var captured = Company();
@@ -161,7 +181,15 @@ public sealed partial class AccountingInventoryCostStoreV1
     {
         if (view.Status == "Stale") return view;
         var cancelled = await Cancellation(view, token);
-        if (cancelled is null) return view;
+        if (cancelled is null)
+        {
+            // SAT-D544: a difference Inventory took back before its voucher waits for nobody; one already posted keeps its journal's state.
+            if (view.Status is not ("AwaitingPreparation" or "Prepared")) return view;
+            var takenBack = await db.PurchaseCostReversals.AsNoTracking().Where(x => x.ReversedDifferenceEventId == view.EventId)
+                .Select(x => (Guid?)x.CancellationId).FirstOrDefaultAsync(token);
+            return takenBack is null ? view : view with { Status = "Cancelled", CancellationId = takenBack };
+        }
+
         if (view.Component.SalesPhysicalClaims is { Count: > 0 })
             return await ComponentCancellationState(view, cancelled, token);
         if (view.Component.HasPostedComponents)

@@ -2,8 +2,9 @@
  * S-11 (SAT-D28, NS-13, SAT-D346): the sales contracts panel shows each contract's plan, rules and the server's approval facts —
  * "sınır tanımlı değil" when no limit was configured at recording time — offers the create form only with the create capability
  * and the discount decision only on a pending contract with the approve capability, sends exactly one key per attempt and the same
- * key again on an unknown outcome, names the server's refusal and refreshes on success or a conflict. The container is not routed
- * (the shell capability is not published yet), so the panel is checked directly with a stub transport. SAT-D362: an empty end date
+ * key again on an unknown outcome, names the server's refusal and refreshes on success or a conflict. The container is routed at
+ * `/satis/baglantilar` (Sales shell 1.39; the gate is pinned in ../shell/salesMountDrift.test.ts); the panel is checked directly
+ * with a stub transport. SAT-D362: an empty end date
  * is sent as null and an open-ended contract reads "süresiz". SAT-D361: withheld amounts read "Gizli" with a note, never 0. Every
  * identity is synthetic.
  */
@@ -16,6 +17,8 @@ import type { SalesContractMutation } from './salesContractApi'
 import { SALES_CONTRACT_TEXT as T } from './salesContractText'
 import { SalesContractsPanel, readContractForm, type PendingSalesContractAction } from './SalesContracts'
 import type { ViewOutcome } from '../shell/uiState'
+import { SALES_CAPABILITY, SALES_CONTRACT_CREATE_CAPABILITY, SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY, SALES_ROUTE } from './capabilities'
+import { installFetch, json, renderSalesApp } from './testHarness'
 
 type Body = Record<string, any>
 
@@ -283,5 +286,50 @@ describe('S-11 sales contracts panel', () => {
       .ok).toBe(false)
     expect(readContractForm({ ...base, rules: [{ kind: 'Line', label: 'SENTETIK', rate: '0' }] }).ok).toBe(false)
     expect(readContractForm({ ...base, clauses: 'x'.repeat(4001) }).ok).toBe(false)
+  })
+})
+
+/**
+ * Kabuk-139 inceleme: the ROUTED container maps the shell's published controls to the panel — the list alone shows the contracts
+ * with neither the create form nor a decision; the list plus `sales.contracts.discount-approve` shows the decision on a pending
+ * contract; the list plus `sales.contracts.create` shows the form. Real shell snapshot through the Sales app harness.
+ */
+describe('S-11 container: the shell controls decide the form and the decision', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  async function open(capabilities: readonly string[]) {
+    installFetch({ capabilities })
+    const harness = globalThis.fetch
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString()
+      if (/\/sales\/contracts(\?|$)/.test(url)) return json({ items: [pendingWire()] })
+      if (/\/sales\/contracts\/[^/]+\/commitment/.test(url)) return json({ status: 404 }, 404)
+      return harness(input, init)
+    }))
+    renderSalesApp(SALES_ROUTE.contracts)
+    return await screen.findByTestId('sales-contracts')
+  }
+
+  it('the list alone: contracts without the create form or a decision', async () => {
+    const section = await open([SALES_CAPABILITY.contractsList])
+    await within(section).findByTestId('sales-contract-2-state')
+    expect(within(section).queryByTestId('sales-contract-create')).toBeNull()
+    expect(within(section).queryByRole('button', { name: T.approve })).toBeNull()
+  })
+
+  it('the list and the discount decision control: the pending contract offers the decision, still no form', async () => {
+    const section = await open([SALES_CAPABILITY.contractsList, SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY])
+    expect(await within(section).findByRole('button', { name: T.approve })).toBeTruthy()
+    expect(within(section).queryByTestId('sales-contract-create')).toBeNull()
+  })
+
+  it('the list and the create control: the form, and no decision', async () => {
+    const section = await open([SALES_CAPABILITY.contractsList, SALES_CONTRACT_CREATE_CAPABILITY])
+    await within(section).findByTestId('sales-contract-2-state')
+    expect(within(section).getByTestId('sales-contract-create')).toBeTruthy()
+    expect(within(section).queryByRole('button', { name: T.approve })).toBeNull()
   })
 })

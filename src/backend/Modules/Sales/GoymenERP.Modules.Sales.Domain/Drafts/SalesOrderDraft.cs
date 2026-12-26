@@ -133,7 +133,8 @@ public sealed record SalesDraftLineInput(
     CommercialDraftFields? Commercial = null,
     IReadOnlyList<DeliverySliceInput>? RequestedDeliverySlices = null,
     SalesLineTaxSnapshot? Tax = null,
-    string? ItemType = null);
+    string? ItemType = null,
+    string? CertificateRequest = null);
 
 public sealed record DeliverySliceInput(Guid SliceId, Guid OrderUnitId, string QuantityText, decimal Quantity, DateOnly RequestedDeliveryDate);
 
@@ -364,6 +365,22 @@ public sealed partial class SalesOrderDraft
     }
 
     /// <summary>
+    /// The store's rebuild of a STORED line: every create rule except the SAT-D541 price-unit guard, which is a command rule
+    ///. A line stored before the guard (piece order, kg price) still loads and reads
+    /// <c>PriceUnitNotOrderUnit</c>; it is refused only when someone writes its price again or sends the order for approval.
+    /// </summary>
+    public SalesOrderDraftLine RestoreLine(long expectedVersion, SalesDraftLineInput input, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        ArgumentNullException.ThrowIfNull(input);
+        RequireDraft();
+        var line = BuildLine(input, Header.BusinessDate, requirePriceUnit: false);
+        lines.Add(line);
+        Touch(now);
+        return line;
+    }
+
+    /// <summary>
     /// Every rule of a new line, in ONE place — the create's <see cref="AddLine"/> and (SAT-D167) a line revision's added line: the
     /// line count and identity (across active AND removed lines; removed lines keep their numbers), the snapshots, Ö2, the note, the
     /// commercial pairing, the plan, the tax snapshot and the subcontract rules. The new line takes the next line number.
@@ -372,7 +389,7 @@ public sealed partial class SalesOrderDraft
     /// One line under every create-line rule. <paramref name="snapshotDay"/> is the day its Product and Settings snapshots must be
     /// taken for: the order's business date for a create line; SAT-D212 (EK36) the revision day for a line a line revision adds.
     /// </summary>
-    private SalesOrderDraftLine BuildLine(SalesDraftLineInput input, DateOnly snapshotDay)
+    private SalesOrderDraftLine BuildLine(SalesDraftLineInput input, DateOnly snapshotDay, bool requirePriceUnit = true)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(input.Product);
@@ -394,6 +411,10 @@ public sealed partial class SalesOrderDraft
         RequireQuantityText(input.QuantityText, input.Quantity);
         var commercial = input.Commercial ?? CommercialDraftFields.None;
         RequireCommercial(commercial, input.Product, input.LineId);
+        if (requirePriceUnit)
+        {
+            RequirePriceUnitIsOrderUnit(commercial, input.OrderUnit, input.LineId);
+        }
 
         var slices = RequireSlices(input.RequestedDeliverySlices, input.OrderUnit, quantity);
         RequireTaxSnapshot(input.Tax, input.Product);
@@ -407,7 +428,8 @@ public sealed partial class SalesOrderDraft
 
         RequireSubcontractCommercial(commercial, input.OrderUnit, input.LineId);
         return new SalesOrderDraftLine(input.LineId, lines.Count + removedLines.Count + 1, input.Product, input.OrderUnit, quantity,
-            input.QuantityText, input.RequestedDeliveryDate, input.Note, commercial, slices, input.Tax, input.ItemType);
+            input.QuantityText, input.RequestedDeliveryDate, input.Note, commercial, slices, input.Tax, input.ItemType,
+            RequireCertificateRequest(input.CertificateRequest, input.LineId));
     }
 
     // ---- subcontract service order (SAT-D175/D176, EK25; SAT-D195, EK29) ---------------------------
@@ -459,6 +481,22 @@ public sealed partial class SalesOrderDraft
     }
 
     /// <summary>
+    /// Soru 11: no order is sent for approval while a line has no unit price
+    /// (<see cref="SalesRuleCodes.LinePriceRequired"/>, naming the first such line). Called by the submit COMMAND only (proje kuralı
+    /// option (b), 23 Dec 2026; moving it into <see cref="Submit"/> is on the post-go-live list): every way into approval — a new
+    /// draft, a rejected one sent again, a revision of an approved order (which returns to <c>Preparing</c>), a copied or AI-prepared
+    /// draft — is that command, pinned by an architecture fact. An order approved before this rule keeps today's behaviour.
+    /// </summary>
+    public void RequireLinePricesEntered()
+    {
+        if (lines.FirstOrDefault(line => line.Commercial.UnitPrice is null) is { } priceless)
+        {
+            throw new SalesRuleException(SalesRuleCodes.LinePriceRequired,
+                $"{priceless.LineNo}. satırın birim fiyatı girilmemiş; fiyatı boş satır varken sipariş onaya gönderilemez.", priceless.Id);
+        }
+    }
+
+    /// <summary>
     /// SAT-D195 (EK29, Sinan: "Fason için fiyat olmasın elle yazılsın her kg için buda onaya gitsin"): a subcontract service line's
     /// price is NEVER taken from a price list — no list reference, no floor exception — and is typed by hand PER KILOGRAM (the price
     /// unit is the line's kilogram order unit). It goes to approval through the order's normal internal approval (SAT-D175); there is
@@ -502,6 +540,64 @@ public sealed partial class SalesOrderDraft
     /// an un-priced line is not free and not zero. Nothing is computed from these values in this slice.
     /// Who may WRITE them is the caller's fence (the separate price-write permission), never this class.
     /// </summary>
+    /// <summary>
+    /// SAT-D541 guard: a priced order line is priced in its own order unit. Until the kg-priced piece order (amount = pieces × kg/piece,
+    /// invoiced on the weighed kilograms) lands, any other price unit is an open refusal (<see cref="SalesRuleCodes.PriceUnitNotOrderUnit"/>)
+    /// — never a stored line whose amount is silently not computed. Lines stored before the guard keep their reading.
+    /// </summary>
+    private void RequirePriceUnitIsOrderUnit(CommercialDraftFields commercial, UnitProfileSnapshot orderUnit, Guid lineId)
+    {
+        // A subcontract service line keeps its own, more specific refusal (SAT-D195, per kilogram). SAT-D541 (a): a piece line
+        // priced per kilogram is allowed once the kilogram identity is known (UseKilogramUnit); every other unit pair stays refused.
+        if (!IsSubcontractService && !SalesKilogramPricedPiece.Is(commercial, orderUnit, KilogramUnitId))
+        {
+            RequireLinePriceUnitIsOrderUnit(commercial, orderUnit, lineId);
+        }
+    }
+
+    /// <summary>
+    /// SAT-D541: an order whose line has no computable amount (a stored line priced in another unit
+    /// than its order unit) is never sent for approval — the refusal names the line; re-entering its price in the order unit with a
+    /// commercial revision lets the order go.
+    /// </summary>
+    private void RequireLinePriceUnitsAreOrderUnits()
+    {
+        if (!IsSubcontractService && lines.FirstOrDefault(line => line.Commercial.UnitPrice is not null
+                && line.Commercial.PriceUnitId != line.OrderUnit.UnitId
+                && !SalesKilogramPricedPiece.Is(line.Commercial, line.OrderUnit, KilogramUnitId)) is { } line)
+        {
+            throw new SalesRuleException(SalesRuleCodes.PriceUnitNotOrderUnit,
+                "Fiyatı sipariş biriminden farklı birimde yazılmış satır varken sipariş onaya gönderilemez; fiyatı sipariş biriminde yeniden girin.",
+                line.Id);
+        }
+    }
+
+    /// <summary>
+    /// SAT-D556 in ONE place, shared by the order line and the quote line: no choice reads "Belirtilmedi"; anything else must be one
+    /// of the four shared codes exactly (no trimming or case folding), else <see cref="SalesRuleCodes.CertificateRequestUnknown"/>.
+    /// </summary>
+    public static string RequireCertificateRequest(string? code, Guid lineId) =>
+        code is null ? GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified
+        : GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.IsKnown(code) ? code
+        : throw new SalesRuleException(SalesRuleCodes.CertificateRequestUnknown,
+            "Sertifika talebi Belirtilmedi, İstenmiyor, 3.1 ya da 3.2 olmalıdır.", lineId);
+
+    /// <summary>
+    /// SAT-D541 guard in ONE place, shared by the order line and the quote line whose prices become the order's (No 162): a priced
+    /// line's price unit is its order unit, else <see cref="SalesRuleCodes.PriceUnitNotOrderUnit"/>. A quote shows no line amount
+    /// either, so it never records a price the order could not value.
+    /// </summary>
+    public static void RequireLinePriceUnitIsOrderUnit(CommercialDraftFields commercial, UnitProfileSnapshot orderUnit, Guid lineId)
+    {
+        ArgumentNullException.ThrowIfNull(commercial);
+        ArgumentNullException.ThrowIfNull(orderUnit);
+        if (commercial.UnitPrice is not null && commercial.PriceUnitId != orderUnit.UnitId)
+        {
+            throw new SalesRuleException(SalesRuleCodes.PriceUnitNotOrderUnit,
+                "Fiyat birimi satırın sipariş birimiyle aynı olmalıdır; başka birimde fiyat henüz desteklenmiyor.", lineId);
+        }
+    }
+
     private void RequireCommercial(CommercialDraftFields commercial, ProductSnapshot product, Guid lineId)
     {
         RequireLineCommercialFields(commercial, product, Money.Scale);
@@ -733,6 +829,8 @@ public sealed partial class SalesOrderDraft
         RequireVersion(expectedVersion);
         var actor = RequireActor(actorId);
         RequireStorable();
+        // SAT-D541 first: a line without a computable amount has no exception to approve either.
+        RequireLinePriceUnitsAreOrderUnits();
         RequirePriceFloorExceptionsApproved();
         RequireDiscountExceptionsApproved();
         RequireSubcontractPricesEntered();
@@ -1066,6 +1164,13 @@ public sealed partial class SalesOrderDraft
             try
             {
                 RequireCommercial(fields, line.Product, line.Id);
+                // inceleme: the guard is about the price written NOW — a line whose price and price unit stay as stored (an
+                // old kg-priced line) does not lock the revision of the other lines; the approval still refuses it (Submit).
+                if (fields.UnitPrice != line.Commercial.UnitPrice || fields.PriceUnitId != line.Commercial.PriceUnitId)
+                {
+                    RequirePriceUnitIsOrderUnit(fields, line.OrderUnit, line.Id);
+                }
+
                 RequireSubcontractCommercial(fields with { DiscountCheck = null }, line.OrderUnit, line.Id);
             }
             catch (SalesRuleException exception)
@@ -1076,9 +1181,9 @@ public sealed partial class SalesOrderDraft
 
             // SAT-D195: a subcontract service price is approved by the order's internal approval, never through a discount check.
             // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no floor or discount-exception control either.
-            replacements.Add((line, IsSubcontractService || line.IsServiceLine
+            replacements.Add((line, KeepsPriceWriter(line, IsSubcontractService || line.IsServiceLine
                 ? fields with { DiscountCheck = null, FloorException = null }
-                : WithDiscountLimitCheck(PrepareFloorException(fields, actor, now), limit, actor, now)));
+                : WithDiscountLimitCheck(PrepareFloorException(fields, actor, now), limit, actor, now))));
         }
 
         RequireLineTaxes(taxes);
@@ -1119,7 +1224,7 @@ public sealed partial class SalesOrderDraft
     /// <summary>The lines of the revision being archived, as they stand: identity, quantity, commercial fields and tax snapshot.</summary>
     private IReadOnlyList<RevisionLineSnapshot> ArchiveLines() =>
         [.. lines.Select(line => new RevisionLineSnapshot(line.Id, line.LineNo, line.Product.ProductId, line.Product.ProductVersion,
-            line.OrderUnit.UnitId, line.QuantityText, line.Commercial, line.Tax))];
+            line.OrderUnit.UnitId, line.QuantityText, line.Commercial, line.Tax, line.CertificateRequest))];
 
     /// <summary>A line's tax snapshot belongs to the line's product (a crossed or stale resolution is refused).</summary>
     private static void RequireTaxSnapshot(SalesLineTaxSnapshot? tax, ProductSnapshot product)
@@ -1165,13 +1270,21 @@ public sealed partial class SalesOrderDraft
             throw StateConflict("Fiyat istisnası yalnız hazırlanan veya reddedilmiş taslakta onaylanır.");
         }
 
-        var belowFloor = lines.Where(line => IsBelowPriceFloor(line)).ToArray();
+        // SAT-D553: as for the discount, a line already approved and not raised is not asked again; naming only such lines answers
+        // "already approved".
+        var allBelow = lines.Where(line => IsBelowPriceFloor(line)).ToArray();
+        var belowFloor = allBelow.Where(line => line.Commercial.FloorException?.IsApproved != true).ToArray();
+        if (belowFloor.Length == 0 && inputs.Count > 0 && inputs.All(input => allBelow.Any(line => line.Id == input.LineId)))
+        {
+            throw new SalesRuleException(SalesRuleCodes.RevisionNoChange, "Taban fiyat istisnası zaten onaylı.", inputs[0].LineId);
+        }
+
         if (belowFloor.Length == 0 || inputs.Count != belowFloor.Length
             || inputs.Select(input => input.LineId).Distinct().Count() != inputs.Count
             || inputs.Any(input => belowFloor.All(line => line.Id != input.LineId)))
         {
             throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionLinesMismatch,
-                "İstisna onayı mevcut taban altı satırların her birini tam bir kez adlandırır.");
+                "İstisna onayı taban altındaki ve henüz onaylanmamış her satırı tam bir kez adlandırır.");
         }
 
         var approvals = new List<(SalesOrderDraftLine Line, PriceFloorExceptionSnapshot Exception, string Reason)>(belowFloor.Length);
@@ -1180,14 +1293,11 @@ public sealed partial class SalesOrderDraft
             var line = belowFloor.Single(candidate => candidate.Id == input.LineId);
             var exception = line.Commercial.FloorException
                 ?? throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionPending, "Satırın onaylanabilir güncel istisna talebi yok.", line.Id);
-            if (exception.IsApproved)
+            // SAT-D553 / ASSUMPTION-SATD553-1: the same person list as the discount approval (the requester of the exception and
+            // everyone who wrote a price or discount of this order) — one rule, IndependentPersonV1.
+            if (!GoymenERP.BuildingBlocks.Security.IndependentPersonV1.MayDecide(actor, [.. DiscountWorkers(line), exception.RequestedBy]))
             {
-                throw new SalesRuleException(SalesRuleCodes.RevisionNoChange, "Taban fiyat istisnası zaten onaylı.", line.Id);
-            }
-            if (string.Equals(exception.RequestedBy, actor, StringComparison.Ordinal))
-            {
-                throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionSameActor,
-                    "Taban fiyat istisnasını isteyen aktör aynı istisnayı onaylayamaz.", line.Id);
+                throw new SalesRuleException(SalesRuleCodes.PriceFloorExceptionSameActor, SameActorRefusal, line.Id);
             }
             var reason = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim();
             if (reason is null)
@@ -1289,7 +1399,7 @@ public sealed partial class SalesOrderDraft
         }
 
         RequireClosedLinesUnchanged(inputs);
-        var replacements = new List<(SalesOrderDraftLine Line, Quantity Quantity, string Text)>(inputs.Count);
+        var replacements = new List<(SalesOrderDraftLine Line, Quantity Quantity, string Text, string Certificate)>(inputs.Count);
         foreach (var input in inputs)
         {
             var line = lines.Single(candidate => candidate.Id == input.LineId);
@@ -1311,18 +1421,21 @@ public sealed partial class SalesOrderDraft
                 throw new SalesRuleException(exception.Code, exception.Message, line.Id);
             }
 
-            replacements.Add((line, quantity, input.QuantityText));
+            // SAT-D556: the certificate request changes only by a revision with its reason; null keeps the line's own.
+            var certificate = input.CertificateRequest is null ? line.CertificateRequest : RequireCertificateRequest(input.CertificateRequest, line.Id);
+            replacements.Add((line, quantity, input.QuantityText, certificate));
         }
 
-        foreach (var (line, quantity, _) in replacements)
+        foreach (var (line, quantity, _, _) in replacements)
         {
             RequirePriceReferenceQuantity(line, quantity.Value);
         }
 
-        if (replacements.All(entry => entry.Line.Quantity.Value == entry.Quantity.Value))
+        if (replacements.All(entry => entry.Line.Quantity.Value == entry.Quantity.Value
+                && string.Equals(entry.Line.CertificateRequest, entry.Certificate, StringComparison.Ordinal)))
         {
             throw new SalesRuleException(SalesRuleCodes.RevisionNoChange,
-                "Miktar revizyonu hiçbir satırın miktarını değiştirmiyor; onay boşuna düşürülmez.");
+                "Revizyon hiçbir satırın miktarını ya da sertifika talebini değiştirmiyor; onay boşuna düşürülmez.");
         }
 
         // SAT-D211 (K3 review A P2-1): see ReviseCommercial.
@@ -1336,12 +1449,23 @@ public sealed partial class SalesOrderDraft
             AdvanceRevision(archived);
         }
 
-        foreach (var (line, quantity, text) in replacements)
+        foreach (var (line, quantity, text, certificate) in replacements)
         {
             // A value-equal text is no change: the stored text stays (Ö2 keeps the client's first spelling).
             if (line.Quantity.Value != quantity.Value)
             {
+                // SAT-D553: a quantity INCREASE asks the line's discount and floor approvals again (a decrease keeps them).
+                if (LeavesExceptionScope(line, quantity.Value))
+                {
+                    line.ReplaceCommercial(WithoutExceptionApprovals(line.Commercial));
+                }
+
                 line.ReplaceQuantity(quantity, text);
+            }
+
+            if (!string.Equals(line.CertificateRequest, certificate, StringComparison.Ordinal))
+            {
+                line.ReplaceCertificateRequest(certificate);
             }
         }
 
@@ -1802,9 +1926,12 @@ public sealed partial class SalesOrderDraft
         var overDeliveryApprovalTransitions = (long)overDeliveryApprovals.Count;
         // SAT-D17: every recorded line closure was one step of its own (restored just before this).
         var lineClosureTransitions = (long)lineClosures.Count;
+        // SAT-D538: a recorded conversion to cash was one step of its own (restored just before this); a later commercial
+        // revision keeps it (the order may stand in Preparing/PendingApproval again at Rev.N+1).
+        var cashConversionTransitions = CashConversion is null ? 0L : 1L;
         var consistentVersion = storedVersion >= checked(Version + minimumTransitions + archivedTransitions + scheduleTransitions
             + cancellationTransitions + forceClosureTransitions + remainderTransitions + customerAcceptanceTransitions
-            + customerRejectionTransitions + overDeliveryApprovalTransitions + lineClosureTransitions);
+            + customerRejectionTransitions + overDeliveryApprovalTransitions + lineClosureTransitions + cashConversionTransitions);
         if (!consistentVersion)
         {
             throw new InvalidOperationException("Kayıtlı sürüm, satırların ve onay geçişlerinin hesabıyla uyuşmuyor.");

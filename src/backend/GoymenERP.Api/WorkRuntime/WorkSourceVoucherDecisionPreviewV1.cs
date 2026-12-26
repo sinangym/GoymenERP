@@ -12,13 +12,15 @@ public sealed record WorkSourceVoucherPreviewV1(WorkSourceVoucherViewV1 Voucher,
         new(WorkSourceVoucherViewV1.FromNative(detail.Voucher), detail.CreatedAtUtc, detail.SourceCancelled, detail.PeriodOpen);
 }
 public sealed record WorkSourceVoucherViewV1(Guid Id, Guid CompanyId, string DocumentKind,
-    Guid SourceDocumentId, Guid InvoiceId, string FinalizedVersion, Guid SourceActorId, Guid PartyId,
+    Guid SourceDocumentId, Guid InvoiceId, string FinalizedVersion, Guid SourceActorId, Guid? PartyId,
     Guid DocumentCurrencyId, string? ExchangeRate, DateOnly DocumentDate, DateOnly? DueDate,
     string Status, string Version, string MappingVersion, Guid? PeriodId, Guid? JournalId,
     Guid? ApprovedBy, DateTimeOffset? ApprovedAtUtc, string? CancellationReason,
     IReadOnlyList<AccountingSourceVoucherLineViewV1> Lines, string? OfficialInvoiceNo, string FunctionalPayable,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CancellationId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkSourceVoucherReversalProposalV1? ReversalProposal)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkSourceVoucherReversalProposalV1? ReversalProposal,
+    // KLN-D124/KLN-D129: an employee document names its employee instead of a party (then PartyId is null); absent for a party voucher.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? EmployeeId = null)
 {
     internal static WorkSourceVoucherViewV1 FromNative(AccountingSourceVoucherViewV1 value) => new(value.Id, value.CompanyId,
         value.DocumentKind, value.SourceDocumentId, value.InvoiceId, value.FinalizedVersion.ToString(CultureInfo.InvariantCulture),
@@ -26,7 +28,7 @@ public sealed record WorkSourceVoucherViewV1(Guid Id, Guid CompanyId, string Doc
         value.Status, value.Version.ToString(CultureInfo.InvariantCulture), value.MappingVersion.ToString(CultureInfo.InvariantCulture),
         value.PeriodId, value.JournalId, value.ApprovedBy, value.ApprovedAtUtc, value.CancellationReason, value.Lines,
         value.OfficialInvoiceNo, value.FunctionalPayable, value.CancellationId,
-        value.ReversalProposal is { } reversal ? WorkSourceVoucherReversalProposalV1.FromNative(reversal) : null);
+        value.ReversalProposal is { } reversal ? WorkSourceVoucherReversalProposalV1.FromNative(reversal) : null, value.EmployeeId);
 }
 // Explicit native public16 fields only; the owner's private cancellation-actor/receipt proof is not a Work wire field.
 public sealed record WorkSourceVoucherReversalProposalV1(Guid ProposalId, Guid CompanyId, Guid SourceJournalId,

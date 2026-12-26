@@ -72,6 +72,9 @@ public sealed partial class SalesDraftServiceTests
         var request = Assert.Single(finance.Requests);
         Assert.Equal(admitted.Invoice.Finalization.AdmissionId, request.AdmissionId);
         Assert.Equal($"sales-invoice:{id:D}:4", request.IdempotencyKey);
+        // The official document date goes to Finance with the offer.
+        Assert.NotNull(request.DocumentDate);
+        Assert.Equal(admitted.Invoice.Match!.InvoiceDate, request.DocumentDate);
 
         var (other, otherId) = await MatchedInvoiceAsync(new FakeFinanceAdmission { Answer = SalesFinanceAdmissionAnswerV1.Unavailable });
         var waiting = await other.Service().FinalizeInvoiceAsync(otherId, Command("3"), Metadata("k-inv-final-2"));

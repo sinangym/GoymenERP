@@ -5,6 +5,7 @@
  * evidence only (NOT_ENV): the answers here are the harness's.
  */
 
+import { DECIMAL_INPUT_TEXT } from '../../ui/decimalInputText'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -100,8 +101,13 @@ afterEach(() => {
 describe('money text', () => {
   it('reads what a person types without guessing thousands and shows the server digits the Turkish way', () => {
     expect(parseMoneyInput('42000,5')).toBe('42000.5')
-    expect(parseMoneyInput(' 0042000.50 ')).toBe('42000.50')
-    expect(parseMoneyInput('42.000,50')).toBeNull()
+    expect(parseMoneyInput(' 0042000.50 ')).toBe('42000.5')
+    // proje kuralı: Turkish writing is read as written; one dot and exactly three digits is refused, never 42.
+    expect(parseMoneyInput('42.000,50')).toBe('42000.5')
+    expect(parseMoneyInput('1.234.567,8')).toBe('1234567.8')
+    expect(parseMoneyInput('42.000')).toBeNull()
+    expect(parseMoneyInput('1.250')).toBeNull()
+    expect(parseMoneyInput('42000.5')).toBe('42000.5')
     expect(parseMoneyInput('1,23456')).toBeNull()
     expect(parseMoneyInput('-1')).toBeNull()
     expect(formatMoneyText('42000.5')).toBe('42.000,5')
@@ -285,9 +291,11 @@ describe('U-05 price lists', () => {
     await userEvent.type(await screen.findByLabelText(T.name), 'Liste')
     await userEvent.click(screen.getByRole('button', { name: T.search }))
     await userEvent.click(await screen.findByRole('button', { name: T.addLine }))
-    await userEvent.type(screen.getByLabelText(`1. ${T.unitPrice}`), '42.000,50')
+    // proje kuralı: "42.000" is ambiguous (42 or 42000): refused with the rule named, never sent as 42.
+    await userEvent.type(screen.getByLabelText(`1. ${T.unitPrice}`), '42.000')
+    expect(screen.getByTestId('decimal-input-ambiguous').textContent).toBe(DECIMAL_INPUT_TEXT.ambiguous)
     await userEvent.click(screen.getByTestId('price-list-save'))
-    expect((await screen.findByRole('alert')).textContent).toBe(T.localErrors.price(1))
+    expect((await screen.findByRole('alert')).textContent).toBe(`${T.localErrors.price(1)} ${DECIMAL_INPUT_TEXT.ambiguous}`)
     expect(harness.posts()).toHaveLength(0)
   })
 

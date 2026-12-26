@@ -123,6 +123,49 @@ public sealed class SalesCustomerReturnsSqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Entered_goods_sent_back_to_the_customer_count_as_delivered_again_until_the_send_back_is_cancelled_on_real_sql()
+    {
+        await using var run = await Run.StartAsync();
+        var draft = await run.ApprovedDraftAsync(CompanyA, "k", "25", "3");
+        var (orderLine, secondLine) = (draft.Lines.Single(line => line.LineNo == 1), draft.Lines.Single(line => line.LineNo == 2));
+        var source = await run.DeliveredInstructionAsync(CompanyA, draft, orderLine, "k", delivered: 25m);
+        var secondSource = await run.DeliveredInstructionAsync(CompanyA, draft, secondLine, "k2", delivered: 3m);
+        var reader = await run.GrantAsync(TestUsers.CompanyA, CompanyA, SalesPermissionManifestV1.DraftsRead);
+        using var client = run.Client(reader, CompanyA);
+        var path = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}/customer-returns";
+        var progressPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}/delivery-progress";
+
+        async Task ExpectAsync(string returned, string remaining)
+        {
+            Assert.Equal([(orderLine.Id, 1, "25", returned), (secondLine.Id, 2, "3", "1")], Lines(await run.ReadAsync(client, path)));
+            Assert.Equal([(orderLine.Id, "25", remaining), (secondLine.Id, "3", "1")], ProgressLines(await run.ReadAsync(client, progressPath)));
+        }
+
+        // 25 delivered, 5 returned into stock; the other line's own return is never touched by this line's send-backs.
+        var returned = await run.RequestReturnAsync(CompanyA, source, 5m, "s-r1");
+        await run.DecideReturnAsync(CompanyA, returned, approve: true, "s-r1-approve");
+        var other = await run.RequestReturnAsync(CompanyA, secondSource, 1m, "s-r2");
+        await run.DecideReturnAsync(CompanyA, other, approve: true, "s-r2-approve");
+        await ExpectAsync("5", "5");
+
+        // In two parts the whole return goes back: the customer holds 25 again.
+        await run.SendBackAsync(CompanyA, returned, 2m, "s-s1");
+        await ExpectAsync("3", "3");
+        var rest = await run.SendBackAsync(CompanyA, returned, 3m, "s-s2");
+        await ExpectAsync("0", "0");
+
+        // The second vehicle did not leave: only its goods are returned goods again.
+        await run.CancelSendBackAsync(CompanyA, rest, "s-s2-cancel");
+        await ExpectAsync("3", "3");
+
+        // Goods refused before they entered stock were never deducted, so sending them back changes nothing.
+        var refused = await run.RequestReturnAsync(CompanyA, source, 4m, "s-r3");
+        await run.DecideReturnAsync(CompanyA, refused, approve: false, "s-r3-reject");
+        await run.SendBackAsync(CompanyA, refused, 4m, "s-s3");
+        await ExpectAsync("3", "3");
+    }
+
+    [SqlServerFact]
     public async Task Another_companys_customer_returns_never_reach_the_order_and_only_a_fresh_draft_read_of_its_own_company_reads_it_on_real_sql()
     {
         await using var run = await Run.StartAsync();
@@ -365,6 +408,32 @@ public sealed class SalesCustomerReturnsSqlServerRelationalAcceptanceTests
 
                 return await store.StoreDecisionAsync(LogisticsEnvelope(key, decider), Hash(key),
                     approve ? LogisticsCustomerReturnCommandsV1.Approve : LogisticsCustomerReturnCommandsV1.Reject, pending);
+            });
+
+        /// <summary>Goods of a decided return leave for the customer again, through the real store (the stock movement is synthetic).</summary>
+        public async Task<Guid> SendBackAsync(Guid company, Guid customerReturnId, decimal quantity, string key)
+        {
+            var id = Guid.NewGuid();
+            await ReturnStoreAsync(company, async store =>
+            {
+                var source = (await store.FindAsync(customerReturnId))!;
+                var earlier = await store.ListSendBacksAsync(customerReturnId);
+                var document = CustomerReturnSendBack.Record(id, source, [.. earlier.Select(item => item.Document)], PositiveKg(quantity),
+                    null, "SENTETIK geri gonderim", Actor, T0.AddHours(3), T0.AddHours(3),
+                    source.Status == CustomerReturnStatus.Approved ? Guid.NewGuid() : null);
+                await store.AddSendBackAsync(LogisticsEnvelope(key), Hash(key), document, null);
+                return id;
+            });
+            return id;
+        }
+
+        public Task CancelSendBackAsync(Guid company, Guid sendBackId, string key) =>
+            ReturnStoreAsync(company, async store =>
+            {
+                var document = (await store.FindSendBackAsync(sendBackId))!.Document;
+                document.Cancel(document.Version, Actor, "SENTETIK arac cikmadi", T0.AddHours(4));
+                await store.CancelSendBackAsync(LogisticsEnvelope(key), Hash(key), document);
+                return true;
             });
 
         private async Task ReturnStoreAsync<T>(Guid company, Func<LogisticsCustomerReturnStore, Task<T>> operation)

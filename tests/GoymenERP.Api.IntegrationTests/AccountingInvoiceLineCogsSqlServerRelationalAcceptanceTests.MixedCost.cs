@@ -11,6 +11,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_mixed_line_posts_only_its_original_cost_then_corrects_both_real_components_without_reposting_the_aggregate()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -50,6 +52,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_mixed_line_cannot_claim_the_same_physical_cost_twice_or_commit_a_half_approved_correction()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         await PostAttributed(scope, physical, ledger, period);
@@ -76,6 +80,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Zero_known_cost_in_a_mixed_line_keeps_disjoint_claims_without_another_initial_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         await PostAttributed(scope, physical, ledger, period);
@@ -91,6 +97,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_mixed_preparation_without_its_unposted_rounding_proof_cannot_use_the_legacy_total_fallback()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         await PostAttributed(scope, physical, ledger, period);

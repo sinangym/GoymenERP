@@ -6,6 +6,7 @@ import { UnorderedCommercialReviewPanel } from './UnorderedCommercialReviewPanel
 import { commercialFixture } from './unorderedCommercialFixtures.testSupport'
 import { fetchCommercialCandidates, fetchCommercialPreview, recordCommercialReview } from './unorderedCommercialApi'
 import { resetAdjustmentAttemptsForTests } from './useReceiptAdjustmentAttempt'
+import { INCOMING_INVOICE_TEXT } from './incomingInvoiceText'
 import { UNORDERED_COMMERCIAL_TEXT as T } from './unorderedCommercialText'
 let shell: ShellState
 const auth = vi.hoisted(() => ({ capture: vi.fn(() => ({})), report: vi.fn() }))
@@ -47,6 +48,16 @@ describe('native commercial panel fences', () => {
     expect(first[2]).toMatchObject({ expectedInvoiceVersion: '9007199254740993', expectedAcceptanceVersion: '9007199254740997', decision: 1, reason: 'Gerçek belge kontrol edildi.' })
     fireEvent.click(screen.getByRole('button', { name: T.retry })); await waitFor(() => expect(recordCommercialReview).toHaveBeenCalledTimes(2))
     expect(vi.mocked(recordCommercialReview).mock.calls[1]).toEqual(first)
+  })
+  it('reads no receipts for a share that reads two ways and says how to write it', async () => {
+    mount(); fireEvent.click(screen.getByRole('button', { name: T.open })); await screen.findByRole('button', { name: T.choose })
+    const before = vi.mocked(fetchCommercialCandidates).mock.calls.length
+    fireEvent.change(screen.getByLabelText(T.share), { target: { value: '12.500' } })
+    expect((await screen.findByRole('alert')).textContent).toBe(INCOMING_INVOICE_TEXT.ambiguousNumber)
+    expect(vi.mocked(fetchCommercialCandidates).mock.calls.length).toBe(before)
+    fireEvent.change(screen.getByLabelText(T.share), { target: { value: '12,500' } })
+    await waitFor(() => expect(vi.mocked(fetchCommercialCandidates).mock.lastCall?.[0]).toMatchObject({ matchedQuantity: '12.5' }))
+    expect(screen.getByLabelText(T.share)).toHaveProperty('value', '12,500')
   })
   it('refuses native maker action without adding another approval stage', async () => {
     shell = { ...shell, activeContext: { ...shell.activeContext!, userId: fixture.preview.receipt.physicalPreparedBy } }

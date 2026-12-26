@@ -17,6 +17,7 @@ internal static class InventoryManufacturingTransferReversalProof
 {
     internal const string RequiredCode = "inventory_manufacturing_cost_transfer_reversal_required";
     internal const string UnavailableCode = "inventory_manufacturing_cost_transfer_source_unreadable";
+    private static readonly InventoryExactCostRatioV1 Zero = InventoryExactCostRatioV1.From(ExactCostRatio.Of(0m));
     private const int Limit = InventoryCostLineageShares.MaximumQuantityRows;
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
@@ -40,7 +41,8 @@ internal static class InventoryManufacturingTransferReversalProof
 
     internal static async Task RequireReversibleAsync(InventoryDbContext db, InventoryCostLineageSnapshot lineage,
         InventoryManufacturingCostGenerationOutputV1 output, Guid generation, string sourceVersion,
-        IReadOnlyList<InventoryManufacturingCostPositionEffectV1> originalPositions, CancellationToken token)
+        IReadOnlyList<InventoryManufacturingCostPositionEffectV1> originalPositions, IReadOnlyList<Position> backFromProduction,
+        CancellationToken token)
     {
         RequireTransaction(db);
         var facts = await ReadAsync(db, lineage, token);
@@ -109,7 +111,10 @@ internal static class InventoryManufacturingTransferReversalProof
         RequireUndo(epoch, facts);
         // Real transfer undo must return the still-present root share to the recognized
         // owner/custodian/location scope. A same-location unrelated receipt is no proof.
-        RequirePositionScope(epoch.Positions, Positions(lineage));
+        // Goods another order had taken by then may be back where they came from.
+        RequirePositionScope([.. epoch.Positions.Concat(backFromProduction).GroupBy(x => x with { QuantityKg = Zero })
+            .Select(x => x.Key with { QuantityKg = InventoryExactCostRatioV1.From(x.Aggregate(ExactCostRatio.Of(0m), (sum, item) => sum.Add(item.QuantityKg.Value()))) })],
+            Positions(lineage));
     }
 
     internal static void RequireUndo(Epoch epoch, Facts facts)

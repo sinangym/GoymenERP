@@ -57,6 +57,7 @@ describe('document owner contract', () => {
       logisticsDispatchNote: 'logistics.dispatch-note',
       financeOfficialSalesInvoice: 'finance.official-sales-invoice',
       financeBankStatementImport: 'finance.bank-statement-import',
+      financeExpenseClaim: 'finance.expense-claim',
     });
   });
 

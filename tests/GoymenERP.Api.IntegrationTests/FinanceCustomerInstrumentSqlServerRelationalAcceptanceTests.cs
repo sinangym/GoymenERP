@@ -421,6 +421,17 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         await run.SeedApprovedBankAccountAsync(owners);
         await run.ReceiveAsync(owners, Receive(owners));
 
+        // AG-078: the receipt published its instrument event, so the outbox's own forward-fix guard (51969) refuses first.
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType = 'finance.customer-instrument.moved.v1'"));
+        await using (var context = run.Context(CompanyA))
+        {
+            var outbox = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(beforeInstruments));
+            Assert.Equal(51969, outbox.Number);
+        }
+        // Without that event (removed here only to reach the instrument migration), the instrument itself still refuses.
+        await run.ScalarAsync<int>("DELETE FROM finance.OutboxMessages; SELECT 0");
+
         await using (var context = run.Context(CompanyA))
         {
             var error = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(beforeInstruments));
@@ -484,7 +495,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
 
     private sealed record SavedOpenItem(Guid Id, string Version);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -521,9 +532,9 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
 
         public Scope<ICustomerInstrumentService> Instruments(Guid company, Owners owners, string? actor = null,
             string? correlation = null, IFinancePermissionPort? permissions = null, IFinanceRecordPeriodRule? period = null,
-            IInterceptor? probe = null)
+            IInterceptor? probe = null, IInterceptor? guard = null)
         {
-            var (dbContext, companyContext, collector) = Tracked(company, probe);
+            var (dbContext, companyContext, collector) = Tracked(company, probe, guard);
             var user = new FixedCurrentUser(actor ?? Actor, company);
             var service = new CustomerInstrumentService(dbContext, companyContext, user,
                 permissions ?? new SyntheticPermissions(), new SyntheticBank(owners), new SyntheticParty(owners),
@@ -635,9 +646,9 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             var (db, company, collector) = Tracked(owners.Company);
             await using var ownedDb = db;
             var context = new FinanceContext(owners.Company, Actor, Correlation, null);
-            var service = new FinanceInvoiceOpenItemAdmissionService(db, company, new FixedCurrentUser(Actor, owners.Company),
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, new FixedCurrentUser(Actor, owners.Company),
                 new SyntheticParty(owners, partyActive: true), new SyntheticAdmissionAuthority(), collector,
-                new("SENTETIK-admit", ["SENTETIK-FINANCE"], "Web"), TimeProvider.System);
+                new("SENTETIK-admit", ["SENTETIK-FINANCE"], "Web"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(context, Key($"admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
         }
@@ -714,21 +725,26 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         }
 
         private (FinanceDbContext Context, CompanyContext Company, AuditEventCollector Collector) Tracked(Guid company,
-            IInterceptor? probe = null)
+            IInterceptor? probe = null, IInterceptor? guard = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
             // As the host's DI does (P2-e3): the context gets the request's collector for the steps it takes on its own.
-            return (new FinanceDbContext(Options(companyContext, collector, probe), companyContext, collector), companyContext, collector);
+            return (new FinanceDbContext(Options(companyContext, collector, probe, guard), companyContext, collector), companyContext, collector);
         }
 
         private DbContextOptions<FinanceDbContext> Options(CompanyContext companyContext, AuditEventCollector? collector,
-            IInterceptor? probe = null)
+            IInterceptor? probe = null, IInterceptor? guard = null)
         {
             var builder = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema));
+            if (guard is not null)
+            {
+                builder.AddInterceptors(guard);
+            }
+
             if (collector is not null)
             {
                 builder.AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
@@ -747,6 +763,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
     {
         public T Service => service;
         public FinanceContext Context => context;
+        public FinanceDbContext Database => dbContext;
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }
 

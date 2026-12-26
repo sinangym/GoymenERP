@@ -28,6 +28,20 @@ public static class FinanceOpenItemOpeningBatchFormatV1
         "originalAmount", "outstandingAmount", "faturaKuru", "tlKarsiligi",
     ];
 
+    /// <summary>
+    /// kural: two OPTIONAL trailing columns,
+    /// filled only on a late line that completes a document already in the opening — the amount PAID before the cutoff
+    /// (<c>kesimOncesiOdenen</c>, exact amount, "0" allowed) and its evidence text (<c>odemeKaniti</c>). A file has either the
+    /// 12 columns of <see cref="Columns"/> or exactly these 14, in this order.
+    /// </summary>
+    public static IReadOnlyList<string> CompletionColumns { get; } = ["kesimOncesiOdenen", "odemeKaniti"];
+
+    /// <summary>The 14-column header: <see cref="Columns"/> followed by <see cref="CompletionColumns"/>.</summary>
+    public static IReadOnlyList<string> ColumnsWithCompletion { get; } = [.. Columns, .. CompletionColumns];
+
+    /// <summary>The longest evidence text a completion line carries.</summary>
+    public const int PaidEvidenceMaximumLength = 500;
+
     public const string ItemInvoice = "Fatura";
     public const string ItemAdvance = "Avans";
     public const string ItemOverpayment = "FazlaOdeme";
@@ -103,17 +117,53 @@ public static class FinanceOpenItemOpeningBatchCodesV1
     /// <summary>FNS-D23: the Settings opening period is not open (closed or unreadable); nothing is submitted or approved.</summary>
     public const string PeriodNotOpen = "open_item_opening_batch_period_not_open";
 
+    /// <summary>
+    /// kural + YOL-D152: Accounting's opening journal gate could not be read, so whether this is a late batch cannot be told;
+    /// nothing is submitted or approved (never assumed normal).
+    /// </summary>
+    public const string LateGateUnavailable = "open_item_opening_batch_late_gate_unavailable";
+
+    /// <summary>kural + YOL-D152: a late batch's last day (Settings) is not configured or could not be read; nothing is approved.</summary>
+    public const string LateLastDayUnavailable = "open_item_opening_batch_late_last_day_unavailable";
+
+    /// <summary>
+    /// kural: the approval of a batch with completion lines names every completion line it acknowledges
+    /// (each one's declaration contradicts the opening record); missing or incomplete → refused, nothing written.
+    /// </summary>
+    public const string CompletionAcknowledgementRequired = "open_item_opening_batch_completion_acknowledgement_required";
+
+    /// <summary>The acknowledgement names a line that is not a completion line of this batch (or names one twice).</summary>
+    public const string CompletionAcknowledgementInvalid = "open_item_opening_batch_completion_acknowledgement_invalid";
+
+    /// <summary>kural: a late batch (approved after the opening journal) is approved only with a reason in the decision.</summary>
+    public const string LateReasonRequired = "open_item_opening_batch_late_reason_required";
+
+    /// <summary>YOL-D264 item 4: the batch waits for a period decision and the opening journal's period is still not open.</summary>
+    public const string PeriodDecisionPending = "open_item_opening_batch_period_decision_pending";
+
     public const string OwnerUnavailable = "open_item_opening_batch_owner_unavailable";
     public const string PermissionUnregistered = "open_item_opening_batch_permission_unregistered";
 
     // Line issues.
     public const string Required = "required";
     public const string TooLong = "too_long";
+
+    /// <summary>
+    /// The source system's name is stored one byte per character: a letter outside ASCII (such as the Turkish dotted capital I)
+    /// would be changed without a word and the same document could then be loaded twice under two names.
+    /// </summary>
+    public const string SourceSystemNotAscii = "source_system_not_ascii";
     public const string ValueInvalid = "value_invalid";
     public const string Duplicate = "duplicate_in_file";
     public const string SourceLoaded = "source_already_loaded";
     public const string DateInvalid = "date_invalid";
     public const string AmountInvalid = "amount_invalid";
+
+    /// <summary>
+    /// YOL-D268: an amount text of the shape "12.500" (twelve thousand five hundred or twelve and a half?) is refused,
+    /// never read; the screen shows the one direction sentence (BuildingBlocks DecimalEntryText.AmbiguousHint).
+    /// </summary>
+    public const string AmountAmbiguous = "amount_ambiguous";
 
     /// <summary>YOL-D105: a TL item carries no invoice rate and no TL value (faturaKuru and tlKarsiligi stay empty).</summary>
     public const string LiraValueNotAllowed = "lira_value_not_allowed";
@@ -138,8 +188,33 @@ public static class FinanceOpenItemOpeningBatchCodesV1
     /// <summary>The same Cari, item kind and document number appear twice in the file.</summary>
     public const string DocumentDuplicate = "document_duplicate_in_file";
 
+    /// <summary>FNS-D293: the file writes one sales invoice number on two customers; both lines are named, with the other one.</summary>
+    public const string DocumentOnOtherParty = "document_on_other_party_in_file";
+
+    /// <summary>FNS-D293: a line of an earlier opening file, waiting or recorded, holds this sales invoice number on another customer.</summary>
+    public const string DocumentOnOtherPartyInOpenBatch = "document_on_other_party_in_open_batch";
+
     /// <summary>A live line of another batch already carries this Cari, item kind and document number.</summary>
     public const string DocumentInOpenBatch = "document_in_open_batch";
+
+    /// <summary>
+    /// YOL-D259 / FNS-D293: the ERP already admitted a live (not cancelled) invoice of this company and side whose stored
+    /// document number (or, for Sales, official number) equals this line's number after normalisation — a sales invoice on any
+    /// Cari, a purchase invoice on this Cari; loading it again from the opening would count it twice.
+    /// </summary>
+    public const string DocumentAdmittedInErp = "document_admitted_in_erp";
+
+    /// <summary>FNS-D293: the document is being recorded elsewhere and its lock was not granted in time; the line waits and is offered again.</summary>
+    public const string DocumentLockUnavailable = "document_lock_unavailable";
+
+    /// <summary>YOL-D259: an invoice line dated after the company's opening cut-off date belongs to the ERP, not the opening.</summary>
+    public const string DocumentAfterOpeningCutoff = "document_after_opening_cutoff";
+
+    /// <summary>
+    /// YOL-D259: no number match, but a live admitted invoice of the same Cari and side has the same total amount and the same
+    /// document date, or no stored document date: it may be the same document. Not clean; the line is checked by a person.
+    /// </summary>
+    public const string DocumentReviewRequired = "document_review_required";
 
     /// <summary>
     /// The account already has a live party opening balance in this currency (FNS-D23, the single-amount opening): the
@@ -189,6 +264,12 @@ public static class FinanceOpenItemOpeningBatchStatusesV1
     public const string Submitted = "Submitted";
     public const string Approved = "Approved";
     public const string Rejected = "Rejected";
+
+    /// <summary>
+    /// YOL-D264 item 4: a late batch approved while the opening journal's period (December) is closed. No open item and no
+    /// journal is recorded; the lines keep their documents until the batch is approved again with the period open, or rejected.
+    /// </summary>
+    public const string AwaitingPeriodDecision = "AwaitingPeriodDecision";
 }
 
 public static class FinanceOpenItemOpeningLineStatesV1
@@ -197,16 +278,33 @@ public static class FinanceOpenItemOpeningLineStatesV1
     public const string Applied = "Applied";
     public const string Excluded = "Excluded";
     public const string Released = "Released";
+
+    /// <summary>The line of a batch waiting for a period decision (YOL-D264 item 4).</summary>
+    public const string AwaitingPeriodDecision = "AwaitingPeriodDecision";
 }
 
-public sealed record FinanceOpenItemOpeningIssueV1(int LineNumber, string Field, string Code);
+/// <param name="OtherLineNumber">The other line that holds the same document (in this file, or in the earlier one); else null.</param>
+/// <param name="OtherParty">That line's Cari, code and name; else null.</param>
+public sealed record FinanceOpenItemOpeningIssueV1(int LineNumber, string Field, string Code, int? OtherLineNumber = null,
+    string? OtherParty = null);
 
 /// <summary>Lines and exact outstanding total per item kind and currency, the batch's own reconciliation figures.</summary>
 public sealed record FinanceOpenItemOpeningTotalV1(string ItemKind, string CurrencyCode, int Lines, string TotalOutstanding);
 
+/// <summary>
+/// kural (supersedes ASSUMPTION-GECDEVIR-3): a late line that brings the missing part of a document already in the opening, as
+/// the server computes it — the missing part (document amount − opening amount), the amount the line brings and what would
+/// remain. The missing part is brought once, so a remainder can never be added later; the screen shows these exact texts.
+/// </summary>
+public sealed record FinanceOpenItemOpeningCompletionV1(int LineNumber, string DocumentNumber, string CurrencyCode,
+    Guid CompletedBatchId, int CompletedLineNumber, string DocumentAmount, string PaidBeforeCutoff, string OpeningOpenAmount,
+    string AmountToAdd, string ResultingTotal, string ImpliedPaidAtOpening, string? OpeningOpenToday, string PaidEvidence);
+
+public sealed record FinanceOpenItemOpeningCompletionsV1(Guid BatchId, long Version, IReadOnlyList<FinanceOpenItemOpeningCompletionV1> Items);
+
 public sealed record FinanceOpenItemOpeningPreviewV1(string TemplateKind, string FileName, string ContentSha256, int LineCount,
     IReadOnlyList<FinanceOpenItemOpeningTotalV1> Totals, IReadOnlyList<FinanceOpenItemOpeningIssueV1> Issues,
-    IReadOnlyList<FinanceOpenItemOpeningIssueV1> Warnings);
+    IReadOnlyList<FinanceOpenItemOpeningIssueV1> Warnings, IReadOnlyList<FinanceOpenItemOpeningCompletionV1> Completions);
 
 public sealed record FinanceOpenItemOpeningBatchViewV1(Guid BatchId, string TemplateKind, string Status, string FileName,
     string ContentSha256, int LineCount, int WarningCount, IReadOnlyList<FinanceOpenItemOpeningTotalV1> Totals,
@@ -217,7 +315,7 @@ public sealed record FinanceOpenItemOpeningLineV1(int LineNumber, string SourceS
     string PartyCode, string LegalName, Guid PartyId, Guid CompanyAccountId, string ItemKind, string DocumentNumber,
     DateOnly DocumentDate, DateOnly? DueOn, string CurrencyCode, string OriginalAmount, string OutstandingAmount,
     string? ExchangeRate, string? FunctionalAmount, string? MikroFunctionalAmount, Guid OpenItemId, string State,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings, FinanceOpeningLineExclusionV1? Exclusion, FinanceOpenItemOpeningCompletionV1? Completion);
 
 public sealed record FinanceOpenItemOpeningLinesV1(Guid BatchId, long Version, int Total, int Offset,
     IReadOnlyList<FinanceOpenItemOpeningLineV1> Items);
@@ -231,7 +329,7 @@ public sealed record FinanceOpenItemOpeningBlockV1(string Field, string Code);
 
 public sealed record FinanceOpenItemOpeningPendingLineV1(int LineNumber, string SourceSystem, string SourceId, string PartyCode,
     string LegalName, string ItemKind, string DocumentNumber, string CurrencyCode, string OutstandingAmount,
-    IReadOnlyList<FinanceOpenItemOpeningBlockV1> Blocks);
+    IReadOnlyList<FinanceOpenItemOpeningBlockV1> Blocks, FinanceOpenItemOpeningCompletionV1? Completion);
 
 public sealed record FinanceOpenItemOpeningPendingLinesV1(Guid BatchId, long Version,
     IReadOnlyList<FinanceOpenItemOpeningPendingLineV1> Items);
@@ -254,7 +352,8 @@ public sealed record DecideFinanceOpenItemOpeningBatchV1(
     [property: JsonRequired] bool Approve,
     [property: JsonRequired] long ExpectedVersion,
     [property: JsonRequired] string ContentSha256,
-    string? Reason);
+    string? Reason,
+    IReadOnlyList<int>? AcknowledgedCompletionLines = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ExcludeFinanceOpenItemOpeningLinesV1(
@@ -288,7 +387,9 @@ public static class FinanceOpenItemOpeningBatchHttpCodesV1
     [
         FinanceOpenItemOpeningBatchCodesV1.Empty, FinanceOpenItemOpeningBatchCodesV1.FileInvalid,
         FinanceOpenItemOpeningBatchCodesV1.HeaderInvalid, FinanceOpenItemOpeningBatchCodesV1.KindInvalid,
-        FinanceOpenItemOpeningBatchCodesV1.LinesRequired, FinanceOpenItemOpeningBatchCodesV1.PageInvalid,
+        FinanceOpenItemOpeningBatchCodesV1.CompletionAcknowledgementInvalid,
+        FinanceOpenItemOpeningBatchCodesV1.CompletionAcknowledgementRequired, FinanceOpenItemOpeningBatchCodesV1.LateReasonRequired, FinanceOpenItemOpeningBatchCodesV1.LinesRequired,
+        FinanceOpenItemOpeningBatchCodesV1.PageInvalid,
         FinanceOpenItemOpeningBatchCodesV1.ReasonRequired, FinanceOpenItemOpeningBatchCodesV1.TooLarge,
         FinanceOpenItemOpeningBatchCodesV1.ValidationFailed,
     ];
@@ -299,7 +400,8 @@ public static class FinanceOpenItemOpeningBatchHttpCodesV1
     [
         FinanceOpenItemOpeningBatchCodesV1.AlreadyDecided, FinanceOpenItemOpeningBatchCodesV1.ApplyRefused,
         FinanceOpenItemOpeningBatchCodesV1.HashMismatch, FinanceOpenItemOpeningBatchCodesV1.IdempotencyConflict,
-        FinanceOpenItemOpeningBatchCodesV1.NotIncomplete, FinanceOpenItemOpeningBatchCodesV1.PeriodNotOpen,
+        FinanceOpenItemOpeningBatchCodesV1.NotIncomplete, FinanceOpenItemOpeningBatchCodesV1.PeriodDecisionPending,
+        FinanceOpenItemOpeningBatchCodesV1.PeriodNotOpen,
         FinanceOpenItemOpeningBatchCodesV1.SelfDecision, FinanceOpenItemOpeningBatchCodesV1.SourceAlreadyLoaded,
         FinanceOpenItemOpeningBatchCodesV1.Stale, FinanceOpenItemOpeningBatchCodesV1.VersionConflict,
     ];
@@ -308,7 +410,10 @@ public static class FinanceOpenItemOpeningBatchHttpCodesV1
         [FinanceOpenItemOpeningBatchCodesV1.HasIssues, FinanceOpenItemOpeningBatchCodesV1.LinesInvalid];
 
     public static IReadOnlyList<string> Status503Codes { get; } =
-        [FinanceOpenItemOpeningBatchCodesV1.OwnerUnavailable, FinanceOpenItemOpeningBatchCodesV1.PermissionUnregistered];
+    [
+        FinanceOpenItemOpeningBatchCodesV1.LateGateUnavailable, FinanceOpenItemOpeningBatchCodesV1.LateLastDayUnavailable,
+        FinanceOpenItemOpeningBatchCodesV1.OwnerUnavailable, FinanceOpenItemOpeningBatchCodesV1.PermissionUnregistered,
+    ];
 }
 
 /// <summary>
@@ -335,6 +440,9 @@ public interface IFinanceOpenItemOpeningBatchServiceV1
     Task<FinanceOpenItemOpeningQueueV1> ListForDecisionAsync(CancellationToken cancellationToken);
 
     Task<FinanceOpenItemOpeningPendingLinesV1> ReadPendingLinesAsync(Guid batchId, CancellationToken cancellationToken);
+
+    /// <summary>kural: the batch's completion lines with the server's five numbers, for the approver's acknowledgement.</summary>
+    Task<FinanceOpenItemOpeningCompletionsV1> ReadCompletionsAsync(Guid batchId, CancellationToken cancellationToken);
 
     Task<FinanceOpenItemOpeningDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId, ExcludeFinanceOpenItemOpeningLinesV1 request,
         FinanceContext context, CommandMetadata metadata, CancellationToken cancellationToken);

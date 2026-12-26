@@ -12,6 +12,9 @@ describe('KIM-S19 finance opening period screen', () => {
     let posted = 0
     const calls = installFetch({ capabilities: [SETTINGS_CAPABILITY.financeOpeningPeriod], respond: (url, init) => {
       if (url.endsWith(read)) return json({ companyId: COMPANY_A, state: 0, version: '0', versions: [] })
+      // ASSUMPTION-GECDEVIR-1: the late-transfer last day section reads on its own (decided default).
+      if (url.endsWith('/settings/company-policies/finance-opening-late-transfer-last-day'))
+        return json({ companyId: COMPANY_A, lastDay: '2027-01-15', decidedDefaultLastDay: '2027-01-15', version: '0', versions: [] })
       if (init?.method === 'POST' && url.endsWith(read + '/versions')) { posted += 1; return posted === 1 ? problem(503) : noContent({ 'Idempotency-Replayed': 'true' }) }
       return undefined
     } })

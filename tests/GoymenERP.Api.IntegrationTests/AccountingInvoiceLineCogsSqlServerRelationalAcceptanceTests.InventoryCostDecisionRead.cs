@@ -22,8 +22,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             Assert.Equal("Prepared",detail.Proposal.Status); Assert.Equal(2L,detail.Proposal.Version); Assert.False(detail.SourceCancelled);
             Assert.Equal(before,await InventoryApprovalCounts(run));
             var fence = new AccountingWorkInboxFence(owner.Company,owner.User,owner.Authority);
-            IWorkApprovalDecisionSourceV1 source = purchase ? new AccountingPurchaseCostDifferenceWorkInboxSourceV1(owner.Db,fence,owner.Service)
-                : new AccountingInvoicedShipmentCostWorkInboxSourceV1(owner.Db,fence,owner.Service);
+            IWorkApprovalDecisionSourceV1 source = purchase ? new AccountingPurchaseCostDifferenceWorkInboxSourceV1(owner.Db,fence,owner.Service, voucherOwners: new SyntheticVoucherOwner())
+                : new AccountingInvoicedShipmentCostWorkInboxSourceV1(owner.Db,fence,owner.Service, voucherOwners: new SyntheticVoucherOwner());
             var context = new WorkInboxSourceContextV1(Company,Checker.ToString("D"),owner.CorrelationId,null);
             var list = await source.ListPendingAsync(context,10,default); var item = Assert.Single(list.Items!);
             Assert.True(AccountingInventoryCostDecisionBindingV1.MatchesDecisionItem(item,detail));
@@ -103,6 +103,6 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     private static AccountingInventoryCostStoreV1 InventoryDecisionStore(InventoryApprovalSqlScope owner,InventoryApprovalSetup setup)
     {
         var core=new AccountingStore(owner.Db,owner.Company,owner.Collector,TimeProvider.System,new(setup.Profiles),normalApprovalAuditWriter:owner.Writer);
-        return new(owner.Db,core,setup.Reader,new CogsMapping(),owner.Plan,owner.Currencies,new(setup.Profiles),owner.Company,owner.Collector,owner.Writer,TimeProvider.System);
+        return new(owner.Db,core,setup.Reader,new CogsMapping(),owner.Plan,owner.Currencies,new(setup.Profiles),owner.Company,owner.Collector,owner.Writer,TimeProvider.System, productAccounts: new CounterProductAccounts());
     }
 }

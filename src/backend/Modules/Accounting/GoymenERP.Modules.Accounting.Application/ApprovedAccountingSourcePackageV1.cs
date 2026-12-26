@@ -34,6 +34,12 @@ public static class ApprovedAccountingSourcePackageCodesV1
     public const string MappingDuplicate = "accounting_source_package_mapping_duplicate";
     public const string MappingIncomplete = "accounting_source_package_mapping_incomplete";
     public const string DomainInvalid = "accounting_source_package_domain_invalid";
+
+    /// <summary>
+    /// Q-19: an <c>accounting.opening-journal.v1</c> row carries only the <c>accounting.opening-balance</c> purpose and that
+    /// purpose only this kind; no other source opens an opening journal.
+    /// </summary>
+    public const string OpeningPurposeMismatch = "accounting_source_package_opening_purpose_mismatch";
 }
 
 /// <summary>

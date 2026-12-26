@@ -1,0 +1,149 @@
+{
+  "order": {
+    "detail": {
+      "order": {
+        "id": "16900000-0000-4000-8000-000000000001",
+        "companyId": "10000000-0000-0000-0000-000000000001",
+        "status": "Draft",
+        "version": "5",
+        "supplierPartyId": "16900000-0000-4000-8000-000000000002",
+        "companyAccountId": "16900000-0000-4000-8000-000000000003",
+        "sourceRequestId": null,
+        "effectiveOn": "2026-12-24",
+        "createdAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "updatedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "lineCount": 4
+      },
+      "lines": [
+        {
+          "lineId": "16900000-0000-4000-8000-000000000010",
+          "lineNo": 1,
+          "kind": "General",
+          "parentLineId": null,
+          "sourceRequestLineId": null,
+          "productId": "16900000-0000-4000-8000-000000000004",
+          "productVersion": "7",
+          "unitId": "16900000-0000-4000-8000-000000000005",
+          "ordered": "6",
+          "technical": "0",
+          "committed": "6",
+          "accepted": "0",
+          "remaining": "6",
+          "cancelled": "0",
+          "closed": "0",
+          "closure": null,
+          "certificateRequest": "NotSpecified",
+          "price": null,
+          "deliverySchedule": []
+        },
+        {
+          "lineId": "16900000-0000-4000-8000-000000000011",
+          "lineNo": 2,
+          "kind": "General",
+          "parentLineId": null,
+          "sourceRequestLineId": null,
+          "productId": "16900000-0000-4000-8000-000000000004",
+          "productVersion": "7",
+          "unitId": "16900000-0000-4000-8000-000000000005",
+          "ordered": "6",
+          "technical": "0",
+          "committed": "6",
+          "accepted": "0",
+          "remaining": "6",
+          "cancelled": "0",
+          "closed": "0",
+          "closure": null,
+          "certificateRequest": "NotRequired",
+          "price": null,
+          "deliverySchedule": []
+        },
+        {
+          "lineId": "16900000-0000-4000-8000-000000000012",
+          "lineNo": 3,
+          "kind": "General",
+          "parentLineId": null,
+          "sourceRequestLineId": "16900000-0000-4000-8000-000000000007",
+          "productId": "16900000-0000-4000-8000-000000000004",
+          "productVersion": "7",
+          "unitId": "16900000-0000-4000-8000-000000000005",
+          "ordered": "6",
+          "technical": "0",
+          "committed": "6",
+          "accepted": "0",
+          "remaining": "6",
+          "cancelled": "0",
+          "closed": "0",
+          "closure": null,
+          "certificateRequest": "Type31",
+          "certificateFromRequest": true,
+          "price": null,
+          "deliverySchedule": []
+        },
+        {
+          "lineId": "16900000-0000-4000-8000-000000000013",
+          "lineNo": 4,
+          "kind": "General",
+          "parentLineId": null,
+          "sourceRequestLineId": null,
+          "productId": "16900000-0000-4000-8000-000000000004",
+          "productVersion": "7",
+          "unitId": "16900000-0000-4000-8000-000000000005",
+          "ordered": "6",
+          "technical": "0",
+          "committed": "6",
+          "accepted": "0",
+          "remaining": "6",
+          "cancelled": "0",
+          "closed": "0",
+          "closure": null,
+          "certificateRequest": "Type32",
+          "price": null,
+          "deliverySchedule": []
+        }
+      ],
+      "acceptances": [],
+      "cancellation": null,
+      "priceDisclosure": "Withheld",
+      "currency": null,
+      "pricePending": null
+    },
+    "isReplay": false,
+    "originalCorrelationId": "SENTETIK-order"
+  },
+  "request": {
+    "detail": {
+      "request": {
+        "id": "16900000-0000-4000-8000-000000000006",
+        "companyId": "10000000-0000-0000-0000-000000000001",
+        "status": "Draft",
+        "version": "2",
+        "effectiveOn": "2026-12-24",
+        "createdAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "updatedAtUtc": "2026-12-24T08:00:00\u002B00:00",
+        "lineCount": 1,
+        "sourceKinds": [
+          "Manual"
+        ]
+      },
+      "lines": [
+        {
+          "lineId": "16900000-0000-4000-8000-000000000007",
+          "lineNo": 1,
+          "productId": "16900000-0000-4000-8000-000000000004",
+          "productVersion": "7",
+          "unitId": "16900000-0000-4000-8000-000000000005",
+          "quantity": "6",
+          "source": null,
+          "certificateRequest": "Type32"
+        }
+      ],
+      "approval": null,
+      "rejection": null,
+      "withdrawal": null,
+      "preparedBy": null,
+      "submittedBy": null
+    },
+    "isReplay": false,
+    "originalCorrelationId": "SENTETIK-request"
+  }
+}

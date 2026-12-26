@@ -32,7 +32,8 @@ public static class ProductPurchaseUnitConversionRuntimeRegistration
         new(provider.GetRequiredService<ICompanyContext>(), provider.GetRequiredService<ICurrentUser>(),
             provider.GetRequiredService<IProductPurchaseRecordReader>(), provider.GetRequiredService<IProductDimensionReaderV1>(),
             provider.GetRequiredService<ISettingsPhysicalUnitSemanticsV1>(), provider.GetRequiredService<ProductUnitProfileAdapter>(),
-            provider.GetRequiredService<ISettingsUnitConversionPolicyProviderV1>());
+            provider.GetRequiredService<ISettingsUnitConversionPolicyProviderV1>(),
+            provider.GetService<IProductFamilyDefinitionSourceV2>());
 
     private sealed class UnavailableProductPurchaseUnitConversion : IProductPurchaseUnitConversionV1
     {

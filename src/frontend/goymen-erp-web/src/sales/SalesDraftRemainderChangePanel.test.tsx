@@ -87,6 +87,27 @@ describe('S-04 partial-delivery remainder panel', () => {
     expect(calls[0].body).toEqual({ expectedVersion: '4', lineId: current.lines[0].lineId, kind: 'Revise', quantity: '3', reason: 'SENTETIK müşteri kalan miktarı düşürdü' })
   })
 
+  it('SAT-D553: a raise beyond the approved exception quantity says to open a quantity revision', async () => {
+    const current = detail()
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (init?.method ?? 'GET').toUpperCase() === 'GET'
+      ? new Response(JSON.stringify(remainderRead(current.lines[0].lineId, current.lines[0].orderUnitId)), { status: 200 })
+      : new Response(JSON.stringify({ status: 422, code: 'validation_failed',
+        errors: [{ field: 'quantity', code: 'sales_remainder_exceeds_exception_scope' }] }), { status: 422 })))
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(<QueryClientProvider client={client}><SalesDraftRemainderChangePanel detail={current} companyId={current.draft.companyId}
+      namespace="test-company" actorId="actor-a" routeEntryGeneration={1}
+      attemptBinding='["actor-a","session-1","company-a","draft-a"]'
+      canRequest canDecide={false} onRecorded={vi.fn()} /></QueryClientProvider>)
+
+    const panel = await screen.findByTestId('sales-remainder-changes')
+    await within(panel).findByText(/Yüklenen: 2/)
+    fireEvent.change(within(panel).getByLabelText('İşlem'), { target: { value: 'Revise' } })
+    fireEvent.change(within(panel).getByLabelText('Yeni sipariş miktarı'), { target: { value: '100' } })
+    fireEvent.change(within(panel).getByLabelText('Gerekçe'), { target: { value: 'SENTETIK artış' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Onaya gönder' }))
+    expect(await within(panel).findByText(/Artış için miktar revizyonu açın/)).toBeTruthy()
+  })
+
   it('approves the pending change and reopens the same owner facts at the new version', async () => {
     const current = detail()
     let decided = false

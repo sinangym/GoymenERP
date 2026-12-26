@@ -11,12 +11,13 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// recorder, the preparer and every reviser of the draft (FNS-D204, FNS-D118) approves it, or rejects it. Both run under the
 /// EXISTING <c>finance.expense-payment.approve</c> permission (FNS-D210: no new name, no grant).
 /// <para>
-/// A rejection is ONE person's decision that writes, in the same Serializable save, its own reversal
-/// (<see cref="ExpensePaymentRejectionRow"/>): the exact amount comes back into the same account on the rejection day — the
-/// company business day of the server clock at the decision (<see cref="FinanceBusinessDay"/>, FNS-D215), never a date the
-/// client sends; past days' balances and reports do not change. The recorder and the rejecter are kept separately (row and
-/// audit) and cannot be the same person (FNS-D213; also a BIN2 check in the database). FNS-D11 is asked on the rejection day
-/// through <see cref="IFinanceTreasuryBalanceGuard.CheckOutgoingOnAsync"/> (see <see cref="RejectionReversalAsync"/>).
+/// A rejection is ONE person's decision that writes, in the same Serializable save, its own
+/// <see cref="ExpensePaymentRejectionRow"/> dated the rejection day — the company business day of the server clock at the
+/// decision (<see cref="FinanceBusinessDay"/>, FNS-D215), never a date the client sends. FNS-D249 (2a): the amount no longer
+/// comes back into the account; it becomes the payee's receivable that day (see <see cref="RejectionReceivableAsync"/>), and a
+/// payment saved before FNS-D249 without a payee is not rejected (it waits). Rejections written before FNS-D249 stay reversals
+/// (their disposition says so). The recorder and the rejecter are kept separately (row and audit) and cannot be the same
+/// person (FNS-D213; also a BIN2 check in the database).
 /// </para>
 /// <para>
 /// Each command has an expected version, an idempotency key (ADR-011, the payment's own command table), the correlation and
@@ -129,6 +130,10 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
         if (revisedByDecider)
             return Refused(context, CommandOutcome.ValidationFailed, Issue("approval", "payment_approval_invalid"));
 
+        // FNS-D249 (2a): a payment saved before FNS-D249 names no payee; its rejection waits (nothing is guessed).
+        if (rejecting && row.PayeeKind is null)
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeRequiredCode));
+
         var now = timeProvider.GetUtcNow();
         var before = AuditJson(row);
         var versionBefore = row.Version;
@@ -141,7 +146,7 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
         }
         else
         {
-            var reversal = await RejectionReversalAsync(context, row, reason!, day, now, cancellationToken);
+            var reversal = await RejectionReceivableAsync(context, row, reason!, day, now, cancellationToken);
             if (reversal.Refusal is not null)
             {
                 dbContext.ChangeTracker.Clear();
@@ -167,16 +172,18 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
             recordedBy = row.RecordedBy,
             decidedBy = context.ActorId,
             decision = rejecting ? "Rejected" : "Approved",
-            reversalOn = stored?.OccurredOn,
-            reversalId = stored?.Id,
+            receivableOn = stored?.OccurredOn,
+            rejectionId = stored?.Id,
+            receivableAdvanceId = stored?.ReceivableAdvanceId,
+            payee = PayeeOf(row),
         }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Audit(context, metadata, row, envelopes.Approve,
             rejecting ? "finance.expense-payment.rejected.v1" : "finance.expense-payment.record-approved.v1",
             rejecting ? "Reject" : "Approve", versionBefore, before, decision);
-        // FNS-D224: the accounting event was published at the record; an approval publishes nothing new. A rejection publishes
-        // its counter event in this same save, dated (inside) the reversal's business day.
+        // FNS-D224: the accounting event was published at the record; an approval publishes nothing new. FNS-D249: a rejection
+        // publishes, in this same save, the payee's receivable (never the earlier reversal counter event).
         if (rejecting)
-            FinanceFinancialMovementOutboxV1.ExpenseRejectionReversal(dbContext, context, view);
+            FinanceFinancialMovementOutboxV1.ExpenseRejectedToReceivable(dbContext, context, view, stored!.ReceivableAdvanceId);
 
         // The last fence that can still prevent the write.
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } beforeSave)
@@ -189,18 +196,14 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
     }
 
     /// <summary>
-    /// FNS-D213/D215: the rejection's own reversal, dated the company business day of the decision. Refused (nothing written)
-    /// when that day changed since the request was read, when it is before the payment's own date, when it is not in an open
-    /// period, or when the treasury book cannot be read on that day.
-    /// <para>
-    /// FNS-D11 on the rejection day: the reversal brings the payment's amount BACK into the account, so it can never itself
-    /// take the book below zero. The guard is still asked, on the rejection day and fail-closed, with a zero outflow under the
-    /// same Serializable read: an unreadable book refuses the rejection (unavailable), and a book that is already below zero
-    /// on that day or at its latest balance refuses it (<see cref="TreasuryBalanceAnswer.InsufficientCode"/>). Nothing is
-    /// clipped and no balance is computed here.
-    /// </para>
+    /// FNS-D249 (2a), on FNS-D213/D215's day rule: the rejection is dated the company business day of the decision and books no
+    /// reversal — the recorded outflow stays and the exact amount becomes the payee's receivable that day (an employee: a
+    /// receivable row of the advance ledger; a party: the party ledger reads this rejection). Refused (nothing written) when
+    /// that day changed since the request was read, when it is before the payment's own date, when it is not in an open period,
+    /// when an employee payee cannot be read now, or when the payment has no document number to carry.
+    /// <para>No money moves, so no treasury balance is asked (FNS-D11 is not touched by a receivable).</para>
     /// </summary>
-    private async Task<(ExpensePaymentRejectionRow? Rejection, ExpensePaymentCommandResult? Refusal)> RejectionReversalAsync(
+    private async Task<(ExpensePaymentRejectionRow? Rejection, ExpensePaymentCommandResult? Refusal)> RejectionReceivableAsync(
         FinanceContext context, ExpensePaymentRow row, string reason, DateOnly day, DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -221,20 +224,32 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
                 Issue("occurredOn", period.Code ?? (period.Outcome == RecordPeriodOutcome.Unavailable
                     ? RecordPeriodAnswer.RuleUnavailableCode : RecordPeriodAnswer.PeriodNotOpenCode))));
 
-        TreasuryBalanceAnswer? balance;
-        try
+        Guid? receivableAdvanceId = null;
+        if (row.PayeeKind == ExpensePaymentPayeeKinds.Employee)
         {
-            balance = await balanceGuard.CheckOutgoingOnAsync(context, ToSourceKind(row.SourceKind), row.TreasuryAccountId,
-                new MoneyText("0", row.CurrencyId), today, cancellationToken);
+            if (payeeEmployees is null || row.PayeeEmployeeId is not { } employeeId
+                || string.IsNullOrWhiteSpace(row.DocumentNumber) || string.IsNullOrWhiteSpace(row.DocumentNumberFormatVersion))
+                return (null, Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode)));
+            FinanceExpenseClaimEmployeeAnswerV1 employee;
+            try { employee = await payeeEmployees.GetAsync(context.CompanyId, employeeId, cancellationToken); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                employee = new FinanceExpenseClaimEmployeeAnswerV1(FinanceExpenseClaimEmployeeOutcomeV1.Unavailable, null);
+            }
+
+            if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterEmployee) return (null, afterEmployee);
+            // An employee who left keeps owing the amount: a found or inactive employee carries the receivable.
+            if (employee.Outcome is not (FinanceExpenseClaimEmployeeOutcomeV1.Found or FinanceExpenseClaimEmployeeOutcomeV1.Inactive)
+                || employee.Employee is not { } known || known.Id != employeeId)
+                return (null, Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode)));
+            receivableAdvanceId = FinanceEmployeeReceivables.Open(dbContext, context, FinanceEmployeeReceivableSources.ExpensePayment,
+                row.Id, employeeId, known.UserId, row.CurrencyId, row.AmountText, today, now, row.SourceKind, row.TreasuryAccountId,
+                row.DocumentNumber, row.DocumentNumberFormatVersion).Id;
         }
-        catch (Exception exception) when (exception is not OperationCanceledException) { balance = null; }
-        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterBalance) return (null, afterBalance);
-        if (balance is null || balance.Outcome == TreasuryBalanceOutcome.Unavailable)
-            return (null, Refused(context, CommandOutcome.Unavailable,
-                Issue("treasuryAccountId", TreasuryBalanceAnswer.UnavailableCode)));
-        if (balance.Outcome != TreasuryBalanceOutcome.Sufficient)
-            return (null, Refused(context, CommandOutcome.ValidationFailed,
-                Issue("money.amount", TreasuryBalanceAnswer.InsufficientCode)));
+        else if (row.PayeeKind != ExpensePaymentPayeeKinds.Party || row.PayeePartyId is null || row.PayeePartyAccountId is null)
+        {
+            return (null, Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeInvalidCode)));
+        }
 
         var rejection = new ExpensePaymentRejectionRow
         {
@@ -251,6 +266,8 @@ public sealed partial class ExpensePaymentService : IExpensePaymentRecordApprova
             RejectedBy = context.ActorId,
             RejectedAtUtc = now,
             CorrelationId = context.CorrelationId,
+            Disposition = ExpensePaymentRejectionDispositions.Receivable,
+            ReceivableAdvanceId = receivableAdvanceId,
         };
         dbContext.ExpensePaymentRejections.Add(rejection);
         return (rejection, null);

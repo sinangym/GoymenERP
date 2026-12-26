@@ -20,7 +20,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// own row; the allocation is no row; the balance runs from zero (OPEN-018) per currency; amounts are redacted without
 /// the amount grant. SENTETIK / NOT_ENV; the SQL evidence is <c>FinancePartyLedgerSqlServerRelationalAcceptanceTests</c>.
 /// </summary>
-public sealed class PartyLedgerServiceTests
+public sealed partial class PartyLedgerServiceTests
 {
     private static readonly Guid Company = Guid.Parse("11111111-1111-4111-8111-111111111111");
     private static readonly Guid OtherCompany = Guid.Parse("99999999-9999-4999-8999-999999999999");
@@ -55,7 +55,7 @@ public sealed class PartyLedgerServiceTests
         var tl = ledger.Currencies.Single(currency => currency.CurrencyId == Currency);
         Assert.Equal(
             [
-                (PartyLedgerEntryKind.OpenItem, new DateOnly(2026, 9, 10), PartyLedgerSide.Debit, "1000.00", PartyLedgerBalanceSide.Debit, "1000.00", facts.OpenItem),
+                (PartyLedgerEntryKind.OpenItem, new DateOnly(2026, 9, 11), PartyLedgerSide.Debit, "1000.00", PartyLedgerBalanceSide.Debit, "1000.00", facts.OpenItem),
                 (PartyLedgerEntryKind.ManualReceipt, new DateOnly(2026, 9, 15), PartyLedgerSide.Credit, "400.00", PartyLedgerBalanceSide.Debit, "600.00", facts.Receipt),
                 (PartyLedgerEntryKind.ManualReceiptReversal, new DateOnly(2026, 9, 20), PartyLedgerSide.Debit, "400.00", PartyLedgerBalanceSide.Debit, "1000.00", facts.Reversal),
                 (PartyLedgerEntryKind.ManualBankPayment, new DateOnly(2026, 9, 22), PartyLedgerSide.Debit, "50.00", PartyLedgerBalanceSide.Debit, "1050.00", facts.Payment),
@@ -106,7 +106,7 @@ public sealed class PartyLedgerServiceTests
 
         Assert.Equal(Json(first), Json(reopened));
         var tl = Assert.Single(first.Currencies);
-        // The open item (09-10) and the receipt (09-15) are before the range: nothing of them is carried in (OPEN-018).
+        // The open item (admitted 10 September 23.30 UTC, business day 09-11) and the receipt (09-15) are before the range: nothing of them is carried in (OPEN-018).
         Assert.Equal(
             [(PartyLedgerEntryKind.ManualReceiptReversal, "400.00"), (PartyLedgerEntryKind.ManualBankPayment, "450.00")],
             tl.Entries.Select(entry => (entry.Kind, entry.RunningBalance.Amount.Money!.Amount)).ToArray());
@@ -356,6 +356,173 @@ public sealed class PartyLedgerServiceTests
             new PartyBalanceRequest(Party, Account), CancellationToken.None)).Outcome);
     }
 
+    [Fact]
+    public async Task The_dated_company_party_balance_adds_every_accounts_own_closing_balance_per_currency_and_hides_nothing()
+    {
+        // İP-08 / M1: the story's account closes 150.00 credit on 09-30 (the cheque collected more than
+        // the invoice); another party's receipt is 888.00 credit; the USD receipt 75.5 credit; company B is never read.
+        await using var run = new Run();
+        await run.SeedStoryAsync();
+
+        async Task<ReadResult<FinancePartyBalanceAsOfViewV1>> ReadAsync(DateOnly through, IFinancePermissionPort? permissions = null)
+        {
+            await using var reader = run.PartyBalances("reader", Company, permissions);
+            return await reader.Service.ReadAuthorizedAsync(reader.Context, through, CancellationToken.None);
+        }
+
+        static (Guid, PartyLedgerBalanceSide?, string?)[] Figures(ReadResult<FinancePartyBalanceAsOfViewV1> result) =>
+            [.. result.Resource!.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side,
+                currency.Balance.Amount.Money?.Amount)).OrderBy(figure => figure.CurrencyId)];
+
+        var monthEnd = await ReadAsync(To);
+        Assert.Equal(ReadOutcome.Found, monthEnd.Outcome);
+        Assert.Equal((Company, To, 2), (monthEnd.Resource!.CompanyId, monthEnd.Resource.ThroughDate, monthEnd.Resource.PartyAccountCount));
+        Assert.Equal(
+            [(Currency, PartyLedgerBalanceSide.Credit, "1038.00"), (Usd, PartyLedgerBalanceSide.Credit, "75.5")],
+            Figures(monthEnd));
+
+        // Before the receipt (09-15): the invoice's 1000.00 debit less the other party's 888.00 credit.
+        Assert.Equal([(Currency, PartyLedgerBalanceSide.Debit, "112.00"), (Usd, PartyLedgerBalanceSide.Credit, "75.5")],
+            Figures(await ReadAsync(new DateOnly(2026, 9, 14))));
+        // Before any other fact: only the invoice; a currency without a fact through the date is not listed.
+        Assert.Equal([(Currency, PartyLedgerBalanceSide.Debit, "1000.00")], Figures(await ReadAsync(new DateOnly(2026, 9, 11))));
+
+        var redacted = await ReadAsync(To, new DenyAmount());
+        Assert.Equal(ReadOutcome.Found, redacted.Outcome);
+        Assert.All(redacted.Resource!.Currencies, currency => Assert.Equal(
+            (null, AmountDisclosure.Redacted, (MoneyText?)null),
+            (currency.Balance.Side, currency.Balance.Amount.Disclosure, currency.Balance.Amount.Money)));
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Denied, null), await ReadAsync(To, new DenyAll()));
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null),
+            await ReadAsync(To, new UnavailableAll()));
+        Assert.Equal(ReadOutcome.Denied, (await ReadAsync(To, new RevokedAfterFirstRead())).Outcome);
+
+        // A fact the ledger cannot tell withholds the whole answer, never a partial total.
+        await using (var db = run.Context(Company))
+        {
+            db.MoneyEvents.Add(Run.Event(Company, Guid.NewGuid(), 99, Currency, "1.00", new DateOnly(2026, 9, 3),
+                party: Guid.NewGuid(), account: Guid.NewGuid()));
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null), await ReadAsync(To));
+    }
+
+    [Fact]
+    public async Task The_dated_party_balance_notes_invoices_accepted_after_the_date_with_an_earlier_document_date_and_changes_no_balance()
+    {
+        // İP-08 / M1c (kural 5 (a)): the ledger dates an open item by its admission day; an
+        // invoice accepted after the date but dated on or before it is noted, never added to the balance.
+        await using var run = new Run();
+        await run.SeedStoryAsync();
+
+        async Task<ReadResult<FinancePartyBalanceAsOfViewV1>> ReadAsync(DateOnly through, IFinancePermissionPort? permissions = null)
+        {
+            await using var reader = run.PartyBalances("reader", Company, permissions);
+            return await reader.Service.ReadAuthorizedAsync(reader.Context, through, CancellationToken.None);
+        }
+
+        var before = await ReadAsync(To);
+        Assert.Empty(before.Resource!.LateAcceptances);
+        await using (var db = run.Context(Company))
+        {
+            var october = new DateTimeOffset(2026, 10, 2, 0, 15, 0, TimeSpan.Zero);
+            db.OpenItems.AddRange(
+                // Noted: a sales invoice of 09-05 accepted 10-02 (500.00 receivable) and a purchase invoice of 09-30 accepted
+                // 10-02 (120.00 payable): net 380.00 debit in two items.
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "500.00", new DateOnly(2026, 9, 5), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment, "120.00", To, october),
+                // Not noted: dated after the date, without a recorded economic date (never guessed), an opening item, and an
+                // invoice of 09-02 accepted 09-30 23.59 UTC: that is 1 October in Istanbul, so 09-30 notes it too.
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "7.00", new DateOnly(2026, 10, 1), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "8.00", null, october),
+                LateItem(FinanceOpenItemSourceKinds.OpeningReceivableInvoice, "9.00", new DateOnly(2026, 9, 1), october),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "10.00", new DateOnly(2026, 9, 2),
+                    new DateTimeOffset(2026, 9, 30, 23, 59, 0, TimeSpan.Zero)));
+            await db.SaveChangesAsync();
+        }
+
+        var noted = await ReadAsync(new DateOnly(2026, 9, 29));
+        Assert.Equal(ReadOutcome.Found, noted.Outcome);
+        var late = Assert.Single(noted.Resource!.LateAcceptances);
+        // 09-29: the 09-30 purchase invoice is after the date; the 10.00 one was accepted after it.
+        Assert.Equal((Currency, 2, PartyLedgerBalanceSide.Debit, "510.00"),
+            (late.CurrencyId, late.OpenItemCount, late.Amount.Side, late.Amount.Amount.Money!.Amount));
+
+        var monthEnd = await ReadAsync(To);
+        late = Assert.Single(monthEnd.Resource!.LateAcceptances);
+        Assert.Equal((Currency, 3, PartyLedgerBalanceSide.Debit, "390.00"),
+            (late.CurrencyId, late.OpenItemCount, late.Amount.Side, late.Amount.Amount.Money!.Amount));
+        // The balance is the ledger's own: no noted item is in it.
+        Assert.Equal(
+            before.Resource.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side)).ToArray(),
+            monthEnd.Resource.Currencies.Select(currency => (currency.CurrencyId, currency.Balance.Side)).ToArray());
+        Assert.Equal("1038.00", monthEnd.Resource.Currencies.Single(currency => currency.CurrencyId == Currency).Balance.Amount.Money!.Amount);
+
+        // After the acceptance day the ledger counts them: nothing is noted.
+        Assert.Empty((await ReadAsync(new DateOnly(2026, 10, 2))).Resource!.LateAcceptances);
+
+        var redacted = Assert.Single((await ReadAsync(To, new DenyAmount())).Resource!.LateAcceptances);
+        Assert.Equal((3, (PartyLedgerBalanceSide?)null, AmountDisclosure.Redacted, (MoneyText?)null),
+            (redacted.OpenItemCount, redacted.Amount.Side, redacted.Amount.Amount.Disclosure, redacted.Amount.Amount.Money));
+
+        // A noted row the note cannot tell withholds the whole answer.
+        await using (var db = run.Context(Company))
+        {
+            var broken = LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "1,5", new DateOnly(2026, 9, 3),
+                new DateTimeOffset(2026, 10, 3, 0, 0, 0, TimeSpan.Zero));
+            db.OpenItems.Add(broken);
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(new ReadResult<FinancePartyBalanceAsOfViewV1>(ReadOutcome.Unavailable, null), await ReadAsync(To));
+    }
+
+    [Fact]
+    public async Task The_dated_party_balance_ends_the_year_at_Istanbul_midnight_and_every_invoice_is_in_the_balance_or_in_the_note()
+    {
+        await using var run = new Run();
+        await run.SeedStoryAsync();
+        await using (var db = run.Context(Company))
+        {
+            // Both dated 30 December: accepted 31 December 23.30 and 1 January 00.30 Istanbul time (UTC+3), the same UTC day.
+            db.OpenItems.AddRange(
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "100.00", new DateOnly(2026, 12, 30),
+                    new DateTimeOffset(2026, 12, 31, 20, 30, 0, TimeSpan.Zero)),
+                LateItem(FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment, "7.00", new DateOnly(2026, 12, 30),
+                    new DateTimeOffset(2026, 12, 31, 21, 30, 0, TimeSpan.Zero)));
+            await db.SaveChangesAsync();
+        }
+
+        async Task<(string Balance, string[] Noted)> ReadAsync(DateOnly through)
+        {
+            await using var reader = run.PartyBalances("reader", Company, null);
+            var view = (await reader.Service.ReadAuthorizedAsync(reader.Context, through, CancellationToken.None)).Resource!;
+            return (view.Currencies.Single(row => row.CurrencyId == Currency).Balance.Amount.Money!.Amount,
+                [.. view.LateAcceptances.Select(row => row.Amount.Amount.Money!.Amount)]);
+        }
+
+        // The story leaves 1038.00 credit.
+        Assert.Equal(("1038.00", ["107.00"]), await ReadAsync(new DateOnly(2026, 12, 30)), Same);
+        Assert.Equal(("938.00", ["7.00"]), await ReadAsync(new DateOnly(2026, 12, 31)), Same);
+        Assert.Equal(("931.00", []), await ReadAsync(new DateOnly(2027, 1, 1)), Same);
+
+        static bool Same((string Balance, string[] Noted) expected, (string Balance, string[] Noted) actual) =>
+            expected.Balance == actual.Balance && expected.Noted.SequenceEqual(actual.Noted);
+    }
+
+    private static FinanceOpenItemRow LateItem(string kind, string amount, DateOnly? economicDate, DateTimeOffset admitted) =>
+        new()
+        {
+            Direction = FinanceOpenItemDirectionCodes.ForSourceKind(kind)!.Value,
+            Id = Guid.NewGuid(), CompanyId = Company, SourceKind = kind, SourceId = Guid.NewGuid(), SourceLineId = Guid.NewGuid(),
+            SourceVersion = "1", SourceBatchId = Guid.NewGuid(), SourceBatchVersion = "synthetic-v1",
+            SourceBatchChecksum = new string('f', 64), PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency,
+            OriginalAmountText = amount, OutstandingAmountText = amount, EconomicDate = economicDate, DueOn = To,
+            Status = FinanceOpenItemStatuses.Open, Version = 1, CreatedBy = "synthetic", CreatedAtUtc = admitted,
+            UpdatedBy = "synthetic", UpdatedAtUtc = admitted,
+        };
+
     private static PartyLedgerRequest Request(DateOnly? from = null, DateOnly? to = null) =>
         new(Party, Account, from ?? From, to ?? To);
 
@@ -414,12 +581,22 @@ public sealed class PartyLedgerServiceTests
                 .UseInMemoryDatabase(databaseName).Options, companyContext);
         }
 
-        public Scope<IPartyLedgerService> Ledger(string actor, Guid company, IFinancePermissionPort? permissions = null)
+        public Scope<IPartyLedgerService> Ledger(string actor, Guid company, IFinancePermissionPort? permissions = null,
+            IFinanceTryRateSourceV1? rates = null)
         {
             var (context, companyContext, _) = Tracked(company);
             var service = new PartyLedgerService(context, companyContext, new User(actor, company),
-                permissions ?? new AllowAll());
+                permissions ?? new AllowAll(), rates);
             return new Scope<IPartyLedgerService>(context, service, Finance(company, actor));
+        }
+
+        public Scope<IFinancePartyBalanceAsOfReadV1> PartyBalances(string actor, Guid company,
+            IFinancePermissionPort? permissions = null)
+        {
+            var (context, companyContext, _) = Tracked(company);
+            var service = new FinancePartyBalanceAsOfReadService(context, companyContext, new User(actor, company),
+                permissions ?? new AllowAll());
+            return new Scope<IFinancePartyBalanceAsOfReadV1>(context, service, Finance(company, actor));
         }
 
         /// <summary>

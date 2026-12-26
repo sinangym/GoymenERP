@@ -18,6 +18,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || lineId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");

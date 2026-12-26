@@ -6,10 +6,12 @@
  */
 
 import { isDateOnly } from './dateOnly'
+import { decodeOpeningLineExclusion, type OpeningLineExclusion } from './openingLineExclusion'
 
 export type OpenItemOpeningTemplateKind = 'receivables' | 'payables'
-export type OpenItemOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected'
-export type OpenItemOpeningLineState = 'Pending' | 'Applied' | 'Excluded' | 'Released'
+/** kural + YOL-D264: `AwaitingPeriodDecision` is a late batch approved while the opening journal's period is closed. */
+export type OpenItemOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected' | 'AwaitingPeriodDecision'
+export type OpenItemOpeningLineState = 'Pending' | 'Applied' | 'Excluded' | 'Released' | 'AwaitingPeriodDecision'
 export type OpenItemOpeningItemKind = 'Fatura' | 'Avans' | 'FazlaOdeme' | 'KarsiliksizEvrak'
 
 export const OPEN_ITEM_OPENING_TEMPLATE_KINDS: readonly OpenItemOpeningTemplateKind[] = ['receivables', 'payables']
@@ -18,6 +20,9 @@ export interface OpenItemOpeningIssue {
   readonly lineNumber: number
   readonly field: string
   readonly code: string
+  /** The other line that holds the same document (in this file, or in the earlier one) and its Cari; null for other issues. */
+  readonly otherLineNumber: number | null
+  readonly otherParty: string | null
 }
 
 /** The server's lines and exact outstanding total per item kind and currency (the batch's reconciliation figures). */
@@ -36,6 +41,36 @@ export interface OpenItemOpeningPreview {
   readonly totals: readonly OpenItemOpeningTotal[]
   readonly issues: readonly OpenItemOpeningIssue[]
   readonly warnings: readonly OpenItemOpeningIssue[]
+  /** kural: the server's figures of each late completion line (exact texts; the screen only formats them). */
+  readonly completions: readonly OpenItemOpeningCompletion[]
+}
+
+/**
+ * kural: a late line completing a
+ * document already in the opening — the completed opening line, the document amount, the declared amount PAID before the
+ * cutoff and its evidence, the opening open amount, the amount to add, the resulting total (opening + to add), the paid amount
+ * the opening record implies (document − opening) and what the completed opening item still has open today.
+ */
+export interface OpenItemOpeningCompletion {
+  readonly lineNumber: number
+  readonly documentNumber: string
+  readonly currencyCode: string
+  readonly completedBatchId: string
+  readonly completedLineNumber: number
+  readonly documentAmount: string
+  readonly paidBeforeCutoff: string
+  readonly openingOpenAmount: string
+  readonly amountToAdd: string
+  readonly resultingTotal: string
+  readonly impliedPaidAtOpening: string
+  readonly openingOpenToday: string | null
+  readonly paidEvidence: string
+}
+
+export interface OpenItemOpeningCompletions {
+  readonly batchId: string
+  readonly version: number
+  readonly items: readonly OpenItemOpeningCompletion[]
 }
 
 export interface OpenItemOpeningBatchView {
@@ -64,6 +99,7 @@ export function isOpenItemOpeningIncomplete(batch: OpenItemOpeningBatchView): bo
 }
 
 export interface OpenItemOpeningLine {
+  readonly completion: OpenItemOpeningCompletion | null
   readonly lineNumber: number
   readonly sourceSystem: string
   readonly sourceId: string
@@ -88,6 +124,8 @@ export interface OpenItemOpeningLine {
   readonly openItemId: string
   readonly state: OpenItemOpeningLineState
   readonly warnings: readonly string[]
+  /** Set on a line the approver took out with a reason. */
+  readonly exclusion: OpeningLineExclusion | null
 }
 
 export interface OpenItemOpeningLines {
@@ -114,6 +152,7 @@ export interface OpenItemOpeningBlock {
 }
 
 export interface OpenItemOpeningPendingLine {
+  readonly completion: OpenItemOpeningCompletion | null
   readonly lineNumber: number
   readonly sourceSystem: string
   readonly sourceId: string
@@ -141,11 +180,15 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})
 const DECIMAL = /^\d+(\.\d+)?$/
 /** `FinanceOpenItemOpeningQueueV1.MaximumItems`. */
 const QUEUE_MAXIMUM_ITEMS = 50
-const STATUSES: readonly OpenItemOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected']
-const STATES: readonly OpenItemOpeningLineState[] = ['Pending', 'Applied', 'Excluded', 'Released']
+const STATUSES: readonly OpenItemOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected', 'AwaitingPeriodDecision']
+const STATES: readonly OpenItemOpeningLineState[] = ['Pending', 'Applied', 'Excluded', 'Released', 'AwaitingPeriodDecision']
 const ITEM_KINDS: readonly OpenItemOpeningItemKind[] = ['Fatura', 'Avans', 'FazlaOdeme', 'KarsiliksizEvrak']
 
-const PREVIEW_FIELDS = ['templateKind', 'fileName', 'contentSha256', 'lineCount', 'totals', 'issues', 'warnings'] as const
+const PREVIEW_FIELDS = ['templateKind', 'fileName', 'contentSha256', 'lineCount', 'totals', 'issues', 'warnings', 'completions'] as const
+const COMPLETION_FIELDS = [
+  'lineNumber', 'documentNumber', 'currencyCode', 'completedBatchId', 'completedLineNumber', 'documentAmount', 'paidBeforeCutoff',
+  'openingOpenAmount', 'amountToAdd', 'resultingTotal', 'impliedPaidAtOpening', 'openingOpenToday', 'paidEvidence',
+] as const
 const VIEW_FIELDS = [
   'batchId', 'templateKind', 'status', 'fileName', 'contentSha256', 'lineCount', 'warningCount', 'totals', 'submittedBy',
   'submittedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionReason', 'version', 'appliedLines', 'excludedLines',
@@ -154,11 +197,11 @@ const VIEW_FIELDS = [
 const LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'partyCodeAsWritten', 'partyCode', 'legalName', 'partyId', 'companyAccountId',
   'itemKind', 'documentNumber', 'documentDate', 'dueOn', 'currencyCode', 'originalAmount', 'outstandingAmount', 'exchangeRate',
-  'functionalAmount', 'mikroFunctionalAmount', 'openItemId', 'state', 'warnings',
+  'functionalAmount', 'mikroFunctionalAmount', 'openItemId', 'state', 'warnings', 'exclusion', 'completion',
 ] as const
 const PENDING_LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'partyCode', 'legalName', 'itemKind', 'documentNumber', 'currencyCode',
-  'outstandingAmount', 'blocks',
+  'outstandingAmount', 'blocks', 'completion',
 ] as const
 
 function record(value: unknown): JsonObject | null {
@@ -217,11 +260,19 @@ function ascending(items: readonly { readonly lineNumber: number }[]): boolean {
   return items.every((item, index) => index === 0 || item.lineNumber > items[index - 1].lineNumber)
 }
 
+const ISSUE_FIELDS = ['lineNumber', 'field', 'code'] as const
+const ISSUE_OTHER_FIELDS = ['otherLineNumber', 'otherParty'] as const
+
 function issue(value: unknown): OpenItemOpeningIssue | null {
   const source = record(value)
-  if (source === null || !exact(source, ['lineNumber', 'field', 'code']) || !count(source.lineNumber, 1) ||
-    !text(source.field) || !text(source.code)) return null
-  return { lineNumber: source.lineNumber, field: source.field, code: source.code }
+  if (source === null) return null
+  // The other line is named only for a document written twice; an absent field and null say the same.
+  const others = ISSUE_OTHER_FIELDS.filter((name) => Object.prototype.hasOwnProperty.call(source, name))
+  const { otherLineNumber = null, otherParty = null } = source
+  if (!exact(source, [...ISSUE_FIELDS, ...others]) || !count(source.lineNumber, 1) || !text(source.field) || !text(source.code) ||
+    (otherLineNumber !== null && !count(otherLineNumber, 1)) || (otherParty !== null && !text(otherParty)) ||
+    (otherLineNumber === null) !== (otherParty === null)) return null
+  return { lineNumber: source.lineNumber, field: source.field, code: source.code, otherLineNumber, otherParty }
 }
 
 function total(value: unknown): OpenItemOpeningTotal | null {
@@ -256,11 +307,48 @@ export function decodeOpenItemOpeningPreview(value: unknown): OpenItemOpeningPre
   const sums = totals(source.totals)
   const issues = list(source.issues, issue)
   const warnings = list(source.warnings, issue)
-  if (sums === null || issues === null || warnings === null || !kindsFitTemplate(source.templateKind, sums)) return null
+  const completions = list(source.completions, completion)
+  if (sums === null || issues === null || warnings === null || completions === null ||
+    !kindsFitTemplate(source.templateKind, sums)) return null
   return {
     templateKind: source.templateKind, fileName: source.fileName, contentSha256: source.contentSha256,
-    lineCount: source.lineCount, totals: sums, issues, warnings,
+    lineCount: source.lineCount, totals: sums, issues, warnings, completions,
   }
+}
+
+function completion(value: unknown): OpenItemOpeningCompletion | null {
+  const source = record(value)
+  // The paid declaration may be zero; the document, opening, to-add, total and implied-paid amounts are the server's texts.
+  if (source === null || !exact(source, COMPLETION_FIELDS) || !count(source.lineNumber, 2) || !text(source.documentNumber) ||
+    !text(source.currencyCode) || !guid(source.completedBatchId) || !count(source.completedLineNumber, 2) ||
+    !decimal(source.documentAmount) || !decimal(source.paidBeforeCutoff) || !decimal(source.openingOpenAmount) ||
+    !decimal(source.amountToAdd) || !/[1-9]/.test(source.amountToAdd) || !decimal(source.resultingTotal) ||
+    !decimal(source.impliedPaidAtOpening) || (source.openingOpenToday !== null && !decimal(source.openingOpenToday)) ||
+    !text(source.paidEvidence)) return null
+  return {
+    lineNumber: source.lineNumber, documentNumber: source.documentNumber, currencyCode: source.currencyCode,
+    completedBatchId: source.completedBatchId, completedLineNumber: source.completedLineNumber,
+    documentAmount: source.documentAmount, paidBeforeCutoff: source.paidBeforeCutoff,
+    openingOpenAmount: source.openingOpenAmount, amountToAdd: source.amountToAdd, resultingTotal: source.resultingTotal,
+    impliedPaidAtOpening: source.impliedPaidAtOpening, openingOpenToday: source.openingOpenToday as string | null,
+    paidEvidence: source.paidEvidence,
+  }
+}
+
+/** A nullable completion: null stays null, anything else must decode (else the whole answer is malformed). */
+function optionalCompletion(value: unknown): { readonly ok: boolean; readonly value: OpenItemOpeningCompletion | null } {
+  if (value === null) return { ok: true, value: null }
+  const decoded = completion(value)
+  return { ok: decoded !== null, value: decoded }
+}
+
+/** kural: the batch's completion lines with the server's figures (the approver acknowledges each one). */
+export function decodeOpenItemOpeningCompletions(value: unknown): OpenItemOpeningCompletions | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['batchId', 'version', 'items']) || !guid(source.batchId) || !count(source.version, 1)) return null
+  const items = list(source.items, completion)
+  if (items === null || !ascending(items)) return null
+  return { batchId: source.batchId, version: source.version, items }
 }
 
 export function decodeOpenItemOpeningBatchView(value: unknown): OpenItemOpeningBatchView | null {
@@ -273,9 +361,10 @@ export function decodeOpenItemOpeningBatchView(value: unknown): OpenItemOpeningB
   if (sums === null || !kindsFitTemplate(source.templateKind, sums)) return null
   const status = source.status
   const decided = status !== 'Submitted'
-  // A decided batch names its decider and time; a waiting one names neither. Only a rejection must carry a reason.
+  // A decided batch names its decider and time; a waiting one names neither. A rejection and a batch waiting for a period
+  // decision must carry a reason.
   if (decided ? !text(source.decidedBy) || !instant(source.decidedAtUtc) : source.decidedBy !== null || source.decidedAtUtc !== null) return null
-  if (status === 'Rejected' ? !text(source.decisionReason) : !optionalText(source.decisionReason)) return null
+  if (status === 'Rejected' || status === 'AwaitingPeriodDecision' ? !text(source.decisionReason) : !optionalText(source.decisionReason)) return null
   if (decided && source.decidedBy === source.submittedBy) return null
   const lineCount = source.lineCount
   if (!count(source.appliedLines, 0) || !count(source.excludedLines, 0) ||
@@ -305,8 +394,11 @@ function line(value: unknown): OpenItemOpeningLine | null {
   const exchange = [source.exchangeRate, source.functionalAmount, source.mikroFunctionalAmount]
   if (!(exchange.every((value) => value === null) || exchange.every(decimal))) return null
   const warnings = list(source.warnings, (code) => text(code) ? code : null)
-  if (warnings === null) return null
+  const exclusion = decodeOpeningLineExclusion(source.exclusion, source.state)
+  const lineCompletion = optionalCompletion(source.completion)
+  if (warnings === null || exclusion === undefined || !lineCompletion.ok) return null
   return {
+    completion: lineCompletion.value,
     lineNumber: source.lineNumber, sourceSystem: source.sourceSystem, sourceId: source.sourceId,
     partyCodeAsWritten: source.partyCodeAsWritten, partyCode: source.partyCode, legalName: source.legalName,
     partyId: source.partyId, companyAccountId: source.companyAccountId, itemKind: source.itemKind,
@@ -314,7 +406,7 @@ function line(value: unknown): OpenItemOpeningLine | null {
     currencyCode: source.currencyCode, originalAmount: source.originalAmount, outstandingAmount: source.outstandingAmount,
     exchangeRate: source.exchangeRate as string | null, functionalAmount: source.functionalAmount as string | null,
     mikroFunctionalAmount: source.mikroFunctionalAmount as string | null,
-    openItemId: source.openItemId, state: source.state, warnings,
+    openItemId: source.openItemId, state: source.state, warnings, exclusion,
   }
 }
 
@@ -333,7 +425,7 @@ export function decodeOpenItemOpeningQueue(value: unknown): OpenItemOpeningQueue
   if (source === null || !exact(source, ['items'])) return null
   const items = list(source.items, decodeOpenItemOpeningBatchView)
   if (items === null || items.length > QUEUE_MAXIMUM_ITEMS ||
-    items.some((item) => item.status !== 'Submitted' && !isOpenItemOpeningIncomplete(item))) return null
+    items.some((item) => item.status !== 'Submitted' && item.status !== 'AwaitingPeriodDecision' && !isOpenItemOpeningIncomplete(item))) return null
   if (new Set(items.map((item) => item.batchId.toLowerCase())).size !== items.length) return null
   return { items }
 }
@@ -343,8 +435,9 @@ export function decodeOpenItemOpeningDecisionResult(value: unknown): OpenItemOpe
   if (source === null || !exact(source, ['batch', 'appliedLines', 'totalLines'])) return null
   const batch = decodeOpenItemOpeningBatchView(source.batch)
   if (batch === null || batch.status === 'Submitted' || !count(source.appliedLines, 0) || !count(source.totalLines, 0)) return null
-  // A rejection records nothing (0 of 0); an approval restates its recorded lines of the lines it still records.
-  const rejected = batch.status === 'Rejected'
+  // A rejection or a wait for a period decision records nothing (0 of 0); an approval restates its recorded lines of the lines
+  // it still records.
+  const rejected = batch.status === 'Rejected' || batch.status === 'AwaitingPeriodDecision'
   if (source.appliedLines !== (rejected ? 0 : batch.appliedLines) ||
     source.totalLines !== (rejected ? 0 : batch.lineCount - batch.excludedLines)) return null
   return { batch, appliedLines: source.appliedLines, totalLines: source.totalLines }
@@ -362,8 +455,10 @@ function pendingLine(value: unknown): OpenItemOpeningPendingLine | null {
     !text(source.sourceId) || !text(source.partyCode) || !text(source.legalName) || !oneOf(source.itemKind, ITEM_KINDS) ||
     !text(source.documentNumber) || !text(source.currencyCode) || !decimal(source.outstandingAmount)) return null
   const blocks = list(source.blocks, block)
-  if (blocks === null) return null
+  const lineCompletion = optionalCompletion(source.completion)
+  if (blocks === null || !lineCompletion.ok) return null
   return {
+    completion: lineCompletion.value,
     lineNumber: source.lineNumber, sourceSystem: source.sourceSystem, sourceId: source.sourceId, partyCode: source.partyCode,
     legalName: source.legalName, itemKind: source.itemKind, documentNumber: source.documentNumber,
     currencyCode: source.currencyCode, outstandingAmount: source.outstandingAmount, blocks,

@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * Turkish texts of the Ayarlar > İş merkezi kapasitesi screen (URT-D89). Every user-facing string lives here; the screen
  * composes nothing from a server's localized title or detail and never states a capacity or buffer the server did not send.
@@ -46,14 +47,14 @@ export const WORK_CENTER_CAPACITY_TEXT = {
   capacityHelp:
     `Zorunlu; sıfırdan büyük, en çok ${WORK_CENTER_CAPACITY_INPUT.capacityMaximumIntegerDigits} tam ve ` +
     `${WORK_CENTER_CAPACITY_INPUT.capacityMaximumScale} ondalık basamak (örn. 1250 veya 1250,5).`,
-  capacityError: 'Sıfırdan büyük, geçerli bir sayı girin.',
+  capacityError: `Sıfırdan büyük, geçerli bir sayı girin. ${AMBIGUOUS_NUMBER_HINT}`,
   bufferLegend: 'Güvenlik payı',
   bufferNone: 'Güvenlik payı yok',
   bufferValueLabel: 'Güvenlik payı değeri',
   bufferHelp:
     `Sıfırdan büyük, en çok ${WORK_CENTER_CAPACITY_INPUT.safetyBufferMaximumIntegerDigits} tam ve ` +
     `${WORK_CENTER_CAPACITY_INPUT.safetyBufferMaximumScale} ondalık basamak. Pay yoksa termine 0 eklenir.`,
-  bufferError: 'Sıfırdan büyük, geçerli bir sayı girin.',
+  bufferError: `Sıfırdan büyük, geçerli bir sayı girin. ${AMBIGUOUS_NUMBER_HINT}`,
   bufferDaysNote:
     'Gün olarak girilen payın nasıl sayılacağı (iş günü ya da takvim günü) termin önerisi tarafında belirlenir; burada ' +
     'değer girildiği birimle saklanır.',

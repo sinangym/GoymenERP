@@ -57,11 +57,13 @@ public sealed partial class SalesDraftService
         }
 
         var store = reports ?? throw new SalesDraftServiceException(503, "service_unavailable");
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         var filter = new SalesLostQuoteReportFilter(
             query.From is { } from ? DayStartUtc(from) : null,
             query.To is { } to ? DayStartUtc(NextDay(to)) : null,
             query.CompanyAccountId,
-            query.ReasonId);
+            query.ReasonId,
+            visibility);
 
         SalesQuotePage page;
         try
@@ -81,6 +83,7 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(503, "service_unavailable");
         }
 
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
         var customers = await ReportCustomersAsync(scope, permission, page.Items.Select(quote => quote.Header.PartyId), cancellationToken);
         // The price read is asked last, after every other fence: the disclosure is the authority's freshest word.
         var disclosure = await DiscloseAsync(scope, cancellationToken);

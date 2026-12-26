@@ -33,6 +33,8 @@ import { InventoryLabelPhysicalSummaryV2 } from './InventoryLabelPhysicalSummary
 import { LabelAllocationPanel } from './LabelAllocationPanel'
 import { LabelTransformationPanel } from './LabelTransformationPanel'
 import { LabelClassificationPanel } from './LabelClassificationPanel'
+import { LabelCostClassPanel } from './LabelCostClassPanel'
+import { LabelLotTracePanel } from './LabelLotTracePanel'
 import { StockCountPanel } from './StockCountPanel'
 import { BaseUnitStockScrapPanel } from './BaseUnitStockScrapPanel'
 import { BaseUnitAllocationPanel } from './BaseUnitAllocationPanel'
@@ -305,7 +307,6 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
         }}
         companyId={companyId}
         actorId={actorId}
-        sessionEpoch={shell.sessionEpoch}
         canOpenLabels={canReadLabel}
         onRecorded={() => void query.refetch()}
       /></ActionTarget>
@@ -322,6 +323,16 @@ function InventoryLabelDetailView({ namespace, labelId, target, stockSearch }: {
         companyId={companyId}
         onChanged={() => void query.refetch()}
       />
+      : null}
+
+    {canReadLabel
+      ? <LabelCostClassPanel key={`${identity.labelId}:cost-class`} labelId={identity.labelId} labelVersion={labelVersion}
+        companyId={companyId} namespace={namespace} onChanged={() => void query.refetch()} />
+      : null}
+
+    {canReadLabel
+      ? <LabelLotTracePanel key={`${identity.labelId}:lot-trace`} labelId={identity.labelId} labelVersion={labelVersion}
+        companyId={companyId} namespace={namespace} />
       : null}
 
     {canRecordCount || canApproveCount

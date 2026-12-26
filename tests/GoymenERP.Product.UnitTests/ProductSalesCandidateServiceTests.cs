@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Infrastructure.Persistence;
 using static GoymenERP.Product.UnitTests.ProductSalesEligibilityServiceTests;
@@ -15,13 +16,23 @@ public sealed class ProductSalesCandidateServiceTests
         var item = Assert.Single(result.Items);
         Assert.Equal((ProductId, ProductSalesEligibilityServiceTests.Version, "PSQL-1", "Galvaniz bant"),
             (item.ProductId, item.ProductVersion, item.Code, item.Name));
-        var unit = Assert.Single(item.OrderUnits);
+        // AG-020: the card's default sales unit is the first one; the kilogram stock unit follows, no piece figure is known.
+        Assert.Equal([SalesUnitId, StockUnitId], item.OrderUnits.Select(offered => offered.UnitId));
+        var unit = item.OrderUnits[0];
         Assert.Equal((SalesUnitId, "synthetic-sales", world.Settings.ProfileIdFor(SalesUnitId), ProductSalesEligibilityServiceTests.Version),
             (unit.UnitId, unit.Code, unit.ProfileId, unit.ProfileVersion));
         Assert.Equal("PSQL", reader.Query!.Q);
         Assert.All(world.Authorization.AskedPermissions, permission =>
             Assert.Equal(ProductPermissionManifestV1.OperationalSelectionRead, permission));
         Assert.False(result.SearchWindowFull);
+    }
+
+    [Fact]
+    public async Task A_card_sold_by_the_piece_without_a_piece_figure_is_offered_in_its_stock_unit_only()
+    {
+        var world = new World { Record = StoredProduct(units: new(Stock: StockUnitId, Sales: SettingsUnitIdentitiesV1.Piece)) };
+        var item = Assert.Single((await Service(world, new Reader { Rows = [world.Record!] }).SearchAsync(new("PSQL", On), default)).Items);
+        Assert.Equal([StockUnitId], item.OrderUnits.Select(offered => offered.UnitId));
     }
 
     [Fact]
@@ -138,6 +149,7 @@ public sealed class ProductSalesCandidateServiceTests
         public Action? During { get; init; }
         public Exception? Failure { get; init; }
         public bool HasMore { get; init; }
+        public IReadOnlyList<ProductStoredRecord> Rows { get; init; } = [StoredProduct()];
         public Task<ProductSalesCandidateWindow> ReadAsync(ProductSalesReadScope scope,
             ProductSalesCandidateQueryV1 query, CancellationToken cancellationToken)
         {
@@ -145,7 +157,7 @@ public sealed class ProductSalesCandidateServiceTests
             Query = query;
             Assert.Equal(CompanyId, scope.CompanyId);
             During?.Invoke();
-            return Failure is null ? Task.FromResult(new ProductSalesCandidateWindow([StoredProduct()], HasMore))
+            return Failure is null ? Task.FromResult(new ProductSalesCandidateWindow([.. Rows], HasMore))
                 : Task.FromException<ProductSalesCandidateWindow>(Failure);
         }
     }

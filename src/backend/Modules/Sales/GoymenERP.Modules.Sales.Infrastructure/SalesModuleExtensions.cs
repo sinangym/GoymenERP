@@ -56,8 +56,10 @@ public static class SalesModuleExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<SalesStore>();
         services.AddScoped<ISalesOfficialInvoiceCancellationStoreV1>(p => p.GetRequiredService<SalesStore>());
-        services.TryAddScoped<ISalesOfficialCancellationEvidenceReadPortV1, UnavailableSalesOfficialCancellationEvidenceReadPortV1>();
+        services.TryAddScoped<ISalesOfficialCancellationEvidenceReadPortV1, DeclaredSalesOfficialCancellationEvidenceReadPortV1>();
+        services.AddScoped<ISalesOfficialCancellationDeclarationStoreV1>(provider => provider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesOfficialInvoiceCancellationServiceV1, SalesOfficialInvoiceCancellationServiceV1>();
+        services.AddScoped<ISalesOfficialCancellationDeclarationServiceV1, SalesOfficialInvoiceCancellationServiceV1>();
         services.AddScoped<ISalesOrderDraftStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesOrderInvoicedQuantityReadPortV1, SalesOrderInvoicedQuantityReadPortV1>();
         services.AddScoped<ISalesFinalizedInvoiceIdentityReadPortV1, SalesFinalizedInvoiceIdentityReadPortV1>();
@@ -71,7 +73,16 @@ public static class SalesModuleExtensions
         // provider, the optional Product eligibility port and the central authority; the shell
         // capability provider is registered by the host once the Sales names are in the catalogue.
         services.TryAddSingleton(new SalesDraftServiceBindings());
-        services.AddScoped(sp => CreateDraftService(sp).WithRequestApprovalSafety().WithQuoteApprovalSafety().WithPriceFloorApprovalSafety().WithDiscountApprovalSafety().WithOverDeliveryRequestApprovalSafety().WithRemainderDecisionSafety());
+        // C5 / S16 / S29 / S31 / A11: the shipment request and bağlantı re-checks and the same-transaction
+        // share releases are composed in the host (both stores are this Sales store, registered below).
+        services.AddScoped(sp => CreateDraftService(sp).WithRequestApprovalSafety().WithQuoteApprovalSafety().WithPriceFloorApprovalSafety().WithDiscountApprovalSafety().WithOverDeliveryRequestApprovalSafety().WithRemainderDecisionSafety()
+            .WithRevisionRequestFit(sp.GetRequiredService<ISalesShipmentRequestStore>(), sp.GetRequiredService<ISalesContractCommitmentStore>())
+            // Decision 1A: the risk check's cash notice reads the payment gate's working-terms source (host composed; absent = none).
+            .WithCashTermsNotice(sp.GetService<ISalesCashTermsSourceV1>())
+            // inceleme (Soru 12): without the Logistics caller of the payment gate a converted order's vehicle holds at risk.
+            .WithCashShipmentGateCalled(sp.GetService<SalesCashShipmentGateCallerV1>() is not null)
+            // inceleme: the conversion to cash takes every line's F-017 lock before its vehicle reading.
+            .WithOrderLineLocks(sp.GetService<GoymenERP.BuildingBlocks.Concurrency.ISalesOrderLineSerializationLockBinderV1>()));
         services.AddScoped<ISalesDraftService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         // API-20 / API-21: the request use cases share the draft service's fence and owner reads (one scoped instance).
         services.AddScoped<ISalesRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
@@ -134,6 +145,8 @@ public static class SalesModuleExtensions
         // SAT-S13: the same read service answers one note's weighing difference (the Logistics owner's read through the host adapter).
         services.AddScoped<ISalesDispatchWeighingDifferenceReadService>(CreateDispatchReadService);
         // S5 API-32 (Fatura çekirdeği 1): the invoice draft over the Sales store, the Logistics shares and the Settings rate.
+        // AG-006: whose document an invoice, a return or a dispatch note's order is (reads only).
+        services.AddScoped<ISalesDocumentVisibilityStoreV1, SalesDocumentVisibilityStoreV1>();
         services.AddScoped<ISalesInvoiceStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesInvoiceService>(CreateInvoiceService);
         // F2 (SAT-D309/D312, LOJ-D9/D12): the subcontract service invoice draft over the Sales store; the delivery weighing read is
@@ -171,6 +184,11 @@ public static class SalesModuleExtensions
         // evaluation as a company-scoped system read, with the shipment's risk exception embedded. Read-only; amount-free.
         services.AddScoped<ISalesShipmentRiskGateSource>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
         services.AddScoped<ISalesShipmentRiskGateReadPortV1, SalesShipmentRiskGateReadPort>();
+        // YOL-D143 / S-22 (H-8): the report centre's shipment report read — API-41's own open-order computation as a company-scoped
+        // system read of the whole company. Read-only; the report centre measures its own names.
+        services.AddScoped<ISalesShipmentReportReadPortV1>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
+        // KT-16 / SAT-D545: the Sales-owned "credited?" read Logistics' returned-goods list consumes (adapted by the host).
+        services.AddScoped<ISalesCustomerReturnCreditReadPortV1, SalesCustomerReturnCreditReadPort>();
         // WP4 (SAT-D475 / SAT-D476): the approval requests — store, service and the Logistics over-delivery gate port.
         services.AddScoped<ISalesApprovalRequestStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesApprovalRequestService>(serviceProvider => serviceProvider.GetRequiredService<SalesDraftService>());
@@ -181,6 +199,7 @@ public static class SalesModuleExtensions
         services.AddScoped<SalesCustomerReturnService>(CreateCustomerReturnService);
         services.AddScoped<ISalesCustomerReturnService>(serviceProvider => serviceProvider.GetRequiredService<SalesCustomerReturnService>());
         services.AddScoped<ISalesCustomerReturnDecisionReadV1>(serviceProvider => serviceProvider.GetRequiredService<SalesCustomerReturnService>());
+        services.AddScoped<ISalesCustomerReturnStockStatusServiceV1>(serviceProvider => serviceProvider.GetRequiredService<SalesCustomerReturnService>());
         // S-11 (SAT-D28, NS-13, SAT-D346): the sales contract over the Sales store. The discount limit source is the Settings
         // owner's and is NOT composed here: without it no limit is defined and every discount goes to approval (SAT-D346).
         services.AddScoped<ISalesContractStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
@@ -191,6 +210,12 @@ public static class SalesModuleExtensions
         // is NOT composed here: without it a record is 503 before anything is written (fail-closed).
         services.AddScoped<ISalesOrderSignedApprovalStore>(serviceProvider => serviceProvider.GetRequiredService<SalesStore>());
         services.AddScoped<ISalesOrderSignedApprovalServiceV1>(CreateSignedApprovalService);
+        // AG-079 / AG-108 / AG-109: the bağlantı and shipment request services, stores and read ports.
+        services.AddSalesContractCommitmentsAndShipmentRequests();
+        // Peşin sevk ödeme kapısı: the participant factory Logistics enlists (its sources come from the host; uncomposed = off).
+        services.AddScoped<ISalesShipmentPaymentParticipantFactoryV1, SalesShipmentPaymentParticipantFactory>();
+        // S10: the read of what cash shipments hold on an account (the refund check's Sales side).
+        services.AddScoped<ISalesShipmentCashUseReadV1, SalesShipmentCashUseRead>();
         return services;
     }
 
@@ -230,7 +255,14 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesCustomerReturnStore>(),
         serviceProvider.GetRequiredService<ISalesInvoiceStore>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetService<ISalesCustomerReturnFinancePortV1>()).WithCustomerReturnDecisionSafety();
+        serviceProvider.GetService<ISalesCustomerReturnFinancePortV1>(),
+        serviceProvider.GetRequiredService<ISalesDocumentVisibilityStoreV1>(),
+        stockStatus: serviceProvider.GetService<ISalesReturnStockStatusReadPortV1>(),
+        acceptedReturns: serviceProvider.GetService<ISalesAcceptedReturnReadPortV1>()).WithCustomerReturnDecisionSafety()
+        .WithPartyDisplays(serviceProvider.GetService<ISalesPartyDisplaySourceV1>())
+        // KT-16: Finance's refusal record (unbound until Finance 52702: the closure stays 503) and the physical arrival (unbound: "Bilinmiyor").
+        .WithFinanceRefusals(serviceProvider.GetService<ISalesCustomerReturnFinanceRefusalSourceV1>())
+        .WithPhysicalReceipts(serviceProvider.GetService<ISalesCustomerReturnPhysicalReceiptSourceV1>());
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     private static SalesRiskExceptionService CreateRiskExceptionService(IServiceProvider serviceProvider) => new SalesRiskExceptionService(
@@ -241,7 +273,9 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesRiskExceptionStore>(),
         serviceProvider.GetRequiredService<ISalesOrderDraftStore>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetRequiredService<ISalesOrderRiskOutcomeSource>()).WithRiskExceptionDecisionSafety();
+        serviceProvider.GetRequiredService<ISalesOrderRiskOutcomeSource>()).WithRiskExceptionDecisionSafety()
+        // Decision 1A: the payment gate's working-terms source (host composed; absent = today's behaviour).
+        .WithCashTermsRefusal(serviceProvider.GetService<ISalesCashTermsSourceV1>());
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     // A missing Logistics port stays null: the overdue check answers Unavailable, never a silent zero.
@@ -252,7 +286,8 @@ public static class SalesModuleExtensions
         serviceProvider.GetRequiredService<ISalesInvoiceStore>(),
         serviceProvider.GetRequiredService<SalesControlCenterPolicy>(),
         serviceProvider.GetRequiredService<TimeProvider>(),
-        serviceProvider.GetService<ISalesInvoiceableShipmentReadPortV1>());
+        serviceProvider.GetService<ISalesInvoiceableShipmentReadPortV1>(),
+        serviceProvider.GetRequiredService<ISalesDocumentVisibilityStoreV1>());
 
     // Named for the same architecture guard as the factories below: the company context is resolved, never registered.
     private static SalesInvoiceService CreateInvoiceService(IServiceProvider serviceProvider) => new SalesInvoiceService(
@@ -275,7 +310,11 @@ public static class SalesModuleExtensions
         // SAT-S13 (SAT-D389 / SAT-D319 (6)): absent, every share waits with weighing_difference_unavailable — never invoiced unread.
         serviceProvider.GetService<ISalesDispatchWeighingDifferenceReadPortV1>(),
         serviceProvider.GetService<ISalesSubcontractInvoiceLifecycleStoreV1>(),
-        serviceProvider.GetService<ISalesSubcontractInvoiceListStoreV1>());
+        serviceProvider.GetService<ISalesSubcontractInvoiceListStoreV1>(),
+        serviceProvider.GetRequiredService<ISalesDocumentVisibilityStoreV1>(),
+        partyCountry: serviceProvider.GetService<ISalesPartyCountryReadPortV1>())
+        // D list finding: the list's customer names (Cari, host composed; absent = named by identity).
+        .WithPartyDisplays(serviceProvider.GetService<ISalesPartyDisplaySourceV1>());
 
     // Named for the same architecture guard as the draft service factory below: the company context is resolved, never registered.
     // A missing owner port (Logistics or Cari not composed) stays null and the read answers 503, never an empty list.
@@ -291,7 +330,10 @@ public static class SalesModuleExtensions
         // SAT-D90 / SAT-D101: the Settings rate-day port for the invoice-group rate (absent: unresolved, never a guess).
         serviceProvider.GetService<ISettingsExchangeRateResolverV1>(),
         // SAT-S13: the weighing-difference seam (absent: 503, never a zero).
-        serviceProvider.GetService<ISalesDispatchWeighingDifferenceReadPortV1>());
+                serviceProvider.GetService<ISalesDispatchWeighingDifferenceReadPortV1>(),
+                serviceProvider.GetService<ISalesOrderDraftStore>(),
+                serviceProvider.GetService<ISalesInvoiceStore>(),
+                serviceProvider.GetRequiredService<ISalesDocumentVisibilityStoreV1>());
 
     // Built in a named factory so that no registration statement of this module names the company
     // context: the host's scoped ICompanyContext is resolved here, never registered (architecture guard).
@@ -399,7 +441,15 @@ public static class SalesModuleExtensions
         // SAT-D437 (AK-4): the Product owner's theoretical kg/unit read, pinned on piece lines at the internal approval. Absent, a
         // piece line's approval is refused (fail-closed); kilogram lines never read it.
         kilogramsPerUnitSource: serviceProvider.GetService<GoymenERP.Modules.Product.Application.Contracts.IProductTheoreticalKilogramsPerUnitReadPortV1>(),
-        partyRiskV2: serviceProvider.GetService<ISalesPartyRiskReadPortV2>());
+        partyRiskV2: serviceProvider.GetService<ISalesPartyRiskReadPortV2>(),
+        // S17: "Hazır miktar tahsisin kendi birimiyle
+        // gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." The allocation owner's per-unit physical read (Inventory)
+        // and the Settings unit codes for the order's "hazır"; until both are composed it is "Unavailable", never zero.
+        readyAllocations: serviceProvider.GetService<ISalesOrderAllocationReadPortV3>(),
+        unitIdentities: serviceProvider.GetService<ISettingsUnitIdentityCatalogV1>(),
+        // URT-D113: the host participant that opens the production planner's decision for a cancelled order's linked production, in
+        // the cancellation's own transaction. Until it is registered linked production keeps blocking the cancellation.
+        productionDecisions: serviceProvider.GetService<ISalesOrderCancellationProductionDecisionParticipantV1>());
 
     /// <summary>Applies Sales's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeSalesModuleAsync(

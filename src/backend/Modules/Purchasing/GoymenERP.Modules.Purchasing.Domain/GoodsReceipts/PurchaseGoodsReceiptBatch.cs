@@ -13,6 +13,16 @@ public enum PurchaseGoodsReceiptBatchStatus
     Rejected = 3,
 }
 
+/// <summary>AG-177 (ALS-D116/ALS-D117): the two separate decisions of a bulk receipt, each with its own permission.</summary>
+public enum PurchaseGoodsReceiptBatchDecisionKind
+{
+    /// <summary>KLN-D45: the kg difference outside the tolerance.</summary>
+    Variance = 1,
+
+    /// <summary>ALS-D114: more than expected arrived, above what may pass without an approver.</summary>
+    Overdelivery = 2,
+}
+
 /// <summary>The stable refusal codes of the bulk goods receipt decision rules.</summary>
 public static class PurchaseGoodsReceiptBatchRuleCodes
 {
@@ -41,7 +51,10 @@ public sealed class PurchaseGoodsReceiptBatch
     /// <summary>The stored bound of a rejection reason.</summary>
     public const int MaximumReasonLength = 500;
 
-    public PurchaseGoodsReceiptBatch(Guid id, PurchaseGoodsReceiptBatchStatus status, long version, string? preparedBy)
+    /// <param name="varianceApprovalPending">The KLN-D45 kg variance decision is needed and not given yet.</param>
+    /// <param name="overdeliveryApprovalPending">AG-177: the ALS-D116 overdelivery decision is needed and not given yet.</param>
+    public PurchaseGoodsReceiptBatch(Guid id, PurchaseGoodsReceiptBatchStatus status, long version, string? preparedBy,
+        bool varianceApprovalPending = true, bool overdeliveryApprovalPending = false)
     {
         Id = Identity.Require(id, nameof(id));
         if (!Enum.IsDefined(status))
@@ -53,6 +66,8 @@ public sealed class PurchaseGoodsReceiptBatch
         Status = status;
         Version = version;
         PreparedBy = preparedBy;
+        VarianceApprovalPending = status == PurchaseGoodsReceiptBatchStatus.PendingApproval && varianceApprovalPending;
+        OverdeliveryApprovalPending = status == PurchaseGoodsReceiptBatchStatus.PendingApproval && overdeliveryApprovalPending;
     }
 
     public Guid Id { get; }
@@ -63,15 +78,28 @@ public sealed class PurchaseGoodsReceiptBatch
 
     public string? PreparedBy { get; }
 
+    public bool VarianceApprovalPending { get; private set; }
+
+    public bool OverdeliveryApprovalPending { get; private set; }
+
+    /// <summary>AG-177: which of the two separate decisions was just given; null before one.</summary>
+    public PurchaseGoodsReceiptBatchDecisionKind? DecisionKind { get; private set; }
+
     public string? DecidedBy { get; private set; }
 
     public string? Reason { get; private set; }
 
-    /// <summary>Approves the pending difference; the caller then posts the labels in the same transaction.</summary>
-    public void Approve(long expectedVersion, string actorId) => Decide(expectedVersion, actorId, PurchaseGoodsReceiptBatchStatus.Posted, reason: null);
+    /// <summary>
+    /// Approves the named difference. AG-177 (ALS-D116/ALS-D117): the kg variance and the overdelivery are two separate decisions; one
+    /// never answers the other. The batch is Posted only when nothing is pending any more — then the caller posts the labels in the
+    /// same transaction — and stays PendingApproval otherwise.
+    /// </summary>
+    public void Approve(long expectedVersion, string actorId, PurchaseGoodsReceiptBatchDecisionKind kind = PurchaseGoodsReceiptBatchDecisionKind.Variance) =>
+        Decide(expectedVersion, actorId, kind, reason: null);
 
     /// <summary>Rejects the pending difference with a reason; no stock is received.</summary>
-    public void Reject(long expectedVersion, string actorId, string? reason)
+    public void Reject(long expectedVersion, string actorId, string? reason,
+        PurchaseGoodsReceiptBatchDecisionKind kind = PurchaseGoodsReceiptBatchDecisionKind.Variance)
     {
         var trimmed = reason?.Trim();
         if (string.IsNullOrEmpty(trimmed))
@@ -84,10 +112,10 @@ public sealed class PurchaseGoodsReceiptBatch
             throw new PurchasingRuleException(PurchaseGoodsReceiptBatchRuleCodes.RejectionReasonTooLong, "Red gerekçesi çok uzun.");
         }
 
-        Decide(expectedVersion, actorId, PurchaseGoodsReceiptBatchStatus.Rejected, trimmed);
+        Decide(expectedVersion, actorId, kind, trimmed);
     }
 
-    private void Decide(long expectedVersion, string actorId, PurchaseGoodsReceiptBatchStatus target, string? reason)
+    private void Decide(long expectedVersion, string actorId, PurchaseGoodsReceiptBatchDecisionKind kind, string? reason)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(actorId);
         if (expectedVersion != Version)
@@ -95,7 +123,8 @@ public sealed class PurchaseGoodsReceiptBatch
             throw new PurchasingVersionConflictException(expectedVersion, Version);
         }
 
-        if (Status != PurchaseGoodsReceiptBatchStatus.PendingApproval)
+        if (Status != PurchaseGoodsReceiptBatchStatus.PendingApproval
+            || !(kind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery ? OverdeliveryApprovalPending : VarianceApprovalPending))
         {
             throw new PurchasingRuleException(PurchaseGoodsReceiptBatchRuleCodes.NotPending, "Toplu mal kabul onay beklemiyor.");
         }
@@ -110,7 +139,20 @@ public sealed class PurchaseGoodsReceiptBatch
             throw new PurchasingRuleException(PurchaseGoodsReceiptBatchRuleCodes.SameActor, "Hazırlayan kendi toplu mal kabulünü onaylayamaz veya reddedemez.");
         }
 
-        Status = target;
+        if (kind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery)
+        {
+            OverdeliveryApprovalPending = false;
+        }
+        else
+        {
+            VarianceApprovalPending = false;
+        }
+
+        // A rejection of either difference refuses the whole receipt; an approval posts only when nothing else is pending.
+        Status = reason is not null ? PurchaseGoodsReceiptBatchStatus.Rejected
+            : VarianceApprovalPending || OverdeliveryApprovalPending ? PurchaseGoodsReceiptBatchStatus.PendingApproval
+            : PurchaseGoodsReceiptBatchStatus.Posted;
+        DecisionKind = kind;
         DecidedBy = actorId;
         Reason = reason;
         Version++;

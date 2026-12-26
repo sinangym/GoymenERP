@@ -309,4 +309,21 @@ describe('S-04 customer risk card (API-06 / UI-15)', () => {
       expect(riskReasonText(code)).not.toBe(T.unknownReason(code))
     }
   })
+
+  it('decision 1A: a cash customer sees the payment-at-shipment note with any result, and only that notice is allowed on a decided answer', () => {
+    const cash = { component: 'Check', code: 'cash_payment_checked_at_shipment' }
+    const decided = decodeRiskCheck({ ...over(), reasons: [cash] }, decodedDetail())
+    expect(decided).not.toBeNull()
+    const failClosed = risk()
+    expect(decodeRiskCheck({ ...failClosed, reasons: [cash] }, decodedDetail())).toBeNull()
+    const pending = decodeRiskCheck({ ...failClosed, reasons: [...failClosed.reasons, cash] }, decodedDetail())
+    expect(pending).not.toBeNull()
+    render(<OrderRiskCard outcome={{ type: 'ok-single', data: pending! }} currencyName={named} onRetry={() => undefined} />)
+    expect(screen.getByTestId('sales-risk-cash-note').textContent).toBe(T.cashNote)
+    expect(riskReasonText('cash_payment_checked_at_shipment')).not.toBe(T.unknownReason('cash_payment_checked_at_shipment'))
+    cleanup()
+    render(<OrderRiskCard outcome={{ type: 'ok-single', data: decodeRiskCheck(over(), decodedDetail())! }} currencyName={named}
+      onRetry={() => undefined} />)
+    expect(screen.queryByTestId('sales-risk-cash-note')).toBeNull()
+  })
 })

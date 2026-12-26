@@ -232,5 +232,6 @@ function failureNotice(outcome: OrderCommandOutcome<DraftMutation>): string {
   if (outcome.status === 403) return TEXT.forbidden
   if (outcome.status === 409) return TEXT.conflict
   if (outcome.status >= 500) return TEXT.serviceUnavailable
+  if (outcome.problem?.errors.some((error) => error.code === 'sales_remainder_exceeds_exception_scope') === true) return TEXT.exceedsExceptionScope
   return outcome.problem?.code ? TEXT.failedWithCode(outcome.problem.code) : TEXT.failed
 }

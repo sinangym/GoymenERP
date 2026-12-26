@@ -12,7 +12,7 @@ public sealed partial class PurchasingDbContext
     /// <summary>WP15: the duplicate facts are all present (written since the column exists) or all absent (older records).</summary>
     internal const string IncomingInvoiceDuplicateFactsCheck = "([InvoiceDate] IS NULL AND [CurrencyId] IS NULL AND [PayableAmount] IS NULL) OR "
         + "([InvoiceDate] IS NOT NULL AND [CurrencyId] IS NOT NULL AND [CurrencyId] <> " + EmptyGuid + " AND [PayableAmount] IS NOT NULL)";
-    internal const string IncomingInvoiceSnapshotCheck = "[Version] > 0 AND [Status] IN (1,2,3,4) AND ISJSON([SnapshotJson]) = 1";
+    internal const string IncomingInvoiceSnapshotCheck = "[Version] > 0 AND [Status] IN (1,2,3,4,5,6) AND ISJSON([SnapshotJson]) = 1";
     internal const string IncomingInvoiceAttemptCheck = "([SnapshotJson] IS NOT NULL AND ISJSON([SnapshotJson]) = 1 AND [RefusalJson] IS NULL) OR "
         + "([SnapshotJson] IS NULL AND [RefusalJson] IS NOT NULL AND ISJSON([RefusalJson]) = 1)";
     internal const string IncomingInvoiceReceiptQuantityCheck = "[Quantity] > 0";

@@ -17,8 +17,11 @@ internal sealed class CompanyPolicyVersionRow
     /// <summary><c>manufacturing.due-date-buffer</c>: working days (≥ 0).</summary>
     public int? WholeNumberValue { get; set; }
 
-    /// <summary>Separate sales.contract-discount-limit percentage; null for every other key.</summary>
+    /// <summary>The percentage of sales.contract-discount-limit and of each logistics.weighing-* key; null for every other key.</summary>
     public decimal? PercentValue { get; set; }
+
+    /// <summary>FNS-D136: the accounting.journal-gm-approval-limit TL amount (≥ 0, two decimals); null for every other key.</summary>
+    public decimal? AmountValue { get; set; }
 
     public bool? VatApplies { get; set; }
     public decimal? VatPercent { get; set; }
@@ -26,6 +29,12 @@ internal sealed class CompanyPolicyVersionRow
     public bool? WithholdingApplies { get; set; }
     public decimal? WithholdingPercent { get; set; }
     public string? WithholdingCode { get; set; }
+
+    /// <summary><c>finance.employee-advance-policy</c> (İP-15 3b-1): the advance currency; null for every other key.</summary>
+    public Guid? CurrencyId { get; set; }
+
+    /// <summary><c>finance.employee-advance-policy</c>: the amount limit, a positive plain decimal text; null otherwise.</summary>
+    public string? AmountText { get; set; }
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;

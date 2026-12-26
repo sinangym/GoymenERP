@@ -195,6 +195,22 @@ internal sealed class InventoryGoodsReceiptFutureSupplySession(
             throw Unavailable();
         }
 
+        // ALS-D174: a lot that waits keeps the reservations as they are; the end of its hold runs this again.
+        if (await context.LotTraces.AsNoTracking().Where(trace => trace.LotId == label.LotId).OrderByDescending(trace => trace.Version)
+                .Select(trace => trace.TraceHold).FirstOrDefaultAsync(cancellationToken) is not null)
+        {
+            context.LotTraceReservations.Add(new LotTraceReservationRow
+            {
+                CompanyId = companyId,
+                AcceptanceId = request.AcceptanceId,
+                LotId = label.LotId,
+                RequestJson = JsonSerializer.Serialize(request, InventoryStore.TraceJson),
+                RecordedAtUtc = timeProvider.GetUtcNow(),
+            });
+            await context.SaveChangesAsync(cancellationToken);
+            return new InventoryGoodsReceiptFutureSupplyResultV1(request.AcceptanceId, [], false);
+        }
+
         var freeRows = await context.Balances.AsNoTracking()
             .Where(row => row.LabelId == label.Id && row.Block == (int)BlockState.Free && row.QuantityKg > 0m)
             .ToListAsync(cancellationToken);

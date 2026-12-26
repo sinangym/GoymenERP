@@ -10,19 +10,22 @@
  * LOJ-D17: a cancelled instruction whose loaded goods have no unload weighing carries the "İndirme kaydı yok" mark.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { fetchInstructionPage } from './api'
 import { INSTRUCTION_STATUS, UNLOAD_RECORD, type InstructionStatus, type InstructionSummary } from './contract'
 import { LOGISTICS_CAPABILITY, LOGISTICS_ROUTE, instructionDetailRoute } from './capabilities'
-import { INSTRUCTION_LIST_TEXT, INSTRUCTION_STATUS_TEXT } from './logisticsText'
+import { INSTRUCTION_LIST_TEXT, INSTRUCTION_STATUS_TEXT, NOTHING_YET_TEXT } from './logisticsText'
 import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { createRequestFence } from '../purchasing/requestFence'
 import { formatBusinessDate, formatInstant } from './format'
+import { InstructionListExport } from './InstructionListExport'
+import { UncreditedReturnsPanel } from './UncreditedReturnsPanel'
 import styles from './LogisticsPages.module.css'
 
 export function InstructionListPage() {
@@ -57,6 +60,11 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined)
   const [continuation, setContinuation] = useState<'idle' | 'loading' | RemoteViewState<unknown>>('idle')
   const loadingRef = useRef(false)
+  const pageFence = useRef(createRequestFence())
+  useEffect(() => {
+    const fence = pageFence.current
+    return () => fence.invalidate()
+  }, [])
 
   const firstPage = first.data?.type === 'ok-single' ? first.data.data : null
   const nextCursor = cursor === undefined ? (firstPage?.nextCursor ?? null) : cursor
@@ -65,8 +73,11 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
     if (loadingRef.current || nextCursor === null || companyId === null) return
     loadingRef.current = true
     setContinuation('loading')
+    const token = pageFence.current.capture()
     const snapshot = boundary.capture()
-    const outcome = await fetchInstructionPage(nextCursor, companyId, undefined, statusFilter)
+    const outcome = await fetchInstructionPage(nextCursor, companyId, token.signal, statusFilter)
+    // A page asked for under the previous filter never joins the list of the new one.
+    if (!pageFence.current.isCurrent(token)) return
     loadingRef.current = false
     if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
     if (outcome.type === 'ok-single') {
@@ -94,6 +105,8 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
           value={statusFilter ?? ''}
           onChange={(event) => {
             const value = event.target.value
+            pageFence.current.invalidate()
+            loadingRef.current = false
             setMore([])
             setCursor(undefined)
             setContinuation('idle')
@@ -127,7 +140,39 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
     )
   }
 
+  const continuationView = (
+    <div className={styles.continuation}>
+      {typeof continuation === 'object' ? (
+        <div className={styles.inlineError}>
+          <p>{INSTRUCTION_LIST_TEXT.nextPageFailed}</p>
+          <StateBlock state={continuation} subject="sonraki sayfa" onRetry={() => void loadMore()} />
+        </div>
+      ) : nextCursor === null ? (
+        <p className={styles.muted}>{INSTRUCTION_LIST_TEXT.end}</p>
+      ) : (
+        <button
+          type="button"
+          className={styles.secondaryButton}
+          onClick={() => void loadMore()}
+          disabled={continuation === 'loading'}
+          aria-busy={continuation === 'loading'}
+        >
+          {continuation === 'loading' ? INSTRUCTION_LIST_TEXT.loadingMore : INSTRUCTION_LIST_TEXT.loadMore}
+        </button>
+      )}
+    </div>
+  )
+
   const rows = [...firstPage.items, ...more]
+  if (rows.length === 0 && nextCursor !== null) {
+    return (
+      <section className={styles.page} aria-labelledby="logistics-list-heading">
+        {header}
+        <p role="status" data-testid="logistics-nothing-yet">{NOTHING_YET_TEXT}</p>
+        {continuationView}
+      </section>
+    )
+  }
   if (rows.length === 0) {
     return (
       <section className={styles.page} aria-labelledby="logistics-list-heading">
@@ -140,6 +185,7 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="logistics-list-heading">
       {header}
+      <InstructionListExport companyId={companyId} status={statusFilter} />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{INSTRUCTION_LIST_TEXT.caption}</caption>
@@ -182,26 +228,8 @@ function InstructionList({ namespace }: { readonly namespace: string | null }) {
           </tbody>
         </table>
       </div>
-      <div className={styles.continuation}>
-        {typeof continuation === 'object' ? (
-          <div className={styles.inlineError}>
-            <p>{INSTRUCTION_LIST_TEXT.nextPageFailed}</p>
-            <StateBlock state={continuation} subject="sonraki sayfa" onRetry={() => void loadMore()} />
-          </div>
-        ) : nextCursor === null ? (
-          <p className={styles.muted}>{INSTRUCTION_LIST_TEXT.end}</p>
-        ) : (
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => void loadMore()}
-            disabled={continuation === 'loading'}
-            aria-busy={continuation === 'loading'}
-          >
-            {continuation === 'loading' ? INSTRUCTION_LIST_TEXT.loadingMore : INSTRUCTION_LIST_TEXT.loadMore}
-          </button>
-        )}
-      </div>
+      {continuationView}
+      {companyId === null ? null : <UncreditedReturnsPanel key={companyId} companyId={companyId} />}
     </section>
   )
 }

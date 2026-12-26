@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.ApprovalRequests;
@@ -124,7 +125,7 @@ public sealed partial class SalesDraftServiceTests
         public Task RecordQuoteRefusalAsync(SalesDraftWriteEnvelope e,string h,string c,Guid? id,SalesDraftTerminalRefusal r,CancellationToken ct=default)=>inner.RecordQuoteRefusalAsync(e,h,c,id,r,ct);
         public Task<SalesQuoteStoreResult?> UpdateQuoteAsync(SalesDraftWriteEnvelope e,string h,string c,Guid id,Action<SalesQuote,DateTimeOffset> m,SalesDraftStateAudit a,CancellationToken ct=default)=>inner.UpdateQuoteAsync(e,h,c,id,m,a,ct);
         public Task<SalesQuote?> FindQuoteAsync(Guid id,CancellationToken ct=default)=>inner.FindQuoteAsync(id,ct);
-        public Task<SalesQuotePage> ListQuotesAsync(int size,string? cursor,SalesQuoteState? state,CancellationToken ct=default)=>inner.ListQuotesAsync(size,cursor,state,ct);
+        public Task<SalesQuotePage> ListQuotesAsync(int size,string? cursor,SalesQuoteState? state,RecordVisibilityV1 visibility,CancellationToken ct=default)=>inner.ListQuotesAsync(size,cursor,state,visibility,ct);
         public Task<bool> IsRequestQuotedAsync(Guid id,CancellationToken ct=default)=>inner.IsRequestQuotedAsync(id,ct);
         public Task<SalesDraftStoreResult> StoreConvertedDraftAsync(SalesDraftWriteEnvelope e,string h,Guid id,long v,Func<string,SalesOrderDraft> b,CancellationToken ct=default)=>inner.StoreConvertedDraftAsync(e,h,id,v,b,ct);
     }

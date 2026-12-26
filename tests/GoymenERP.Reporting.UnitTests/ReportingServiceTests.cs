@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
@@ -48,7 +49,7 @@ public sealed partial class ReportingServiceTests
 
         var inventory = await harness.Service(Reader, [.. InventoryRead, ErpPermissions.ReportingExport]).ListReportsAsync();
         Assert.Equal(ReportingHarness.Company, inventory.CompanyId);
-        Assert.Equal(new[] { "stock-aging", "recall" }, inventory.Reports.Select(report => report.Id).ToArray());
+        Assert.Equal(new[] { "stock-aging", "recall", "ready-stock" }, inventory.Reports.Select(report => report.Id).ToArray());
         Assert.All(inventory.Reports, report => Assert.True(report.CanExport));
 
         // ROL-D15: the intercompany dump appears only for its own separate permission.
@@ -190,6 +191,19 @@ public sealed partial class ReportingServiceTests
         Assert.Equal(("reporting.report.exported.v1", ReportingHarness.Company, ErpPermissions.ReportingExport, file.ExportId.ToString("D")),
             (audit.EventType, audit.CompanyId, audit.PermissionCode, audit.EntityId));
         Assert.Contains(file.ContentSha256, audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task Without_a_resolved_correlation_the_audit_still_names_an_allowed_source_channel()
+    {
+        // "api" is not an allowed audit channel: the audit writer refused it and the export or saved view failed with it.
+        var harness = new ReportingHarness { CorrelationResolved = false };
+        await harness.Service(Reader, InventoryRead).CreateSavedViewAsync(
+            new ReportingSavedViewRequestV1("stock-aging", "Görünüm", new Dictionary<string, string?>(), ["labelCode"], null), Meta("k-channel"));
+        await harness.Service(Reader, [.. InventoryRead, ErpPermissions.ReportingExport])
+            .ExportAsync("stock-aging", new ReportingExportRequestV1("csv", AgingParameters(), 1, 100, ["labelCode"]));
+        Assert.Equal(2, harness.Audit.Events.Count);
+        Assert.All(harness.Audit.Events, audit => Assert.Equal(SourceChannels.Web, audit.SourceChannel));
     }
 
     [Fact]
@@ -687,7 +701,7 @@ public sealed partial class ReportingServiceTests
         Assert.Equal((503, ReportingProblemCodesV1.SourceNotConnected), await Code(() => new ReportingServiceV1(notConnected.Database(),
             new FixedCompany(ReportingHarness.Company), new FakeUser(Reader, ReportingHarness.Company), new FakeAuthority(ReturnRead) { ActorId = Reader.ToString("D") },
             notConnected.StockAging, notConnected.NotConnected, notConnected.Recall, notConnected.Intercompany, notConnected.TrialBalance,
-            notConnected.PartyAging, notConnected.NotConnected, notConnected.Audit, new FakeCorrelation(), new FixedTime())
+            notConnected.PartyAging, notConnected.NotConnected, notConnected.PartyBalances, notConnected.ReadyStock, notConnected.Shipments, notConnected.DispatchDifference, notConnected.Audit, new FakeCorrelation(), new FixedTime())
             .RunAsync("customer-returns", ReturnPeriod(), null, null)));
 
         async Task<(int, string)> RunWith(Action<FakeCustomerReturns> arrange)
@@ -761,9 +775,17 @@ public sealed partial class ReportingServiceTests
     }
 
     [Fact]
-    public void Only_the_customer_return_state_has_export_value_texts_and_an_other_column_or_report_keeps_its_value()
+    public void Only_the_decided_wire_enum_columns_have_export_value_texts_and_an_other_column_or_report_keeps_its_value()
     {
-        Assert.Equal(new[] { "customer-returns" }, ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        // KLN-D126: the customer return state; YOL-D143: the party balance list's sides and states; YOL-D144: the ready stock's
+        // row kinds, piece states and allocation kinds; YOL-D143: the shipment report's allocation and measurement states.
+        Assert.Equal(new[] { "customer-returns", "party-balances", "ready-stock", "shipments", "dispatch-difference" },
+            ReportingTextsTrV1.CellValueLabels.Keys.ToArray());
+        Assert.Equal(new[] { "unitKind" }, ReportingTextsTrV1.CellValueLabels["dispatch-difference"].Keys.ToArray());
+        Assert.Equal(new[] { "readyState", "measureState" }, ReportingTextsTrV1.CellValueLabels["shipments"].Keys.ToArray());
+        Assert.Equal(new[] { "rowKind", "pieceState", "demandKind", "ownership", "ownerKind", "availableState" }, ReportingTextsTrV1.CellValueLabels["ready-stock"].Keys.ToArray());
+        Assert.Equal(new[] { "balanceSide", "tryEquivalentSide", "tryEquivalentState", "calculation" },
+            ReportingTextsTrV1.CellValueLabels["party-balances"].Keys.ToArray());
         Assert.Equal(new[] { "state" }, ReportingTextsTrV1.CellValueLabels["customer-returns"].Keys.ToArray());
         Assert.Equal("Kesinleşti", ReportingTextsTrV1.CellValue("customer-returns", "state", "Finalized"));
         Assert.Equal("Finalized", ReportingTextsTrV1.CellValue("customer-returns", "customerDocumentNo", "Finalized"));

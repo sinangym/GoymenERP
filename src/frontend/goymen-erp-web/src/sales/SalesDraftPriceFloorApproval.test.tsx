@@ -146,6 +146,22 @@ describe('AT-021 below-floor exception approval control', () => {
     expect(within(control).getByRole('button', { name: P.floorApproval.correct })).toBeTruthy()
   })
 
+  it('SAT-D553: says why the person who prepared or priced the order cannot approve', async () => {
+    installFetch({
+      capabilities: WITH_FLOOR,
+      onDetail: () => json(detail('3')),
+      onLinePricing: () => json(pricing('3', PENDING)),
+      onPriceFloorExceptionApproval: () => json({ status: 422, code: 'validation_failed',
+        errors: [{ field: 'lines[0]', code: 'sales_price_floor_exception_same_actor' }] }, 422),
+    })
+    renderSalesApp(path)
+
+    const control = await screen.findByTestId('sales-price-floor-approval')
+    await userEvent.type(within(control).getByLabelText(P.floorApproval.reason(1)), 'SENTETIK')
+    await userEvent.click(within(control).getByRole('button', { name: P.floorApproval.approve }))
+    expect((await within(control).findByRole('alert')).textContent).toBe(P.floorApproval.sameActor)
+  })
+
   it('on a 409 says the prices moved, records nothing and re-reads the order', async () => {
     let detailReads = 0
     installFetch({

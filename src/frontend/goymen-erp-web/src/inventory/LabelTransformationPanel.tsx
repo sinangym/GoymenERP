@@ -67,7 +67,7 @@ type Candidates =
   | { readonly type: 'ready'; readonly data: InventoryStockPositions }
   | { readonly type: 'failed'; readonly message: string }
 
-const UNKNOWN_TEXT = 'Etiket dönüşümünün sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
+const UNKNOWN_TEXT = 'Etiket dönüşümünün sonucu belirsiz; kaydı açıp kontrol edin. Tekrar göndermek için bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
 const ABANDON_NOTE = 'Bırakırsanız etiket yeniden okunur. Önceki gönderim kaydedildiyse kaynak etiket artık tüketilmiş görünür; kaydedilmediyse yeni bir işlem başlatabilirsiniz (eski sürüm tekrar kullanılamaz).'
 
 function quantityError(index: number, raw: string): string {
@@ -113,16 +113,15 @@ function mergeRefusal(label: TransformableLabel, item: InventoryStockPosition,
   return null
 }
 
-export function LabelTransformationPanel({ label, companyId, actorId, sessionEpoch, canOpenLabels, onRecorded }: {
+export function LabelTransformationPanel({ label, companyId, actorId, canOpenLabels, onRecorded }: {
   readonly label: TransformableLabel
   readonly companyId: string
   readonly actorId: string
-  readonly sessionEpoch: number
   readonly canOpenLabels: boolean
   readonly onRecorded: () => void
 }) {
   const boundary = useAuthBoundary()
-  const pendingKey = pendingTransformationKey(sessionEpoch, actorId, companyId, label.labelId)
+  const pendingKey = pendingTransformationKey(actorId, companyId, label.labelId)
   const [attempt, setAttempt] = useState<Attempt>(() => {
     const recalled = recallPendingTransformation(pendingKey)
     return recalled === null || recalled.actorId !== actorId || recalled.companyId !== companyId
@@ -164,7 +163,8 @@ export function LabelTransformationPanel({ label, companyId, actorId, sessionEpo
       : { type: 'failed', message: outcome.type === 'http' ? `Stok kaynağı yanıt vermedi (${outcome.status}).` : 'Stok kaynağına ulaşılamadı veya yanıt doğrulanamadı.' })
   }, [boundary, companyId, search])
 
-  const send = useCallback(async (snapshot: PendingLabelTransformation) => {
+  /** `resend`: the outcome of this key is already unknown, so an answer about the session or the permission says nothing about what was saved. */
+  const send = useCallback(async (snapshot: PendingLabelTransformation, resend = false) => {
     if (snapshot.companyId !== companyId || snapshot.actorId !== actorId || inFlight.current) return
     inFlight.current = true
     const generation = ++commandGeneration.current
@@ -174,15 +174,20 @@ export function LabelTransformationPanel({ label, companyId, actorId, sessionEpo
     const outcome = await recordLabelTransformation(snapshot.payload, { companyId, idempotencyKey: snapshot.idempotencyKey })
     // A definite answer (applied or refused) settles the remembered attempt even when this view is gone, so a
     // reopen does not ask for a same-key resend of a write that already committed or was refused.
-    if (outcome.type !== 'unknown') releasePendingTransformation(pendingKey, snapshot.idempotencyKey)
+    const kept = outcome.type === 'unknown' || resend && outcome.type === 'failed' && (outcome.status === 401 || outcome.status === 403)
+    if (!kept) releasePendingTransformation(pendingKey, snapshot.idempotencyKey)
     if (generation !== commandGeneration.current) return
     inFlight.current = false
     if (outcome.type === 'unknown') {
-      setAttempt({ phase: 'unknown', snapshot, reason: UNKNOWN_TEXT })
+      setAttempt({ phase: 'unknown', snapshot, reason: outcome.code === undefined ? UNKNOWN_TEXT : `${UNKNOWN_TEXT} ${transformationRefusalText(503, outcome.code)}` })
       return
     }
     if (outcome.type === 'failed') {
       if (outcome.status === 401 || outcome.status === 403) boundary.report(outcome.status, security)
+      if (kept) {
+        setAttempt({ phase: 'unknown', snapshot, reason: `${UNKNOWN_TEXT} ${transformationRefusalText(outcome.status, outcome.code)}` })
+        return
+      }
       setAttempt({ phase: 'failed', message: transformationRefusalText(outcome.status, outcome.code) })
       return
     }
@@ -229,7 +234,7 @@ export function LabelTransformationPanel({ label, companyId, actorId, sessionEpo
         : <><p role="alert">{attempt.reason}</p>
           <p>{ABANDON_NOTE}</p>
           <div className={styles.actions}>
-            <button type="button" onClick={() => void send(attempt.snapshot)}>Yeniden gönder</button>
+            <button type="button" onClick={() => void send(attempt.snapshot, true)}>Yeniden gönder</button>
             <button type="button" onClick={() => abandon(attempt.snapshot)}>Denemeyi bırak</button>
           </div></>}
     </section>

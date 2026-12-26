@@ -194,3 +194,17 @@ public sealed record UserPermissionHolderRequestV1(
 public sealed record UserPermissionHolderAnswerV1(
     UserDirectoryOutcomeV1 Outcome,
     bool Holds);
+
+/// <summary>
+/// FNS-D298: is ONE person's account closed — the account itself, not a missing role or an ended membership. Only for a person who has
+/// or had an assignment in the company; anybody else, and a caller outside the fence, is <see cref="UserDirectoryOutcomeV1.Denied"/>; an
+/// owner failure is <see cref="UserDirectoryOutcomeV1.Unavailable"/>. Only the yes/no answer leaves the module; not an endpoint.
+/// </summary>
+public interface IUserAccountClosedReadPortV1
+{
+    Task<UserAccountClosedAnswerV1> IsClosedAsync(UserAccountClosedRequestV1 request, CancellationToken cancellationToken = default);
+}
+
+public sealed record UserAccountClosedRequestV1(Guid CompanyId, string ActorId, Guid UserId);
+
+public sealed record UserAccountClosedAnswerV1(UserDirectoryOutcomeV1 Outcome, bool IsClosed);

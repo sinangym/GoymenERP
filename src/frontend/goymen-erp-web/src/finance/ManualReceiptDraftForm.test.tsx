@@ -12,8 +12,10 @@ import {
   DRAFT_CONTEXT_RETRY,
   DRAFT_CONTEXT_TEXT,
   DRAFT_SAVED,
+  PASSIVE_EXCESS_RECEIPT,
   FIELD_ERROR,
   FIELD_LABEL,
+  RECEIPT_ADVANCE,
   NO_USABLE_BANK_ACCOUNT,
   REFUSAL_AFTER_UNKNOWN,
   RESEND_SAME,
@@ -53,12 +55,25 @@ const PARTY = { partyId: EXAMPLE_PARTY, companyAccountId: EXAMPLE_ACCOUNT }
 /** Synthetic scale for tests that are not about scale (the #261 example itself carries 0). */
 const TEST_SCALE = 4
 
-function banksFor(items?: (company: string) => Record<string, unknown>[]) {
+function banksFor(items?: (company: string) => Record<string, unknown>[], advances: string | null = null, returned: string | null = null) {
   return recordingPort((method, scope, request) => {
     if (method === 'listBankAccounts') return found(bankPage(scope.companyId, items?.(scope.companyId)))
     if (method === 'draftContext') return contextOk(contextWithScale(scope.companyId, request as DraftContextRequest, TEST_SCALE))
+    if (method === 'receiptOpenAdvances') return found(openAdvances(request, advances, returned))
     return NO_REPLY
   })
+}
+
+const ADVANCE = 'cccccccc-0000-4000-8000-000000000263'
+const RETURNED = 'cccccccc-0000-4000-8000-000000000312'
+
+/** FNS-D263: one open advance of `left` (none when null; hidden when 'hidden'). */
+function openAdvances(request: unknown, left: string | null, returned: string | null): Record<string, unknown> {
+  const { companyAccountId, currencyId } = request as { companyAccountId: string; currencyId: string }
+  const amount = (text: string) => text === 'hidden' ? { disclosure: 'Redacted', money: null } : { disclosure: 'Visible', money: { amount: text, currencyId } }
+  return { companyAccountId, currencyId, total: amount(left ?? '0'), items: left === null ? [] : [{ paymentId: ADVANCE, occurredOn: '2026-09-01',
+    bankReference: 'SENTETIK-AVANS', description: null, orderLinked: false, amount: amount(left), left: amount(left) }],
+    ...(returned === null ? {} : { returns: [{ returnId: RETURNED, documentId: RETURNED, businessDate: '2026-12-01', amount: amount('400.00'), left: amount(returned) }] }) }
 }
 
 function contextWithScale(companyId: string, request: DraftContextRequest, scale: number): Record<string, unknown> {
@@ -102,6 +117,29 @@ function amountInput(): HTMLInputElement {
 function saveButton() {
   return screen.getByRole('button', { name: SAVE_DRAFT }) as HTMLButtonElement
 }
+
+describe('ManualReceiptDraftForm — Soru 9 passive account', () => {
+  it('shows the "pasif cariden fazla tahsilat" warning when the saved receipt passes the passive account debt', async () => {
+    const { port, commands } = banksFor()
+    renderFinance(<ManualReceiptDraftForm party={PARTY} />, { port })
+    await fillValid()
+    fireEvent.click(saveButton())
+    await commands[0].resolve(body({ ...NORMAL_EXAMPLE.draftSaveResult,
+      issues: [{ field: 'money.amount', code: 'passive_party_receipt_exceeds_open_balance' }] }))
+    expect((await screen.findByText(DRAFT_SAVED)).getAttribute('role')).toBe('status')
+    expect(screen.getByText(PASSIVE_EXCESS_RECEIPT).getAttribute('role')).toBe('alert')
+  })
+
+  it('shows no warning on an ordinary save', async () => {
+    const { port, commands } = banksFor()
+    renderFinance(<ManualReceiptDraftForm party={PARTY} />, { port })
+    await fillValid()
+    fireEvent.click(saveButton())
+    await commands[0].resolve(body(NORMAL_EXAMPLE.draftSaveResult))
+    await screen.findByText(DRAFT_SAVED)
+    expect(screen.queryByText(PASSIVE_EXCESS_RECEIPT)).toBeNull()
+  })
+})
 
 describe('ManualReceiptDraftForm — normal', () => {
   it('sends exactly the example create request once, freezes while pending, and says "no money effect"', async () => {
@@ -739,5 +777,88 @@ describe('ManualReceiptDraftForm — cash receipt (E-35, FNS-D206/D207)', () => 
     expect(screen.queryByLabelText(CASH_ACCOUNT_FIELD)).toBeNull()
     fireEvent.change(screen.getByLabelText(FIELD_LABEL.treasuryKind), { target: { value: 'Bank' } })
     await screen.findByLabelText(FIELD_LABEL.treasuryAccountId)
+  })
+})
+
+describe('ManualReceiptDraftForm — FNS-D263 purpose and open advances', () => {
+  const purpose = () => screen.getByLabelText(FIELD_LABEL.purpose) as HTMLSelectElement
+  const sent = (commands: { request: unknown }[]) => (commands[0].request as DraftSaveRequest).preparation
+
+  it('chooses nothing for the person, says what waits, and sends the request without a purpose', async () => {
+    const { port, commands } = banksFor(undefined, '200000')
+    renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port })
+    await fillValid()
+    expect(purpose().value).toBe('')
+    expect(await screen.findByText(/200000|200\.000/)).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    fireEvent.click(saveButton())
+    expect(commands[0].request).toEqual(NORMAL_EXAMPLE.draftSave)
+  })
+
+  it('shows the open advances for a customer receipt, sends the total only when it is ticked, and drops it with the choice', async () => {
+    const { port, commands } = banksFor(undefined, '200.00')
+    renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'CustomerReceipt' } })
+    const box = (await screen.findByRole('checkbox')) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    expect(box.checked).toBe(true)
+    fireEvent.change(purpose(), { target: { value: '' } })
+    fireEvent.change(purpose(), { target: { value: 'CustomerReceipt' } })
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(saveButton())
+    expect(sent(commands)).toMatchObject({ purpose: 'CustomerReceipt', confirmedOpenAdvance: '200.00' })
+    expect('refundsAdvanceId' in sent(commands)).toBe(false)
+  })
+
+  it('asks for the advance before an advance refund is sent', async () => {
+    const { port, commands } = banksFor(undefined, '200.00')
+    renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'SupplierAdvanceRefund' } })
+    const advance = await screen.findByLabelText(FIELD_LABEL.refundsAdvanceId)
+    fireEvent.click(saveButton())
+    expect(commands).toHaveLength(0)
+    fireEvent.change(advance, { target: { value: ADVANCE } })
+    fireEvent.click(saveButton())
+    expect(sent(commands)).toMatchObject({ purpose: 'SupplierAdvanceRefund', refundsAdvanceId: ADVANCE })
+    expect('confirmedOpenAdvance' in sent(commands)).toBe(false)
+  })
+
+  it('FNS-D312: asks for the supplier return before its payment is sent, and says when there is none', async () => {
+    const { port, commands } = banksFor(undefined, '200.00', '250.00')
+    const view = renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'SupplierReturnRefund' } })
+    const returned = await screen.findByLabelText(FIELD_LABEL.refundsReturnId)
+    expect(screen.getByRole('option', { name: /2026-12-01.*kalan 250,00/ })).toBeTruthy()
+    fireEvent.click(saveButton())
+    expect(commands).toHaveLength(0)
+    fireEvent.change(returned, { target: { value: RETURNED } })
+    fireEvent.click(saveButton())
+    expect(sent(commands)).toMatchObject({ purpose: 'SupplierReturnRefund', refundsReturnId: RETURNED })
+    expect('refundsAdvanceId' in sent(commands)).toBe(false)
+    view.unmount()
+    renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port: banksFor(undefined, '200.00').port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'SupplierReturnRefund' } })
+    expect(await screen.findByText(RECEIPT_ADVANCE.noReturn)).toBeTruthy()
+  })
+
+  it('says it when there is no advance to refund, and when the amount may not be seen', async () => {
+    const none = banksFor(undefined, null)
+    const first = renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port: none.port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'SupplierAdvanceRefund' } })
+    expect(await screen.findByText(RECEIPT_ADVANCE.none)).toBeTruthy()
+    first.unmount()
+    const hidden = banksFor(undefined, 'hidden')
+    renderFinance(<ManualReceiptDraftForm party={PARTY} onSaved={vi.fn()} />, { port: hidden.port })
+    await fillValid()
+    fireEvent.change(purpose(), { target: { value: 'CustomerReceipt' } })
+    expect(await screen.findByText(RECEIPT_ADVANCE.hidden)).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
   })
 })

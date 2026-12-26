@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Sales.Application;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -116,7 +117,7 @@ public sealed partial class SalesDraftServiceTests
         public async Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken t=default,DateOnly? economicDate=null){Hashes.Add(h);await f(t);Writes++;return new(new(proof.CompanyId,Guid.NewGuid(),id,k,"5","4",Target.Admission.AdmissionId,proof.OfficialInvoiceNo,proof.Ettn,e.ActorId,DateTimeOffset.UtcNow,r,proof,EconomicDate:economicDate),false,e.CorrelationId);}
         public Task<SalesOfficialCancellationDeliveryV1?> ReadDeliveryAsync(Guid id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
         public Task<SalesOfficialCancellationDeliveryV1?> ReadForInvoiceAsync(SalesOfficialInvoiceKindV1 k,Guid id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
-        public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 k,Guid? id,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
+        public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 k,Guid? id,RecordVisibilityV1 visibility,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1> RecordDeliveryAsync(SalesDraftWriteEnvelope e,string h,Guid id,long v,bool release,SalesFinanceCancellationAnswerV1 a,Func<CancellationToken,Task> f,CancellationToken t=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1> RecordRefusalAsync(SalesDraftWriteEnvelope e,string h,string c,SalesDraftTerminalRefusal refusal,Func<CancellationToken,Task> f,CancellationToken t=default){Refusals++;throw new SalesDraftServiceException(refusal.Status,refusal.Code,refusal.Errors);}
     }

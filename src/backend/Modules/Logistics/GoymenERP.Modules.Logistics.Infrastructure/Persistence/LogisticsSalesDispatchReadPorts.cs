@@ -106,7 +106,9 @@ internal sealed class LogisticsSalesDispatchReadPorts(LogisticsDbContext dbConte
                 ? DispatchNoteNumber.Of(series, sequence).Text
                 : null;
             if (noteLines.Length == 0 || !Enum.IsDefined(noteState)
-                || noteLines.Any(candidate => candidate.ShipmentKind != (int)LoadingShareKind.Shipped || candidate.ShippedAtUtc is null
+                || noteLines.Any(candidate => candidate.ShipmentKind != (int)LoadingShareKind.Shipped
+                        && !(candidate.ShipmentKind == (int)LoadingShareKind.ShipmentCancelled && noteState == SalesDispatchNoteStateV1.Cancelled)
+                    || candidate.ShippedAtUtc is null
                     || candidate.line.Quantity <= 0m)
                 || noteState == SalesDispatchNoteStateV1.Approved && (number is null || row.note.ApprovedAtUtc is null))
             {
@@ -125,6 +127,20 @@ internal sealed class LogisticsSalesDispatchReadPorts(LogisticsDbContext dbConte
         var last = page[^1].note;
         return new SalesDispatchNotePageAnswerV1(SalesDispatchReadOutcomeV1.Found, companyId, result,
             hasMore ? LogisticsStore.ListCursor.Encode(companyId, last.CreatedAtUtc, last.DispatchNoteId) : null);
+    }
+
+    public async Task<IReadOnlyList<Guid>?> FindDispatchNoteOrdersAsync(Guid dispatchNoteId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var companyId = companyContext.CompanyId;
+        return await dbContext.DispatchNoteLines.AsNoTracking()
+            .Where(line => line.CompanyId == companyId && line.DispatchNoteId == dispatchNoteId)
+            .Select(line => line.SourceOrderId).Distinct().ToListAsync(cancellationToken);
     }
 
     public async Task<SalesInvoiceableShipmentAnswerV1> ReadInvoiceableShipmentsAsync(SalesInvoiceableShipmentQueryV1 query,

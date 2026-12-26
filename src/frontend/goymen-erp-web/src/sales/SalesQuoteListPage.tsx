@@ -15,7 +15,7 @@ import { QUOTE_STATE, type QuoteState, type SalesQuoteSummary } from './poolCont
 import { POOL_SUBJECT_TEXT, POOL_TEXT, QUOTE_STATE_TEXT } from './poolText'
 import { SALES_POOL_ROUTE, salesQuoteScreenPath, useSalesPoolCapability } from './poolCapabilities'
 import { SALES_CAPABILITY, salesDetailPath } from './capabilities'
-import { PoolContinuation, PoolPartyCell, PoolTabs } from './SalesPoolShared'
+import { PoolContinuation, PoolPartyCell, rowParty, PoolTabs } from './SalesPoolShared'
 import { usePoolPages } from './usePoolPages'
 import { formatBusinessDate, formatInstant } from './format'
 import { useShellState } from '../shell/shellContext'
@@ -25,6 +25,7 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import { QUOTE_TONE } from './poolView'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = POOL_TEXT.quoteList
@@ -129,7 +130,7 @@ function QuoteList({ namespace }: { readonly namespace: string | null }) {
         </StatusIndicator>
       ),
     },
-    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} /> },
+    { key: 'party', header: C.party, cell: (row) => <PoolPartyCell partyId={row.partyId} party={rowParty(row)} /> },
     { key: 'businessDate', header: C.businessDate, cell: (row) => formatBusinessDate(row.businessDate) },
     { key: 'validUntil', header: T.validUntil, cell: (row) => (row.validUntil === null ? C.unknown : formatBusinessDate(row.validUntil)) },
     { key: 'lineCount', header: C.lineCount, cell: (row) => row.lineCount, align: 'end' },
@@ -140,6 +141,7 @@ function QuoteList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="pool-quotes-heading">
       {header}
+      <SalesListExport list="quotes" filter={filter} />
       <DataTable label={T.caption} columns={columns} rows={list.rows} rowKey={(row) => row.id} rowAttributes={(row) => ({ 'data-quote-id': row.id })} />
       <PoolContinuation list={list} />
     </section>

@@ -348,14 +348,14 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
         }
 
         /// <summary>A stored, unpriced (or, with a percent, an unchecked-then-checked priced) preparing draft of one 10 kg line.</summary>
-        public async Task<SalesOrderDraft> StoredDraftAsync(Guid company, string keyPrefix, string? discountPercent = null)
+        public async Task<SalesOrderDraft> StoredDraftAsync(Guid company, string keyPrefix, string? discountPercent = null, int lines = 1)
         {
             await using var scope = SalesStore(company);
             return (await scope.Store.StoreDraftAsync(SalesEnvelope($"{keyPrefix}-create"), Hash($"{keyPrefix}-create"),
-                documentNo => Draft(company, documentNo, discountPercent))).Draft;
+                documentNo => Draft(company, documentNo, discountPercent, lines))).Draft;
         }
 
-        private SalesOrderDraft Draft(Guid company, string documentNo, string? discountPercent)
+        private SalesOrderDraft Draft(Guid company, string documentNo, string? discountPercent, int lines)
         {
             var header = new SalesDraftHeader(Guid.NewGuid(), Guid.NewGuid(), Currency, Day, Day.AddDays(7), DueTerms: TestDueTerms.PointDue30);
             var money = new MoneyProfileSnapshot(company, Currency, SalesOrderDraft.MoneyOperation, MoneyProfile, "1", Day,
@@ -368,7 +368,11 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
                 ? null
                 : SalesOrderDraft.WithDiscountLimitCheck(new CommercialDraftFields("100", KgUnit, discountPercent),
                     SalesDiscountLimit.Undefined, Actor, T0);
-            draft.AddLine(draft.Version, new SalesDraftLineInput(Guid.NewGuid(), product, unit, "10", 10m, Commercial: commercial), T0);
+            for (var index = 0; index < lines; index++)
+            {
+                draft.AddLine(draft.Version, new SalesDraftLineInput(Guid.NewGuid(), product, unit, "10", 10m, Commercial: commercial), T0);
+            }
+
             return draft;
         }
 

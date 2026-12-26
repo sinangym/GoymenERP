@@ -122,6 +122,19 @@ public static class PurchasingRuleCodes
 
     /// <summary>KLN-D130: a rejection reason longer than the stored bound is refused, never cut.</summary>
     public const string OrderRejectionReasonTooLong = "purchasing_order_rejection_reason_too_long";
+
+    /// <summary>AG-031 (ALS-D140/D141): line decisions. The kind is chosen on a service/expense line only, and a department line names its department.</summary>
+    public const string LineApprovalKindInvalid = "purchasing_line_approval_kind_invalid";
+    public const string LineApprovalKindRequired = "purchasing_line_approval_kind_required";
+    public const string LineApprovalLimitMissing = "purchasing_line_approval_limit_missing";
+    public const string LineApprovalAmountUnknown = "purchasing_line_approval_amount_unknown";
+    public const string LineApprovalStepMismatch = "purchasing_line_approval_step_mismatch";
+    public const string LineApprovalSameActor = "purchasing_line_approval_same_actor";
+    public const string LineAlreadyDecided = "purchasing_line_already_decided";
+
+    /// <summary>AG-031: a service line that was approved before or has an acceptance is not refused by a line decision.</summary>
+    public const string LineServiceStarted = "purchasing_line_service_started";
+
     public const string OrderNotApproved = "purchasing_order_not_approved";
     public const string OrderWithoutLines = "purchasing_order_without_lines";
 
@@ -130,6 +143,9 @@ public static class PurchasingRuleCodes
 
     /// <summary>A1-3 (fail-closed): every line is fully accepted; a cancellation that would cancel nothing is not recorded.</summary>
     public const string OrderNothingToCancel = "purchasing_order_nothing_to_cancel";
+
+    /// <summary>A bulk receipt of the order waits for an approval: the remainder is not cancelled and no line is closed until it is decided.</summary>
+    public const string OrderReceiptPending = "purchasing_order_receipt_pending";
 
     /// <summary>A1-3 (No.161 §2): a cancellation needs a reason.</summary>
     public const string OrderCancellationReasonRequired = "purchasing_order_cancellation_reason_required";
@@ -146,7 +162,7 @@ public static class PurchasingRuleCodes
     /// <summary>ALC-SC33 (FNS-D79): an order without a currency, or one in the functional currency, carries no exchange rate.</summary>
     public const string OrderExchangeRateNotApplicable = "purchasing_order_exchange_rate_not_applicable";
 
-    /// <summary>ALC-SC33 (FNS-D80): the rate is locked at approval; a later change needs a revision with re-approval, which is not built.</summary>
+    /// <summary>ALC-SC33 (FNS-D80): the rate is locked at approval; a later change needs a revision with re-approval (ALS-D9).</summary>
     public const string OrderExchangeRateLocked = "purchasing_order_exchange_rate_locked";
 
     /// <summary>ALC-SC33 (FNS-D80): a foreign-currency order without a rate in the functional currency is not approved.</summary>
@@ -224,6 +240,12 @@ public static class PurchasingRuleCodes
 
     /// <summary>A2a-1 (TEK-01, ALS-D5): a priced line needs the order's currency (the Settings money profile it was verified against).</summary>
     public const string PriceCurrencyRequired = "purchasing_price_currency_required";
+
+    /// <summary>ALS-D172: a new order line has a price, zero included, or says that its price comes later.</summary>
+    public const string PriceRequired = "purchasing_price_required";
+
+    /// <summary>ALS-D172: a line cannot carry a price and say that the price comes later.</summary>
+    public const string PriceLaterWithPrice = "purchasing_price_later_with_price";
 
     /// <summary>
     /// A2a-1: a unit price is never negative. Sinan (#66 6704170096): an explicit 0 is a price — its line amount is 0 — and stays

@@ -66,6 +66,18 @@ public sealed class ContractProcessingDeliveryTests
     }
 
     [Fact]
+    public void A_partly_shipped_subcontract_delivery_remainder_is_closed_and_takes_no_further_load()
+    {
+        var (instruction, line, _) = Shipped();
+
+        instruction.CloseRemainder(6, Operator, "SENTETIK kalan", T0);
+
+        Assert.Equal((7L, Operator, 9_000m), (instruction.Version, instruction.ClosedBy, line.ShippedQuantity.Value));
+        Assert.Equal(LogisticsRuleCodes.InstructionClosed, Assert.Throws<LogisticsRuleException>(() =>
+            instruction.RecordLoad(7, Guid.NewGuid(), line.Id, Kg(1m), MeasurementKind.Measured, T0)).Code);
+    }
+
+    [Fact]
     public void A_sale_still_ships_without_a_weighing()
     {
         var (instruction, line) = Issued(LoadingInstructionShipmentKind.Sale);

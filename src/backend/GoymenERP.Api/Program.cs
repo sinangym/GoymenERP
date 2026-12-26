@@ -139,6 +139,7 @@ builder.Services.AddOpenApi(ErpOpenApiContract.DocumentName, options =>
 });
 builder.Services.AddLocalization(options => options.ResourcesPath = "Resources");
 builder.Services.AddHealthChecks()
+    .AddCheck<GoymenERP.Api.WorkRuntime.WorkOutboxDispatcherHealthCheck>(GoymenERP.Api.WorkRuntime.WorkOutboxDispatcherHealthCheck.Name)
     .AddCheck<DatabaseSchemaCompatibilityHealthCheck>(
         DatabaseSchemaCompatibilityHealthCheck.Name,
         tags: [DatabaseSchemaCompatibilityHealthCheck.ReadinessTag]);
@@ -202,6 +203,8 @@ builder.Services.AddFinanceOfficialSalesInvoiceHost();
 builder.Services.AddSalesFinanceAdmissionHost();
 builder.Services.AddSalesFinanceCancellationHost();
 builder.Services.AddFinanceInvoiceAcceptanceHost();
+// AG-080 bridge: Finance caps supplier payments with Purchasing's pending return read less Finance's own acceptances.
+builder.Services.AddFinanceSupplierReturnSourceHostV1();
 builder.Services.AddScoped<INativeApprovalReadAdapterV1, FinanceInvoiceImportPendingApprovalAdapterV1>();
 builder.Services.AddScoped<INativeApprovalReadAdapterV1, InventoryStockCountPendingApprovalAdapterV1>();
 builder.Services.AddScoped<INativeApprovalReadAdapterV1, InventoryStockScrapPendingApprovalAdapterV1>();
@@ -272,6 +275,15 @@ builder.Services.AddScoped<ISalesPartyAccountPortV1, CounterpartySalesPartyAccou
 // SALES-A2a: the same Cari adapter answers the contact-information port — one authorized owner read,
 // not a second copy of the party's addresses and contacts in Sales.
 builder.Services.AddScoped<ISalesPartyContactInformationPortV1, CounterpartySalesPartyAccountPortV1>();
+builder.Services.AddScoped<ISalesPartyCountryReadPortV1, GoymenERP.Api.SalesRuntime.SalesPartyCountryHost>();
+builder.Services.AddScoped<ISalesReturnStockStatusReadPortV1, GoymenERP.Api.SalesRuntime.SalesReturnStockStatusHost>();
+builder.Services.AddScoped<ISalesAcceptedReturnReadPortV1, GoymenERP.Api.SalesRuntime.SalesAcceptedReturnHost>();
+builder.Services.AddScoped<GoymenERP.Modules.Logistics.Application.Contracts.ILogisticsReturnedStockReadPortV1,
+    GoymenERP.Api.LogisticsRuntime.LogisticsReturnedStockHost>();
+builder.Services.AddScoped<GoymenERP.Modules.Logistics.Application.Contracts.ILogisticsSalesReturnCreditReadPortV1,
+    GoymenERP.Api.LogisticsRuntime.LogisticsSalesReturnCreditHost>();
+builder.Services.AddScoped<GoymenERP.Modules.Logistics.Application.Contracts.ILogisticsSalesOverDeliveryApproverPortV1,
+    GoymenERP.Api.SalesRuntime.LogisticsSalesOverDeliveryApproverHost>();
 builder.Services.AddScoped<ISalesReferenceReadService>(CreateSalesReferenceReadService);
 builder.Services.AddAuditModule(builder.Configuration);
 builder.Services.AddSecurityEventsModule(builder.Configuration);
@@ -294,6 +306,9 @@ builder.Services.AddSettingsModule(
 // fail-closed default with TryAddScoped, so the host replaces it here; any failure still answers "not available".
 builder.Services.Replace(ServiceDescriptor.Scoped<IFinanceOpeningPeriodReader, SettingsFinanceOpeningPeriodReader>());
 builder.Services.Replace(ServiceDescriptor.Scoped<IFinanceCollateralTypeCatalogReader, SettingsFinanceCollateralTypeCatalogReaderV1>());
+// The opening-stock and opening-cost commands read the same Settings opening period (fail-closed: any failure is "not available",
+// and without this registration every opening write is refused). Its own adapter; the Finance one is not shared.
+builder.Services.AddScoped<IInventoryOpeningPeriodReaderV1, SettingsInventoryOpeningPeriodReader>();
 
 static ISalesReferenceReadService CreateSalesReferenceReadService(IServiceProvider services) =>
     new SalesReferenceReadHandler(
@@ -351,6 +366,10 @@ builder.Services.AddInventoryModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
         services.GetRequiredService<AuditSaveChangesInterceptor>()));
+// The single opening-count route writes stock without a second approval: it stays closed unless
+// Inventory:OpeningCounts:SingleEntryEnabled is set true. Opening it is a separate human decision; the file path is not gated.
+builder.Services.Configure<InventoryOpeningCountOptions>(
+    builder.Configuration.GetSection(InventoryOpeningCountOptions.SectionName));
 builder.Services.AddInventoryStockPositionCursor(
     builder.Configuration["Inventory:StockPositionCursorSigningKeyBase64"]);
 builder.Services.AddScoped<IInventoryStockProductFilterV1, InventoryStockProductFilterHost>();
@@ -444,6 +463,7 @@ builder.Services.AddScoped<ISalesOwnerCandidateSourceV1, SalesOwnerCandidateHost
 builder.Services.AddScoped<ISalesDiscountLimitGroupSourceV1, SalesDiscountLimitGroupHost>();
 builder.Services.AddScoped<ISalesContractDiscountLimitSourceV1, SettingsSalesContractDiscountLimitHost>();
 builder.Services.AddScoped<ISettingsPersonDirectoryV1, SettingsPersonDirectoryHost>();
+builder.Services.AddCounterpartyAccountResponsible();
 // KIM-D39: the Settings segregation of duties owner reads "exactly one active user in the company" from the Identity owner
 // through this central adapter (Settings reads no Identity table).
 builder.Services.AddScoped<ISettingsCompanyActiveUsersV1, SettingsCompanyActiveUsersHost>();
@@ -460,16 +480,18 @@ builder.Services.AddScoped<InventoryPhysicalAllocationHostService>();
 // LOG-4a: the loading instruction's customer is the Cari owner's answer (the Sales party port's shape) and its
 // order lines are Sales's approved-line port (registered by the Sales module); nothing of either is copied.
 builder.Services.AddScoped<ILogisticsPartyAccountPortV1, CounterpartyLogisticsPartyAccountPortV1>();
+builder.Services.AddScoped<ILogisticsWeighingTolerancePortV1, SettingsLogisticsWeighingTolerancePortV1>();
 builder.Services.AddScoped<ILogisticsRealizationTransactionRunnerV1, LogisticsRealizationTransactionRunner>();
 builder.Services.AddScoped<ILogisticsCustomerReturnScopeV1, LogisticsCustomerReturnScope>();
 builder.Services.AddScoped<ILogisticsCustomerReturnTransactionRunnerV1, LogisticsCustomerReturnTransactionRunner>();
 builder.Services.AddScoped<ILogisticsTransferOutgoingDocumentScopeV1, LogisticsTransferOutgoingDocumentScope>();
 builder.Services.AddScoped<IInventoryTransferOutgoingDocumentProofPortV1, InventoryTransferOutgoingDocumentProofAdapter>();
-// STK-S24: the weighing-difference fence and the read-only physical stock seam over Inventory. The Settings rate/band port
-// keeps Logistics's fail-closed default until Settings publishes those values.
+// STK-S24: the weighing-difference fence and the read-only physical stock seam over Inventory. The Settings rate is read
+// through its own adapter; without a published rate every excess waits for an approver (SAT-D344).
 builder.Services.AddScoped<ILogisticsWeighingDifferenceScopeV1, LogisticsWeighingDifferenceScope>();
 builder.Services.AddScoped<IDispatchKilogramDocumentReadPortV1, DispatchKilogramDocumentReadPort>();
 builder.Services.AddScoped<ILogisticsWeighingDifferenceStockReadPortV1, InventoryWeighingDifferenceStockAdapter>();
+builder.Services.AddScoped<ILogisticsWeighingDifferencePolicyReadPortV1, SettingsWeighingDifferencePolicyAdapter>();
 builder.Services.AddLogisticsModule(
     builder.Configuration,
     (services, options) => options.AddInterceptors(
@@ -494,6 +516,13 @@ builder.Services.AddScoped<IProductPurchaseEligibilityPortV1, ProductPurchaseEli
 builder.Services.AddScoped<IPurchaseUnorderedProductEligibilityPortV1, ProductUnorderedAcceptanceEligibilityPort>();
 // AK-3 (SAT-D437): a piece line's theoretical kg/piece is read from the Product owner at order approval and recorded on the line.
 builder.Services.AddScoped<IPurchaseTheoreticalKilogramsPerUnitPortV1, GoymenERP.Api.PurchasingRuntime.ProductOwnerPurchaseTheoreticalKilogramsPerUnitPort>();
+// AG-020 / KIM-D128: whether the product card has the ADET unit; a kilogram line's receipt then also names its pieces.
+builder.Services.AddScoped<IPurchaseProductPieceUnitPortV1, GoymenERP.Api.PurchasingRuntime.ProductOwnerPurchaseProductPieceUnitPort>();
+// AG-031 (ALS-D140): the company's line approval rule is a Settings record; nothing published keeps one approval per order.
+builder.Services.AddScoped<IPurchaseOrderLineApprovalPolicyPortV1, GoymenERP.Api.PurchasingRuntime.SettingsPurchaseOrderLineApprovalPolicyPort>();
+builder.Services.AddScoped<ISettingsGeneralManagerReadPortV1, GoymenERP.Api.PurchasingRuntime.IdentityPurchaseGeneralManagerReadPort>();
+builder.Services.AddScoped<IPurchaseOrderApproverListPortV1, GoymenERP.Api.PurchasingRuntime.IdentityPurchaseOrderApproverListPort>();
+builder.Services.AddPurchasingProductDisplayHost();
 // A4 / MOD-03 (SAT-D219/D220): Purchasing's Sales-facing adapters live in the host (Purchasing does not reference Sales): the
 // linked-supply read (SupplyKind Purchasing) with its recorder declaration, and the Sales-sourced request line reader.
 builder.Services.AddScoped<ISalesOrderLinkedSupplyReadPortV1, PurchasingSalesOrderLinkedSupplyReadPort>();
@@ -504,6 +533,8 @@ builder.Services.AddScoped<IPurchaseRequestSalesSourcePortV1, PurchasingRequestS
 // sales order link uses.
 builder.Services.AddScoped<ISalesOrderLinkedSupplyReadPortV1, ManufacturingSalesOrderLinkedSupplyReadPort>();
 builder.Services.AddScoped<ISalesOrderOwnerAxesSourceV1, SalesOrderOwnerAxesHostV1>();
+// Peşin sevk ödeme kapısı (YOL-D84 / S41): compose the gate (from here on a missing owner holds) with its Finance adapters.
+builder.Services.AddSalesCashShipmentGateHost();
 builder.Services.AddSingleton<ISalesOrderLinkedSupplyRecorderV1, ManufacturingSalesOrderLinkedSupplyRecorder>();
 builder.Services.AddScoped<IManufacturingSalesOrderLineReferencePortV1, ManufacturingSalesOrderLineReferencePort>();
 // Üretim U5-b / API-36 (URT-D16, URT-D22, SAT-D175): the subcontract service order read a customer-goods plan's link checks,
@@ -565,6 +596,9 @@ builder.Services.AddWorkModule(
     (services, options) => options.AddInterceptors(
         services.GetRequiredService<AuditSaveChangesInterceptor>()));
 builder.Services.AddWorkOutboxDispatcher(builder.Configuration);
+// S9b / FNS-D227/D229: Accounting's one-time re-read of Finance rejection events, only where the dispatcher is enabled.
+builder.Services.AddAccountingFinanceRejectionReplay(builder.Configuration);
+builder.Services.AddAccountingDecisionHolderRead();
 // W1-C: notes, mentions, tasks and the collaboration inbox; the scheduler stays off unless Work:CollaborationScheduler:Enabled.
 builder.Services.AddWorkCollaborationHostV1(builder.Configuration);
 builder.Services.AddWorkMorningSummaryV1();
@@ -597,6 +631,7 @@ builder.Services.AddSalesOrderPlannedQuantityReadAdapter();
 builder.Services.AddDocumentsRuntime(builder.Configuration, builder.Environment);
 builder.Services.AddDocumentBrandingPdfRuntime();
 builder.Services.AddLogisticsSubcontractDeliveryRuntime();
+builder.Services.AddLogisticsShipmentCancellationRuntime();
 // AT-002 / ERP-000I: the global search composer and its module-owned sources (Cari, Product, Sales), after the modules.
 builder.Services.AddGlobalSearch();
 // Registered before the shell authority is chosen: the module table maps the provider set.
@@ -698,9 +733,16 @@ app.MapProductProfileWeightTableEndpoints();
 app.MapProductPackageStandardEndpoints();
 app.MapProductPaintMembershipEndpoints();
 app.MapProductCogsClassificationEndpoints();
+app.MapProductPurposeProfileEndpoints();
 app.MapFinanceEndpoints();
 app.MapFinancePartyBalanceTransfersV1();
+app.MapFinanceExpenseClaimsV1();
+app.MapFinanceEmployeeAdvancesV1();
+app.MapFinanceBankConfirmationsV1();
 app.MapFinancePartyOffsetsV1();
+app.MapFinanceSupplierAdvancesV1();
+app.MapFinanceDbsV1();
+app.MapFinanceCompanyCardsV1();
 app.MapFinanceBankStatementImportsV1();
 app.MapFinanceCashExchangeBookValuesV1();
 app.MapFinanceOpenItemReadEndpoints();
@@ -718,6 +760,7 @@ app.MapWorkMorningSummaryEndpoints();
 app.MapWorkApprovalFollowUpEndpoints();
 app.MapWorkOwnerFollowUpEndpoints();
 app.MapWorkAssistantMemoryEndpoints();
+app.MapWorkOutboxRequeueEndpoints();
 app.MapReportingEndpoints();
 app.MapSalesEndpoints();
 app.MapSalesProductCandidateEndpoints();
@@ -731,10 +774,12 @@ app.MapInventoryTransferBaseV2Endpoints();
 app.MapManufacturingEndpoints();
 app.MapLogisticsEndpoints();
 app.MapLogisticsSubcontractDeliveryEndpoints();
+app.MapLogisticsShipmentCancellationEndpoints();
 app.MapLogisticsPlanExcessEndpoints();
 app.MapLogisticsTransferDepartureEndpoints();
 app.MapLogisticsTransferOutgoingDocumentEndpoints();
 app.MapLogisticsWeighingDifferenceEndpoints();
+app.MapLogisticsDispatchTransportEndpoints();
 app.MapLogisticsDispatchPdfEndpoints();
 app.MapPurchaseOrderPdfEndpoints();
 app.MapSalesQuotePdfEndpoints();
@@ -747,8 +792,13 @@ app.MapPurchasingProductCandidateEndpoints();
 app.MapAccountingEndpoints();
 app.MapAccountingFiscalCorrectionsV1();
 app.MapAccountingSourceVouchersV1();
+app.MapAccountingFinanceRejectionsV1();
 app.MapAccountingInvoiceLineCogsEndpoints();
 app.MapAccountingPostingMappingWorkspaceV1();
+app.MapAccountingExpenseDimensionsV1();
+app.MapAccountingSubledgerReconciliationV1();
+app.MapAccountingOpeningJournalV1();
+app.MapAccountingOpeningStockGroupsV1();
 app.MapAccountingInventoryCostsV1();
 app.MapGlobalSearchEndpoints();
 app.MapDocumentEndpoints();
@@ -765,7 +815,12 @@ app.MapSettingsFinancePolicyEndpoints();
 app.MapSettingsLoginRateLimitEndpoints();
 app.MapSettingsWorkCenterCapacityEndpoints();
 app.MapSettingsReferenceListEndpoints();
+app.MapSettingsCostCenterEndpoints();
+app.MapOrganizationFixedAssetEndpoints();
+app.MapOrganizationEmployeeEndpoints();
 app.MapSettingsPurchaseInvoiceVariancePolicyEndpoints();
+app.MapSettingsGoodsReceiptOverdeliveryPolicyEndpoints();
+app.MapSettingsWeighingDifferencePolicyEndpoints();
 app.MapSettingsWarehouseTransferScaleEndpoints();
 app.MapSettingsCollateralTypeEndpoints();
 app.MapSettingsBankCsvMappingEndpoints();
@@ -844,6 +899,10 @@ if (IdentityCommandLine.IsIdentityCommand(args))
         CancellationToken.None,
         operatorRecoveryConsole: new ConsoleLocalTwoFactorOperatorRecoveryConsoleV1(Console.Out, app.Environment.EnvironmentName));
 }
+
+// AG-006: said at every start until the names are catalogued; the record separation is not in force without them.
+foreach (var name in RecordVisibilityV1.NotActivatedNames([SalesDraftServiceBindings.ProposedRecordsAllRead, PurchasingServiceBindings.ProposedRecordsAllRead,
+    GoymenERP.Modules.Logistics.Application.LogisticsRecordVisibilityV1.ProposedRecordsAllRead])) app.Logger.LogWarning("Record visibility is not in force: permission {Permission} is not catalogued.", name);
 
 await app.RunAsync();
 return IdentityCommandLine.ExitCompleted;

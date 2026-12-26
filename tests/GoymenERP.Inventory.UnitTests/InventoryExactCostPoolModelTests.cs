@@ -32,7 +32,7 @@ public sealed class InventoryExactCostPoolModelTests
     {
         using var context = Context();
         var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ExactCostPoolRow))!;
-        Assert.Equal(["CompanyId", "LocationId", "ProductId", "CurrencyId"], row.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Equal(["CompanyId", "LocationId", "ProductId", "CurrencyId", "CostClass"], row.FindPrimaryKey()!.Properties.Select(property => property.Name));
         Assert.Equal("nvarchar(max)", row.FindProperty(nameof(ExactCostPoolRow.QuantityRatioJson))!.GetColumnType());
         Assert.True(row.FindProperty(nameof(ExactCostPoolRow.RowVersion))!.IsConcurrencyToken);
         Assert.Equal((18, 4), (row.FindProperty(nameof(ExactCostPoolRow.AverageCostPerKg))!.GetPrecision(),

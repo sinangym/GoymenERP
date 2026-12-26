@@ -47,6 +47,10 @@ export interface LabelAllocation {
   readonly allocatedPieces?: number
   /** KLN-D119: the pieces still reserved; present exactly when `allocatedPieces` is. */
   readonly remainingPieces?: number
+  /** SAT-D564: the product of a reserved label that is not the ordered product; absent for the line's own product. */
+  readonly labelProductId?: string
+  /** SAT-D564: present exactly when `labelProductId` is. */
+  readonly labelProductVersion?: string
 }
 
 export interface AllocationChangeEntry {
@@ -147,7 +151,7 @@ export const ALLOCATION_FIELDS = [
 ] as const
 
 /** Members `InventoryPhysicalAllocationViewV1` does not require: absent is valid, present must have its exact type. */
-export const ALLOCATION_OPTIONAL_FIELDS = ['isSubstitute', 'allocatedPieces', 'remainingPieces'] as const
+export const ALLOCATION_OPTIONAL_FIELDS = ['isSubstitute', 'allocatedPieces', 'remainingPieces', 'labelProductId', 'labelProductVersion'] as const
 
 const INT32_MAX = 2147483647
 
@@ -186,6 +190,10 @@ export function decodeLabelAllocation(value: unknown): LabelAllocation | null {
     !isKilogramText(source.remainingKg) || !text(source.reason) ||
     !(source.reservedUntilUtc === null || isUtcInstant(source.reservedUntilUtc)) ||
     !isUtcInstant(source.createdAtUtc) || !isUtcInstant(source.updatedAtUtc)) return null
+  // SAT-D564: another product of the label is told whole, only on a substitute, and is never the ordered one.
+  if ((source.labelProductId === undefined) !== (source.labelProductVersion === undefined) ||
+    (source.labelProductId !== undefined && (!isGuid(source.labelProductId) || !text(source.labelProductVersion) ||
+      source.isSubstitute !== true || source.labelProductId.toLowerCase() === source.productId.toLowerCase()))) return null
   if (kilogramsToGrams(source.remainingKg) > kilogramsToGrams(source.allocatedKg)) return null
   if (source.status === 'Active' ? source.remainingKg === '0' : source.remainingKg !== '0') return null
   return source as unknown as LabelAllocation

@@ -61,6 +61,7 @@ internal static class SalesDraftRows
             DueTermsJson = SalesDueTermsJson.Serialize(header.DueTerms),
             BuyerTaxJson = SalesTaxJson.SerializeBuyer(header.BuyerTax),
             IsSubcontractService = header.IsSubcontractService,
+            LegacyOrderNo = draft.LegacyReference?.OrderNo,
             SourceQuoteId = sourceQuoteId,
             SourceQuoteRevision = sourceQuoteRevision,
             MoneyOperation = money.Operation,
@@ -79,6 +80,24 @@ internal static class SalesDraftRows
         foreach (var line in draft.AllLines)
         {
             AddLine(dbContext, draft, line);
+        }
+
+        // YOL-D259: each old order line this order carries over is claimed once (the filtered unique index refuses a second open claim).
+        if (draft.LegacyReference is { } legacy)
+        {
+            foreach (var (lineId, lineNo) in legacy.LineNos)
+            {
+                dbContext.DraftLegacyLineClaims.Add(new DraftLegacyLineClaimRow
+                {
+                    CompanyId = draft.CompanyId,
+                    DraftId = draft.Id,
+                    LineId = lineId,
+                    LegacyOrderNo = legacy.OrderNo,
+                    LegacyLineNo = lineNo,
+                    IsActive = true,
+                    ClaimedAtUtc = draft.CreatedAtUtc,
+                });
+            }
         }
     }
 
@@ -138,6 +157,7 @@ internal static class SalesDraftRows
             PricingJson = SalesLinePricingJson.Serialize(line.Commercial),
             TaxJson = SalesTaxJson.SerializeLine(line.Tax),
             ItemType = line.ItemType,
+            CertificateRequest = line.CertificateRequest,
             AddedInRevision = line.AddedInRevision,
             RemovedInRevision = line.RemovedInRevision,
             ReplacedByLineId = line.ReplacedByLineId,

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
@@ -26,6 +27,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// <c>inventory_opening_batch_apply_refused</c>; any approver but the submitter continues it with an approve decision at
 /// the approved version. A rejection releases the lines so the corrected file can carry the same source records.</item>
 /// </list>
+/// <b>Opening period:</b> a submission (after its key's replay) and an approval of a waiting batch need the company's opening
+/// period open (<see cref="IInventoryOpeningPeriodReaderV1"/>): closed is 409 <see cref="InventoryOpeningCodesV1.PeriodClosed"/>,
+/// unreadable 503 <see cref="InventoryOpeningCodesV1.PeriodUnavailable"/>, and nothing changes. A period closed between the
+/// submission and the approval refuses the approval. A rejection writes no stock and is not gated. Applying an approved batch
+/// goes through the opening-count core, which checks the period again for each count.
 /// Version 1 records company-owned kilogram pieces only: a base-unit quantity or an owner party is refused per line.
 /// </summary>
 public sealed class InventoryOpeningBatchService(
@@ -37,7 +43,8 @@ public sealed class InventoryOpeningBatchService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
-    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null) : IInventoryOpeningBatchServiceV1
+    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null,
+    IInventoryOpeningPeriodReaderV1? openingPeriod = null) : IInventoryOpeningBatchServiceV1
 {
     private const int CodeMaximumLength = 64;
     private const int SourceIdMaximumLength = 128;
@@ -73,6 +80,7 @@ public sealed class InventoryOpeningBatchService(
                 countedOn, TrimmedName(fileName), Authorized(metadata, scope, permission), token => RequireStillAsync(scope, token),
                 cancellationToken) is { } replay)
             return new(replay.View, replay.Replayed, replay.OriginalCorrelationId);
+        await RequireOpenPeriodAsync(scope, cancellationToken);
         var analysis = await AnalyzeAsync(scope, fileName, content, countedOn, cancellationToken, submissionKey);
         if (!string.Equals(analysis.Preview.ContentSha256, expectedContentSha256, StringComparison.Ordinal))
             throw new InventoryOpeningBatchException(409, InventoryOpeningBatchCodesV1.HashMismatch);
@@ -97,6 +105,7 @@ public sealed class InventoryOpeningBatchService(
                 { View.Status: InventoryOpeningBatchStatusesV1.Submitted } waiting)
         {
             await RequireStillAsync(scope, cancellationToken);
+            await RequireOpenPeriodAsync(scope, cancellationToken);
             var stale = await RevalidateAsync(scope, waiting.View, waiting.Lines, cancellationToken);
             // A concurrent approval may have applied the batch meanwhile (its labels then hold the codes): that is not a
             // stale file but a decided batch, so the store answers it (version conflict) instead.
@@ -114,6 +123,16 @@ public sealed class InventoryOpeningBatchService(
             ?? throw new InventoryOpeningBatchException(404, InventoryOpeningBatchCodesV1.NotFound);
         await RequireStillAsync(scope, cancellationToken);
         return new(new(current, current.AppliedPieces, current.LineCount - current.ExcludedPieces), answer.Replayed, answer.OriginalCorrelationId);
+    }
+
+    /// <summary>The opening period gate (<see cref="InventoryOpeningPeriodGate"/>): a refusal is answered under fresh authority.</summary>
+    private async Task RequireOpenPeriodAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        if (await InventoryOpeningPeriodGate.RefusalAsync(openingPeriod, scope.CompanyId, cancellationToken) is { } refusal)
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            throw new InventoryOpeningBatchException(refusal.Status, refusal.Code);
+        }
     }
 
     /// <summary>
@@ -338,7 +357,10 @@ public sealed class InventoryOpeningBatchService(
                     [.. location.Select(line => new OpeningCountLineRequestV1(
                         Derive(view.BatchId, "line", line.LineNumber), line.LabelId, line.LabelCode, line.LotId, line.HeatNumber,
                         line.CoilNumber, line.ProductId, line.ProductVersion,
-                        line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture), line.PieceCount))], position);
+                        // YOL-D268: a machine-written kg never carries the ambiguous shape (12.125 → "12.1250", the same value).
+                        DecimalEntryText.ToSystemText(line.QuantityKg.ToString("0.###", CultureInfo.InvariantCulture)),
+                        line.PieceCount,
+                        InventoryCostClasses.NameOf(line.CostClass)))], position);
                 int[] numbers = [.. location.Select(line => line.LineNumber)];
                 try
                 {
@@ -380,7 +402,9 @@ public sealed class InventoryOpeningBatchService(
         var sha = Convert.ToHexStringLower(SHA256.HashData(content));
         var batchId = Derive(scope.CompanyId, "batch", submissionKey is null ? sha : $"{sha}\n{submissionKey}");
         var rows = ParseCsv(content);
-        if (rows.Count == 0 || !rows[0].SequenceEqual(InventoryOpeningBatchFormatV1.Columns, StringComparer.Ordinal))
+        // The column of the cost class came last, and later than the first prepared files.
+        if (rows.Count == 0 || !rows[0].SequenceEqual(InventoryOpeningBatchFormatV1.Columns, StringComparer.Ordinal)
+            && !rows[0].SequenceEqual(InventoryOpeningBatchFormatV1.Columns.SkipLast(1), StringComparer.Ordinal))
             throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.HeaderInvalid);
         if (rows.Count == 1) throw new InventoryOpeningBatchException(400, InventoryOpeningBatchCodesV1.Empty);
         if (rows.Count - 1 > InventoryOpeningBatchFormatV1.MaximumLines)
@@ -392,7 +416,7 @@ public sealed class InventoryOpeningBatchService(
         {
             var lineNumber = index + 1;
             var cells = rows[index];
-            if (cells.Count != InventoryOpeningBatchFormatV1.Columns.Count)
+            if (cells.Count != rows[0].Count)
             {
                 issues.Add(new(lineNumber, "*", InventoryOpeningBatchCodesV1.FileInvalid));
                 continue;
@@ -402,6 +426,7 @@ public sealed class InventoryOpeningBatchService(
             var line = new ParsedLine(lineNumber, Cell(0), Cell(1), Cell(2), Cell(3), Cell(4), Null(Cell(5)), Null(Cell(6)),
                 Null(Cell(7)), null, null, false, Null(Cell(11)), Null(Cell(12)));
             Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
+            if (!line.SourceSystem.All(char.IsAscii)) issues.Add(new(lineNumber, "sourceSystem", InventoryOpeningBatchCodesV1.SourceSystemNotAscii));
             Require(line.SourceId, "sourceId", SourceIdMaximumLength);
             Require(line.LocationCode, "locationCode", CodeMaximumLength);
             Require(line.LabelCode, "labelCode", CodeMaximumLength);
@@ -413,11 +438,10 @@ public sealed class InventoryOpeningBatchService(
             Optional(line.CoilNumber, "coilNumber", CodeMaximumLength);
             Optional(line.OwnerPartyCode, "ownerPartyCode", CodeMaximumLength);
             Optional(line.Note, "note", InventoryOpeningBatchFormatV1.NoteMaximumLength);
-            if (decimal.TryParse(Cell(8), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var kg)
-                && kg > 0 && kg <= MaximumKg && decimal.Round(kg, KilogramScale) == kg && Cell(8).Length <= 22)
+            if (TryKilograms(Cell(8), out var kg, out var kgCode))
                 line = line with { QuantityKg = kg };
             else
-                issues.Add(new(lineNumber, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid));
+                issues.Add(new(lineNumber, "quantityKg", kgCode));
             // KIM-D128: a long product's label counts its pieces (a positive whole number); empty = not counted in pieces.
             if (Cell(9).Length > 0)
             {
@@ -443,6 +467,15 @@ public sealed class InventoryOpeningBatchService(
                 default:
                     issues.Add(new(lineNumber, "weightBasis", InventoryOpeningBatchCodesV1.ValueInvalid));
                     break;
+            }
+
+            if (cells.Count == InventoryOpeningBatchFormatV1.Columns.Count && Cell(13) is { Length: > 0 } account)
+            {
+                line = line with { CostClass = InventoryCostClasses.OfMainAccount(account) };
+                if (line.CostClass == InventoryCostClasses.NotChosen)
+                    issues.Add(new(lineNumber, InventoryOpeningBatchFormatV1.CostClassColumn, InventoryOpeningBatchCodesV1.CostClassInvalid));
+                else if (line.OwnerPartyCode is not null)
+                    issues.Add(new(lineNumber, InventoryOpeningBatchFormatV1.CostClassColumn, InventoryOpeningBatchCodesV1.CostClassNotOurs));
             }
 
             parsed.Add(line);
@@ -509,10 +542,10 @@ public sealed class InventoryOpeningBatchService(
             .GroupBy(row => row.Code, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.DistinctBy(row => row.CompanyAccountId).ToArray(), StringComparer.Ordinal);
         await RequireStillAsync(scope, cancellationToken);
-        var eligibility = new Dictionary<Guid, bool>();
+        var eligibility = new Dictionary<Guid, InventoryProductStockAnswer>();
         foreach (var card in cards.Values)
         {
-            eligibility[card.ProductId] = (await products.EvaluateAsync(card.ProductId, card.ProductVersion, countedOn, cancellationToken)).IsEligible;
+            eligibility[card.ProductId] = await products.EvaluateAsync(card.ProductId, card.ProductVersion, countedOn, cancellationToken);
             await RequireStillAsync(scope, cancellationToken);
         }
 
@@ -525,7 +558,11 @@ public sealed class InventoryOpeningBatchService(
             else if (location is { IsActive: false }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationInactive));
             else if (location is { IsExternal: true }) issues.Add(new(line.LineNumber, "locationCode", InventoryOpeningBatchCodesV1.LocationExternal));
             if (line.ProductCode.Length > 0 && card is null) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductUnknown));
-            else if (card is not null && !eligibility[card.ProductId]) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            else if (card is not null && !eligibility[card.ProductId].IsEligible) issues.Add(new(line.LineNumber, "productCode", InventoryOpeningBatchCodesV1.ProductNotEligible));
+            // AG-020: a family counted in pieces needs its count; a malformed count is already named above.
+            else if (card is not null && eligibility[card.ProductId].TracksPieces && line.PieceCount is null
+                && !issues.Any(issue => issue.LineNumber == line.LineNumber && issue.Field == "pieceCount"))
+                issues.Add(new(line.LineNumber, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired));
             InventoryOpeningOwnerCodeV1? owner = null;
             if (line.OwnerPartyCode is { } ownerCode && ownerCode.Length <= CodeMaximumLength && !ownerCode.Any(char.IsControl))
             {
@@ -553,7 +590,7 @@ public sealed class InventoryOpeningBatchService(
                 LotId = Derive(batchId, "lot", line.LineNumber), HeatNumber = line.HeatNumber, CoilNumber = line.CoilNumber,
                 ProductId = card.ProductId, ProductVersion = card.ProductVersion, QuantityKg = quantity,
                 MikroStockCode = line.MikroStockCode, PieceCount = line.PieceCount, TheoreticalWeight = line.TheoreticalWeight,
-                OwnerPartyId = owner?.PartyId, OwnerCompanyAccountId = owner?.CompanyAccountId, Note = line.Note,
+                OwnerPartyId = owner?.PartyId, OwnerCompanyAccountId = owner?.CompanyAccountId, Note = line.Note, CostClass = line.CostClass,
             });
         }
 
@@ -571,6 +608,30 @@ public sealed class InventoryOpeningBatchService(
     }
 
     /// <summary>RFC 4180 CSV in UTF-8 (BOM allowed): quoted fields may hold commas, quotes ("") and line breaks.</summary>
+    /// <summary>
+    /// A line's kg text: positive, at most <see cref="KilogramScale"/> decimals of VALUE (YOL-D268: a converter-written
+    /// 843.9960 is 843.996) and within the stored precision. "12.500" is refused as ambiguous, never read.
+    /// </summary>
+    internal static bool TryKilograms(string text, out decimal kg, out string code)
+    {
+        kg = 0m;
+        code = InventoryOpeningBatchCodesV1.QuantityInvalid;
+        if (DecimalEntryText.IsAmbiguous(text))
+        {
+            code = InventoryOpeningBatchCodesV1.QuantityAmbiguous;
+            return false;
+        }
+
+        if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed)
+            || parsed <= 0 || parsed > MaximumKg || decimal.Round(parsed, KilogramScale) != parsed || text.Length > 22)
+        {
+            return false;
+        }
+
+        kg = decimal.Round(parsed, KilogramScale);
+        return true;
+    }
+
     internal static IReadOnlyList<IReadOnlyList<string>> ParseCsv(byte[] content)
     {
         string text;
@@ -683,7 +744,7 @@ public sealed class InventoryOpeningBatchService(
 
     private sealed record ParsedLine(int LineNumber, string SourceSystem, string SourceId, string LocationCode, string LabelCode,
         string ProductCode, string? MikroStockCode, string? HeatNumber, string? CoilNumber, decimal? QuantityKg, int? PieceCount,
-        bool TheoreticalWeight, string? OwnerPartyCode, string? Note);
+        bool TheoreticalWeight, string? OwnerPartyCode, string? Note, int CostClass = InventoryCostClasses.NotChosen);
 
     private sealed record Analysis(Guid BatchId, InventoryOpeningBatchPreviewV1 Preview, IReadOnlyList<InventoryOpeningBatchLineRow> Lines,
         decimal TotalKg);

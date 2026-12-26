@@ -61,6 +61,7 @@ export const ALLOCATION_LINK_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_future_allocation_release_reason_too_long: 'Gerekçe 4000 karakteri aşamaz.',
   purchasing_order_state: 'Yalnız onaylı siparişin kalanı iptal edilir.',
   purchasing_order_nothing_to_cancel: 'Siparişin tamamı kabul edilmiş; iptal edilecek kalan yok.',
+  purchasing_order_receipt_pending: 'Bu siparişte onay bekleyen mal kabul var. Önce kabulü onaylayın ya da reddedin.',
   purchasing_order_cancellation_reason_required: 'İptal gerekçesi zorunludur.',
   purchasing_order_cancellation_reason_too_long: 'İptal gerekçesi 4000 karakteri aşamaz.',
 }

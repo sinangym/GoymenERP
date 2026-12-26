@@ -131,6 +131,8 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                 UnitId = line.UnitId,
                 UnitIsKilogram = line.InstructedQuantity.Unit == QuantityUnit.Kilogram,
                 AllocationId = line.AllocationId,
+                SalesShipmentRequestId = line.RequestLink.SalesShipmentRequestId,
+                IsIndependentShipment = line.RequestLink.IsIndependentShipment,
                 SubcontractSourceJson = sources is not null ? JsonSerializer.Serialize(sources[line.Id], Json) : null,
                 Instructed = RequireFits(line.InstructedQuantity.Value),
                 Loaded = 0m,
@@ -400,7 +402,9 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         var notesChanged = Enumerable.Range(0, Math.Min(notesBefore.Length, instruction.DispatchNotes.Count))
             .Where(index => !ReferenceEquals(notesBefore[index], instruction.DispatchNotes[index])).ToArray();
         var dispatchStep = noteAdded || notesChanged.Length > 0;
-        var expectedSteps = wholeShipmentCount > 0 ? wholeShipmentCount : 1;
+        // AG-081: asking for or rejecting a shipment cancellation records a decision row and changes nothing in the instruction.
+        var recordOnly = commandName is LogisticsShipmentCancellationV1.RequestCommand or LogisticsShipmentCancellationV1.RejectCommand;
+        var expectedSteps = recordOnly ? 0 : wholeShipmentCount > 0 ? wholeShipmentCount : 1;
         if (instruction.Version != versionBefore + expectedSteps || instruction.Id != row.Id || instruction.CompanyId != companyId
             || instruction.Shares.Count > sharesBefore + expectedSteps || instruction.Lines.Count != lineRows.Count
             || wholeShipmentCount > 0 && (instruction.Shares.Count != sharesBefore + wholeShipmentCount
@@ -495,13 +499,29 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         row.CancelledBy = instruction.CancelledBy;
         row.CancelledAtUtc = instruction.CancelledAtUtc;
         row.CancelReason = instruction.CancelReason;
+        row.ClosedBy = instruction.ClosedBy;
+        row.ClosedAtUtc = instruction.ClosedAtUtc;
+        row.CloseReason = instruction.CloseReason;
         foreach (var lineRow in lineRows)
         {
             var line = instruction.Lines.Single(candidate => candidate.Id == lineRow.LineId);
             lineRow.Loaded = line.LoadedQuantity.Value;
+            lineRow.ToleratedWeighingExcess = line.ToleratedWeighingExcessQuantity.Value;
             lineRow.Shipped = line.ShippedQuantity.Value;
             lineRow.Delivered = line.DeliveredQuantity.Value;
             lineRow.IsBlocked = line.IsBlocked;
+        }
+
+        // AG-081: a cancelled shipment is the only change an existing share takes; its quantities are never rewritten.
+        foreach (var share in instruction.Shares.Take(sharesBefore).Where(share => share.Kind == LoadingShareKind.ShipmentCancelled))
+        {
+            var stored = shareRows.Single(candidate => candidate.ShareId == share.ShareId);
+            if (stored.Kind != (int)share.Kind)
+            {
+                dbContext.Shares.Attach(stored);
+                stored.Kind = (int)share.Kind;
+                stored.CancelledSharesBefore = share.CancelledSharesBefore;
+            }
         }
 
         foreach (var share in instruction.Shares.Skip(sharesBefore))
@@ -516,6 +536,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                 Kind = (int)share.Kind,
                 Quantity = RequireFits(share.Quantity.Value),
                 QuantityKg = share.Kilograms is { } kilograms ? RequireFits(kilograms.Value) : null,
+                PieceCount = share.PieceCount,
                 Measurement = share.Measurement is { } measurement ? (int)measurement : null,
                 SourceShipmentId = share.SourceShipmentId,
                 RecordedAtUtc = share.RecordedAtUtc,
@@ -653,6 +674,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                 UnitId = source.UnitId,
                 Quantity = RequireFits(line.Quantity.Value),
                 QuantityKg = line.Kilograms is { } kilograms ? RequireFits(kilograms.Value) : null,
+                PieceCount = line.PieceCount,
             });
         }
     }
@@ -753,7 +775,10 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         // F-020: loads recorded on an instruction that was cancelled afterwards no longer count against the order line.
         var loaded = await ActiveLinesOf(limit.OrderId, limit.OrderLineId, limit.UnitId)
             .SumAsync(row => (decimal?)row.Loaded, cancellationToken) ?? 0m;
-        if (loaded + limit.RequestedLoadQuantity > limit.MaximumAggregateQuantity)
+        // SAT-D332: a weighed load may take the order line's cumulative above its maximum below the block percent; from the
+        // approval percent on, the Sales over-delivery gate asks for the approval before anything is shipped (SAT-D475).
+        var over = loaded + limit.RequestedLoadQuantity - limit.MaximumAggregateQuantity;
+        if (over > 0m && !(limit.WeighingBlockPercent is { } percent && over * 100m < percent * limit.MaximumAggregateQuantity))
         {
             throw Refused(LogisticsStoreCodes.AggregateLimitExceeded,
                 "Sales satırının tüm yükleme talimatlarındaki yüklenen toplamı güncel owner-resolved maksimumu aşıyor.");
@@ -761,13 +786,24 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
     }
 
     /// <summary>The context company's lines for one Sales order line and unit that sit on a non-cancelled instruction (F-020).</summary>
-    private IQueryable<LoadingInstructionLineRow> ActiveLinesOf(Guid orderId, Guid orderLineId, Guid unitId) =>
+    // SAT-D539: a closed remainder holds only what was shipped, both as instructed and as loaded.
+    private IQueryable<OrderLineHold> ActiveLinesOf(Guid orderId, Guid orderLineId, Guid unitId) =>
         from row in dbContext.Lines.AsNoTracking()
         join owner in dbContext.Instructions.AsNoTracking()
             on new { row.CompanyId, row.InstructionId } equals new { owner.CompanyId, InstructionId = owner.Id }
         where row.SourceOrderId == orderId && row.SourceOrderLineId == orderLineId && row.UnitId == unitId
             && owner.Status != (int)LoadingInstructionStatus.Cancelled
-        select row;
+        select new OrderLineHold
+        {
+            Instructed = owner.ClosedAtUtc == null ? row.Instructed : row.Shipped,
+            Loaded = owner.ClosedAtUtc == null ? row.Loaded : row.Shipped,
+        };
+
+    private sealed class OrderLineHold
+    {
+        public decimal Instructed { get; init; }
+        public decimal Loaded { get; init; }
+    }
 
     /// <summary>
     /// STK-S27: the consumed exception's single-use row (when an exception carried a stop) and the definite-shipment outbox event,
@@ -1087,8 +1123,10 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         {
             var unit = line.UnitIsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
             instruction.AddLine(instruction.Version, line.LineId, new SourceOrderLineRef(line.SourceOrderId, line.SourceOrderLineId, line.SourceOrderRevision),
-                line.ProductId, line.UnitId, line.AllocationId, Quantity.Of(line.Instructed, unit), row.CreatedAtUtc);
+                line.ProductId, line.UnitId, line.AllocationId, Quantity.Of(line.Instructed, unit), row.CreatedAtUtc,
+                LoadingRequestLink.Restore(line.SalesShipmentRequestId, line.IsIndependentShipment));
             instruction.Lines[^1].RestoreApprovedPlanExcessCapacity(Quantity.Of(line.ApprovedPlanExcess, unit));
+            instruction.Lines[^1].RestoreToleratedWeighingExcess(Quantity.Of(line.ToleratedWeighingExcess, unit));
         }
 
         // F-020: a Cancelled row was Draft or Issued when it was cancelled. A Draft cancel took exactly one step after the lines and
@@ -1144,6 +1182,11 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                     [.. noteLines.Where(line => line.DispatchNoteId == note.DispatchNoteId).OrderBy(line => line.LineNo)]);
             }
 
+            foreach (var cancelled in shares.Where(share => share.CancelledSharesBefore == index))
+            {
+                instruction.CancelShipment(instruction.Version, cancelled.ShareId, row.UpdatedAtUtc);
+            }
+
             if (index == shares.Count)
             {
                 break;
@@ -1153,7 +1196,8 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             var line = lines.Single(candidate => candidate.LineId == share.LineId);
             var quantity = Quantity.Of(share.Quantity, line.UnitIsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece);
             Quantity? kilograms = share.QuantityKg is { } storedKg ? Quantity.Of(storedKg, QuantityUnit.Kilogram) : null;
-            if (!line.UnitIsKilogram && kilograms is null && share.Kind is (int)LoadingShareKind.Loaded or (int)LoadingShareKind.Shipped)
+            if (!line.UnitIsKilogram && kilograms is null
+                && share.Kind is (int)LoadingShareKind.Loaded or (int)LoadingShareKind.Shipped or (int)LoadingShareKind.ShipmentCancelled)
             {
                 // AK-4 (KLN-D119): a piece line's load / shipment is rebuilt only with its physical kg. Before AK-4 the unit
                 // verifier refused a piece load before any share was written, so such a row is not a command's record; it is
@@ -1168,7 +1212,8 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
                     instruction.RecordLoad(instruction.Version, share.ShareId, share.LineId, quantity, (MeasurementKind)(share.Measurement ?? 0), share.RecordedAtUtc, kilograms);
                     break;
                 case LoadingShareKind.Shipped:
-                    instruction.MarkShipped(instruction.Version, share.ShareId, share.LineId, quantity, share.RecordedAtUtc, kilograms);
+                case LoadingShareKind.ShipmentCancelled: // AG-081: shipped first; cancelled below at its recorded position.
+                    instruction.MarkShipped(instruction.Version, share.ShareId, share.LineId, quantity, share.RecordedAtUtc, kilograms, share.PieceCount);
                     break;
                 case LoadingShareKind.Delivered:
                     instruction.MarkDelivered(instruction.Version, share.ShareId, share.LineId, share.SourceShipmentId ?? Guid.Empty, quantity, share.RecordedAtUtc);
@@ -1198,6 +1243,16 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             }
 
             instruction.CancelInstruction(instruction.Version, row.CancelledBy, row.CancelReason, row.CancelledAtUtc.Value);
+        }
+
+        if (row.ClosedAtUtc is { } closedAt)
+        {
+            if (row.ClosedBy is null || row.CloseReason is null)
+            {
+                throw new InvalidOperationException("Kayıtlı kalanı kapatılmış talimatın kapatma bilgileri eksik.");
+            }
+
+            instruction.RestoreRemainderClosed(row.ClosedBy, row.CloseReason, closedAt);
         }
 
         if (unload is not null)
@@ -1326,7 +1381,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
             var rebuilt = restored.Lines.SingleOrDefault(candidate => candidate.LineNo == line.LineNo);
             var source = rebuilt is null ? null : instruction.Lines.Single(candidate => candidate.Id == rebuilt.InstructionLineId);
             if (rebuilt is null || source is null || rebuilt.ShipmentId != line.ShipmentId || rebuilt.InstructionLineId != line.InstructionLineId
-                || rebuilt.Quantity.Value != line.Quantity || rebuilt.Kilograms?.Value != line.QuantityKg || source.Source.OrderId != line.SourceOrderId || source.Source.LineId != line.SourceOrderLineId
+                || rebuilt.Quantity.Value != line.Quantity || rebuilt.Kilograms?.Value != line.QuantityKg || rebuilt.PieceCount != line.PieceCount || source.Source.OrderId != line.SourceOrderId || source.Source.LineId != line.SourceOrderLineId
                 || source.ProductId != line.ProductId || source.UnitId != line.UnitId)
             {
                 throw new InvalidOperationException("Kayıtlı irsaliye taslağı satırı sevkinden yeniden kurulan satırla uyuşmuyor.");
@@ -1540,7 +1595,7 @@ public sealed partial class LogisticsStore(LogisticsDbContext dbContext, ICompan
         return Refused(LogisticsStoreCodes.ConcurrentChange, "Aggregate okuma yarışı kaybedildi; hiçbir şey kaydedilmedi.", exception);
     }
 
-    private static bool ContainsSqlException(Exception exception, int number)
+    internal static bool ContainsSqlException(Exception exception, int number)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {

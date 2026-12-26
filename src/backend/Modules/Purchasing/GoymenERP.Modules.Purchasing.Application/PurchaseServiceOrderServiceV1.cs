@@ -14,10 +14,18 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
     ISettingsReferenceListReaderV1 referenceLists, ISettingsPrerequisiteProvider profiles, ISettingsUnitIdentityCatalogV1 unitIdentities, TimeProvider clock,
     IPurchaseServiceOrderReferenceProofV1? physicalReferences = null,
     ISettingsSubcontractTaxDefaultProviderV1? subcontractTax = null,
-    ISettingsSubcontractTaxCatalogV1? taxCatalog = null) : IPurchaseServiceOrderServiceV1, IPurchaseServiceOrderApprovalPreparationV1
+    ISettingsSubcontractTaxCatalogV1? taxCatalog = null,
+    IPurchasingDocumentVisibilityStoreV1? documentVisibility = null) : IPurchaseServiceOrderServiceV1, IPurchaseServiceOrderApprovalPreparationV1
 {
     private sealed record Scope(Guid Company, string Actor, IReadOnlyCollection<string> Roles,
         Func<CancellationToken, Task>? ApprovalPreparationFence = null);
+
+    /// <summary>AG-006: the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = PurchasingServiceBindings.ProposedRecordsAllRead;
+
+    private PurchasingDocumentVisibilityV1 Visibility(Scope scope) => new(authority, documentVisibility, RecordsAllReadPermission,
+        scope.Company, scope.Actor, () => Current(scope.Company, scope.Actor));
+
     public async Task<PurchaseServiceOrderReferencesV1> ReferencesAsync(CancellationToken token = default)
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersCreate, token);
@@ -34,13 +42,17 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
     public async Task<IReadOnlyList<PurchaseServiceOrderViewV1>> ListAsync(CancellationToken token = default)
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersRead, token);
-        var rows = await ReadAsync(scope, PurchasingPermissionManifestV1.OrdersRead, () => store.ListAsync(token), token);
+        // AG-006: the visible rows are chosen before the store's bound; a scope that changed during the read is never released.
+        var visibility = await Visibility(scope).MeasureAsync(token);
+        var rows = await ReadAsync(scope, PurchasingPermissionManifestV1.OrdersRead, () => store.ListAsync(visibility, token), token);
+        if (await Visibility(scope).MeasureAsync(token) != visibility) throw Failure(403);
         var disclose = await DiscloseAsync(scope, token);
         return rows.Select(x => View(x, disclose)).ToArray();
     }
     public async Task<PurchaseServiceOrderViewV1> ReadAsync(Guid orderId, CancellationToken token = default)
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersRead, token);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesServiceOrderAsync(orderId, token));
         var row = await ReadAsync(scope, PurchasingPermissionManifestV1.OrdersRead, () => store.ReadAsync(orderId, token), token) ?? throw Failure(404);
         return View(row, await DiscloseAsync(scope, token));
     }
@@ -107,8 +119,11 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
             {
                 var value = old ?? throw Failure(404);
                 var prepared = await PrepareApprovalStateAsync(scope, value, ct);
-                return PurchaseServiceOrder.Approve(prepared,
-                    Version(request.ExpectedVersion), scope.Actor, clock.GetUtcNow());
+                var approved = PurchaseServiceOrder.Approve(prepared, Version(request.ExpectedVersion), scope.Actor, clock.GetUtcNow());
+                // ASSUMPTION-ALSD165-1: its one approval is not given by anybody who prepared or priced an earlier version either.
+                var versions = await ReadAsync(scope, PurchasingPermissionManifestV1.OrdersApprove, () => store.ReadVersionsAsync(orderId, ct), ct);
+                return PurchaseServiceOrder.AuthorsOf(versions).Contains(scope.Actor, StringComparer.Ordinal)
+                    ? throw new PurchaseServiceOrderException(PurchaseServiceOrder.SameActor) : approved;
             }, token);
     }
     public Task<PurchaseServiceOrderResponseV1> AcceptAsync(Guid orderId, AcceptPurchaseServiceV1 request,
@@ -142,6 +157,9 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
         if (id == Guid.Empty || metadata.RequestedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(metadata.IdempotencyKey)
             || metadata.IdempotencyKey.Length > 200 || metadata.IdempotencyKey != metadata.IdempotencyKey.Trim()
             || string.IsNullOrWhiteSpace(metadata.CorrelationId) || metadata.CorrelationId.Length > 128) throw Failure(400);
+        // Before the key's stored answer, the version and the state. A create names a new order: it has nothing to hide.
+        if (command != PurchaseServiceOrderCommandsV1.Create)
+            await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesServiceOrderAsync(id, token));
         var hash = PurchasingRequestHash.Compute(command, new { orderId = id, request });
         var envelope = new PurchasingWriteEnvelope(scope.Actor, permission, scope.Roles, metadata.CorrelationId, metadata.CausationId,
             metadata.IdempotencyKey, "api");
@@ -168,6 +186,8 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
             return new(View(result.Order ?? throw Failure(503), disclosure), result.IsReplay, result.OriginalCorrelationId);
         }
         catch (PurchaseServiceOrderException exception) { throw new PurchasingServiceException(409, exception.Code); }
+        catch (SettingsPrerequisiteException exception) when (exception.Code == PurchasingProblemCodesV1.DocumentNumberFormatMissing)
+        { throw new PurchasingServiceException(409, exception.Code); }
         catch (SettingsPrerequisiteException) { throw Failure(503); }
         catch (PurchasingStoreException exception) when (exception.Code == PurchasingStoreCodes.SameKeyPayloadMismatch)
         { throw new PurchasingServiceException(409, PurchasingProblemCodesV1.SameKeyPayloadMismatch); }
@@ -235,14 +255,16 @@ public sealed partial class PurchaseServiceOrderServiceV1(ICompanyContext compan
     private static PurchaseServiceOrderViewV1 View(PurchaseServiceOrderState value, bool prices)
     {
         PurchaseServiceOrder.Validate(value); var money = value.Money.Value();
-        return new(value.CompanyId, value.OrderId, value.DocumentNumber ?? throw Failure(503), Text(value.Version), value.Kind.ToString(), value.Status.ToString(),
+        return new(value.CompanyId, value.OrderId, value.DocumentNumber ?? throw Failure(503), Text(value.Version), value.Kind.ToString(),
+            (value.IsDropped && value.Status == PurchaseServiceOrderStatus.Approved ? PurchaseServiceOrderStatus.Cancelled : value.Status).ToString(),
             value.SupplierPartyId, value.CompanyAccountId, value.BusinessDate, value.Money.CurrencyId, value.Money.CurrencyCode,
             value.IsOpen, prices ? "Visible" : "Withheld", value.Lines.Select(line => new PurchaseServiceLineViewV1(line.LineId,
                 line.ServiceTypeId, Text(line.ServiceTypeVersion), line.ServiceName, line.UnitId, line.UnitCode, Text(line.Quantity),
                 Text(line.AcceptedQuantity), prices && line.UnitPrice is { } p ? Text(p) : null,
                 prices && line.UnitPrice is { } unit ? Text(new PurchaseOrderLinePrice(unit, line.UnitId).LineAmount(line.Quantity, money)) : null,
                 line.Tax is not { } tax ? null : new(tax.VatApplies, tax.VatPercent is { } vat ? Text(vat) : null, tax.ExemptionCode,
-                    tax.WithholdingApplies, tax.WithholdingPercent is { } withheld ? Text(withheld) : null, tax.WithholdingCode, Text(tax.SettingsVersion), tax.Change))).ToArray(),
+                    tax.WithholdingApplies, tax.WithholdingPercent is { } withheld ? Text(withheld) : null, tax.WithholdingCode, Text(tax.SettingsVersion), tax.Change),
+                line.ClosedQuantity > 0m ? Text(line.ClosedQuantity) : null)).ToArray(),
             value.Materials.Select(x => new PurchaseServiceMaterialInputV1(x.LabelId, x.LabelVersion, x.ProductId, x.ProductVersion, Text(x.QuantityKg))).ToArray(),
             value.ExpectedOutputs.Select(x => new PurchaseServiceOutputInputV1(x.ProductId, x.ProductVersion, Text(x.ExpectedQuantityKg))).ToArray(),
             value.Acceptances.Select(x => new PurchaseServiceAcceptanceViewV1(x.AcceptanceId, x.LineId, Text(x.Quantity), x.AcceptedOn, x.RecordedBy, x.Reason, x.RecordedAtUtc)).ToArray());

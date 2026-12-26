@@ -19,4 +19,6 @@ export const INVOICE_LINE_COGS_TEXT = {
   resend: 'Aynı komutu yeniden gönder', refused: 'İşlem tamamlanmadı', done: 'İşlem kaydedildi.',
   noOptions: 'Onaylı hesap planı veya seçilebilir açık dönem yok.', version: 'Satır sürümü',
   classes: { 1: 'Ticari mal', 2: 'Mamul' }, statuses: { Prepared: 'Onay bekliyor', Approved: 'Onaylandı' },
+  codes: { accounting_journal_tl_equivalent_missing: 'Asıl fiş dövizli ve satırlarında kur ile TL karşılığı yok; hiçbir şey kaydedilmedi. Önce asıl fişin kuru netleşmeli.',
+    accounting_cost_correction_general_manager_pending: 'Bu maliyet düzeltmesinin hesabını kullanıcı seçtiği için Genel Müdür onayı gerekiyor; Genel Müdür onay adımı devreye alınana kadar fiş yazılmaz. Öneri ve tutar korunur.' } as Readonly<Record<string, string>>,
 } as const

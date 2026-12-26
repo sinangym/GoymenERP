@@ -10,13 +10,28 @@ namespace GoymenERP.Modules.Purchasing.Application;
 public sealed class PurchaseAdditionalCostServiceV1(ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority,
     IPurchaseAdditionalCostStoreV1 store, IPurchasingPartyAccountPortV2 parties, ISettingsReferenceListReaderV1 types,
     ISettingsPrerequisiteProvider profiles, ISettingsTaxRateListReaderV1 taxRates, TimeProvider clock,
-    PurchaseAdditionalCostWriteAdmissionV1? writeAdmission = null) : IPurchaseAdditionalCostServiceV1
+    PurchaseAdditionalCostWriteAdmissionV1? writeAdmission = null,
+    IPurchasingDocumentVisibilityStoreV1? documentVisibility = null) : IPurchaseAdditionalCostServiceV1
 {
     private sealed record Scope(Guid Company, string Actor, string Permission, IReadOnlyCollection<string> Roles);
+
+    /// <summary>AG-006: the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = PurchasingServiceBindings.ProposedRecordsAllRead;
+
+    /// <summary>A cost is its order's: whoever does not see the order gets the answer of an order that is not there.</summary>
+    private Task RequireVisibleSourceAsync(Scope scope, PurchaseAdditionalCostSourceKind kind, Guid orderId, CancellationToken token)
+    {
+        var visibility = new PurchasingDocumentVisibilityV1(authority, documentVisibility, RecordsAllReadPermission, scope.Company, scope.Actor,
+            () => company.IsResolved && company.CompanyId == scope.Company && user.IsAuthenticated && user.UserId == scope.Actor);
+        return PurchasingDocumentVisibilityV1.RequireAsync(kind == PurchaseAdditionalCostSourceKind.ServiceOrder
+            ? visibility.SeesServiceOrderAsync(orderId, token) : visibility.SeesOrderAsync(orderId, token));
+    }
+
     public async Task<PurchaseAdditionalCostSourceViewV1> SourceAsync(PurchaseAdditionalCostSourceKind kind, Guid orderId, CancellationToken token = default)
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersRead, token);
         if (!Enum.IsDefined(kind) || orderId == Guid.Empty) throw Failure(404);
+        await RequireVisibleSourceAsync(scope, kind, orderId, token);
         var value = await ReadAsync(scope, () => store.ReadSourceAsync(kind, orderId, null, token), token) ?? throw Failure(404);
         if (value.CompanyId != scope.Company || value.OrderId != orderId || value.Kind != kind || value.OrderVersion < 1
             || value.Acceptances is null || value.Acceptances.Any(x => x.AcceptanceId == Guid.Empty || x.LineId == Guid.Empty)
@@ -35,6 +50,7 @@ public sealed class PurchaseAdditionalCostServiceV1(ICompanyContext company, ICu
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersRead, token);
         if (orderId == Guid.Empty || !Enum.IsDefined(kind)) throw Failure(404);
+        await RequireVisibleSourceAsync(scope, kind, orderId, token);
         var rows = await ReadAsync(scope, () => store.ListAsync(kind, orderId, token), token);
         if (rows.Any(x => x.SourceKind != kind)) throw Failure(503);
         return rows.Select(x => View(x, scope.Company, orderId)).ToArray();
@@ -53,6 +69,7 @@ public sealed class PurchaseAdditionalCostServiceV1(ICompanyContext company, ICu
             || metadata.RequestedAtUtc.Offset != TimeSpan.Zero || string.IsNullOrWhiteSpace(metadata.IdempotencyKey) || metadata.IdempotencyKey.Length > 200
             || metadata.IdempotencyKey.Trim() != metadata.IdempotencyKey || string.IsNullOrWhiteSpace(metadata.CorrelationId) || metadata.CorrelationId.Length > 128)
             throw Failure(400);
+        await RequireVisibleSourceAsync(scope, request.SourceKind, request.OrderId, token);
         var envelope = new PurchasingWriteEnvelope(scope.Actor, scope.Permission, scope.Roles, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey, "api");
         var hash = PurchasingRequestHash.Compute(PurchaseAdditionalCostCommandsV1.Record, request);
         try

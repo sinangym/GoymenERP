@@ -9,7 +9,11 @@ public static class PurchaseIncomingInvoiceCommandsV1
     public const string ApproveVariance = "purchasing.incoming-invoice.approve-variance.v1";
     public const string Finalize = "purchasing.incoming-invoice.finalize.v1";
     public const string AcknowledgeFinance = "purchasing.incoming-invoice.acknowledge-finance.v1";
-    public static bool IsKnown(string value) => value is Record or Match or ApproveVariance or Finalize or AcknowledgeFinance;
+    public const string Close = "purchasing.incoming-invoice.close.v1";
+    public const string LinkCorrection = "purchasing.incoming-invoice.link-correction.v1";
+    public const string SettleCorrection = "purchasing.incoming-invoice.settle-correction.v1";
+    public static bool IsKnown(string value) => value is Record or Match or ApproveVariance or Finalize or AcknowledgeFinance or Close or LinkCorrection or SettleCorrection
+        or PurchaseInvoiceWeightShareCommandsV1.Answer or PurchaseInvoiceWeightShareCommandsV1.Decide; // Their attempts share one ledger.
 }
 
 public sealed record PurchasingIncomingInvoiceWriteResult(PurchaseIncomingInvoiceSnapshot? Invoice,

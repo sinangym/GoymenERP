@@ -50,6 +50,8 @@
  * and name published for THIS draft's party, linked to the Cari card only with that card's own capability.
  */
 
+import { CertificateRequestText } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { useContext, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -127,6 +129,8 @@ import { SalesDraftSourcePlan } from './SalesDraftSourcePlan'
 import { SalesDraftDeliveryScheduleForm } from './SalesDraftDeliveryScheduleForm'
 import { SalesDraftDeliveryScheduleHistory } from './SalesDraftDeliveryScheduleHistory'
 import { SalesDraftDeliveryProgress } from './SalesDraftDeliveryProgress'
+import { SalesShipmentRequestsPanel } from './SalesShipmentRequestsPanel'
+import { showsShipmentRequests } from './salesShipmentRequest'
 import { SalesDraftCustomerReturns } from './SalesDraftCustomerReturns'
 import { SalesOrderStatusAxes } from './SalesOrderStatusAxes'
 import { customerAcceptedFallback, previousRevision } from './orderStatus'
@@ -141,6 +145,7 @@ import { SalesDraftRemainderChangePanel } from './SalesDraftRemainderChangePanel
 import { SalesDraftCancellation } from './SalesDraftCancellation'
 import { SalesDraftForceClose } from './SalesDraftForceClose'
 import { SalesDraftUserClose } from './SalesDraftUserClose'
+import { SalesDraftCashConversion } from './SalesDraftCashConversion'
 import { SalesDraftLinkedEffects, SalesDraftLinkedEffectsUnbound } from './SalesDraftLinkedEffects'
 import { INVENTORY_PHYSICAL_ALLOCATION_WRITE_CAPABILITY } from '../inventory/capabilities'
 import { SalesPartyDisplay } from './SalesDraftListPage'
@@ -423,10 +428,19 @@ export function SalesDraftDetailPage() {
       deliveryProgress={
         namespace !== null && companyId !== null && outcome.data.draft.companyId === companyId
           && (outcome.data.draft.approvalState === APPROVAL_STATE.approved || outcome.data.draft.revision !== REV_0) ? (
-          <SalesDraftDeliveryProgress
-            key={`delivery-progress:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
-            detail={outcome.data}
-          />
+          <>
+            <SalesDraftDeliveryProgress
+              key={`delivery-progress:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+              detail={outcome.data}
+            />
+            {/* AG-109 (DEC-SAL-003): the versioned shipment requests of the approved order's lines; a request never moves stock. */}
+            {showsShipmentRequests(outcome.data.draft) ? (
+              <SalesShipmentRequestsPanel
+                key={`shipment-requests:${namespace}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+                detail={outcome.data}
+              />
+            ) : null}
+          </>
         ) : null
       }
       customerReturns={
@@ -525,13 +539,23 @@ export function SalesDraftDetailPage() {
       }
       userClose={
         companyId === null ? null : (
-          <SalesDraftUserClose
-            key={`user-close:${namespace ?? ''}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
-            shell={shell}
-            detail={outcome.data}
-            companyId={companyId}
-            onRecorded={() => void queryClient.invalidateQueries({ queryKey })}
-          />
+          <>
+            <SalesDraftUserClose
+              key={`user-close:${namespace ?? ''}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+              shell={shell}
+              detail={outcome.data}
+              companyId={companyId}
+              onRecorded={() => void queryClient.invalidateQueries({ queryKey })}
+            />
+            {/* SAT-D538: the conversion to cash, beside the user closure (its own control and record). */}
+            <SalesDraftCashConversion
+              key={`cash-conversion:${namespace ?? ''}:${shell.routeEntryGeneration}:${outcome.data.draft.id}`}
+              shell={shell}
+              detail={outcome.data}
+              companyId={companyId}
+              onRecorded={() => void queryClient.invalidateQueries({ queryKey })}
+            />
+          </>
         )
       }
       forceClose={
@@ -714,6 +738,12 @@ export function DraftView({
               <span data-testid="sales-draft-subcontract">{ORDER_DRAFT_TEXT.subcontract.summary}</span>
             </StatusIndicator>
           ) : null}
+          {draft.legacyOrderNo === undefined ? null : (
+            // YOL-D259 (A8): an order carried over from the old system shows its old order number.
+            <StatusIndicator tone="neutral" className={styles.badge}>
+              <span data-testid="sales-draft-legacy-order-no">{ORDER_DRAFT_TEXT.field.legacyOrderNoShown}: {draft.legacyOrderNo}</span>
+            </StatusIndicator>
+          )}
           {pdfAction}
         </div>
       </header>
@@ -1310,6 +1340,12 @@ function ApprovalCommands({
 }
 
 /** The notice of one command attempt, in the approval's own words. */
+/** `lines[i].unitPrice` → the 1-based position of that line on the order; anything else → null (the text then says "bir satır"). */
+function linePosition(field: string): number | null {
+  const match = /^lines\[(\d{1,4})\]\.unitPrice$/.exec(field)
+  return match === null ? null : Number(match[1]) + 1
+}
+
 function commandNotice(attempt: CommandAttempt): string | null {
   switch (attempt.phase) {
     case 'idle':
@@ -1351,6 +1387,8 @@ function commandNotice(attempt: CommandAttempt): string | null {
             : error.code === 'sales_due_terms_required' ? T.approval.dueTermsRequired
               // SAT-D201 (EK31): a fason order is not sent for approval while a service line has no per-kg price.
               : error.code === 'sales_subcontract_price_required' ? T.approval.subcontractPriceRequired
+              // Soru 11: a line without a unit price is never sent for approval; the field names its position.
+              : error.code === 'sales_line_price_required' ? T.approval.linePriceRequired(linePosition(error.field))
               // SAT-D115: the customer rejection's required reason (422).
               : error.code === 'sales_revision_reason_required' ? T.approval.customerRejectionReasonRequired : null)
         .filter((part) => part !== null)
@@ -1397,6 +1435,11 @@ function LineView({ line, unitCodes, futureAllocationLink }: {
         {line.lineNo}. {line.productCode} — {line.productName}
       </h3>
       {futureAllocationLink === null ? null : <p>{futureAllocationLink}</p>}
+      {line.legacyLineNo === undefined ? null : (
+        <p className={styles.muted} data-testid={`sales-line-${line.lineNo}-legacy-line-no`}>
+          {ORDER_DRAFT_TEXT.field.legacyLineNo}: {line.legacyLineNo}
+        </p>
+      )}
       {line.addedInRevision === undefined ? null : (
         <p className={styles.muted} data-testid={`sales-line-${line.lineNo}-added-in`}>{T.addedInRevision(line.addedInRevision)}</p>
       )}
@@ -1456,6 +1499,11 @@ function LineView({ line, unitCodes, futureAllocationLink }: {
         <div>
           <dt>{T.note}</dt>
           <dd>{orUnknown(line.note)}</dd>
+        </div>
+        <div>
+          {/* SAT-D556: read-only here; it changes only by a revision with its reason. */}
+          <dt>{CERTIFICATE_REQUEST_LABEL}</dt>
+          <dd data-testid={`sales-line-${line.lineNo}-certificate`}><CertificateRequestText value={line.certificateRequest} /></dd>
         </div>
       </dl>
 

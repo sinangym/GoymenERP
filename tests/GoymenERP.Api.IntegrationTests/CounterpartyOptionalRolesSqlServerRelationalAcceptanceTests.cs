@@ -293,6 +293,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
 
             Assert.Equal(3, await CountAsync(connection, "[counterparty].[Parties]"));
             Assert.Equal(6, await CountAsync(connection, "[counterparty].[CompanyPartyAccounts]"));
+            await CounterpartyDraftFixture.LeaveDraftAsync(factory.DatabaseConnectionString);
             var currentModelSnapshot = await ReadSnapshotAsync(connection);
             await MigrateAsync(factory.DatabaseConnectionString, PreviousMigration);
             Assert.Equal(2, await MigrationCountAsync(connection));
@@ -363,6 +364,7 @@ public sealed class CounterpartyOptionalRolesSqlServerRelationalAcceptanceTests
             var linked = await CreateReceiptAsync(
                 target, TestCompanyIds.CompanyB, LinkUrl(created.PartyId),
                 LinkJson(), NewIdentity(), PartyRole.None);
+            await CounterpartyDraftFixture.LeaveDraftAsync(factory.DatabaseConnectionString);
             var currentModelSnapshot = await ReadSnapshotAsync(connection);
             // Isolate the roles migration's own Down preflight; later additive migrations
             // legitimately have separate journal entries and must not enter this assertion.

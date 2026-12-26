@@ -118,6 +118,48 @@ public sealed class FinanceTreasuryLedgerTests
         Assert.Empty(db.MoneyEvents); Assert.Empty(db.OutgoingMoneyEvents); Assert.Empty(db.OutboxMessages);
     }
 
+    [Fact]
+    public async Task A_rejected_virman_reverses_both_legs_on_its_rejection_day_and_leaves_the_earlier_days_unchanged()
+    {
+        // FNS-D213/D215: the transfer stays on its own day; its rejection (the "ret ters kaydi") brings the source leg back and
+        // takes the target leg out, dated the rejection day. An approval moves nothing. Bank: in 1000 (opening), out 70 + 25
+        // (two virmans out of it); the rejected 70 comes back on 12 December.
+        var company = Resolved(Company);
+        await using var db = Context(company);
+        db.BankAccounts.Add(new BankAccountRow { Id = Bank, CompanyId = Company, CurrencyId = Currency,
+            DisplayName = "SENTETIK banka", Status = 2, Version = 2 });
+        db.OpeningBalanceMovements.Add(Opening(1, "1000"));
+        var transferDay = new DateOnly(2026, 12, 10);
+        var rejectionDay = new DateOnly(2026, 12, 12);
+        var rejected = Transfer(outgoing: true, "70"); rejected.OccurredOn = transferDay; rejected.RequiresApproval = true;
+        var approved = Transfer(outgoing: true, "25"); approved.OccurredOn = transferDay; approved.RequiresApproval = true;
+        var incoming = Transfer(outgoing: false, "5"); incoming.OccurredOn = transferDay; incoming.RequiresApproval = true;
+        db.CashTransfers.AddRange(rejected, approved, incoming);
+        db.CashTransferDecisions.AddRange(
+            Decision(rejected.Id, CashTransferDecisions.Rejected, rejectionDay),
+            Decision(approved.Id, CashTransferDecisions.Approved, null),
+            Decision(incoming.Id, CashTransferDecisions.Rejected, rejectionDay));
+        await db.SaveChangesAsync();
+        var ledger = new FinanceTreasuryLedger(db, company);
+
+        var beforeRejection = Assert.IsType<FinanceTreasuryBalance>(await ledger.ReadAsync(Company,
+            ExpensePaymentSourceKind.Bank, Bank, Currency, default, rejectionDay.AddDays(-1)));
+        Assert.Equal(("1005", "95"), (beforeRejection.Incoming.Text, beforeRejection.Outgoing.Text));
+        var onRejection = Assert.IsType<FinanceTreasuryBalance>(await ledger.ReadAsync(Company,
+            ExpensePaymentSourceKind.Bank, Bank, Currency, default, rejectionDay));
+        Assert.Equal(("1075", "100"), (onRejection.Incoming.Text, onRejection.Outgoing.Text));
+        var latest = Assert.IsType<FinanceTreasuryBalance>(await ledger.ReadAsync(Company,
+            ExpensePaymentSourceKind.Bank, Bank, Currency, default));
+        Assert.Equal(("1075", "100"), (latest.Incoming.Text, latest.Outgoing.Text));
+
+        // A rejection without its reversal day is not a readable fact: unavailable, never a guessed balance.
+        var broken = Transfer(outgoing: true, "1"); broken.RequiresApproval = true;
+        db.CashTransfers.Add(broken);
+        db.CashTransferDecisions.Add(Decision(broken.Id, CashTransferDecisions.Rejected, null));
+        await db.SaveChangesAsync();
+        Assert.Null(await ledger.ReadAsync(Company, ExpensePaymentSourceKind.Bank, Bank, Currency, default));
+    }
+
     [Theory]
     [InlineData("malformed")]
     [InlineData("missing-date")]
@@ -248,6 +290,12 @@ public sealed class FinanceTreasuryLedgerTests
     {
         Id = Guid.NewGuid(), CompanyId = Company, Status = status, SourceKind = ExpensePaymentSourceKinds.Bank,
         TreasuryAccountId = Bank, CurrencyId = Currency, AmountText = amount,
+    };
+    private static CashTransferDecisionRow Decision(Guid transferId, int decision, DateOnly? reversedOn) => new()
+    {
+        Id = Guid.NewGuid(), CompanyId = Company, TransferId = transferId, Decision = decision, RecordedBy = "SENTETIK maker",
+        DecidedBy = "SENTETIK checker", DecidedAtUtc = DateTimeOffset.UtcNow, ReversalOccurredOn = reversedOn,
+        Reason = decision == CashTransferDecisions.Rejected ? "SENTETIK ret" : null, CorrelationId = "SENTETIK",
     };
     private static CashTransferRow Transfer(bool outgoing, string amount) => new()
     {

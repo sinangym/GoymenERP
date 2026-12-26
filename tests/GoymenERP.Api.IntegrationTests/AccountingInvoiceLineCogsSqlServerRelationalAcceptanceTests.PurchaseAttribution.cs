@@ -16,6 +16,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Purchase_cost_attribution_Down_passes_without_evidence_and_refuses_before_pending_or_posted_source_proof_is_lost()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var guard = Assert.IsType<SqlOperation>(new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddPostedPurchaseCostAttribution().DownOperations[0]).Sql;
         await run.Execute(guard);
@@ -36,6 +38,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task First_purchase_candidates_are_pending_until_a_different_actor_posts_one_total_and_replay_keeps_the_same_physical_shares()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new ActualPurchaseCostReader(AccountingPurchaseInvoiceCostSourceTests.FirstSource(.01m, Company));
         await using var scope = run.Open(); var store = Costs(scope, reader, lineage: new PurchaseFirstCostLineageReaderV1(scope.CompanyContext));
@@ -60,6 +64,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_first_purchase_rounded_to_zero_has_an_approved_source_witness_without_a_zero_journal_and_rolls_back_at_the_final_fence()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new ActualPurchaseCostReader(AccountingPurchaseInvoiceCostSourceTests.FirstSource(.004m, Company));
         await using var scope = run.Open(); var store = Costs(scope, reader, lineage: new PurchaseFirstCostLineageReaderV1(scope.CompanyContext));
@@ -86,6 +92,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Purchase_source_proofs_are_append_only_and_a_foreign_company_cannot_read_a_saved_share()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new ActualPurchaseCostReader(AccountingPurchaseInvoiceCostSourceTests.FirstSource(.01m, Company));
         await using var scope = run.Open(); var store = Costs(scope, reader, lineage: new PurchaseFirstCostLineageReaderV1(scope.CompanyContext));

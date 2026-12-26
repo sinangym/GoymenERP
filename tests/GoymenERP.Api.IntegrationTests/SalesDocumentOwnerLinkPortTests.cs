@@ -171,6 +171,9 @@ public sealed class SalesDocumentOwnerLinkPortTests
         public Task<SalesOrderDraftDeliveryProgressResponse> GetDraftDeliveryProgressAsync(Guid draftId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
+        public Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
         public Task<SalesOrderDraftLoadingProgressResponse> GetDraftLoadingProgressAsync(Guid draftId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -199,6 +202,10 @@ public sealed class SalesDocumentOwnerLinkPortTests
         public Task<SalesOrderDraftResponse> CloseDraftAsync(Guid draftId, SalesDraftCloseRequest request,
             SalesCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<SalesOrderDraftUserClosureResponse> GetDraftUserClosureAsync(Guid draftId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SalesOrderDraftResponse> ConvertDraftToCashAsync(Guid draftId, SalesDraftCashConversionRequest request,
+            SalesCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<SalesOrderDraftCashConversionResponse> GetDraftCashConversionAsync(Guid draftId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<SalesOrderDraftResponse> ApproveOverDeliveryAsync(Guid draftId, SalesDraftOverDeliveryApprovalRequest request,
             SalesCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();

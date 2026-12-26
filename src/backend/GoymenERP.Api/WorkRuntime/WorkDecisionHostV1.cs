@@ -111,6 +111,8 @@ public sealed record WorkDecisionPreviewV1(Guid CompanyId, string Kind, Guid Ite
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkManufacturingCostDifferencePreviewV1? ManufacturingCostDifference = null)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkInvoiceLineCogsPreviewV1? InvoiceLineCogs { get; init; }
+    /// <summary>WRK-03 slice 3: the two General Manager kinds' waiting cycle (amount, source, first approver, CanDecide).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkGeneralManagerJournalDecisionPreviewV1? GeneralManagerJournal { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkInventoryCostPreviewV1? InventoryCost { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkInventoryCostCancellationPreviewV1? InventoryCostCancellation { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public WorkSourceVoucherPreviewV1? SourceVoucher { get; init; }
@@ -130,10 +132,15 @@ public sealed record WorkDecisionPreviewV1(Guid CompanyId, string Kind, Guid Ite
 public sealed record WorkDecisionResultV1(Guid CompanyId, string Kind, Guid ItemId, string State, bool Replayed, string OriginalCorrelationId);
 public sealed class WorkDecisionException(int status, string? code = null, bool replayed = false, string? original = null) : Exception(code)
 {
+    /// <summary>SAT-D553: the decider worked on the record (a 422) — Work's own neutral code, so the screen can say why.</summary>
+    public const string SameActor = "work_decision_same_actor";
+
     public int Status { get; } = status;
     public string? Code { get; } = code;
     public bool Replayed { get; } = replayed;
     public string? OriginalCorrelationId { get; } = original;
+    /// <summary>Inventory's own answer to a stock-count shortage it could not value; Work never fills it.</summary>
+    public InventoryStockCountUnpricedLabelsV1? UnpricedLabels { get; init; }
 }
 
 /// <summary>Request-local additional fence, never a grant. Re-entrant Identity reads still use the real authority.
@@ -209,7 +216,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
     IErpAuthorityRevalidationService authority, IEnumerable<IWorkInboxSourceV1> sources,
     IWorkDelegationReaderV1 delegations, WorkDecisionExecutionFenceV1 executionFence,
     IFinanceCashAccountMaster cash, IInventoryOpeningCostCommandV1 openingCost,
-    ISalesDraftService? salesOrders = null, ISalesInvoiceService? salesInvoices = null, IPurchasingService? purchasing = null, ISalesSubcontractInvoiceLifecycleServiceV1? subcontractInvoices = null, IFinanceCreditAccountService? credits = null, IPurchaseServiceOrderServiceV1? purchasingServiceOrders = null, IPurchaseIncomingInvoiceWorkflowV1? purchaseInvoiceWorkflow = null, IPurchaseGoodsReceiptBatchServiceV1? goodsReceiptBatches = null, ManufacturingCommandService? manufacturingPlans = null, IInventoryTransferReceiptCommandV1? inventoryTransferReceipts = null, ICounterpartyTaxIdentityService? counterpartyTaxIdentity = null, ICounterpartyLegalNameService? counterpartyLegalName = null, ILogisticsPlanExcessServiceV1? logisticsPlanExcess = null, ILogisticsWeighingDifferenceServiceV1? logisticsWeighingDifferences = null, IPurchaseSupplierReturnServiceV1? supplierReturns = null, IInventoryStockCountCommandV1? stockCounts = null, IFinanceBankAccountMaster? bankAccounts = null, IInventoryStockScrapCommandV1? stockScraps = null, ILogisticsInstructionService? logisticsInstructions = null, ILogisticsCustomerReturnServiceV1? logisticsCustomerReturns = null, IManualBankPaymentService? manualBankPayments = null, GoymenERP.Modules.Organization.Application.Contracts.IOrganizationService? bankAccountCompanies = null, IProductPackageStandardServiceV3? productPackageStandards = null, IProductPriceListServiceV1? productPriceLists = null, IFinancePartyCreditLimitMaster? partyCreditLimits = null, IFinanceOfficialInvoiceImportApprovalServiceV1? officialInvoiceImports = null, IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1? officialInvoiceImportReads = null, IFinanceOfficialSalesInvoiceServiceV1? officialSalesInvoices = null, IPaymentReversalProposalService? manualBankPaymentReversals = null, IReversalProposalService? manualReceiptReversals = null, IExpensePaymentService? expensePayments = null, IFinanceCreditLimitServiceV1? bankCreditLimits = null, IFinanceOpeningBalanceService? openingBalances = null, IFinanceCreditMovementServiceV1? creditMovements = null, ICashExchangeBookValueServiceV1? cashExchangeBookValues = null, NormalJournalDraftServiceV1? normalJournalDrafts = null, AccountingApiService? accountingPeriods = null, AccountingJournalReversalServiceV1? accountingJournalReversals = null, ApprovedAccountingSourceCatalogServiceV1? approvedSourceCatalogs = null, AccountingPostingAccountMappingServiceV1? postingAccountMappings = null, ManufacturingCostDifferenceServiceV1? manufacturingCostDifferences = null, InvoiceLineCogsCorrectionServiceV1? invoiceLineCogs = null, AccountingInventoryCostServiceV1? inventoryCosts = null, AccountingSourceVoucherServiceV1? sourceVouchers = null, IOrganizationCompanyTaxIdService? organizationCompanyTaxIds = null, ISalesRequestService? salesRequests = null, IIdentityAccessGrantDecisionV1? identityAccessDecisions = null, ISalesQuoteConversionDecisionReadV1? salesQuoteConversions = null, ISalesOverDeliveryRequestDecisionReadV1? salesOverDeliveryRequests = null, ISalesRiskExceptionService? salesRiskExceptions = null, ISalesContractService? salesContracts = null, ISalesCustomerReturnService? salesCustomerReturns = null, IWorkDecisionDelegationLeaseFactoryV1? delegationLeases = null, ICashReceiptApprovalService? cashReceipts = null, IExpensePaymentRecordApprovalService? recordedExpensePayments = null)
+    ISalesDraftService? salesOrders = null, ISalesInvoiceService? salesInvoices = null, IPurchasingService? purchasing = null, ISalesSubcontractInvoiceLifecycleServiceV1? subcontractInvoices = null, IFinanceCreditAccountService? credits = null, IPurchaseServiceOrderServiceV1? purchasingServiceOrders = null, IPurchaseIncomingInvoiceWorkflowV1? purchaseInvoiceWorkflow = null, IPurchaseGoodsReceiptBatchServiceV1? goodsReceiptBatches = null, ManufacturingCommandService? manufacturingPlans = null, IInventoryTransferReceiptCommandV1? inventoryTransferReceipts = null, ICounterpartyTaxIdentityService? counterpartyTaxIdentity = null, ICounterpartyLegalNameService? counterpartyLegalName = null, ILogisticsPlanExcessServiceV1? logisticsPlanExcess = null, ILogisticsWeighingDifferenceServiceV1? logisticsWeighingDifferences = null, IPurchaseSupplierReturnServiceV1? supplierReturns = null, IInventoryStockCountCommandV1? stockCounts = null, IFinanceBankAccountMaster? bankAccounts = null, IInventoryStockScrapCommandV1? stockScraps = null, ILogisticsInstructionService? logisticsInstructions = null, ILogisticsCustomerReturnServiceV1? logisticsCustomerReturns = null, IManualBankPaymentService? manualBankPayments = null, GoymenERP.Modules.Organization.Application.Contracts.IOrganizationService? bankAccountCompanies = null, IProductPackageStandardServiceV3? productPackageStandards = null, IProductPriceListServiceV1? productPriceLists = null, IFinancePartyCreditLimitMaster? partyCreditLimits = null, IFinanceOfficialInvoiceImportApprovalServiceV1? officialInvoiceImports = null, IFinanceOfficialInvoiceImportPendingApprovalReadServiceV1? officialInvoiceImportReads = null, IFinanceOfficialSalesInvoiceServiceV1? officialSalesInvoices = null, IPaymentReversalProposalService? manualBankPaymentReversals = null, IReversalProposalService? manualReceiptReversals = null, IExpensePaymentService? expensePayments = null, IFinanceCreditLimitServiceV1? bankCreditLimits = null, IFinanceOpeningBalanceService? openingBalances = null, IFinanceCreditMovementServiceV1? creditMovements = null, ICashExchangeBookValueServiceV1? cashExchangeBookValues = null, NormalJournalDraftServiceV1? normalJournalDrafts = null, AccountingApiService? accountingPeriods = null, AccountingJournalReversalServiceV1? accountingJournalReversals = null, ApprovedAccountingSourceCatalogServiceV1? approvedSourceCatalogs = null, AccountingPostingAccountMappingServiceV1? postingAccountMappings = null, ManufacturingCostDifferenceServiceV1? manufacturingCostDifferences = null, InvoiceLineCogsCorrectionServiceV1? invoiceLineCogs = null, AccountingInventoryCostServiceV1? inventoryCosts = null, AccountingSourceVoucherServiceV1? sourceVouchers = null, IOrganizationCompanyTaxIdService? organizationCompanyTaxIds = null, ISalesRequestService? salesRequests = null, IIdentityAccessGrantDecisionV1? identityAccessDecisions = null, ISalesQuoteConversionDecisionReadV1? salesQuoteConversions = null, ISalesOverDeliveryRequestDecisionReadV1? salesOverDeliveryRequests = null, ISalesRiskExceptionService? salesRiskExceptions = null, ISalesContractService? salesContracts = null, ISalesCustomerReturnService? salesCustomerReturns = null, IWorkDecisionDelegationLeaseFactoryV1? delegationLeases = null, ICashReceiptApprovalService? cashReceipts = null, IExpensePaymentRecordApprovalService? recordedExpensePayments = null, ICashTransferApprovalService? cashTransfers = null, IFinanceExpenseClaimServiceV1? expenseClaims = null, AccountingFinanceRejectionServiceV1? generalManagerJournals = null)
 {
     public const string OrganizationCompanyTaxId = OrganizationCompanyTaxIdDecisionBindingV1.KindName;
     public const string SalesRequest = "sales.request.v1";
@@ -272,8 +279,8 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
     public const string PurchaseInvoiceVariance = "purchasing.incoming-invoice-variance.v1";
     public const string PurchaseServiceOrder = "purchasing.service-order.v1";
     public const string PurchaseOrder = "purchasing.order.v1";
-    public static readonly IReadOnlySet<string> Kinds = new HashSet<string>([SalesCustomerReturn, SalesContractDiscount, SalesRemainderChange, SalesRiskException, SalesDiscount, SalesOverDeliveryRequest, SalesPriceFloor, IdentityAccessGrant, SalesQuoteConversion, SalesRequest, OrganizationCompanyTaxId, SourceVoucher, InventoryCostCancellation, InvoicedShipmentCost, PurchaseCostDifference, InvoiceLineCogs, ManufacturingCostDifference, PostingAccountMapping, ApprovedSourceCatalog, JournalReversal, AccountingPeriodOpening, AccountingPeriodReopening, NormalJournalDraft, CreditMovement, CashExchangeBookValue, BankCreditLimit, OpeningBalance, OpeningBalanceReversal, ExpensePayment, ManualBankPaymentReversal, ManualReceiptReversal, CashReceipt, RecordedExpensePayment, OfficialSalesInvoice, OfficialInvoiceImport, PartyCreditLimit, ProductPriceList, ProductPackageStandard, BankAccountIbanChange, ManualBankPayment, LogisticsCustomerReturn, LogisticsDispatchNote, InventoryStockScrap, InventoryStockCount, BankAccount, SupplierReturnCostException, LogisticsWeighingDifference, InventoryTransferOverage, LogisticsPlanExcess, CounterpartyTaxIdentity, CounterpartyLegalName, InventoryTransferLoss, OpeningCost, "finance.cash-account.v1",
-        "finance.cash-account-passivation.v1", "finance.cash-account-reactivation.v1", SalesOrder, SalesInvoice, SalesSubcontractInvoice, PurchaseRequest, PurchaseOrder, PurchaseServiceOrder, PurchaseInvoiceVariance, PurchaseGoodsReceiptBatch, ManufacturingPlan, CreditAccount], StringComparer.Ordinal);
+    public static readonly IReadOnlySet<string> Kinds = new HashSet<string>([SalesCustomerReturn, SalesContractDiscount, SalesRemainderChange, SalesRiskException, SalesDiscount, SalesOverDeliveryRequest, SalesPriceFloor, IdentityAccessGrant, SalesQuoteConversion, SalesRequest, OrganizationCompanyTaxId, SourceVoucher, InventoryCostCancellation, InvoicedShipmentCost, PurchaseCostDifference, InvoiceLineCogs, ManufacturingCostDifference, PostingAccountMapping, ApprovedSourceCatalog, JournalReversal, JournalReversalGeneralManager, AccountingPeriodOpening, AccountingPeriodReopening, NormalJournalDraft, NormalJournalDraftGeneralManager, CreditMovement, CashExchangeBookValue, BankCreditLimit, OpeningBalance, OpeningBalanceReversal, ExpensePayment, ManualBankPaymentReversal, ManualReceiptReversal, CashReceipt, ExpenseClaim, RecordedExpensePayment, CashTransfer, OfficialSalesInvoice, OfficialInvoiceImport, PartyCreditLimit, ProductPriceList, ProductPackageStandard, BankAccountIbanChange, ManualBankPayment, LogisticsCustomerReturn, LogisticsDispatchNote, InventoryStockScrap, InventoryStockCount, BankAccount, SupplierReturnCostException, LogisticsWeighingDifference, InventoryTransferOverage, LogisticsPlanExcess, CounterpartyTaxIdentity, CounterpartyLegalName, InventoryTransferLoss, OpeningCost, "finance.cash-account.v1",
+        "finance.cash-account-passivation.v1", "finance.cash-account-reactivation.v1", SalesOrder, SalesInvoice, SalesSubcontractInvoice, PurchaseRequest, PurchaseOrder, PurchaseServiceOrder, PurchaseInvoiceVariance, PurchaseGoodsReceiptBatch, ManufacturingPlan, CreditAccount, .. PurchaseOrderLineKinds], StringComparer.Ordinal);
 
     private async Task RequireDecisionAuthorityAsync(string kind,string permission,Guid companyId,string actor,CancellationToken token)
     {
@@ -353,7 +360,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 : await source.ReadDecisionAsync(context, id, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
-        catch (UnauthorizedAccessException) when (kind is SalesCustomerReturn or SalesContractDiscount or SalesRemainderChange or SalesRiskException or SalesDiscount or SalesOverDeliveryRequest or SalesPriceFloor or IdentityAccessGrant or SalesQuoteConversion or SalesRequest or OrganizationCompanyTaxId or SourceVoucher or InventoryCostCancellation or InvoicedShipmentCost or PurchaseCostDifference or InvoiceLineCogs or ManufacturingCostDifference or PostingAccountMapping or ApprovedSourceCatalog or JournalReversal or AccountingPeriodOpening or AccountingPeriodReopening or NormalJournalDraft or CreditMovement or CashExchangeBookValue or BankCreditLimit or OpeningBalance or OpeningBalanceReversal or OfficialInvoiceImport or OfficialSalesInvoice or ManualBankPaymentReversal or ManualReceiptReversal or ExpensePayment) { await Fence(); throw new WorkDecisionException(403); }
+        catch (UnauthorizedAccessException) when (kind is SalesCustomerReturn or SalesContractDiscount or SalesRemainderChange or SalesRiskException or SalesDiscount or SalesOverDeliveryRequest or SalesPriceFloor or IdentityAccessGrant or SalesQuoteConversion or SalesRequest or OrganizationCompanyTaxId or SourceVoucher or InventoryCostCancellation or InvoicedShipmentCost or PurchaseCostDifference or InvoiceLineCogs or ManufacturingCostDifference or PostingAccountMapping or ApprovedSourceCatalog or JournalReversal or JournalReversalGeneralManager or AccountingPeriodOpening or AccountingPeriodReopening or NormalJournalDraft or NormalJournalDraftGeneralManager or CreditMovement or CashExchangeBookValue or BankCreditLimit or OpeningBalance or OpeningBalanceReversal or OfficialInvoiceImport or OfficialSalesInvoice or ManualBankPaymentReversal or ManualReceiptReversal or ExpensePayment) { await Fence(); throw new WorkDecisionException(403); }
         catch { await Fence(); throw new WorkDecisionException(503); }
         await Fence();
         if (snapshot is null) throw new WorkDecisionException(404);
@@ -379,6 +386,8 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || kind == AccountingPeriodOpening && (source.Module != "accounting" || source.ApproverPermission != AccountingPermissionManifestV1.PeriodsApprove)
             || kind == AccountingPeriodReopening && (source.Module != "accounting" || source.ApproverPermission != AccountingPermissionManifestV1.PeriodsReopen)
             || kind == NormalJournalDraft && (source.Module != "accounting" || source.ApproverPermission != NormalJournalPermissionNamesV1.DraftApprove)
+            || IsGeneralManagerJournalKind(kind) && (source.Module != AccountingGeneralManagerDecisionBindingV1.ModuleName
+                || source.ApproverPermission != AccountingJournalReversalPermissionNamesV1.GeneralManagerApprove)
             || kind == CreditMovement && (source.Module != "finance" || source.ApproverPermission != ErpPermissions.FinanceCreditsApprove)
             || kind == CashExchangeBookValue && (source.Module != "finance" || source.ApproverPermission != CashExchangeBookValuePermissionsV1.Approve)
             || kind == BankCreditLimit && (source.Module != "finance" || source.ApproverPermission != ErpPermissions.FinanceCreditsApprove)
@@ -387,7 +396,9 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || kind == ManualBankPaymentReversal && (source.Module != "finance" || source.ApproverPermission != FinancePermissionNames.PaymentReverseApprove)
             || kind == ManualReceiptReversal && (source.Module != "finance" || source.ApproverPermission != FinancePermissionNames.ReverseApprove)
             || kind == CashReceipt && (source.Module != "finance" || source.ApproverPermission != FinancePermissionNames.ReceiptApprove)
+            || kind == ExpenseClaim && (source.Module != "finance" || source.ApproverPermission != FinanceExpenseClaimPermissionsV1.Approve)
             || kind == RecordedExpensePayment && (source.Module != "finance" || source.ApproverPermission != FinancePermissionNames.ExpensePaymentApprove)
+            || kind == CashTransfer && (source.Module != "finance" || source.ApproverPermission != FinancePermissionNames.CashTransferApprove)
             || kind == OfficialSalesInvoice && (source.Module != "finance" || source.ApproverPermission != FinanceOfficialSalesInvoicePermissionNamesV1.Approve)
             || kind == OfficialInvoiceImport && (source.Module != "finance" || source.ApproverPermission != FinanceOfficialInvoiceImportPermissionNamesV1.Approve)
             || kind == PartyCreditLimit && (source.Module != "finance" || source.ApproverPermission != ErpPermissions.FinanceCreditLimitsApprove)
@@ -448,7 +459,9 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || !ValidBankIbanProof(kind, snapshot)
             || kind == ManualBankPayment && !ValidManualBankPaymentSnapshot(snapshot)
             || !ValidCashReceiptSnapshot(kind, snapshot)
+            || !ValidExpenseClaimSnapshot(kind, snapshot)
             || !ValidRecordedExpensePaymentSnapshot(kind, snapshot)
+            || !ValidCashTransferSnapshot(kind, snapshot)
             || !ValidPartyCreditLimitProof(kind, snapshot)
             || !ValidOfficialImportProof(kind, snapshot)
             || !ValidOfficialSalesProof(kind, snapshot)
@@ -467,6 +480,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || !ValidJournalReversalProof(kind, snapshot)
             || !ValidAccountingPeriodProof(kind, snapshot)
             || !ValidNormalJournalDraftProof(kind, snapshot)
+            || !ValidGeneralManagerJournalProof(kind, snapshot)
             || !ValidCreditMovementProof(kind, snapshot)
             || !ValidCashExchangeBookValueProof(kind, snapshot)
             || !ValidProductPriceListProof(kind, snapshot)
@@ -488,7 +502,9 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 || options.ParentRollIds is not { Count: > 0 } || options.ParentRollIds.Contains(Guid.Empty)
                 || options.ParentRollIds.Distinct().Count() != options.ParentRollIds.Count))
             throw new WorkDecisionException(503);
-        if (snapshot.Item.Excludes(actor)
+        // WRK-03 slice 3: the General Manager sources refuse an uncoded exclusion themselves; a coded one reads CanDecide false
+        // and the owner's command refuses it (422).
+        if (snapshot.Item.Excludes(actor) && !IsGeneralManagerJournalKind(kind)
             && !(kind == InventoryTransferLoss && MayReachHistoricalLossReceipt(snapshot, selectedLossRequestNumber, actor))
             && !(kind == InventoryTransferOverage && MayReachHistoricalOverageReceipt(snapshot, selectedOverageRequestNumber, actor)))
             throw new WorkDecisionException(403);
@@ -530,6 +546,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         var accountingPeriodOpeningPreview = kind == AccountingPeriodOpening ? await AccountingPeriodOpeningHumanPreviewAsync(snapshot, actor!, token) : null;
         var accountingPeriodReopeningPreview = kind == AccountingPeriodReopening ? await AccountingPeriodReopeningHumanPreviewAsync(snapshot, actor!, token) : null;
         var normalJournalDraftPreview = kind == NormalJournalDraft ? await NormalJournalDraftHumanPreviewAsync(snapshot, actor!, token) : null;
+        var generalManagerJournalPreview = IsGeneralManagerJournalKind(kind) ? await GeneralManagerJournalHumanPreviewAsync(kind, snapshot, actor!, token) : null;
         var creditMovementPreview = kind == CreditMovement ? await CreditMovementHumanPreviewAsync(snapshot, actor!, token) : null;
         var cashExchangeBookValuePreview = kind == CashExchangeBookValue ? await CashExchangeBookValueHumanPreviewAsync(snapshot, actor!, token) : null;
         var bankCreditLimitPreview = kind == BankCreditLimit ? await BankCreditLimitHumanPreviewAsync(snapshot, actor!, token) : null;
@@ -557,7 +574,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             snapshot = snapshot with { Item = snapshot.Item with { Rules = rules } };
         }
         return new(snapshot.CompanyId, kind, id, snapshot.Item.DocumentLabel, snapshot.SourceVersion, snapshot.Pending,
-            kind is ProductPackageStandard or InventoryStockScrap or InventoryStockCount or OpeningCost or PurchaseServiceOrder or PurchaseInvoiceVariance or InventoryTransferLoss or InventoryTransferOverage, snapshot.Item.References, rules, kind == SalesCustomerReturn ? customerReturnPreview!.RejectionSupported : kind == SalesContractDiscount ? contractDiscountPreview!.RejectionSupported : kind == SalesRemainderChange ? remainderPreview!.RejectionSupported : kind == SalesRiskException ? riskExceptionPreview!.RejectionSupported : kind == SalesOverDeliveryRequest ? overDeliveryPreview!.RejectionSupported && snapshot.SalesOverDeliveryRequestProof!.RequestVersion < long.MaxValue : kind == IdentityAccessGrant ? snapshot.Pending : kind == SalesQuoteConversion ? salesQuoteConversionPreview!.RejectionSupported && SalesQuoteConversionDecisionBindingV1.TryVersion(snapshot.SalesQuoteConversionProof!.RequestVersion, out var quoteRejectVersion) && quoteRejectVersion < long.MaxValue : kind == SalesRequest ? salesRequestPreview!.RejectionSupported : kind is not (SalesDiscount or SalesPriceFloor or SourceVoucher or InventoryCostCancellation or InvoicedShipmentCost or PurchaseCostDifference or InvoiceLineCogs or ManufacturingCostDifference or PostingAccountMapping or ApprovedSourceCatalog or JournalReversal or AccountingPeriodOpening or AccountingPeriodReopening or NormalJournalDraft or ExpensePayment or OfficialInvoiceImport or PurchaseServiceOrder or PurchaseInvoiceVariance or LogisticsPlanExcess or LogisticsWeighingDifference or LogisticsDispatchNote or BankAccount or BankAccountIbanChange or ManualBankPayment or ProductPriceList)
+            kind is ProductPackageStandard or InventoryStockScrap or InventoryStockCount or OpeningCost or PurchaseServiceOrder or PurchaseInvoiceVariance or InventoryTransferLoss or InventoryTransferOverage, snapshot.Item.References, rules, kind == SalesCustomerReturn ? customerReturnPreview!.RejectionSupported : kind == SalesContractDiscount ? contractDiscountPreview!.RejectionSupported : kind == SalesRemainderChange ? remainderPreview!.RejectionSupported : kind == SalesRiskException ? riskExceptionPreview!.RejectionSupported : kind == SalesOverDeliveryRequest ? overDeliveryPreview!.RejectionSupported && snapshot.SalesOverDeliveryRequestProof!.RequestVersion < long.MaxValue : kind == IdentityAccessGrant ? snapshot.Pending : kind == SalesQuoteConversion ? salesQuoteConversionPreview!.RejectionSupported && SalesQuoteConversionDecisionBindingV1.TryVersion(snapshot.SalesQuoteConversionProof!.RequestVersion, out var quoteRejectVersion) && quoteRejectVersion < long.MaxValue : kind == SalesRequest ? salesRequestPreview!.RejectionSupported : kind == JournalReversal ? snapshot.Pending : IsGeneralManagerJournalKind(kind) ? snapshot.Pending : kind is not (SalesDiscount or SalesPriceFloor or SourceVoucher or InventoryCostCancellation or InvoicedShipmentCost or PurchaseCostDifference or InvoiceLineCogs or ManufacturingCostDifference or PostingAccountMapping or ApprovedSourceCatalog or AccountingPeriodOpening or AccountingPeriodReopening or NormalJournalDraft or ExpensePayment or OfficialInvoiceImport or PurchaseServiceOrder or PurchaseInvoiceVariance or LogisticsPlanExcess or LogisticsWeighingDifference or LogisticsDispatchNote or BankAccount or BankAccountIbanChange or ManualBankPayment or ProductPriceList)
                 && !(kind == ManufacturingPlan && rules.Any(rule => rule.RuleCode == "manufacturing.plan-reapproval-after-order-cancel")),
             snapshot.ManufacturingPlanReapproval, snapshot.InventoryTransferLoss,
             snapshot.CounterpartyTaxIdentityChange, snapshot.CounterpartyLegalNameChange, logisticsPreview,
@@ -580,9 +597,10 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
                 : kind == LogisticsCustomerReturn ? snapshot.LogisticsCustomerReturnProof!.Return.QuantityUnit == "Kilogram" || snapshot.LogisticsCustomerReturnProof.Return.Weighing is not null
                 : kind == CashExchangeBookValue ? cashExchangeBookValuePreview!.Proposal.TargetFunctionalValueTl is not null
                 : kind == AccountingPeriodReopening ? !accountingPeriodReopeningPreview!.LaterPeriodClosed
+                : IsGeneralManagerJournalKind(kind) ? snapshot.Pending
                 : kind == OrganizationCompanyTaxId ? companyTaxIdPreview!.IsCurrent && companyTaxIdPreview.CompanyVersion != long.MaxValue.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
             ibanPreview, kind == ProductPackageStandard ? snapshot.ProductPackageStandardProof!.Table : null, priceListPreview,
-            kind == PartyCreditLimit ? snapshot.PartyCreditLimitProof!.Proposal : null, importPreview, officialSalesPreview, paymentReversalPreview, receiptReversalPreview, expensePreview, bankCreditLimitPreview, openingPreview, creditMovementPreview, cashExchangeBookValuePreview, normalJournalDraftPreview, accountingPeriodOpeningPreview, accountingPeriodReopeningPreview, journalReversalPreview, approvedSourceCatalogPreview, postingAccountMappingPreview, manufacturingCostDifferencePreview) { InvoiceLineCogs = invoiceLineCogsPreview, InventoryCost = inventoryCostPreview, InventoryCostCancellation = inventoryCostCancellationPreview, SourceVoucher = sourceVoucherPreview, OrganizationCompanyTaxId = companyTaxIdPreview, SalesRequest = salesRequestPreview, SalesQuoteConversion = salesQuoteConversionPreview, IdentityAccessGrant = identityPreview, SalesPriceFloor = floorPreview, SalesDiscount = discountPreview, SalesOverDeliveryRequest = overDeliveryPreview, SalesRiskException = riskExceptionPreview, SalesRemainderChange = remainderPreview, SalesContractDiscount = contractDiscountPreview, SalesCustomerReturn = customerReturnPreview, InventoryBaseUnitStockScrap = kind == InventoryStockScrap ? snapshot.InventoryBaseUnitStockScrapProof?.Scrap : null };
+            kind == PartyCreditLimit ? snapshot.PartyCreditLimitProof!.Proposal : null, importPreview, officialSalesPreview, paymentReversalPreview, receiptReversalPreview, expensePreview, bankCreditLimitPreview, openingPreview, creditMovementPreview, cashExchangeBookValuePreview, normalJournalDraftPreview, accountingPeriodOpeningPreview, accountingPeriodReopeningPreview, journalReversalPreview, approvedSourceCatalogPreview, postingAccountMappingPreview, manufacturingCostDifferencePreview) { GeneralManagerJournal = generalManagerJournalPreview, InvoiceLineCogs = invoiceLineCogsPreview, InventoryCost = inventoryCostPreview, InventoryCostCancellation = inventoryCostCancellationPreview, SourceVoucher = sourceVoucherPreview, OrganizationCompanyTaxId = companyTaxIdPreview, SalesRequest = salesRequestPreview, SalesQuoteConversion = salesQuoteConversionPreview, IdentityAccessGrant = identityPreview, SalesPriceFloor = floorPreview, SalesDiscount = discountPreview, SalesOverDeliveryRequest = overDeliveryPreview, SalesRiskException = riskExceptionPreview, SalesRemainderChange = remainderPreview, SalesContractDiscount = contractDiscountPreview, SalesCustomerReturn = customerReturnPreview, InventoryBaseUnitStockScrap = kind == InventoryStockScrap ? snapshot.InventoryBaseUnitStockScrapProof?.Scrap : null };
     }
 
     public async Task<WorkDecisionResultV1> DecideAsync(string kind, Guid id, WorkDecisionRequestV1 request, string key, CancellationToken token)
@@ -610,6 +628,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || kind == JournalReversal && !ValidJournalReversalRequest(request)
             || !ValidAccountingPeriodRequest(kind, request)
             || kind == NormalJournalDraft && !ValidNormalJournalDraftRequest(request)
+            || IsGeneralManagerJournalKind(kind) && !ValidGeneralManagerJournalRequest(kind, request)
             || request.NormalJournalDraft is not null && kind != NormalJournalDraft
             || kind == CreditMovement && !ValidCreditMovementRequest(request)
             || kind == CashExchangeBookValue && !ValidCashExchangeBookValueRequest(request)
@@ -622,7 +641,11 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             throw new WorkDecisionException(400, "work_decision_invalid");
         if (kind == CashReceipt && !ValidCashReceiptRequest(request))
             throw new WorkDecisionException(400, "work_decision_invalid");
+        if (kind == ExpenseClaim && !ValidExpenseClaimRequest(request))
+            throw new WorkDecisionException(400, "work_decision_invalid");
         if (kind == RecordedExpensePayment && !ValidRecordedExpensePaymentRequest(request))
+            throw new WorkDecisionException(400, "work_decision_invalid");
+        if (kind == CashTransfer && !ValidCashTransferRequest(request))
             throw new WorkDecisionException(400, "work_decision_invalid");
         if (kind == OfficialSalesInvoice && !ValidOfficialSalesRequest(request))
             throw new WorkDecisionException(400, "work_decision_invalid");
@@ -665,7 +688,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             || kind == PurchaseOrder && !request.Approve && string.IsNullOrWhiteSpace(request.Reason)
             || string.IsNullOrWhiteSpace(request.ExpectedVersion) || request.ExpectedVersion.Length > 128
             || (kind == OpeningCost && request.ExpectedVersion != snapshot.SourceVersion)
-            || ((kind is OpeningCost or InventoryTransferLoss || !request.Approve && kind is not (SalesCustomerReturn or SalesContractDiscount or SalesRemainderChange or SalesRiskException or SalesOverDeliveryRequest or SalesQuoteConversion or SalesRequest or OrganizationCompanyTaxId or CreditMovement or CashExchangeBookValue or BankCreditLimit or ManualBankPaymentReversal or ManualReceiptReversal or CashReceipt or RecordedExpensePayment or OfficialSalesInvoice or SalesOrder or SalesInvoice or SalesSubcontractInvoice or PurchaseRequest or PurchaseOrder or PurchaseGoodsReceiptBatch or ManufacturingPlan or ProductPackageStandard or LogisticsCustomerReturn or CounterpartyTaxIdentity or CounterpartyLegalName or InventoryTransferOverage or InventoryStockCount or InventoryStockScrap)) && (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 500))
+            || ((kind is OpeningCost or InventoryTransferLoss || !request.Approve && kind is not (SalesCustomerReturn or SalesContractDiscount or SalesRemainderChange or SalesRiskException or SalesOverDeliveryRequest or SalesQuoteConversion or SalesRequest or OrganizationCompanyTaxId or CreditMovement or CashExchangeBookValue or BankCreditLimit or ManualBankPaymentReversal or ManualReceiptReversal or CashReceipt or ExpenseClaim or RecordedExpensePayment or CashTransfer or OfficialSalesInvoice or SalesOrder or SalesInvoice or SalesSubcontractInvoice or PurchaseRequest or PurchaseOrder or PurchaseGoodsReceiptBatch or ManufacturingPlan or ProductPackageStandard or LogisticsCustomerReturn or CounterpartyTaxIdentity or CounterpartyLegalName or InventoryTransferOverage or InventoryStockCount or InventoryStockScrap)) && (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 500))
             || (kind is not (OrganizationCompanyTaxId or ProductPackageStandard or InventoryStockScrap or InventoryStockCount or OpeningCost or SupplierReturnCostException or PurchaseServiceOrder or PurchaseInvoiceVariance or PurchaseGoodsReceiptBatch or InventoryTransferLoss or InventoryTransferOverage or LogisticsCustomerReturn or CounterpartyTaxIdentity or CounterpartyLegalName) && request.Approve && request.Reason is not null)) throw new WorkDecisionException(400, "work_decision_invalid");
         if (kind is InventoryStockCount or InventoryStockScrap && (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 1000))
             throw new WorkDecisionException(400, "work_decision_invalid");
@@ -711,6 +734,7 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
         }
         if (!await Verify(token)) throw new WorkDecisionException(403);
         using var lease = executionFence.Enter(Verify, borrowed is null ? null : borrowed.RequireCurrent);
+        if (PurchaseOrderLineKinds.Contains(kind)) return await DecidePurchaseOrderLineAsync(kind, id, request, key, snapshot, token);
         if (kind == SalesCustomerReturn)
             return await DecideSalesCustomerReturnAsync(id, request, key, snapshot, actor!, token);
         if (kind == SalesContractDiscount)
@@ -753,6 +777,8 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             return await DecideAccountingPeriodAsync(kind, id, request, key, snapshot, actor!, token);
         if (kind == NormalJournalDraft)
             return await DecideNormalJournalDraftAsync(id, request, key, snapshot, actor!, token);
+        if (IsGeneralManagerJournalKind(kind))
+            return await DecideGeneralManagerJournalAsync(kind, id, request, key, snapshot, actor!, token);
         if (kind == CreditMovement)
             return await DecideCreditMovementAsync(id, request, key, snapshot, actor!, token);
         if (kind == CashExchangeBookValue)
@@ -769,8 +795,12 @@ public sealed partial class WorkDecisionHostV1(ICompanyContext company, ICurrent
             return await DecideManualReceiptReversalAsync(id, request, key, snapshot, actor!, token);
         if (kind == CashReceipt)
             return await DecideCashReceiptAsync(id, request, key, snapshot, actor!, token);
+        if (kind == ExpenseClaim)
+            return await DecideExpenseClaimAsync(id, request, key, snapshot, actor!, token);
         if (kind == RecordedExpensePayment)
             return await DecideRecordedExpensePaymentAsync(id, request, key, snapshot, actor!, token);
+        if (kind == CashTransfer)
+            return await DecideCashTransferAsync(id, request, key, snapshot, actor!, token);
         if (kind == OfficialSalesInvoice)
             return await DecideOfficialSalesAsync(id, request, key, snapshot, actor!, token);
         if (kind == OfficialInvoiceImport)

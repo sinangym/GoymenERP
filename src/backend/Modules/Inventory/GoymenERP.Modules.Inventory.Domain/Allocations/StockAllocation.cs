@@ -209,6 +209,34 @@ public sealed partial class StockAllocation
     /// run out together; an allocation without pieces ignores <paramref name="pieces"/> exactly as before (the label's
     /// own piece rule still decides the stock movement).
     /// </summary>
+    /// <summary>
+    /// SAT-D319: the scale's real weight is above what was reserved. The reservation first takes <paramref name="excess"/>
+    /// free kilograms of the same label and position (the caller proves they are free), then is consumed, in one version step.
+    /// Pieces never grow.
+    /// </summary>
+    public void ConsumeWithWeighingExcess(long expectedVersion, Guid labelId, Kilograms quantity, Kilograms excess, PieceCount? pieces = null)
+    {
+        if (excess.Value <= 0m || quantity.Value - Remaining.Value != excess.Value)
+        {
+            throw new StockAllocationException(StockAllocationFailure.Insufficient);
+        }
+
+        var allocated = Allocated;
+        var remaining = Remaining;
+        Allocated = Kilograms.Positive(Allocated.Value + excess.Value);
+        Remaining = Kilograms.Positive(Remaining.Value + excess.Value);
+        try
+        {
+            Consume(expectedVersion, labelId, quantity, pieces);
+        }
+        catch (StockAllocationException)
+        {
+            Allocated = allocated;
+            Remaining = remaining;
+            throw;
+        }
+    }
+
     public void Consume(long expectedVersion, Guid labelId, Kilograms quantity, PieceCount? pieces = null)
     {
         if (expectedVersion != Version)

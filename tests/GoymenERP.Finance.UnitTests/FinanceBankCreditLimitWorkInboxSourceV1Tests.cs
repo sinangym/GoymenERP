@@ -18,6 +18,17 @@ public sealed class FinanceBankCreditLimitWorkInboxSourceV1Tests : FinanceWorkIn
 
     private protected override string ExpectedPermission => ErpPermissions.FinanceCreditsApprove;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        var row = Limit(company, at, Maker, FinanceCreditAccountService.Rejected);
+        row.DecidedAtUtc = at.AddHours(2);
+        db.CreditLimits.Add(row);
+        return (row.Id, WorkInboxDecisionsV1.Rejected, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceBankCreditLimitWorkInboxSourceV1(db, fence);
 

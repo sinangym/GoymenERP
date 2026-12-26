@@ -93,7 +93,7 @@ describe('UI-70b route gates (published S-10 ids)', () => {
 describe('UI-70b S-10 list', () => {
   it('reads the company list once, keeps the server order and opens a row', async () => {
     const fetch = installPoolFetch((call) => {
-      if (call.url === LIST_URL) return json({ items: [returnSummary({ id: RETURN_2, customerDocumentNo: 'MIF-2' }), returnSummary()] })
+      if (call.url === LIST_URL) return json({ items: [returnSummary({ id: RETURN_2, customerDocumentNo: 'MIF-2' }), returnSummary()], nextCursor: null, parties: null })
       return unexpected(call)
     }, READ)
     renderPool('/satis/iadeler')
@@ -106,9 +106,25 @@ describe('UI-70b S-10 list', () => {
     expect(fetch.calls.map((call) => [call.url, call.companyId])).toEqual([[LIST_URL, COMPANY_A]])
   })
 
+  it('D list finding: pages on past the server bound with the server cursor, appending the older returns in order', async () => {
+    const fetch = installPoolFetch((call) => {
+      if (call.url === LIST_URL) return json({ items: [returnSummary({ id: RETURN_2, customerDocumentNo: 'MIF-2' })], nextCursor: 'iade-next-1', parties: null })
+      if (call.url === `${LIST_URL}?cursor=iade-next-1`) return json({ items: [returnSummary()], nextCursor: null, parties: null })
+      return unexpected(call)
+    }, READ)
+    renderPool('/satis/iadeler')
+    const table = await screen.findByRole('table', { name: T.list.caption })
+    expect(within(table).getAllByRole('row').slice(1)).toHaveLength(1)
+    fireEvent.click(await screen.findByRole('button', { name: /Daha fazla/ }))
+    await waitFor(() => expect(within(table).getAllByRole('row').slice(1)).toHaveLength(2))
+    expect(within(table).getAllByRole('row').slice(1).map((row) => row.getAttribute('data-customer-return-id'))).toEqual([RETURN_2, RETURN_ID])
+    expect(fetch.calls.map((call) => call.url)).toEqual([LIST_URL, `${LIST_URL}?cursor=iade-next-1`])
+    expect(screen.queryByRole('button', { name: /Daha fazla/ })).toBeNull()
+  })
+
   it('narrows to one invoice on the server with ?fatura and says the filtered list is empty', async () => {
     const fetch = installPoolFetch((call) => {
-      if (call.url === `${LIST_URL}?invoiceId=${INVOICE_ID}`) return json({ items: [] })
+      if (call.url === `${LIST_URL}?invoiceId=${INVOICE_ID}`) return json({ items: [], nextCursor: null, parties: null })
       return unexpected(call)
     }, READ)
     renderPool(`/satis/iadeler?fatura=${INVOICE_ID}`)
@@ -119,7 +135,7 @@ describe('UI-70b S-10 list', () => {
 
   it('KLN-D126: the company-wide list offers no new return; only the list of one invoice does, carrying that invoice', async () => {
     installPoolFetch((call) => {
-      if (call.url === LIST_URL || call.url === `${LIST_URL}?invoiceId=${INVOICE_ID}`) return json({ items: [returnSummary()] })
+      if (call.url === LIST_URL || call.url === `${LIST_URL}?invoiceId=${INVOICE_ID}`) return json({ items: [returnSummary()], nextCursor: null, parties: null })
       return unexpected(call)
     }, READ)
     renderPool('/satis/iadeler')
@@ -135,7 +151,7 @@ describe('UI-70b S-10 list', () => {
   })
 
   it('shows the empty list, and a malformed filter is not sent', async () => {
-    const fetch = installPoolFetch((call) => (call.url === LIST_URL ? json({ items: [] }) : unexpected(call)), READ)
+    const fetch = installPoolFetch((call) => (call.url === LIST_URL ? json({ items: [], nextCursor: null, parties: null }) : unexpected(call)), READ)
     renderPool('/satis/iadeler?fatura=not-an-id')
     expect(await screen.findByText(/Kayıt yok/)).toBeTruthy()
     expect(screen.queryByTestId('customer-returns-filter')).toBeNull()
@@ -152,8 +168,8 @@ describe('UI-70b S-10 list', () => {
   })
 
   it.each([
-    ['a row of another invoice under the filter', `${LIST_URL}?invoiceId=${INVOICE_ID}`, `?fatura=${INVOICE_ID}`, { items: [returnSummary({ originalInvoiceId: OTHER_INVOICE_ID })] }],
-    ['a stray member', LIST_URL, '', { items: [returnSummary({ isReplay: false })] }],
+    ['a row of another invoice under the filter', `${LIST_URL}?invoiceId=${INVOICE_ID}`, `?fatura=${INVOICE_ID}`, { items: [returnSummary({ originalInvoiceId: OTHER_INVOICE_ID })], nextCursor: null, parties: null }],
+    ['a stray member', LIST_URL, '', { items: [returnSummary({ isReplay: false })], nextCursor: null, parties: null }],
   ])('refuses %s as a malformed answer', async (_label, url, query, body) => {
     installPoolFetch((call) => (call.url === url ? json(body) : unexpected(call)), READ)
     renderPool(`/satis/iadeler${query}`)
@@ -167,7 +183,7 @@ function serveCreate(onCreate: (call: PoolCall, n: number) => Response, capabili
   let creates = 0
   return installPoolFetch((call) => {
     if (call.method === 'GET' && call.url === INVOICES_URL) {
-      return json({ items: [invoiceSummary(), invoiceSummary({ id: OTHER_INVOICE_ID, documentNo: 'SF-2026-0008', state: 'Approved' })], nextCursor: null })
+      return json({ items: [invoiceSummary(), invoiceSummary({ id: OTHER_INVOICE_ID, documentNo: 'SF-2026-0008', state: 'Approved' })], nextCursor: null, parties: null })
     }
     if (call.method === 'GET' && call.url === INVOICE_URL) return json(finalizedInvoiceWithLines())
     if (call.method === 'POST' && call.url === LIST_URL) return onCreate(call, creates++)
@@ -366,6 +382,16 @@ describe('UI-70b S-10 detail and commands', () => {
     expect(screen.getByTestId('customer-return-state').textContent).toBe('Onay bekliyor')
   })
 
+  it('says the warehouse quantity could not be read when an approval answers that 503', async () => {
+    const user = userEvent.setup()
+    serveDetail(['PendingApproval'], () => problem(503, { code: CUSTOMER_RETURN_PROBLEM_CODE.acceptedUnreadable }))
+    renderPool(`/satis/iadeler/${RETURN_ID}`)
+    expect(await screen.findByText(T.detail.approveHint)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: T.detail.approve }))
+    const notice = await screen.findByTestId('customer-return-notice')
+    expect(notice.textContent).toContain(customerReturnProblemText(CUSTOMER_RETURN_PROBLEM_CODE.acceptedUnreadable))
+  })
+
   it('keeps the key on the 503 of a missing Finance port, says why and offers only the same send', async () => {
     const user = userEvent.setup()
     const fetch = serveDetail(
@@ -475,6 +501,33 @@ describe('SAT-S2 finalization with the installment selection (FNS-D81)', () => {
     await user.click(within(error).getByRole('button', { name: T.detail.installments.retry }))
     expect(await screen.findByText(T.detail.installments.partialHint)).toBeTruthy()
     expect((screen.getByRole('button', { name: T.detail.finalize }) as HTMLButtonElement).disabled).toBe(false)
+    expect(fetch.posts()).toHaveLength(0)
+  })
+
+  it('KT-16 v2: offers a return whose installment read Finance refused, without a selection, and reads the refusal record again', async () => {
+    const user = userEvent.setup()
+    const refused = () => problem(422, { code: CUSTOMER_RETURN_PROBLEM_CODE.financeRefused })
+    const fetch = serveDetail(['Approved'], refused, COMMANDS, refused)
+    renderPool(`/satis/iadeler/${RETURN_ID}`)
+    expect((await screen.findByTestId('customer-return-installments-refused')).textContent).toBe(T.detail.installments.refused)
+    const closureReads = () => fetch.calls.filter((call) => call.url.endsWith('/finance-refusal-closure')).length
+    await waitFor(() => expect(closureReads()).toBe(1))
+    await user.click(screen.getByRole('button', { name: T.detail.finalize }))
+    await waitFor(() => expect(fetch.posts()).toHaveLength(1))
+    expect(fetch.posts()[0].body).toEqual({ expectedVersion: '3' })
+    await waitFor(() => expect(closureReads()).toBe(2))
+  })
+
+  it('KT-16 v2: reads the installments again beside a refusal, and the selection opens when Finance answers', async () => {
+    const user = userEvent.setup()
+    let reads = 0
+    const fetch = serveDetail(['Approved'], unexpected, COMMANDS, () =>
+      reads++ === 0 ? problem(422, { code: CUSTOMER_RETURN_PROBLEM_CODE.financeRefused }) : json(returnInstallments()))
+    renderPool(`/satis/iadeler/${RETURN_ID}`)
+    await screen.findByTestId('customer-return-installments-refused')
+    await user.click(screen.getByRole('button', { name: T.detail.installments.retry }))
+    expect(await screen.findByText(T.detail.installments.partialHint)).toBeTruthy()
+    expect(screen.queryByTestId('customer-return-installments-refused')).toBeNull()
     expect(fetch.posts()).toHaveLength(0)
   })
 

@@ -32,6 +32,7 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        await RequireVisibleDraftAsync(scope, bindings.ReadPermission, draftId, cancellationToken);
         IReadOnlyList<SalesOrderRiskWarningRecord>? warnings;
         try
         {

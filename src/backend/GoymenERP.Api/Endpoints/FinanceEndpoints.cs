@@ -129,6 +129,7 @@ public static partial class FinanceEndpoints
         MapCashAccountEndpoints(endpoints);
         MapTreasuryBalanceEndpoints(endpoints);
         MapCreditLimitEndpoints(endpoints);
+        MapWorkingTermsEndpoints(endpoints);
         MapCollateralEndpoints(endpoints);
         MapOpeningBalanceEndpoints(endpoints);
         MapCreditAccountEndpoints(endpoints);
@@ -141,6 +142,9 @@ public static partial class FinanceEndpoints
         endpoints.MapFinanceCreditLimitOpeningBatchEndpoints();
         endpoints.MapFinanceOpenItemOpeningBatchEndpoints();
         endpoints.MapFinanceInstrumentOpeningBatchEndpoints();
+        endpoints.MapFinanceOpeningLateTransferEndpoints();
+        endpoints.MapFinanceOpeningLateLedgerEndpoints();
+        endpoints.MapFinanceTreasuryOpeningBatchEndpoints();
         return endpoints;
     }
 
@@ -950,6 +954,29 @@ public static partial class FinanceEndpoints
             .AllowsCodeLessErpBadRequestBody()
             .ProducesErpServiceUnavailable();
 
+        // FNS-D276: the Finance review list of revoked endorsement settlements (open reviews of the company, newest first,
+        // bounded window; amounts only with the instrument amount grant).
+        endpoints.MapGet(CustomerInstrumentsPath + "/settlement-reviews", async (
+                HttpContext httpContext,
+                ICustomerInstrumentSettlementReviewService service,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                var result = await service.ListAuthorizedAsync(Context(companyContext, currentUser, correlation),
+                    cancellationToken);
+                return Read(result);
+            })
+            .WithName("GetFinanceCustomerInstrumentSettlementReviewsV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .Produces<CustomerInstrumentSettlementReviewPage>()
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpServiceUnavailable();
+
         // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsement as an F-03 source — its allocations to the customer's
         // open invoice items, behind the allocation permissions (as for a receipt).
         endpoints.MapGet(CustomerInstrumentsPath + "/{instrumentId:guid}/allocations", async (
@@ -1145,6 +1172,7 @@ public static partial class FinanceEndpoints
                 [FromQuery] Guid companyAccountId,
                 [FromQuery] DateOnly from,
                 [FromQuery] DateOnly to,
+                [FromQuery] DateOnly? rateDay,
                 HttpContext httpContext,
                 IPartyLedgerService service,
                 ICompanyContext companyContext,
@@ -1161,8 +1189,16 @@ public static partial class FinanceEndpoints
                     return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
                 }
 
+                // AG-029: the optional rate day of the informational TL equivalents, an exact ISO date when present.
+                var rawRateDay = httpContext.Request.Query["rateDay"];
+                if (rawRateDay.Count > 1 || rawRateDay.Count == 1
+                    && (!FinanceIsoDate.TryParse(rawRateDay[0], out var isoRateDay) || isoRateDay != rateDay))
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                }
+
                 var result = await service.ReadAuthorizedAsync(Context(companyContext, currentUser, correlation),
-                    new PartyLedgerRequest(partyId, companyAccountId, from, to), cancellationToken);
+                    new PartyLedgerRequest(partyId, companyAccountId, from, to, rateDay), cancellationToken);
                 return result.Outcome switch
                 {
                     PartyLedgerOutcome.Found when result.Ledger is not null => Results.Json(result.Ledger, ContractJson),
@@ -1562,7 +1598,7 @@ public static partial class FinanceEndpoints
                         : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
                 var result = await service.DraftSaveAsync(Context(companyContext, currentUser, correlation),
                     new CommandMetadata(key), request, cancellationToken);
-                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+                return ManualBankPaymentCommand(httpContext, result, correlation);
             })
             .WithName("SaveFinanceManualBankPaymentDraftV1")
             .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
@@ -1575,7 +1611,7 @@ public static partial class FinanceEndpoints
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
-            .ProducesErpServiceUnavailable();
+            .ProducesErpServiceUnavailable(FinanceCustomerRefundProblemCodesV1.CashUseUnavailable);
 
         endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/approval", async (
                 Guid paymentId, HttpContext httpContext, IManualBankPaymentService service,
@@ -1592,7 +1628,7 @@ public static partial class FinanceEndpoints
                         : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
                 var result = await service.ApproveAsync(Context(companyContext, currentUser, correlation),
                     new CommandMetadata(key), request, cancellationToken);
-                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+                return ManualBankPaymentCommand(httpContext, result, correlation);
             })
             .WithName("ApproveFinanceManualBankPaymentV1")
             .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
@@ -1605,7 +1641,7 @@ public static partial class FinanceEndpoints
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
-            .ProducesErpServiceUnavailable();
+            .ProducesErpServiceUnavailable(FinanceCustomerRefundProblemCodesV1.CashUseUnavailable);
 
         endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/record", async (
                 Guid paymentId, HttpContext httpContext, IManualBankPaymentService service,
@@ -1622,7 +1658,7 @@ public static partial class FinanceEndpoints
                         : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
                 var result = await service.RecordAsync(Context(companyContext, currentUser, correlation),
                     new CommandMetadata(key), request, cancellationToken);
-                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+                return ManualBankPaymentCommand(httpContext, result, correlation);
             })
             .WithName("RecordFinanceManualBankPaymentV1")
             .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
@@ -1635,7 +1671,69 @@ public static partial class FinanceEndpoints
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
-            .ProducesErpServiceUnavailable();
+            .ProducesErpServiceUnavailable(FinanceCustomerRefundProblemCodesV1.CashUseUnavailable);
+
+        // Refund cancel/reject slice (S10 tren): status change only, under the payment's lock; reservation released.
+        endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/cancellation", async (
+                Guid paymentId, HttpContext httpContext, IManualBankPaymentClosureServiceV1 service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<CancelManualBankPaymentRequest>(httpContext, cancellationToken)
+                    is not { } request || request.PaymentId != paymentId)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                var result = await service.CancelAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return ManualBankPaymentCommand(httpContext, result, correlation);
+            })
+            .WithName("CancelFinanceManualBankPaymentV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<CancelManualBankPaymentRequest>("application/json")
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status200OK)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable(FinanceCustomerRefundProblemCodesV1.CashUseUnavailable);
+
+        // Refund cancel/reject slice (S10 tren): status change only, under the payment's lock; reservation released.
+        endpoints.MapPost(ManualBankPaymentsPath + "/{paymentId:guid}/rejection", async (
+                Guid paymentId, HttpContext httpContext, IManualBankPaymentClosureServiceV1 service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<RejectManualBankPaymentRequest>(httpContext, cancellationToken)
+                    is not { } request || request.PaymentId != paymentId)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                var result = await service.RejectAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return ManualBankPaymentCommand(httpContext, result, correlation);
+            })
+            .WithName("RejectFinanceManualBankPaymentV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RejectManualBankPaymentRequest>("application/json")
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status200OK)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<ManualBankPaymentCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable(FinanceCustomerRefundProblemCodesV1.CashUseUnavailable);
 
         endpoints.MapGet(ManualBankPaymentsPath, async (
                 [FromQuery] string? cursor, HttpContext httpContext, IManualBankPaymentService service,
@@ -1651,6 +1749,26 @@ public static partial class FinanceEndpoints
             })
             .WithName("GetFinanceManualBankPaymentsV1")
             .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .Produces<ManualBankPaymentPage>().ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpServiceUnavailable();
+
+        // KIM-D64 (AG-034): the party's payments not yet recorded, listed beside a pending cari IBAN change. Read only.
+        endpoints.MapGet(ManualBankPaymentsPath + "/unrecorded-for-party/{partyId:guid}", async (
+                Guid partyId, [FromQuery] string? cursor, HttpContext httpContext, IManualBankPaymentPartyPendingReadV1 service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                var result = await service.ListUnrecordedForPartyAsync(Context(companyContext, currentUser, correlation),
+                    partyId, cursor, cancellationToken);
+                return result.Outcome == ReadOutcome.NotFound
+                    ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                    : Read(result);
+            })
+            .WithName("GetFinanceManualBankPaymentsUnrecordedForPartyV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .RequiresNonEmptyGuidPathParameter("partyId")
             .Produces<ManualBankPaymentPage>().ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
             .ProducesErpServiceUnavailable();
@@ -2490,6 +2608,34 @@ public static partial class FinanceEndpoints
             .ProducesErpBadRequest()
             .AllowsEmptyErpBadRequestBody()
             .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpServiceUnavailable();
+
+        // FNS-D263: the supplier account's open advances, for the receipt form (draft-save permission; amounts by their own).
+        endpoints.MapGet(ManualReceiptsPath + "/open-advances", async (
+                Guid partyId,
+                Guid companyAccountId,
+                Guid currencyId,
+                HttpContext httpContext,
+                IReceiptOpenAdvanceReader reader,
+                ICompanyContext companyContext,
+                ICurrentUser currentUser,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                return Read(await reader.OpenAdvancesAsync(Context(companyContext, currentUser, correlation), partyId,
+                    companyAccountId, currencyId, cancellationToken));
+            })
+            .WithName("GetFinanceReceiptOpenAdvancesV1")
+            .WithTags("Finance")
+            .RequireAuthorization()
+            .RequireCompanyContext()
+            .Produces<ReceiptOpenAdvancesV1>()
+            .ProducesErpAuthenticatedProblems()
+            .ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody()
+            .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable();
 
         endpoints.MapGet(ManualReceiptsPath + "/{sourceId:guid}", async (
@@ -3664,7 +3810,9 @@ public static partial class FinanceEndpoints
     /// <c>opening_period_unavailable</c>. The proposer's own decision is 403 <c>finance_approver_is_proposer</c>; a stale
     /// version is 409 <c>version_conflict</c>; a second live opening for the same target and currency is 422
     /// <c>opening_balance_exists</c>; a party account and currency already held by a P2-e open item opening (a live batch
-    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on approve. A new party account target
+    /// line or a recorded opening open item) is 422 <c>opening_open_items_exist</c> on approve; a cash or bank account and
+    /// currency held by a pending line of a Q-04 B cash/bank opening batch is 422 <c>opening_balance_in_batch</c> on
+    /// propose. A new party account target
     /// proposal is 422 <c>opening_balance_party_target_closed</c> on <c>targetKind</c> and records nothing (SINAN-CEVAP
     /// 7560779188, YOL-D52: party openings are entered only as open item openings). An approved opening moves no money
     /// (FNS-D23 limits).
@@ -4424,6 +4572,34 @@ public static partial class FinanceEndpoints
     /// platform's problems (403 <c>forbidden</c>, 503 <c>service_unavailable</c>), as on every route. A
     /// replay (ADR-011 §4) carries <c>Idempotency-Replayed</c> and <c>Idempotency-Original-Correlation-Id</c>.
     /// </summary>
+    /// <summary>
+    /// S10 / FNS-D270: a manual payment command answer. The customer refund cash-use 503 carries its code in a body written here
+    /// (the platform problem writer replaces the code of every Results.Problem 503 with service_unavailable); every other
+    /// answer is <see cref="Command{T}"/>'s. The passive refund line's writer (UnavailableProblem) was folded in here: ONE writer.
+    /// </summary>
+    private static IResult ManualBankPaymentCommand(HttpContext httpContext, ManualBankPaymentCommandResult result,
+        ICorrelationContext correlation)
+    {
+        if (result.Outcome == CommandOutcome.Unavailable && result.Issues.FirstOrDefault(issue => string.Equals(issue.Code,
+                FinanceCustomerRefundProblemCodesV1.CashUseUnavailable, StringComparison.Ordinal)) is { } refusal)
+        {
+            // The ErpProblemDetailsContract shape (type, title, status, detail, code, correlationId), the platform 503 texts.
+            return Results.Json(new
+            {
+                type = "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4",
+                title = "Hizmet geçici olarak kullanılamıyor.",
+                status = StatusCodes.Status503ServiceUnavailable,
+                detail = "Lütfen daha sonra yeniden deneyin.",
+                code = FinanceCustomerRefundProblemCodesV1.CashUseUnavailable,
+                // The passive party gate's refusal names its issue field (money.amount); the opening lane's carries one too.
+                field = refusal.Field,
+                correlationId = correlation.IsResolved ? correlation.CorrelationId : null,
+            }, (JsonSerializerOptions?)null, "application/problem+json", StatusCodes.Status503ServiceUnavailable);
+        }
+
+        return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+    }
+
     private static IResult Command<T>(HttpContext httpContext, T result, CommandOutcome outcome, bool isReplay,
         string originalCorrelationId)
     {
@@ -4584,6 +4760,71 @@ public static partial class FinanceEndpoints
             .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
                 StatusCodes.Status422UnprocessableEntity)
             .Accepts<CommitCashTransferRequest>("application/json")
+            .Produces<CashTransferCommandResult>(StatusCodes.Status200OK)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // FNS-D208/D210: a recorded virman is approved by a holder of finance.cash-transfers.approve who did not record it
+        // (the recorder is a 403). The approval moves no money.
+        endpoints.MapPost(CashTransfersPath + "/{transferId:guid}/approval", async (
+                Guid transferId, HttpContext httpContext, ICashTransferApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<ApproveCashTransferRequest>(httpContext, cancellationToken) is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                if (request.TransferId != transferId) return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                var result = await service.ApproveAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("ApproveFinanceCashTransferV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<ApproveCashTransferRequest>("application/json")
+            .Produces<CashTransferCommandResult>(StatusCodes.Status200OK)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status409Conflict)
+            .Produces<CashTransferCommandResult>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest()
+            .AllowsEmptyErpBadRequestBody().AllowsCodeLessErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpServiceUnavailable();
+
+        // FNS-D213/D215: the rejection of a recorded virman writes its own reversal on the rejection day — the company
+        // business day of the server clock; the body carries no date — under the target account's balance guard of that day
+        // (FNS-D11). The recorder is a 403.
+        endpoints.MapPost(CashTransfersPath + "/{transferId:guid}/rejection", async (
+                Guid transferId, HttpContext httpContext, ICashTransferApprovalService service,
+                ICompanyContext companyContext, ICurrentUser currentUser, ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                if (!TryReadIdempotencyKey(httpContext.Request.Headers, out var key))
+                    return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                if (await ReadBodyAsync<RejectCashTransferRequest>(httpContext, cancellationToken) is not { } request)
+                    return httpContext.Request.HasJsonContentType()
+                        ? Results.Problem(statusCode: StatusCodes.Status400BadRequest)
+                        : Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+                if (request.TransferId != transferId) return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+                var result = await service.RejectAsync(Context(companyContext, currentUser, correlation),
+                    new CommandMetadata(key), request, cancellationToken);
+                return Command(httpContext, result, result.Outcome, result.IsReplay, result.OriginalCorrelationId);
+            })
+            .WithName("RejectFinanceCashTransferV1")
+            .WithTags("Finance").RequireAuthorization().RequireCompanyContext()
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status409Conflict,
+                StatusCodes.Status422UnprocessableEntity)
+            .Accepts<RejectCashTransferRequest>("application/json")
             .Produces<CashTransferCommandResult>(StatusCodes.Status200OK)
             .Produces<CashTransferCommandResult>(StatusCodes.Status409Conflict)
             .Produces<CashTransferCommandResult>(StatusCodes.Status422UnprocessableEntity)

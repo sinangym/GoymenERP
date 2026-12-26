@@ -1,4 +1,8 @@
+using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Data.SqlClient;
+using System.Data;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.Invoices;
@@ -103,8 +107,54 @@ public sealed partial class SalesStore : ISalesInvoiceStore
             envelope.CorrelationId,
             envelope.CausationId,
             envelope.IdempotencyKey));
-        await SaveAsync(cancellationToken);
+        await SaveInvoiceWithLiveShipmentsAsync(companyId,
+            [.. invoice.Lines.Where(line => !line.Share.IsServiceLine).Select(line => line.Share.ShipmentId!.Value)], cancellationToken);
         return new SalesInvoiceStoreResult(invoice, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    /// <summary>
+    /// AG-081: the shipments were read before this write, so a cancellation may have committed since. The invoice lines are
+    /// written first and Logistics is asked again in the same Serializable transaction: either the cancellation sees the lines
+    /// and refuses, or this sees the cancelled share and writes nothing.
+    /// </summary>
+    private async Task SaveInvoiceWithLiveShipmentsAsync(Guid companyId, IReadOnlyCollection<Guid> shipmentIds,
+        CancellationToken cancellationToken)
+    {
+        if (invoiceShipmentCommitRead is not { } owner || shipmentIds.Count == 0)
+        {
+            await SaveAsync(cancellationToken);
+            return;
+        }
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            await SaveAsync(cancellationToken);
+            if (await owner.AnyCancelledAsync(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction(), companyId,
+                    shipmentIds, cancellationToken))
+            {
+                // The rolled-back save must not stay tracked: a later save on this context would write the refused invoice.
+                dbContext.ChangeTracker.Clear();
+                throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sevk bu arada iptal edildi; fatura kaydedilmedi.");
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsDeadlockVictim(exception))
+        {
+            dbContext.ChangeTracker.Clear();
+            throw Refused(SalesDraftStoreCodes.ConcurrentChange, "Sevk üzerinde eşzamanlı bir işlem var; fatura kaydedilmedi.", exception);
+        }
+    }
+
+    private static bool IsDeadlockVictim(Exception? exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException { Number: 1205 }) return true;
+        }
+
+        return false;
     }
 
     public async Task<SalesInvoiceStoreResult?> FindInvoiceReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
@@ -147,7 +197,8 @@ public sealed partial class SalesStore : ISalesInvoiceStore
         return invoice;
     }
 
-    public async Task<SalesInvoicePage> ListInvoicesAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default)
+    public async Task<SalesInvoicePage> ListInvoicesAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
         if (pageSize is < 1 or > MaximumPageSize)
@@ -155,7 +206,7 @@ public sealed partial class SalesStore : ISalesInvoiceStore
             throw new ArgumentOutOfRangeException(nameof(pageSize));
         }
 
-        var query = dbContext.Invoices.AsNoTracking();
+        var query = dbContext.Invoices.AsNoTracking().VisibleTo(dbContext, visibility);
         if (cursor is not null)
         {
             var (createdAtUtc, id) = ListCursor.Decode(cursor, companyId, ListCursor.InvoiceOrdering);
@@ -249,7 +300,35 @@ public sealed partial class SalesStore : ISalesInvoiceStore
         return found.ToHashSet();
     }
 
+    public async Task<IReadOnlyList<SalesShipmentInvoiceV1>> ReadShipmentInvoicesAsync(
+        IReadOnlyCollection<(Guid ShipmentId, Guid ProductId)> shipped, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(shipped);
+        RequireResolvedCompany();
+        var wanted = shipped.ToHashSet();
+        var ids = wanted.Select(pair => pair.ShipmentId).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        var finalized = (int)SalesInvoiceState.Finalized;
+        var found = await (from line in dbContext.InvoiceLines.AsNoTracking()
+                           join invoice in dbContext.Invoices.AsNoTracking()
+                               on new { line.CompanyId, Id = line.InvoiceId } equals new { invoice.CompanyId, invoice.Id }
+                           where line.ReleasedAtUtc == null && line.ShipmentId != null && ids.Contains(line.ShipmentId.Value)
+                           orderby invoice.BusinessDate, invoice.DocumentNo
+                           select new { ShipmentId = line.ShipmentId!.Value, line.ProductId, invoice.Id, invoice.DocumentNo,
+                               invoice.BusinessDate, invoice.State })
+            .ToListAsync(cancellationToken);
+        return [.. found.Where(row => wanted.Contains((row.ShipmentId, row.ProductId)))
+            .Select(row => new SalesShipmentInvoiceV1(row.ShipmentId, row.ProductId, row.Id, row.DocumentNo, row.BusinessDate,
+                row.State == finalized))
+            .Distinct()];
+    }
+
     public async Task<SalesInvoiceExportBatch> ListFinalizedInvoicesAsync(DateTimeOffset fromUtc, DateTimeOffset toUtcExclusive, int limit,
+        RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default)
     {
         RequireResolvedCompany();
@@ -265,9 +344,10 @@ public sealed partial class SalesStore : ISalesInvoiceStore
 
         // API-34 (SAT-D244): finalised invoices only, by the finalisation instant; both sets are tenant-filtered.
         var finalized = (int)SalesInvoiceState.Finalized;
+        var visible = dbContext.Invoices.VisibleTo(dbContext, visibility);
         var finalizations = await dbContext.InvoiceFinalizations.AsNoTracking()
             .Where(item => item.FinalizedAtUtc >= fromUtc && item.FinalizedAtUtc < toUtcExclusive
-                && dbContext.Invoices.Any(row => row.Id == item.InvoiceId && row.State == finalized))
+                && visible.Any(row => row.Id == item.InvoiceId && row.State == finalized))
             .OrderBy(item => item.FinalizedAtUtc).ThenBy(item => item.InvoiceId).Take(limit + 1)
             .ToListAsync(cancellationToken);
         var page = finalizations.Take(limit).ToList();

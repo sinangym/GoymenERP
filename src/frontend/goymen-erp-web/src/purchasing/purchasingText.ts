@@ -39,9 +39,11 @@ export const CREATE_FORM_TEXT = {
   quantity: 'Miktar',
   saving: 'Kaydediliyor…',
   productsLoading: 'Ürünler yükleniyor…',
-  dateBeforeProductSearch: 'Ürün aramadan önce geçerli bir iş tarihi seçin.',
-  productSourceHttp: (status: number) => `Ürün kaynağı yanıt vermedi (${status}).`,
-  productSourceFailed: 'Ürün kaynağına ulaşılamadı veya yanıt doğrulanamadı.',
+  dateBeforeProductSearch: 'Ürün aramadan önce tarihi seçin.',
+  // Personel kullanımı (e): no HTTP status in the sentence; the status goes to the folded support detail.
+  productSourceUnavailable: 'Ürün listesi şu an okunamıyor. Yeniden arayın.',
+  productSourceFailed: 'Ürün listesi okunamadı. Bağlantınızı kontrol edip yeniden arayın.',
+  quantityWithUnit: (unitCode: string) => `Miktar (${unitCode})`,
   productOption: (code: string, name: string, unitCode: string) => `${code} — ${name} · ${unitCode}`,
 } as const
 
@@ -69,6 +71,7 @@ export const REQUEST_LIST_TEXT = {
 } as const
 
 export const REQUEST_CREATE_TEXT = {
+  requestDate: 'Talep tarihi',
   eyebrow: 'Satınalma talebi',
   heading: 'Yeni satın alma talebi',
   back: '← Satın alma talepleri',
@@ -163,40 +166,51 @@ export const ORDER_QUANTITY_TOTALS_TEXT = {
   kind: { Kilogram: 'Kilogram', Piece: 'Adet', Measure: 'Ölçü birimi' } satisfies Record<PurchaseOrderUnitKind, string>,
 } as const
 
+/** The company has recorded no purchase order number format; the material and the service order show the same text. */
+export const DOCUMENT_NUMBER_FORMAT_MISSING = {
+  code: 'settings_number_series_format_missing',
+  text: 'Bu şirketin belge numara biçimi girilmemiş; Ayarlar > Belge numara serileri\'nden girilmeli. Sipariş kaydedilmedi.',
+} as const
+
 export const ORDER_CREATE_TEXT = {
-  eyebrow: 'Satınalma siparişi',
-  heading: 'Yeni satın alma siparişi',
+  eyebrow: 'Satın alma',
+  heading: 'Alış siparişi',
   back: '← Satın alma siparişleri',
   noContext: 'Yetkili tek şirket bağlamı seçilmeden sipariş oluşturulamaz.',
-  saved: 'Satın alma siparişi kaydedildi',
+  saved: 'Alış siparişi kaydedildi',
   supplierReadDenied: 'Bu şirket için tedarikçi okuma yetkiniz yok.',
-  supplierSourceHttp: (status: number) => `Tedarikçi kaynağı yanıt vermedi (${status}).`,
+  supplierSourceUnavailable: 'Tedarikçi listesi şu an okunamıyor. Yeniden arayın.',
   offline: 'Çevrimdışısınız.',
   fenceStale: 'Şirket veya oturum değişti; sonuç kullanılmadı.',
-  supplierMalformed: 'Tedarikçi kaynağı beklenen sözleşmeyle yanıt vermedi.',
-  supplierUnreachable: 'Tedarikçi kaynağına ulaşılamadı.',
+  supplierMalformed: 'Tedarikçi listesi okunamadı. Yeniden arayın.',
+  supplierUnreachable: 'Tedarikçi listesine ulaşılamadı. Bağlantınızı kontrol edip yeniden arayın.',
   createDenied: 'Sipariş oluşturma yetkiniz artık geçerli değil.',
-  stateChanged: (code: string) => `Seçilen kayıtların güncel durumu değişti (${code}). Kaynakları yenileyin.`,
-  lineRejected: (code: string) => `Ürün, alış birimi veya miktar kabul edilmedi (${code}).`,
-  notSaved: (code: string | number) => `Sipariş kaydedilmedi (${code}).`,
-  fieldsRequired: 'Tedarikçi hesabı, iş tarihi, ürün/alış birimi ve sıfırdan büyük miktar zorunludur.',
+  stateChanged: 'Seçtiğiniz tedarikçi veya ürün bu arada değişti. Yeniden arayıp tekrar seçin.',
+  lineRejected: 'Ürün, birim veya miktar kabul edilmedi. Satırları kontrol edin.',
+  notSaved: 'Sipariş kaydedilmedi. Yeniden deneyin.',
+  numberFormatMissing: DOCUMENT_NUMBER_FORMAT_MISSING.text,
+  fieldsRequired: 'Tedarikçi, sipariş tarihi, ürün ve sıfırdan büyük miktar zorunludur.',
   supplierLegend: 'Tedarikçi',
   supplierSearch: 'Tedarikçi ara',
   suppliersLoading: 'Tedarikçiler yükleniyor…',
-  supplierAccount: 'Tedarikçi cari hesabı',
+  supplierAccount: 'Tedarikçi',
+  supplierSearchEmpty: 'Bu aramayla tedarikçi bulunamadı.',
+  newSupplier: 'Yeni tedarikçi',
+  orderDate: 'Sipariş tarihi',
   moreSuppliers: 'Daha fazla tedarikçi',
   lineLegend: 'Sipariş satırı',
   linesHeading: 'Siparişe eklenen satırlar',
-  addLine: 'Satırı siparişe ekle',
+  addLine: 'Ürün ekle',
   removeLine: 'Kaldır',
   removeLineLabel: (number: number) => `${number}. sipariş satırını kaldır`,
   lineActions: 'İşlemler',
   pricePending: 'Fiyat bekliyor',
   linesContextLocked: 'Eklenen satırların tarih ve para birimi korunur. Bunları değiştirmek için eklenen satırları kaldırın. Düzenleme alanında kalan satır da kayıtta siparişe eklenir.',
-  product: 'Ürün ve alış birimi',
+  product: 'Ürün',
   searchWindowFull: 'Arama penceresi doldu; sonucu daraltmak için ürün kodu veya adı yazın.',
   quantityPlaceholder: 'Örn. 1250 veya 1,5',
-  submit: 'Taslak siparişi kaydet',
+  quantityAmbiguous: 'Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. 6000 ya da 6000,5 biçiminde yazın.',
+  submit: 'Taslağı kaydet',
 } as const
 
 /**
@@ -205,16 +219,31 @@ export const ORDER_CREATE_TEXT = {
  */
 export const ORDER_PRICE_TEXT = {
   legend: 'Fiyat (isteğe bağlı)',
-  note: 'Açıkça 0 girilen fiyat bir fiyattır (satır tutarı 0). Fiyat boş bırakılırsa sipariş "fiyat bekliyor" olarak kaydedilir; yine onaylanır ve mal kabulü yapılır, fiyat girilene kadar faturayla eşleşmez. Net fiyat ve satır tutarı kayıttan sonra sunucudan gösterilir.',
+  note: 'Fiyat henüz belli değilse “Fiyatı sonra gireceğim”i seçin: satır "fiyat bekliyor" olarak kaydedilir; sipariş yine onaylanır ve mal kabulü yapılır, fiyat girilene kadar faturayla eşleşmez. Açıkça 0 girilen fiyat bir fiyattır (satır tutarı 0). Net fiyat ve satır tutarı kayıttan sonra sunucudan gösterilir.',
+  // ASSUMPTION-ALSD18-1: an empty price is sent only by an explicit choice; ALS-D18 still allows an unpriced order.
+  priceLater: 'Fiyatı sonra gireceğim',
+  priceOrLaterRequired: 'Birim fiyatı girin veya “Fiyatı sonra gireceğim”i seçin.',
+  priceAndLater: 'Hem fiyat yazdınız hem “Fiyatı sonra gireceğim”i seçtiniz. Fiyatı silin ya da seçimi kaldırın.',
+  zeroPrice: 'Birim fiyatı 0,00 girdiniz; bu satırın tutarı 0 olur. Fiyat henüz belli değilse alanı boşaltıp “Fiyatı sonra gireceğim”i seçin.',
+  pendingAfterSave: (count: number) => `${count} satır fiyat bekliyor.`,
   currency: 'Para birimi',
   currencyLoading: 'Para birimleri yükleniyor…',
-  currencyUnavailable: 'Para birimi seçenekleri şu an alınamıyor (hizmet kullanılamıyor). Fiyat girilemez; sipariş fiyatsız açılabilir.',
-  currencyDenied: 'Para birimi seçeneklerini okuma yetkiniz yok. Fiyat girilemez; sipariş fiyatsız açılabilir.',
-  currencyFailed: 'Para birimi seçenekleri okunamadı. Fiyat girilemez; sipariş fiyatsız açılabilir.',
+  currencyUnavailable: 'Para birimi seçenekleri şu an alınamıyor (hizmet kullanılamıyor). Fiyat girilemez; satırı “Fiyatı sonra gireceğim” ile fiyatsız ekleyebilirsiniz.',
+  currencyDenied: 'Para birimi seçeneklerini okuma yetkiniz yok. Fiyat girilemez; satırı “Fiyatı sonra gireceğim” ile fiyatsız ekleyebilirsiniz.',
+  currencyFailed: 'Para birimi seçenekleri okunamadı. Fiyat girilemez; satırı “Fiyatı sonra gireceğim” ile fiyatsız ekleyebilirsiniz.',
   currencyRefresh: 'Para birimlerini yenile',
-  priceCleared: 'Para birimi artık seçilemediği için girilen fiyat ve iskonto temizlendi; sipariş fiyatsız kaydedilir.',
-  currencyNone: 'Alış siparişi için tanımlı para birimi yok. Fiyat girilemez; sipariş fiyatsız açılabilir.',
+  priceWaitsForCurrency: 'Para birimleri yükleniyor. Girdiğiniz fiyat duruyor; liste gelince yeniden kaydedin.',
+  priceCurrencyUnverified:
+    'Para birimi doğrulanamadı. Girdiğiniz fiyat duruyor ama bu haliyle kaydedilemez. Para birimlerini yenileyin; fiyatı sonra girecekseniz fiyat ve iskontoyu boşaltıp “Fiyatı sonra gireceğim”i seçin.',
+  currencyDropped: 'Seçtiğiniz para birimi artık listede yok. Para birimini yeniden seçin ve fiyatı kontrol edin.',
+  priceConfirm: 'Fiyat doğru',
+  priceCheckPending: 'Para birimi değişti; fiyat kontrol edilmedi. Fiyatı düzeltin ya da “Fiyat doğru”yu seçin.',
+  laterRequiredNoCurrency: 'Para birimi olmadan fiyat girilemez. Satırı fiyatsız eklemek için “Fiyatı sonra gireceğim”i seçin.',
+  queuedCurrencyDropped:
+    'Eklenen satırların para birimi artık listede yok. Fiyatlı satırları kaldırın, para birimini seçip fiyatıyla yeniden ekleyin.',
+  currencyNone: 'Alış siparişi için tanımlı para birimi yok. Fiyat girilemez; satırı “Fiyatı sonra gireceğim” ile fiyatsız ekleyebilirsiniz.',
   unitPrice: 'Birim fiyat',
+  unitPriceWithUnit: (currencyCode: string, unitCode: string) => `Birim fiyat (${currencyCode}/${unitCode})`,
   unitPricePlaceholder: 'Örn. 41,25',
   priceUnit: (unitCode: string) => `Fiyat birimi: ${unitCode} (satırın giriş birimi; birim çevrimi henüz yok)`,
   priceUnitPending: 'Fiyat birimi: ürün seçilince satırın giriş birimi',
@@ -229,12 +258,14 @@ export const ORDER_PRICE_TEXT = {
   ambiguousSeparator: '"1.250" gibi bir değer bin ayırıcısı mı ondalık mı belirsiz; ondalık için virgül kullanın (örn. 1,25) veya binlik ayırıcı yazmayın (örn. 1250).',
   discountInvalid: 'İskonto değeri geçerli bir sayı olmalıdır; yüzde 0 ile 100 arasındadır.',
   discountWithoutPrice: 'İskonto yalnız birim fiyatla birlikte verilebilir.',
-  priceRejected: (code: string) => `Fiyat kabul edilmedi (${ORDER_PRICE_PROBLEM_TEXT[code] ?? code}).`,
+  priceRejected: (code: string) => Object.hasOwn(ORDER_PRICE_PROBLEM_TEXT, code) ? `Fiyat kabul edilmedi: ${ORDER_PRICE_PROBLEM_TEXT[code]}.` : 'Fiyat kabul edilmedi. Fiyatı kontrol edin.',
 } as const
 
 /** A2a-1: the stable price refusals (`lines[i].price`) in Turkish; an unknown code is shown as received. */
 export const ORDER_PRICE_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_price_currency_required: 'fiyatlı satır para birimi ister',
+  purchasing_price_required: "fiyat girilmemiş; fiyat belli değilse 'Fiyatı sonra gireceğim' seçilir",
+  purchasing_price_later_with_price: "fiyat girilmiş satırda 'Fiyatı sonra gireceğim' seçilemez",
   purchasing_price_negative: 'birim fiyat negatif olamaz',
   purchasing_price_scale_exceeded: 'para profilinin izin verdiğinden fazla ondalık; yuvarlanmaz',
   purchasing_price_unit_conversion_unavailable: 'fiyat birimi satır biriminden farklı; birim çevrimi yok, tutar hesaplanamıyor',
@@ -343,6 +374,7 @@ export const ORDER_CANCELLATION_PROBLEM_TEXT: Readonly<Record<string, string>> =
   purchasing_order_state: 'Yalnız onaylı siparişin kalanı iptal edilir.',
   purchasing_order_not_cancellable: 'Yalnız onaylı siparişin kalanı iptal edilir.',
   purchasing_order_nothing_to_cancel: 'Siparişin tamamı kabul edilmiş; iptal edilecek kalan yok.',
+  purchasing_order_receipt_pending: 'Bu siparişte onay bekleyen mal kabul var. Önce kabulü onaylayın ya da reddedin.',
   purchasing_order_cancellation_reason_required: 'İptal gerekçesi zorunludur.',
   purchasing_order_cancellation_reason_too_long: 'İptal gerekçesi 4000 karakteri aşamaz.',
   concurrent_change: 'Sipariş aynı anda başka bir işlemle değişti; kayıt yeniden okundu.',

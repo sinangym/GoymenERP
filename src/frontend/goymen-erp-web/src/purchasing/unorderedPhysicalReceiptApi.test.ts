@@ -51,6 +51,11 @@ it('uses only the native occurrence route with the supplied original key and ref
   expect(await recordUnorderedPhysicalReceipt(scope, source, request, 'SENTETIK-original-key', () => ({ ...scope, contextRevision: 2 }))).toEqual({ type: 'unknown', reason: 'unexpected' })
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
+it.each([false, true])('settles a refused cost class even after an unknown answer (%s): nothing was received under the key', async (retry) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'purchasing_receipt_cost_class_unavailable' }), { status: 422 })))
+  expect(await recordUnorderedPhysicalReceipt(scope, source, { ...request, costClass: 'Trade' }, 'SENTETIK', () => scope, retry))
+    .toMatchObject({ type: 'refused', status: 422, code: 'purchasing_receipt_cost_class_unavailable' })
+})
 it('never confirms an off-contract or response-release-denied command and never admits stale source options', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 403 })))
   expect(await recordUnorderedPhysicalReceipt(scope, source, request, 'SENTETIK', () => scope)).toEqual({ type: 'unknown', reason: 'unexpected' })

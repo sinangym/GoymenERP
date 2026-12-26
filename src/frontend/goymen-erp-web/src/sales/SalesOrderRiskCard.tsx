@@ -17,6 +17,7 @@ import { SALES_CAPABILITY } from './capabilities'
 import { decodeProblem, type DraftDetail } from './contract'
 import { SalesCurrencySourceContext } from './referenceSource'
 import type { RiskAmount, RiskCheck, RiskFigure, RiskResult, RiskTotals } from './riskCheck'
+import { isCashCustomer } from './riskExceptionHold'
 import { RISK_CHECK_TEXT as T, riskReasonText } from './riskText'
 import { useDraftRiskCheck } from './useDraftRiskCheck'
 import { useShellState } from '../shell/shellContext'
@@ -133,6 +134,7 @@ function RiskBody({ check, currencyName, showAmounts }: {
         <StatusIndicator tone={RESULT_TONE[check.result]}>{T.result[check.result]}</StatusIndicator>
       </p>
       <p className={check.result === 'Within' ? pages.muted : pages.notice} data-testid="sales-risk-result-note">{T.resultNote[check.result]}</p>
+      {isCashCustomer(check) ? <p className={pages.muted} role="note" data-testid="sales-risk-cash-note">{T.cashNote}</p> : null}
       {showAmounts ? null : <p className={pages.muted} role="note" data-testid="sales-risk-withheld">{T.withheld}</p>}
       {nothingAnswered ? <p className={pages.muted} data-testid="sales-risk-empty">{T.noSourceYet}</p> : null}
 

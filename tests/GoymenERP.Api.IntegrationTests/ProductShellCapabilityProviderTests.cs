@@ -36,9 +36,11 @@ public sealed class ProductShellCapabilityProviderTests
                 ("product.items.activate", "/urun/:productId", GroupSharedMasterOperation.Activate),
                 ("product.items.create", "/urun/yeni", GroupSharedMasterOperation.DraftCreate),
                 ("product.items.deactivate", "/urun/:productId", GroupSharedMasterOperation.Deactivate),
+                ("product.items.decide-purpose-profile", "/urun/:productId", GroupSharedMasterOperation.DecidePurposeProfile),
                 ("product.items.detail", "/urun/:productId", GroupSharedMasterOperation.Read),
                 ("product.items.edit", "/urun/:productId/duzenle", GroupSharedMasterOperation.DraftBasicEdit),
                 ("product.items.list", "/urun", GroupSharedMasterOperation.Read),
+                ("product.items.propose-purpose-profile", "/urun/:productId", GroupSharedMasterOperation.ProposePurposeProfile),
                 ("product.items.reactivate", "/urun/:productId", GroupSharedMasterOperation.Reactivate),
                 ("product.items.set-cogs-classification", "/urun/:productId", GroupSharedMasterOperation.SetCogsClassification),
             ],
@@ -54,8 +56,9 @@ public sealed class ProductShellCapabilityProviderTests
         [
             ProductShellCapabilityProvider.ActivateCapabilityId, ProductShellCapabilityProvider.DeactivateCapabilityId,
             ProductShellCapabilityProvider.ReactivateCapabilityId, ProductShellCapabilityProvider.SetCogsClassificationCapabilityId,
+            ProductShellCapabilityProvider.ProposePurposeProfileCapabilityId, ProductShellCapabilityProvider.DecidePurposeProfileCapabilityId,
         ];
-        Assert.Equal("1.3", provider.ContractVersion);
+        Assert.Equal("1.4", provider.ContractVersion);
         foreach (var control in controls)
         {
             var registration = Assert.Single(registry.Registrations,

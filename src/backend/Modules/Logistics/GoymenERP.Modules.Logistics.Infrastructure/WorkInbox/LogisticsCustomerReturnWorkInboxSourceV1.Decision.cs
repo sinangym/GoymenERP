@@ -20,7 +20,7 @@ internal sealed partial class LogisticsCustomerReturnWorkInboxSourceV1
         if (itemId == Guid.Empty) return null;
         var query = rows.CustomerReturns.Where(row => row.CompanyId == context.CompanyId && row.CustomerReturnId == itemId);
         var found = await rows.ListAsync(query.Take(2), token); await Fence();
-        if (found.Count == 0) return null;
+        if (found.Count == 0 || !await fence.SeesAsync(context, found[0].LoadingInstructionId, token, found[0].RequestedBy)) return null;
         if (found.Count != 1 || !ValidReturn(found[0])) throw new InvalidOperationException("Incomplete native return.");
         var row = found[0]; var human = Human(row); var version = row.Version;
         var pending = row.Status == (int)CustomerReturnStatus.Pending;

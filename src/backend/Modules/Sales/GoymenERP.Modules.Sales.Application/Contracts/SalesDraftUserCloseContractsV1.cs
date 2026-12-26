@@ -19,6 +19,15 @@ public sealed record SalesDraftUserClosureV1(string Revision, string ClosedBy, D
 /// <summary>GET …/{id}/close — the recorded user closure, or null while the order is not user-closed (under the draft read).</summary>
 public sealed record SalesOrderDraftUserClosureResponse(SalesDraftUserClosureV1? UserClosure);
 
+/// <summary>SAT-D538: POST …/{id}/cash-conversion — the expected version (text) and the required reason; no other member.</summary>
+public sealed record SalesDraftCashConversionRequest(string ExpectedVersion, string? Reason);
+
+/// <summary>The recorded conversion to cash: the revision it was converted at, who, when and why.</summary>
+public sealed record SalesDraftCashConversionV1(string Revision, string ConvertedBy, DateTimeOffset ConvertedAtUtc, string Reason);
+
+/// <summary>GET …/{id}/cash-conversion — the recorded conversion, or null while the order is not converted (under the draft read).</summary>
+public sealed record SalesOrderDraftCashConversionResponse(SalesDraftCashConversionV1? CashConversion);
+
 /// <summary>
 /// SAT-D32/SAT-D478/479: host composition of the source, invoicing and financial owner observations.
 /// An absent composition is NoSource; malformed or unreadable evidence never completes an axis. The real caller's

@@ -161,6 +161,35 @@ public sealed class GroupSharedAuditEnvelopeTests
             Assert.Throws<ArgumentException>(()=>GroupSharedAuditEventData.Create(changed));
     }
 
+    [Theory]
+    [InlineData(GroupSharedMasterOperation.ProposePurposeProfile,"product.card.purpose-profile.proposed.v1","ProposePurposeProfile","product.purpose-profiles.propose")]
+    [InlineData(GroupSharedMasterOperation.DecidePurposeProfile,"product.card.purpose-profile.approved.v1","DecidePurposeProfile","product.purpose-profiles.decide")]
+    [InlineData(GroupSharedMasterOperation.DecidePurposeProfile,"product.card.purpose-profile.rejected.v1","DecidePurposeProfile","product.purpose-profiles.decide")]
+    public void Purpose_profile_proposal_and_decision_use_their_own_operations_and_keep_the_product_version(
+        GroupSharedMasterOperation operation,string eventType,string auditOperation,string permission)
+    {
+        var data=GroupSharedAuditEventFactory.Create(new(
+            GroupSharedMasterCommandContext.FromServerDecision(new(true,GroupSharedMasterKind.Product,operation,Actor,Origin,"revision-1"),operation),
+            Product,eventType,4,4,"{}","{\"attributes\":5}",
+            "SENTETIK purpose profile","Web",null,null,"original-correlation",null,"request-key","None",null));
+        Assert.Equal((auditOperation,permission),(data.Envelope.Operation,data.Envelope.PermissionCode));
+        data.ValidateIntegrity();
+        foreach(var changed in new[] { data.Envelope with { PermissionCode="product.cogs-classifications.manage" },
+            data.Envelope with { EventType="product.card.cogs-classification.changed.v1" },data.Envelope with { EntityVersionAfter=6 } })
+            Assert.Throws<ArgumentException>(()=>GroupSharedAuditEventData.Create(changed));
+    }
+
+    [Fact]
+    public void Only_a_purpose_approval_may_advance_the_card_by_one_version()
+    {
+        GroupSharedAuditEventData Make(GroupSharedMasterOperation operation, string eventType, long after) => GroupSharedAuditEventFactory.Create(new(
+            GroupSharedMasterCommandContext.FromServerDecision(new(true,GroupSharedMasterKind.Product,operation,Actor,Origin,"revision-1"),operation),
+            Product,eventType,4,after,"{}","{}","SENTETIK","Web",null,null,"original-correlation",null,"request-key","None",null));
+        Make(GroupSharedMasterOperation.DecidePurposeProfile,"product.card.purpose-profile.approved.v1",5).ValidateIntegrity();
+        Assert.Throws<ArgumentException>(()=>Make(GroupSharedMasterOperation.DecidePurposeProfile,"product.card.purpose-profile.rejected.v1",5));
+        Assert.Throws<ArgumentException>(()=>Make(GroupSharedMasterOperation.ProposePurposeProfile,"product.card.purpose-profile.proposed.v1",5));
+    }
+
     private static GroupSharedAuditEventDraft Draft() => new(
         GroupSharedMasterCommandContext.FromServerDecision(new(true, GroupSharedMasterKind.Product,
             GroupSharedMasterOperation.DraftCreate, Actor, Origin, "revision-1"), GroupSharedMasterOperation.DraftCreate),

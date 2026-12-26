@@ -24,6 +24,34 @@ public sealed partial class AccountingSourceVoucherTests
     }
 
     [Theory]
+    [InlineData(1, "expense-claim-offset", true)]
+    [InlineData(1, "expense-claim-payment", true)]
+    [InlineData(2, "expense-claim-offset", false)]
+    [InlineData(3, "expense-claim-payment", false)]
+    [InlineData(1, "employee-advance", false)]
+    [InlineData(1, "sales-invoice", false)]
+    public void Only_the_open_voucher_of_an_expense_claim_can_be_sent_back(int status, string kind, bool allowed)
+    {
+        var error = Record.Exception(() => AccountingSourceVoucherReturnRulesV1.RequireReturnable(status, kind));
+        Assert.Equal(allowed ? null : "source_voucher_not_returnable", (error as AccountingStoreException)?.Code);
+    }
+
+    [Fact]
+    public async Task A_return_without_a_usable_reason_or_without_the_permission_reaches_no_store()
+    {
+        var f = new Fixture();
+        foreach (var reason in new[] { null, "", "  ", new string('x', 501) })
+        {
+            Assert.Equal(AccountingApiStatus.Invalid, (await f.Service.ReturnAsync(Invoice, new(1, reason!), "SENTETIK-key")).Status);
+        }
+
+        Assert.Equal(AccountingApiStatus.Invalid, (await f.Service.ReturnAsync(Invoice, new(0, "SENTETIK"), "SENTETIK-key")).Status);
+        f.Authority.Granted = false;
+        Assert.Equal(AccountingApiStatus.Denied, (await f.Service.ReturnAsync(Invoice, new(1, "SENTETIK"), "SENTETIK-key")).Status);
+        Assert.Equal((0, 0), (f.Commands.Reads, f.Store.Writes));
+    }
+
+    [Theory]
     [InlineData(1, true)]
     [InlineData(2, false)]
     [InlineData(3, false)]
@@ -147,6 +175,39 @@ public sealed partial class AccountingSourceVoucherTests
             AccountingSalesInvoiceCancelledInboxConsumerV1.Read(envelope, foreignCompany));
     }
 
+    [Fact]
+    public async Task The_list_shows_waiting_documents_and_an_unreadable_waiting_list_is_not_an_empty_one()
+    {
+        var fixture = new Fixture();
+        fixture.Authority.ExpectedPermission = "accounting.journals.read";
+        Assert.Equal(AccountingApiStatus.Unavailable, (await fixture.Service.ListAsync()).Status);
+
+        var at = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.Zero);
+        var waiting = new AccountingWaitingSourceDocumentViewV1(Guid.NewGuid(), "sales-invoice", Guid.NewGuid(), 1,
+            "withholding_counter_pending", 2, at, at.AddHours(1));
+        fixture.Store.Waiting = [waiting];
+        var answer = await fixture.Service.ListAsync();
+
+        Assert.Equal(AccountingApiStatus.Ok, answer.Status);
+        Assert.Empty(answer.Resource!.Items);
+        Assert.Same(waiting, Assert.Single(answer.Resource.Waiting));
+        Assert.False(answer.Resource.HasMoreWaiting);
+        Assert.DoesNotContain("hasMoreWaiting", System.Text.Json.JsonSerializer.Serialize(answer.Resource, System.Text.Json.JsonSerializerOptions.Web), StringComparison.Ordinal);
+
+        // The store reads one more than it shows; the cut is told, never hidden.
+        fixture.Store.Waiting = [.. Enumerable.Range(0, AccountingSourceVoucherListV1.MaximumWaiting + 1).Select(_ => waiting with { SourceDocumentId = Guid.NewGuid() })];
+        var cut = (await fixture.Service.ListAsync()).Resource!;
+        Assert.True(cut.HasMoreWaiting);
+        Assert.Equal(fixture.Store.Waiting.Take(AccountingSourceVoucherListV1.MaximumWaiting), cut.Waiting);
+        Assert.Null(cut.WithoutRule);
+
+        // Stock events without a rule have their own list and their own cut.
+        (fixture.Store.WithoutRule, fixture.Store.Waiting) = (fixture.Store.Waiting!, [waiting]);
+        var apart = (await fixture.Service.ListAsync()).Resource!;
+        Assert.Same(waiting, Assert.Single(apart.Waiting));
+        Assert.Equal((AccountingSourceVoucherListV1.MaximumWaiting, true, false), (apart.WithoutRule!.Count, apart.HasMoreWithoutRule, apart.HasMoreWaiting));
+    }
+
     private sealed class Fixture
     {
         public MutableCompanyContextForFenceTests Company { get; } = new(AccountingSourceVoucherTests.Company); public User User { get; } = new(); public Authority Authority { get; } = new();
@@ -167,6 +228,12 @@ public sealed partial class AccountingSourceVoucherTests
         {await fence(token);commands.Record=record;}
 
         public Task<IReadOnlyList<AccountingSourceVoucherViewV1>> ListAsync(CancellationToken token) => Task.FromResult<IReadOnlyList<AccountingSourceVoucherViewV1>>([]);
+        public IReadOnlyList<AccountingWaitingSourceDocumentViewV1>? Waiting;
+        public IReadOnlyList<AccountingWaitingSourceDocumentViewV1> WithoutRule = [];
+        public Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> ListWithoutRuleAsync(CancellationToken token) => Task.FromResult(WithoutRule);
+        public Task<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>> ListWaitingAsync(CancellationToken token) => Waiting is null
+            ? Task.FromException<IReadOnlyList<AccountingWaitingSourceDocumentViewV1>>(new AccountingStoreException("SENTETIK", "SENTETIK"))
+            : Task.FromResult(Waiting);
         public Task<AccountingSourceVoucherViewV1?> FindAsync(Guid id, CancellationToken token) => Task.FromResult<AccountingSourceVoucherViewV1?>(null);
         public Task<AccountingSourceVoucherViewV1> ProposeCancellationReversalAsync(Guid id,
             ProposeAccountingSourceVoucherReversalV1 request, Guid actor, Func<CancellationToken, Task> fence,

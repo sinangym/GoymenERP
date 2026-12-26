@@ -63,7 +63,9 @@ public sealed class CariNormalShellAuthorityPreregistrationTests
 
         public IReadOnlyCollection<ShellCapabilityDeclaration> GetDeclarations() =>
             Array.AsReadOnly(new CounterpartyShellCapabilityProvider().GetDeclarations()
-                .Select(declaration => declaration.CapabilityId == CounterpartyShellCapabilityProvider.ListCapabilityId
+                // A control cannot be open under a staged route, so the list's export control is staged with it.
+                .Select(declaration => declaration.CapabilityId is CounterpartyShellCapabilityProvider.ListCapabilityId
+                        or CounterpartyShellCapabilityProvider.PartiesExportCapabilityId
                     ? declaration with { ImplementationAvailable = false }
                     : declaration)
                 .ToArray());

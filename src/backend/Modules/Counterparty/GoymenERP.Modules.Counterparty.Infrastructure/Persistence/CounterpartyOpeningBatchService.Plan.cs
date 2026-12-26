@@ -149,6 +149,7 @@ internal sealed partial class CounterpartyOpeningBatchService
         }
 
         var sourceSystem = Required(0, "sourceSystem", SourceSystemMaximumLength);
+        if (!sourceSystem.All(char.IsAscii)) issues.Add(new(lineNumber, "sourceSystem", CounterpartyOpeningBatchCodesV1.SourceSystemNotAscii));
         var sourceId = Required(1, "sourceId", SourceIdMaximumLength);
         var integrationCode = Optional(2, "integrationCode", IntegrationCodeMaximumLength);
         var kindText = Cell(3);
@@ -743,64 +744,17 @@ internal sealed partial class CounterpartyOpeningBatchService
     private static IReadOnlyList<string> SplitWarnings(string? warnings) =>
         warnings is null ? [] : warnings.Split(',', StringSplitOptions.RemoveEmptyEntries);
 
-    /// <summary>RFC 4180 CSV in UTF-8 (BOM allowed): quoted fields may hold commas, quotes ("") and line breaks.</summary>
+    /// <summary>RFC 4180 CSV in UTF-8 (BOM allowed); the one opening-file reader, shared with the Z-05 opening cost file.</summary>
     internal static IReadOnlyList<IReadOnlyList<string>> ParseCsv(byte[] content)
     {
-        string text;
         try
         {
-            text = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(content);
+            return GoymenERP.BuildingBlocks.Files.OpeningCsvFile.Parse(content);
         }
-        catch (DecoderFallbackException exception)
+        catch (FormatException exception)
         {
             throw new CounterpartyOpeningBatchException(400, CounterpartyOpeningBatchCodesV1.FileInvalid, innerException: exception);
         }
-
-        if (text.Length > 0 && text[0] == '﻿') text = text[1..];
-        var rows = new List<IReadOnlyList<string>>();
-        var cells = new List<string>();
-        var cell = new StringBuilder();
-        var quoted = false;
-        for (var index = 0; index < text.Length; index++)
-        {
-            var character = text[index];
-            if (quoted)
-            {
-                if (character == '"' && index + 1 < text.Length && text[index + 1] == '"') { cell.Append('"'); index++; }
-                else if (character == '"') quoted = false;
-                else cell.Append(character);
-                continue;
-            }
-
-            switch (character)
-            {
-                case '"' when cell.Length == 0:
-                    quoted = true;
-                    break;
-                case ',':
-                    cells.Add(cell.ToString()); cell.Clear();
-                    break;
-                case '\r' when index + 1 < text.Length && text[index + 1] == '\n':
-                    break;
-                case '\r' or '\n':
-                    cells.Add(cell.ToString()); cell.Clear();
-                    if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
-                    cells = [];
-                    break;
-                default:
-                    cell.Append(character);
-                    break;
-            }
-        }
-
-        if (quoted) throw new CounterpartyOpeningBatchException(400, CounterpartyOpeningBatchCodesV1.FileInvalid);
-        if (cell.Length > 0 || cells.Count > 0)
-        {
-            cells.Add(cell.ToString());
-            if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
-        }
-
-        return rows;
     }
 
     /// <summary>A name-based identity (RFC 4122 version 5 layout over SHA-256) for a batch part.</summary>

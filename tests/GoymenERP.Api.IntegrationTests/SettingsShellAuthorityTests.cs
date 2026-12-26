@@ -191,8 +191,13 @@ public sealed class SettingsShellAuthorityTests
     public void The_tax_master_screen_stands_on_the_one_tax_master_name_company_wide_in_one_company()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
-        Assert.Equal(52, declarations.Count);
-        Assert.Equal("1.22", new SettingsShellCapabilityProvider().ContractVersion);
+        // S26a: Settings 1.23 adds the GM approval limit screen (52 -> 53). İP-15: 1.24 the cost center screen (53 -> 54),
+        // 1.25 the fixed asset class list (54 -> 55), 1.26 the employee advance policy (55 -> 56). AG-177: 1.27 the
+        // overdelivery threshold screen (56 -> 57). SAT-D344: 1.28 the sales weighing-difference rate screen (57 -> 58).
+        // 1.29: the exchange-rate screen's second approval and duties controls (58 -> 60).
+        // 1.30 (FNS-D298): the duties' first setup, started and approved (60 -> 62).
+        Assert.Equal(62, declarations.Count);
+        Assert.Equal("1.30", new SettingsShellCapabilityProvider().ContractVersion);
         var declaration = Assert.Single(declarations,
             candidate => candidate.CapabilityId == SettingsShellCapabilityProvider.TaxMasterCapabilityId);
 
@@ -231,7 +236,7 @@ public sealed class SettingsShellAuthorityTests
     }
 
     [Fact]
-    public void The_exchange_rate_screen_stands_on_the_read_name_with_three_command_controls()
+    public void The_exchange_rate_screen_stands_on_the_read_name_with_five_command_controls()
     {
         var declarations = new SettingsShellCapabilityProvider().GetDeclarations();
         var screen = Assert.Single(declarations,
@@ -249,6 +254,10 @@ public sealed class SettingsShellAuthorityTests
             SettingsExchangeRatePermissionManifestV1.Correct,
             SettingsExchangeRatePermissionManifestV1.MarkHalfDay,
             SettingsExchangeRatePermissionManifestV1.Import,
+            SettingsExchangeRatePermissionManifestV1.Approve,
+            SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage,
+            SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupStart,
+            SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupApprove,
         ];
         foreach (var command in commands)
         {
@@ -274,6 +283,10 @@ public sealed class SettingsShellAuthorityTests
         [
             ("settings.purchase-invoice-variance-policies.manage", "/ayarlar/alis-fatura-fark-toleransi", "AY-AFF-01",
                 SettingsPurchaseInvoiceVariancePolicyPermissionsV1.Manage),
+            ("settings.goods-receipt-overdelivery-policies.manage", "/ayarlar/fazla-teslim-esikleri", "AY-FTE-01",
+                SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage),
+            ("settings.weighing-difference-policies.manage", "/ayarlar/satis-kantar-farki-orani", "AY-SKF-01",
+                SettingsWeighingDifferencePolicyPermissionsV1.Manage),
             ("settings.sales-delivery-tolerances.manage", "/ayarlar/teslim-toleransi", "AY-TSL-01",
                 SettingsSalesPolicyPermissionManifestV1.DeliveryToleranceManage),
             ("settings.sales-approval-thresholds.manage", "/ayarlar/onay-esikleri", "AY-ONY-01",
@@ -294,6 +307,10 @@ public sealed class SettingsShellAuthorityTests
                 SettingsCollateralTypePermissionsV1.Manage),
             ("settings.production-reference-lists.manage", "/ayarlar/uretim-referans-listeleri", "AY-URL-01",
                 SettingsReferenceListPermissionManifestV1.ProductionListsManage),
+            ("settings.cost-centers.manage", "/ayarlar/masraf-merkezleri", "AY-MMK-01",
+                SettingsCostCenterPermissionManifestV1.Manage),
+            ("settings.fixed-asset-classes.manage", "/ayarlar/demirbas-siniflari", "AY-DMS-01",
+                SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage),
         ];
 
         foreach (var expected in screens)
@@ -310,5 +327,23 @@ public sealed class SettingsShellAuthorityTests
             Assert.False(ErpPermissions.IsCritical(expected.Permission));
             Assert.True(ErpPermissions.CompanyWideOnly.Contains(expected.Permission));
         }
+    }
+
+    [Fact]
+    public void The_journal_GM_approval_limit_screen_is_declared_on_its_one_name_and_not_yet_implemented()
+    {
+        var declaration = Assert.Single(new SettingsShellCapabilityProvider().GetDeclarations(),
+            candidate => candidate.CapabilityId == SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage);
+        Assert.Equal(("settings.accounting-journal-gm-approval-limit.manage", "settings.accounting-journal-gm-approval-limit.manage",
+                "/ayarlar/muhasebe-fisi-gm-onay-limiti", "AY-MGL-01"),
+            (declaration.CapabilityId, declaration.RouteId, declaration.RoutePath, declaration.ScreenId));
+        Assert.Equal([SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage], declaration.RequiredPermissions);
+        Assert.Equal(ShellCapabilityRoutePrecedence.Static, declaration.RoutePrecedence);
+        Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
+        Assert.Null(declaration.ParentCapabilityId);
+        Assert.False(declaration.ImplementationAvailable);
+        Assert.False(ErpPermissions.IsCritical(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage));
+        Assert.True(ErpPermissions.CompanyWideOnly.Contains(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage));
     }
 }

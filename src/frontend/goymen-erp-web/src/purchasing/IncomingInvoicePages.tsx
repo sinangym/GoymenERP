@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { DecimalInputNote } from '../ui/DecimalInputNote'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useParams } from 'react-router'
 import { AI_DOCUMENT_DRAFT_STATE_KEY, decodeDocumentDraftHandoff } from '../ai/documentDraftContract'
@@ -18,14 +19,20 @@ import { UnorderedInvoiceMatchChoices } from './UnorderedInvoiceMatchChoices'
 import type { UnorderedMatchOption } from './unorderedInvoiceMatchApi'
 import { UNORDERED_MATCH_TEXT as UM } from './unorderedInvoiceMatchText'
 import { InvoiceDuplicatePanel } from './InvoiceDuplicatePanel'
-import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, submitInvoiceCommand } from './incomingInvoiceApi'
-import { invoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine, type InvoiceCommand, type InvoiceCommandResponse,
-  type InvoiceReceiptSelection, type InvoiceAdditionalCostSelection } from './incomingInvoiceContract'
-import { INCOMING_INVOICE_PROBLEM_TEXT, INCOMING_INVOICE_TEXT as T, INCOMING_INVOICE_STATUS as STATUS } from './incomingInvoiceText'
+import { InvoiceWeightPanel } from './InvoiceWeightPanel'
+import { INCOMING_INVOICE_CLOSE_PROBLEM } from './incomingInvoiceText'
+import { PendingInvoiceWeightList } from './PendingInvoiceWeightList'
+import { FinancePendingInvoiceList } from './FinancePendingInvoiceList'
+import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, fetchInvoiceClosureOptions, submitInvoiceCommand } from './incomingInvoiceApi'
+import { typedInvoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine, type InvoiceCommand, type InvoiceCommandResponse,
+  type InvoiceReceiptSelection, type InvoiceAdditionalCostSelection, type InvoiceClosureSelection } from './incomingInvoiceContract'
+import { incomingInvoiceFinanceText, INCOMING_INVOICE_PROBLEM_TEXT, INCOMING_INVOICE_TEXT as T, INCOMING_INVOICE_STATUS as STATUS, INCOMING_INVOICE_CLOSURE as CLOSURE } from './incomingInvoiceText'
 import { PURCHASE_KG_PRICE_UNAVAILABLE_TEXT } from './purchaseOrderDetailText'
 import { PURCHASING_CAPABILITY as C } from './capabilities'
 import { isPurchasingGuid, type PurchaseKgPrice } from './contract'
 import { InvoiceImportPanel } from './InvoiceImportPanel'
+import { InvoiceCorrectionPanel } from './InvoiceCorrectionPanel'
+import { INVOICE_CORRECTION_PROBLEM, INVOICE_CORRECTION_TEXT as CT } from './invoiceCorrectionText'
 import styles from './IncomingInvoicePages.module.css'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 
@@ -83,6 +90,9 @@ function InvoiceList({ binding }: { readonly binding: Binding }) {
   return <section className={styles.page} aria-labelledby="incoming-invoices-heading">
     <h1 id="incoming-invoices-heading">{T.heading}</h1>
     <InvoiceImportPanel binding={binding} draft={draft} />
+    <PendingInvoiceWeightList company={binding.company} namespace={binding.namespace} entry={binding.entry} />
+    <FinancePendingInvoiceList company={binding.company} namespace={binding.namespace} entry={binding.entry}
+      canSend={hasCapability(shell, C.invoiceFinalize)} />
     <form onSubmit={(event) => { event.preventDefault(); setSearch(text.trim()); setPage(0) }} className={styles.actions}>
       <Field label={T.number}>{(props) => <input {...props} maxLength={128} value={text} onChange={(event) => setText(event.target.value)} />}</Field>
       <Button type="submit">{T.search}</Button>
@@ -107,16 +117,19 @@ export function IncomingInvoiceDetailPage() {
 }
 function InvoiceDetail({ binding, id }: { readonly binding: Binding; readonly id: string }) {
   const read = useInvoiceRead(binding, ['detail', id], (signal) => fetchIncomingInvoice(binding.company, id, signal))
-  const invoice = !read.isFetching && read.data?.type === 'ok-single' ? read.data.data : null
+  // The record stays on the page while it is read again, or the reason of a refused command would vanish with it.
+  const invoice = read.data?.type === 'ok-single' ? read.data.data : null
   return <section className={styles.page} aria-labelledby="incoming-invoice-heading">
     <Link to={listPath}>{T.back}</Link><h1 id="incoming-invoice-heading">{T.detail}</h1>
     <ReadState data={read.data} loading={read.isFetching} refresh={() => void read.refetch()} />
     {invoice === null ? null : <InvoiceDuplicatePanel company={binding.company} namespace={binding.namespace} entry={binding.entry} invoiceId={invoice.id} />}
-    {invoice === null ? null : <InvoiceWorkspace key={invoice.version} binding={binding} invoice={invoice} />}
+    {invoice === null ? null : <InvoiceWorkspace key={invoice.version} binding={binding} invoice={invoice} reading={read.isFetching} />}
+    {invoice === null || ['Recorded', 'Closed', 'AwaitingCorrection'].includes(invoice.status) ? null
+      : <InvoiceWeightPanel company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice} />}
     {invoice === null ? null : <RecordNotesSection recordType="purchase-incoming-invoice" recordId={invoice.id} />}
   </section>
 }
-function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; readonly invoice: IncomingInvoice }) {
+function InvoiceWorkspace({ binding, invoice, reading }: { readonly binding: Binding; readonly invoice: IncomingInvoice; readonly reading: boolean }) {
   const shell = useShellState(), client = useQueryClient()
   const [selected, setSelected] = useState<readonly InvoiceReceiptSelection[]>([]), [reason, setReason] = useState(''), [error, setError] = useState<string | null>(null)
   const [serviceSelected, setServiceSelected] = useState<readonly UnorderedServiceSelection[]>([])
@@ -128,19 +141,29 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
   const refresh = () => { void client.invalidateQueries({ queryKey: [binding.namespace, 'incoming-invoices'] }) }
   const attempt = useReceiptAdjustmentAttempt<InvoiceCommand, InvoiceCommandResponse>(JSON.stringify([binding.namespace, 'invoice-command', invoice.id]),
     binding.namespace, (command, key) => submitInvoiceCommand(binding.company, invoice.id, command, key), refresh)
+  // Which command was refused: the same code means something else for a match than for a closure.
+  const [action, setAction] = useState(() => (attempt.snapshot?.payload as InvoiceCommand | undefined)?.action)
+  const submit = (command: InvoiceCommand) => { setAction(command.action); attempt.submit(command) }
   const canMatch = hasCapability(shell, C.invoiceMatch), canApprove = hasCapability(shell, C.invoiceApproveVariance), canFinalize = hasCapability(shell, C.invoiceFinalize)
+  /** Reads every typed share, or says why none is sent; the text stays as it was typed. */
+  function readShares<TItem>(items: readonly TItem[], text: (item: TItem) => string, invalid: string): readonly { readonly item: TItem; readonly value: string }[] | null {
+    const read = items.map((item) => ({ item, typed: typedInvoiceQuantity(text(item)) }))
+    const wrong = read.flatMap(({ typed }) => 'error' in typed ? [typed.error] : [])
+    if (wrong.length > 0) { setError(wrong.includes('ambiguous') ? T.ambiguousNumber : invalid); return null }
+    return read.flatMap(({ item, typed }) => 'value' in typed ? [{ item, value: typed.value }] : [])
+  }
   function match() {
     if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
     if (invoice.lines.some(line => line.linePurpose === 'expense'
-      ? !expenseSelected.some(item => item.invoiceLineId === line.id) : !selected.some(item => item.invoiceLineId === line.id))
-      || selected.some(item => !invoiceQuantity(item.quantity)) || expenseSelected.some(item => !invoiceQuantity(item.netAmount))) {
+      ? !expenseSelected.some(item => item.invoiceLineId === line.id) : !selected.some(item => item.invoiceLineId === line.id))) {
       setError(T.invalidSelection); return
     }
     // Canonical wire text only; no quantity arithmetic or allocation calculation in the browser.
-    const receipts = selected.map((item) => ({ ...item, quantity: item.quantity.includes('.') ? item.quantity.replace(/0+$/, '').replace(/\.$/, '') : item.quantity }))
-    const additionalCosts = expenseSelected.map(item => ({ ...item,
-      netAmount: item.netAmount.includes('.') ? item.netAmount.replace(/0+$/, '').replace(/\.$/, '') : item.netAmount }))
-    setError(null); attempt.submit({ action: 'matching', request: { expectedVersion: invoice.version, receipts,
+    const quantities = readShares(selected, (item) => item.quantity, T.invalidSelection); if (quantities === null) return
+    const costs = readShares(expenseSelected, (item) => item.netAmount, T.invalidSelection); if (costs === null) return
+    const receipts = quantities.map(({ item, value }) => ({ ...item, quantity: value }))
+    const additionalCosts = costs.map(({ item, value }) => ({ ...item, netAmount: value }))
+    setError(null); submit({ action: 'matching', request: { expectedVersion: invoice.version, receipts,
       ...(additionalCosts.length === 0 ? {} : { additionalCosts }) } })
   }
   function matchUnordered() {
@@ -148,15 +171,15 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
     if (unorderedSelected.length === 0 || invoice.lines.some(line => !unorderedSelected.some(item => item.invoiceLineId === line.id))
       || new Set(unorderedSelected.map(item => item.reviewId)).size !== unorderedSelected.length
       || new Set(unorderedSelected.map(item => `${item.invoiceLineId}:${item.acceptanceId}:${item.acceptanceLineId}`)).size !== unorderedSelected.length) { setError(UM.invalid); return }
-    setError(null); attempt.submit({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: unorderedSelected.map(item => item.reviewId) } })
+    setError(null); submit({ action: 'unordered-matching', request: { expectedVersion: invoice.version, reviewIds: unorderedSelected.map(item => item.reviewId) } })
   }
   function matchUnorderedServices() {
     if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
     if (serviceSelected.length === 0 || invoice.lines.some(line => !serviceSelected.some(x => x.invoiceLineId === line.id))
-      || serviceSelected.some(x => !invoiceQuantity(x.quantity))
       || new Set(serviceSelected.map(x => `${x.invoiceLineId}:${x.controlId}`)).size !== serviceSelected.length) { setError(UM.invalid); return }
-    const selections = serviceSelected.map(x => ({ ...x, quantity: x.quantity.includes('.') ? x.quantity.replace(/0+$/, '').replace(/\.$/, '') : x.quantity }))
-    setError(null); attempt.submit({ action: 'unordered-service-matching', request: { expectedVersion: invoice.version, selections } })
+    const quantities = readShares(serviceSelected, (item) => item.quantity, UM.invalid); if (quantities === null) return
+    const selections = quantities.map(({ item, value }) => ({ ...item, quantity: value }))
+    setError(null); submit({ action: 'unordered-service-matching', request: { expectedVersion: invoice.version, selections } })
   }
   function matchUnorderedMixed() {
     if (attempt.locked || Object.values(commercialPending).some(Boolean) || !canMatch) return
@@ -166,18 +189,27 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       || materialLines.some(line => !unorderedSelected.some(x => x.invoiceLineId === line.id))
       || serviceLines.some(line => !serviceSelected.some(x => x.invoiceLineId === line.id))
       || unorderedSelected.some(x => !materialLines.some(line => line.id === x.invoiceLineId))
-      || serviceSelected.some(x => !serviceLines.some(line => line.id === x.invoiceLineId) || !invoiceQuantity(x.quantity))
+      || serviceSelected.some(x => !serviceLines.some(line => line.id === x.invoiceLineId) )
       || new Set(unorderedSelected.map(x => x.reviewId)).size !== unorderedSelected.length
       || new Set(unorderedSelected.map(x => `${x.invoiceLineId}:${x.acceptanceId}:${x.acceptanceLineId}`)).size !== unorderedSelected.length
       || new Set(serviceSelected.map(x => `${x.invoiceLineId}:${x.controlId}`)).size !== serviceSelected.length) { setError(UM.invalid); return }
-    const serviceSelections = serviceSelected.map(x => ({ ...x, quantity: x.quantity.includes('.') ? x.quantity.replace(/0+$/, '').replace(/\.$/, '') : x.quantity }))
-    setError(null); attempt.submit({ action: 'unordered-mixed-matching', request: { expectedVersion: invoice.version,
+    const quantities = readShares(serviceSelected, (item) => item.quantity, UM.invalid); if (quantities === null) return
+    const serviceSelections = quantities.map(({ item, value }) => ({ ...item, quantity: value }))
+    setError(null); submit({ action: 'unordered-mixed-matching', request: { expectedVersion: invoice.version,
       reviewIds: unorderedSelected.map(x => x.reviewId), serviceSelections } })
   }
-  const workflowLocked = attempt.locked || Object.values(commercialPending).some(Boolean)
+  const workflowLocked = reading || attempt.locked || Object.values(commercialPending).some(Boolean)
   const answer = attempt.outcome
+  const financeText = answer?.type === 'applied' ? incomingInvoiceFinanceText(answer.response.financeOutcome, answer.response.financeReason) : null
   return <>
     <h2>{invoice.officialNumber}</h2><p>{T.status}: {STATUS[invoice.status]}</p><p>{T.date}: {invoice.invoiceDate}</p><p>{T.ettn}: {invoice.ettn}</p>
+    {invoice.closure === undefined ? null : <section aria-label={T.closureHeading}>
+      <h3>{T.closureHeading}</h3><p>{CLOSURE[invoice.closure.kind]}</p><p>{T.closureReason}: {invoice.closure.reason}</p>
+      {invoice.closure.returns.map((item) => <p key={item.supplierReturnId}>{T.closureQuantity}: {item.quantity}</p>)}
+      {invoice.closure.previousInvoiceId === undefined ? null : <p><Link to={incomingInvoicePath(invoice.closure.previousInvoiceId)}>{T.closurePrevious}</Link></p>}
+      {invoice.closure.correction?.settlement === undefined ? null : <><p><Link to={incomingInvoicePath(invoice.closure.correction.correctedInvoiceId)}>
+        {CT.corrected(invoice.closure.correction.officialNumber)}</Link></p><p>{CT.settled}: {invoice.closure.correction.settlement.reason}</p><p>{CT.notReopened}</p></>}
+    </section>}
     <WithCurrencyCodes>{(codes) => <dl className={styles.amounts}>
       <dt>{T.net}</dt><dd>{invoice.amounts.net} {currencyShown(invoice.currencyId, codes)}</dd>
       <dt>{T.vat}</dt><dd>{invoice.amounts.vat} {currencyShown(invoice.currencyId, codes)}</dd>
@@ -203,6 +235,11 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
     {invoice.status === 'Recorded' && canMatch && invoice.lines.some(line => line.linePurpose === 'service')
       ? <UnorderedServiceInvoiceMatchChoices company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice}
         selected={serviceSelected} locked={workflowLocked} onSelected={setServiceSelected} /> : null}
+    {invoice.status !== 'AwaitingCorrection' ? null : <InvoiceCorrectionPanel company={binding.company} namespace={binding.namespace} entry={binding.entry} invoice={invoice}
+      locked={workflowLocked} canLink={canMatch} canSettle={canApprove} pathOf={incomingInvoicePath} submit={(command) => { setError(null); submit(command) }} />}
+    {['Recorded', 'AwaitingCorrection'].includes(invoice.status) && canApprove && invoice.lines.some(line => line.serviceTypeId === undefined && !['expense', 'service'].includes(line.linePurpose))
+      ? <ClosureChoices binding={binding} invoice={invoice} locked={workflowLocked}
+        onClose={(returns, why) => { setError(null); submit({ action: 'closure', request: { expectedVersion: invoice.version, reason: why, returns } }) }} /> : null}
     {invoice.variances.length === 0 ? null : <section aria-label={T.variances}>
       <h3>{T.variances}</h3>{invoice.variances.map((item, index) => <p key={`${item.invoiceLineId}:${index}`}>
         {T.line} {invoice.lines.find((line) => line.id === item.invoiceLineId)?.lineNo}: {item.kind === 'ExchangeRate' ? T.exchangeRate : item.kind === 'Quantity' ? T.quantity : T.price}
@@ -210,8 +247,12 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       {invoice.varianceDecision !== null ? <p>{T.approvalDone}</p> : null}
     </section>}
     {error === null ? null : <p role="alert">{error}</p>}
+    <DecimalInputNote values={[...selected.map(item => item.quantity), ...expenseSelected.map(item => item.netAmount), ...serviceSelected.map(x => x.quantity)]} />
     {answer?.type === 'applied' ? <p role="status">{T.saved}</p> : null}
-    {answer?.type === 'failed' ? <><p role="alert">{answer.code !== null && Object.hasOwn(INCOMING_INVOICE_PROBLEM_TEXT, answer.code)
+    {financeText === null ? null : <p role="alert">{financeText}</p>}
+    {answer?.type === 'failed' ? <><p role="alert">{answer.code !== null && action?.startsWith('correction-') && Object.hasOwn(INVOICE_CORRECTION_PROBLEM, answer.code)
+      ? INVOICE_CORRECTION_PROBLEM[answer.code] : answer.code !== null && action === 'closure' && Object.hasOwn(INCOMING_INVOICE_CLOSE_PROBLEM, answer.code)
+      ? INCOMING_INVOICE_CLOSE_PROBLEM[answer.code] : answer.code !== null && Object.hasOwn(INCOMING_INVOICE_PROBLEM_TEXT, answer.code)
       ? INCOMING_INVOICE_PROBLEM_TEXT[answer.code] : answer.status === 409 ? T.conflict : T.rejected}</p>
       {[401, 403, 404, 409].includes(answer.status) ? <StateBlock subject={T.detail} state={classifyOutcome({ type: 'http', status: answer.status })} /> : null}</> : null}
     {answer?.type === 'unknown' ? <StateBlock subject={T.detail} state={{ kind: answer.reason === 'malformed' ? 'malformed-response' : answer.reason }} /> : null}
@@ -229,11 +270,11 @@ function InvoiceWorkspace({ binding, invoice }: { readonly binding: Binding; rea
       {invoice.status === 'Matched' && invoice.variances.length > 0 && invoice.varianceDecision === null && canApprove ? <>
         <Field label={T.reason}>{(props) => <textarea {...props} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
         <Button type="button" onClick={() => { if (!reason.trim()) { setError(T.invalidReason); return }
-          setError(null); attempt.submit({ action: 'variance-approval', request: { expectedVersion: invoice.version, reason: reason.trim() } }) }}>{T.approve}</Button>
+          setError(null); submit({ action: 'variance-approval', request: { expectedVersion: invoice.version, reason: reason.trim() } }) }}>{T.approve}</Button>
       </> : null}
       {invoice.status === 'Matched' && (invoice.variances.length === 0 || invoice.varianceDecision !== null) && canFinalize
-        ? <Button type="button" onClick={() => attempt.submit({ action: 'finalization', request: { expectedVersion: invoice.version } })}>{T.finalize}</Button> : null}
-      {invoice.status === 'FinancePending' && canFinalize ? <Button type="button" onClick={() => attempt.submit({ action: 'finance-admission', request: { expectedVersion: invoice.version } })}>{T.retryFinance}</Button> : null}
+        ? <Button type="button" onClick={() => submit({ action: 'finalization', request: { expectedVersion: invoice.version } })}>{T.finalize}</Button> : null}
+      {invoice.status === 'FinancePending' && canFinalize ? <Button type="button" onClick={() => submit({ action: 'finance-admission', request: { expectedVersion: invoice.version } })}>{T.retryFinance}</Button> : null}
       <Button type="button" onClick={refresh}>{T.refresh}</Button>
     </fieldset>
   </>
@@ -253,12 +294,13 @@ function ReceiptChoices({ binding, invoice, line, selected, locked, onSelected }
       const choice = selected.find((value) => value.acceptanceId === item.acceptanceId), belongs = choice?.invoiceLineId === line.id
       return <div key={item.acceptanceId} className={styles.card}>
         <p>{T.order}: {item.purchaseOrderNumber ?? T.orderUnavailable}; {T.orderLine}: {item.orderLineNo}</p>
-        <p>{T.acceptedOn}: {new Date(item.acceptedAtUtc).toLocaleString('tr-TR')}</p><p>{T.available}: {item.availableQuantity}</p>
-        <label><input type="checkbox" checked={belongs} disabled={choice !== undefined && !belongs} onChange={(event) => onSelected(event.target.checked
+        <p>{T.acceptedOn}: {new Date(item.acceptedAtUtc).toLocaleString('tr-TR')}</p><p>{item.blockedCode === undefined ? T.available : T.blockedQuantity}: {item.availableQuantity}</p>
+        {item.blockedCode !== undefined ? <p role="note">{Object.hasOwn(INCOMING_INVOICE_PROBLEM_TEXT, item.blockedCode)
+          ? INCOMING_INVOICE_PROBLEM_TEXT[item.blockedCode] : T.blockedReceipt}</p> : <label><input type="checkbox" checked={belongs} disabled={choice !== undefined && !belongs} onChange={(event) => onSelected(event.target.checked
           ? [...selected, { invoiceLineId: line.id, purchaseOrderId: item.purchaseOrderId, acceptanceId: item.acceptanceId, quantity: '' }]
-          : selected.filter((value) => value.acceptanceId !== item.acceptanceId))} />{T.select}</label>
+          : selected.filter((value) => value.acceptanceId !== item.acceptanceId))} />{T.select}</label>}
         {belongs ? <Field label={T.share}>{(props) => <input {...props} inputMode="decimal" value={choice.quantity}
-          onChange={(event) => { const quantity = event.target.value.replace(',', '.')
+          onChange={(event) => { const quantity = event.target.value
             onSelected(selected.map((value) => value.acceptanceId === item.acceptanceId ? { ...value, quantity } : value)) }} />}</Field> : null}
       </div>
     })}
@@ -266,6 +308,36 @@ function ReceiptChoices({ binding, invoice, line, selected, locked, onSelected }
       <Button type="button" disabled={page === 0 || read.isFetching} onClick={() => setPage((value) => value - 1)}>{T.previous}</Button>
       <Button type="button" disabled={!data?.hasNext || read.isFetching} onClick={() => setPage((value) => value + 1)}>{T.next}</Button>
     </div>
+  </fieldset>
+}
+/** ALS-D157: closes an invoice whose goods went back before it came. The server lists the returns and decides; nothing is added up here. */
+function ClosureChoices({ binding, invoice, locked, onClose }: { readonly binding: Binding; readonly invoice: IncomingInvoice; readonly locked: boolean;
+  readonly onClose: (returns: readonly InvoiceClosureSelection[], reason: string) => void }) {
+  const [page, setPage] = useState(0), [chosen, setChosen] = useState<readonly InvoiceClosureSelection[]>([]), [reason, setReason] = useState(''), [invalid, setInvalid] = useState(false)
+  const read = useInvoiceRead(binding, ['closure-options', invoice.id, invoice.version, page], (signal) => fetchInvoiceClosureOptions(binding.company, invoice, page, signal))
+  const data = !read.isFetching && read.data?.type === 'ok-single' ? read.data.data : null
+  return <fieldset disabled={locked}>
+    <legend>{T.closeForm}</legend><p>{invoice.status === 'AwaitingCorrection' ? T.closeRestHint : T.closeHint}</p>
+    <ReadState data={read.data} loading={read.isFetching} refresh={() => void read.refetch()} />
+    {data?.items.length === 0 ? <StateBlock subject={T.closeEmpty} state={{ kind: 'empty-no-data' }} /> : null}
+    {data?.items.map((item) => <div key={item.supplierReturnId} className={styles.card}>
+      <p>{T.order}: {item.purchaseOrderNumber ?? T.orderUnavailable}; {T.orderLine}: {item.orderLineNo}</p>
+      <p>{T.acceptedOn}: {new Date(item.acceptedAtUtc).toLocaleString('tr-TR')}</p><p>{T.closeReturnedOn}: {new Date(item.returnedAtUtc).toLocaleString('tr-TR')}</p>
+      <p>{item.blockedCode === undefined ? T.closeOpen : T.closeReturned}: {item.openQuantity}</p>
+      {item.blockedCode !== undefined ? <p role="note">{Object.hasOwn(INCOMING_INVOICE_PROBLEM_TEXT, item.blockedCode) ? INCOMING_INVOICE_PROBLEM_TEXT[item.blockedCode] : T.blockedReceipt}</p>
+        : <label><input type="checkbox" checked={chosen.some((value) => value.supplierReturnId === item.supplierReturnId)} onChange={(event) => setChosen(event.target.checked
+          ? [...chosen, { purchaseOrderId: item.purchaseOrderId, goodsAcceptanceId: item.goodsAcceptanceId, supplierReturnId: item.supplierReturnId }]
+          : chosen.filter((value) => value.supplierReturnId !== item.supplierReturnId))} />{T.select}</label>}
+    </div>)}
+    {page > 0 || data?.hasNext ? <div className={styles.actions}>
+      <Button type="button" disabled={page === 0 || read.isFetching} onClick={() => setPage((value) => value - 1)}>{T.previous}</Button>
+      <Button type="button" disabled={!data?.hasNext || read.isFetching} onClick={() => setPage((value) => value + 1)}>{T.next}</Button>
+    </div> : null}
+    {data === null || (data.items.length === 0 && chosen.length === 0) ? null : <>
+      <Field label={T.closeReason}>{(props) => <textarea {...props} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} />}</Field>
+      {invalid ? <p role="alert">{T.closeInvalid}</p> : null}
+      <Button type="button" onClick={() => { const missing = chosen.length === 0 || !reason.trim(); setInvalid(missing); if (!missing) onClose(chosen, reason.trim()) }}>{T.closeSubmit}</Button>
+    </>}
   </fieldset>
 }
 function ExpenseChoices({ binding, invoice, line, selected, locked, onSelected }: { readonly binding: Binding; readonly invoice: IncomingInvoice;
@@ -289,7 +361,7 @@ function ExpenseChoices({ binding, invoice, line, selected, locked, onSelected }
           : selected.filter(x => x.costId !== item.costId || x.invoiceLineId !== line.id))} />{T.select}</label>
         {choice === undefined ? null : <Field label={T.expenseShare}>{props => <input {...props} inputMode="decimal" value={choice.netAmount}
           onChange={event => onSelected(selected.map(x => x.costId === item.costId && x.invoiceLineId === line.id
-            ? { ...x, netAmount: event.target.value.replace(',', '.') } : x))} />}</Field>}
+            ? { ...x, netAmount: event.target.value } : x))} />}</Field>}
       </div>
     })}
     <div className={styles.actions}><Button type="button" disabled={page === 0 || read.isFetching} onClick={() => setPage(x => x - 1)}>{T.previous}</Button>

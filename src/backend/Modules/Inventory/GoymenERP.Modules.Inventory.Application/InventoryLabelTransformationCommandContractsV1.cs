@@ -69,8 +69,11 @@ public static class InventoryLabelTransformationHttpCodesV1
         InventoryLabelGenealogyCodesV1.LabelVersionConflict,
         InventoryLabelGenealogyCodesV1.SourcePositionConflict,
         InventoryLabelGenealogyCodesV1.ActiveAllocationConflict,
+        InventoryLabelGenealogyCodesV1.AccountClassConflict,
         InventoryLabelGenealogyCodesV1.LabelCodeTaken,
         InventoryLabelGenealogyCodesV1.TransformationConflict,
+        InventoryCustomerReturnStockCodesV1.Held,
+        InventoryLotTraceCodesV1.Hold,
         InventoryLabelGenealogyCodesV1.ConcurrentChange);
 
     /// <summary>

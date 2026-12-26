@@ -108,20 +108,28 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         var purchasing = registry.Registrations
             .Where(item => item.Owner == PurchasingShellCapabilityProvider.OwnerId)
             .ToArray();
-        Assert.Equal(39, purchasing.Length);
+        Assert.Equal(46, purchasing.Length); // 1.32: + the two line-closure controls.
         string[] published =
         [
             PurchasingShellCapabilityProvider.AdditionalCostReadCapabilityId,
             PurchasingShellCapabilityProvider.AdditionalCostRecordCapabilityId,
             PurchasingShellCapabilityProvider.GoodsReceiptBatchWorkDecisionCapabilityId,
+            PurchasingShellCapabilityProvider.GoodsReceiptOverdeliveryDecisionCapabilityId,
             PurchasingShellCapabilityProvider.GoodsReceiptCapabilityId,
             PurchasingShellCapabilityProvider.InvoiceVarianceWorkDecisionCapabilityId,
+            "purchasing.order-line-department.work-decision",
+            "purchasing.order-line-general-manager.work-decision",
+            "purchasing.order-line-second-manager.work-decision",
+            "purchasing.order-line-stock.work-decision",
             PurchasingShellCapabilityProvider.OrderWorkDecisionCapabilityId,
             PurchasingShellCapabilityProvider.ApproveCapabilityId,
             PurchasingShellCapabilityProvider.CancelCapabilityId,
             PurchasingShellCapabilityProvider.CreateCapabilityId,
             PurchasingShellCapabilityProvider.DetailCapabilityId,
             PurchasingShellCapabilityProvider.LineScheduleCapabilityId,
+            // 1.32 API-11: the line closure / reopening control and the allocation-releasing closure control of the detail.
+            PurchasingShellCapabilityProvider.LineCloseCapabilityId,
+            PurchasingShellCapabilityProvider.LineCloseReleasingAllocationsCapabilityId,
             PurchasingShellCapabilityProvider.ListCapabilityId,
             PurchasingShellCapabilityProvider.SupplierRevisionCapabilityId,
             PurchasingShellCapabilityProvider.RequestWorkDecisionCapabilityId,
@@ -188,6 +196,17 @@ public sealed class PurchasingPermissionAndShellRegistrationTests
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, orderPurpose.ScopeRequirement);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersApprove], orderPurpose.RequiredPermissions);
         Assert.True(orderPurpose.ImplementationAvailable);
+
+        // AG-031: one purpose per line approval step, each with that step's own permission.
+        Assert.All(PurchaseOrderLineWorkStepV1.All, step =>
+        {
+            var purpose = Assert.Single(purchasing,
+                item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.LineWorkDecisionCapabilityId(step)).Declaration;
+            Assert.Equal($"/onaylarim/{step.WorkKind}/:approvalId", purpose.RoutePath);
+            Assert.Null(purpose.ParentCapabilityId);
+            Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
+            Assert.Equal([step.Permission], purpose.RequiredPermissions);
+        });
 
         var servicePurpose = Assert.Single(purchasing,
             item => item.Declaration.CapabilityId == PurchasingShellCapabilityProvider.ServiceOrderWorkDecisionCapabilityId).Declaration;

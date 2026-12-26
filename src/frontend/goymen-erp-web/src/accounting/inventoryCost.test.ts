@@ -37,6 +37,14 @@ const componentCancellation = (patch: Record<string, unknown> = {}) => ({ id: PR
 const componentCancelled = (nested: unknown = componentCancellation(), patch: Record<string, unknown> = {}) =>
   cancelled({ status: 'ComponentCancellationPrepared', currentPostedJournalId: undefined, reversalProposal: null, componentCancellation: nested, ...patch })
 describe('immutable inventory cost proposal contract', () => {
+  it('shows the stock account rule of the preparation and refuses one that does not fit the classification', () => {
+    const own = { role: '153', basis: 'product-rule', ruleId: line, ruleVersion: 2, accountVerified: false }
+    const read = (stockAccount: unknown) => decodeInventoryCost(fixture({ preparation: { ...fixture().preparation, stockAccount } }), COMPANY_A, 1)
+    expect(read(own)?.preparation?.stockAccount).toEqual(own)
+    expect(read({ ...own, basis: 'group-template', ruleId: null })).not.toBeNull()
+    for (const wrong of [{ ...own, role: '152' }, { ...own, ruleId: null }, { ...own, basis: 'group-template' }, { ...own, ruleVersion: 0 }, { ...own, extra: 1 }])
+      expect(read(wrong)).toBeNull()
+  })
   it('binds a component cancellation to the actual parent, source evidence and different checker without reversing its aggregate', () => {
     expect(decodeInventoryCost(componentCancelled(), COMPANY_A, 1)?.componentCancellation?.components[0].signedAmount).toBe('100.01')
     for (const nested of [componentCancellation({ companyId: COMPANY_B }), componentCancellation({ inventoryCostProposalId: source }),

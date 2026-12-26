@@ -63,7 +63,7 @@ public sealed class IdentityProductCogsAuthoritySqlServerRelationalAcceptanceTes
             Assert.Equal(originalDecision, durable.DecisionId);
             Assert.Equal(ProductMasterOperation.SetCogsClassification, durable.Operation);
             var invalid = await Assert.ThrowsAsync<SqlException>(() => ExecuteAsync(connection,
-                "UPDATE [identity].[ProductMasterAssignments] SET [Operation] = 8 WHERE [Id] = @id;", new SqlParameter("@id", cogs.Id)));
+                "UPDATE [identity].[ProductMasterAssignments] SET [Operation] = 10 WHERE [Id] = @id;", new SqlParameter("@id", cogs.Id)));
             Assert.Equal(547, invalid.Number);
             Assert.Contains("CK_ProductMasterAssignments_Operation", invalid.Message, StringComparison.Ordinal);
         });

@@ -33,9 +33,13 @@ const SUBMIT_STORE = instrumentOpeningKeyStoreKey({ sessionBinding: SESSION, act
 
 interface Call { readonly url: string; readonly method: string; readonly key: string | undefined; readonly body: unknown }
 
+const NOT_LATE = { outcome: 'NotLate', late: false, lastDay: '2027-01-15', periodOpen: null, openingDate: null }
+
 function serve(answer: (call: Call) => Response | Promise<Response>) {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    // kural: the late-transfer notice reads its own route; a normal opening shows nothing and is not counted.
+    if (url.includes('/opening-late-transfer')) return iobJson(NOT_LATE)
     const headers = (init.headers ?? {}) as Record<string, string>
     const call: Call = { url, method: init.method ?? 'GET', key: headers['Idempotency-Key'],
       body: typeof init.body === 'string' ? JSON.parse(init.body) : null }

@@ -10,6 +10,8 @@ export const LEDGER_OPEN_HINT = 'Bu cari hesabın kesinleşmiş finans kayıtlar
 export const LEDGER_NOTICE =
   'Yalnız kesinleşmiş kayıtlar: fatura taksitleri (açık kalem), tahsilatlar, ters kayıtlar, çek/senet tahsilleri ve '
   + 'ödemeler. Taslaklar ve dağıtımlar (kapama) satır değildir; dağıtım bakiyeyi değiştirmez.'
+/** M-01: the same notice as the accounting screen's — the invoice vouchers are in Mikro. */
+export const LEDGER_MIKRO_NOTICE = 'Fatura fişleri Mikro\'dadır; bu mizan resmî bakiye değildir.'
 export const LEDGER_NO_CARRY_FORWARD =
   'Bu aralık için geçerli dönem devir fişi yok: bakiye sıfırdan başlar; önceki kayıtlar taşınmaz.'
 export const LEDGER_PERIOD_CARRY =
@@ -72,6 +74,9 @@ export const KIND_LABEL: Readonly<Record<PartyLedgerEntryKind, string>> = {
   OpeningInstrumentClosure: 'Açılış çeki/senedi — alacağı kapattı',
   OpeningInstrumentReopened: 'Açılış çeki/senedi karşılıksız / iade (alacak yeniden açıldı)',
   OpeningGivenInstrumentDebt: 'Açılış verilen çeki/senedi — açılış borcu',
+  ExpensePaymentReceivable: 'Reddedilen masraf ödemesi — cariden alacak',
+  CompanyCardPayment: 'Şirket kartıyla ödendi (borç karta geçti)',
+  CompanyCardPaymentCancellation: 'Şirket kartı ödemesi iptal edildi (borç geri geldi)',
 }
 
 /** Borçlu / alacaklı from the company's view of the party's account. */
@@ -95,6 +100,9 @@ export const OPEN_REVERSED_PAYMENT = 'Ters kaydedilen ödemeyi aç'
 export const OPEN_ITEM_NO_SCREEN = 'Resmî belge (ayrıntı ekranı yok)'
 /** An opening and its reversal are read on the opening balances screen; the row names the opening by reference. */
 export const OPENING_BALANCE_SOURCE = 'Açılış bakiyesi'
+/** FNS-D249 (2a): the rejected direct expense payment a receivable row came from (the payment screen stays closed for now). */
+export const EXPENSE_PAYMENT_SOURCE = 'Masraf ödemesi'
+export const COMPANY_CARD_SPEND_SOURCE = 'Şirket kartı harcaması'
 
 export function reference(id: string): string {
   return `ref. …${id.slice(-8)}`
@@ -128,3 +136,27 @@ export const WORKSPACE_PICK_HINT =
   'Ekstresini ve bakiyesini görmek için bir cari hesap arayıp seçin.'
 export const WORKSPACE_PICK_LABEL = 'Cari hesabı'
 export const WORKSPACE_NEEDS_COMPANY = 'cari hesap ekstresi'
+
+// AG-029 (FNS-D163/D164/D189/D205): the statement's informational TL equivalents at one rate day.
+export const TRY_COLUMN = 'TL karşılığı'
+export const TRY_RATE_DAY = 'Kur günü'
+export const TRY_RATE_DAY_HINT =
+  'TL karşılığı bilgi amaçlıdır: seçilen günün TCMB döviz satış kuruyla her satır ayrı hesaplanır. Bakiyeye girmez, para '
+  + 'birimleri birbirine eklenmez. Gün seçilmezse bugünün kuru kullanılır.'
+export const TRY_SUMMARY_TITLE = 'TL karşılığı (bilgi amaçlı)'
+export const TRY_DEBIT = 'Borç toplamı'
+export const TRY_CREDIT = 'Alacak toplamı'
+export const TRY_OPENING = 'Açılış bakiyesi'
+export const TRY_CLOSING = 'Kapanış bakiyesi'
+export const TRY_OWN_CURRENCY = 'TL hesabı: tutarlar kendi TL karşılığıdır.'
+export const TRY_WITHHELD = 'Tutarları görme yetkiniz olmadığı için TL karşılığı gösterilmiyor.'
+
+export function tryRateLine(day: string, rate: string): string {
+  return `${day} TCMB döviz satış kuru: ${rate}`
+}
+
+export function tryUnavailable(day: string | null): string {
+  return day === null
+    ? 'Kur günü belirlenemedi: TL karşılığı hesaplanamadı (kur yok).'
+    : `${day} tarihli kur bulunamadı: TL karşılığı hesaplanamadı (kur yok). Başka bir kur günü seçebilirsiniz.`
+}

@@ -17,6 +17,7 @@ public sealed partial class SalesCustomerReturnService : ISalesCustomerReturnDec
             scope = await RequireAsync(ApprovePermission, cancellationToken); await Fence(cancellationToken);
             if (!customerReturnDecisionSafety || returns is not ISalesCustomerReturnDecisionReadStoreV1 reader) return Empty(SalesCustomerReturnDecisionReadStateV1.Unavailable);
             if (returnId == Guid.Empty) return Empty(SalesCustomerReturnDecisionReadStateV1.NotFound);
+            if (!await SeesReturnAsync(scope, ApprovePermission, returnId, cancellationToken)) return Empty(SalesCustomerReturnDecisionReadStateV1.NotFound);
             var source = await reader.ReadCustomerReturnDecisionSourceAsync(returnId, Fence, cancellationToken);
             var captured = source is null ? null : Copy(source);
             await Fence(cancellationToken);
@@ -51,6 +52,7 @@ public sealed partial class SalesCustomerReturnService : ISalesCustomerReturnDec
                 || !long.TryParse(expectedVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || n == long.MaxValue
                 || n.ToString(CultureInfo.InvariantCulture) != expectedVersion) return Empty(SalesCustomerReturnDecisionReadStateV1.Unavailable);
             if (returnId == Guid.Empty) return Empty(SalesCustomerReturnDecisionReadStateV1.NotFound);
+            if (!await SeesReturnAsync(scope, ApprovePermission, returnId, cancellationToken)) return Empty(SalesCustomerReturnDecisionReadStateV1.NotFound);
             var answer = await reader.ReadCustomerReturnOriginalVersionAsync(returnId, n, scope.ActorId, Fence, cancellationToken);
             if (answer?.Receipt is { OriginalDecision: { Lines: not null } } candidate)
                 answer = answer with { Receipt = candidate with { OriginalDecision = FreezeCustomerReturnView(candidate.OriginalDecision) } };

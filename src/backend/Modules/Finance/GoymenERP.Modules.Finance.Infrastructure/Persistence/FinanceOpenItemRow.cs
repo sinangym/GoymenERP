@@ -43,6 +43,16 @@ internal sealed class FinanceOpenItemRow : IFinanceTenantRow
     public string? FunctionalAmountText { get; set; }
     /// <summary>Immutable verified producer economic date. Null historical rows remain unknown; never derived from audit/due dates.</summary>
     public DateOnly? EconomicDate { get; set; }
+
+    /// <summary>
+    /// FNS-D310: the party ledger day of an item an opening batch records: the opening cut-off day, or the approved late
+    /// ledger day of its batch. Null for every other item, whose ledger day is the day Finance admitted it.
+    /// </summary>
+    public DateOnly? LedgerOn { get; set; }
+
+    /// <summary>FNS-D310: the opening cut-off in force when the item was recorded; present exactly when <see cref="LedgerOn"/> is.</summary>
+    public DateOnly? OpeningCutoffOn { get; set; }
+
     public DateOnly? DueOn { get; set; }
     public int Status { get; set; }
     public long Version { get; set; }

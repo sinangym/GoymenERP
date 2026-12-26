@@ -47,6 +47,8 @@ import {
   ENDORSED_BOUNCED_NOTICE,
   ENDORSED_NOTICE,
   ENDORSE_FORM,
+  EVIDENCE,
+  EVIDENCE_KIND_LABEL,
   FACT,
   FORM,
   INSTRUMENT_SUBJECT,
@@ -65,6 +67,8 @@ import {
   PORTFOLIO_SUBJECT,
   PORTFOLIO_TITLE,
   PORTFOLIO_UNAVAILABLE,
+  RECEIVE_WARNING_TEXT,
+  REVOKE,
   STATUS_LABEL,
   actionLabel,
 } from './customerInstrumentText'
@@ -72,10 +76,19 @@ import { isDateOnly } from './dateOnly'
 import { parseAmountInput } from './decimalText'
 import { useFinanceBinding, useFinancePort, useFinanceRead } from './financePort'
 import { NEXT_PAGE, PREVIOUS_PAGE } from './financeText'
+import { OUTGOING_PAYMENT_PURPOSES, outgoingPaymentPurposeOf } from './outgoingPaymentPurpose'
+import { PURPOSE_FIELD, PURPOSE_LABEL } from './outgoingPaymentPurposeText'
 import type { FinanceReceiptPort, FinanceScope, PortReply } from './port'
 import { amountShown, amountText } from './sourceView'
 import { CustomerInstrumentRiskBlock } from './CustomerInstrumentRisk'
 import { EndorsementAllocations, OverdueEndorsementsPanel } from './CustomerInstrumentEndorsements'
+import {
+  EMPTY_EVIDENCE,
+  SettlementEvidenceFields,
+  SettlementReviewsPanel,
+  evidenceOf,
+  type EvidenceDraft,
+} from './CustomerInstrumentSettlementEvidence'
 import styles from './Finance.module.css'
 
 type Succeeded = Extract<CustomerInstrumentCommandResult, { outcome: 'Succeeded' }>
@@ -135,6 +148,10 @@ function useInstrumentCommand() {
       case 'Unavailable':
         return { kind: 'message', text: MESSAGE.unavailable }
       case 'VersionConflict':
+        // FNS-D276: a reused document is a 409 of its own, said in the user's words.
+        return result.issues.some((issue) => issue.code === 'endorsement_evidence_reused')
+          ? { kind: 'message', text: issueText(result) }
+          : { kind: 'message', text: MESSAGE.conflict }
       case 'IdempotencyConflict':
         return { kind: 'message', text: MESSAGE.conflict }
       default:
@@ -155,11 +172,23 @@ function usableBanks(banks: readonly BankAccountView[], currencyId: string | nul
     && (currencyId === null || bank.currencyId === currencyId))
 }
 
-function Field({ id, label, children }: { readonly id: string; readonly label: string; readonly children: ReactNode }) {
+function Field({
+  id,
+  label,
+  error = null,
+  children,
+}: {
+  readonly id: string
+  readonly label: string
+  /** A field error shown under the control; the control points at it with `aria-describedby` (`${id}-error`). */
+  readonly error?: string | null
+  readonly children: ReactNode
+}) {
   return (
     <div className={styles.field}>
       <label htmlFor={id}>{label}</label>
       {children}
+      {error === null ? null : <p id={`${id}-error`} className={styles.error} role="alert">{error}</p>}
     </div>
   )
 }
@@ -275,7 +304,8 @@ export function CustomerInstrumentReceiveForm({
     const outcome = await command.send((port, scope, key) => port.receiveCustomerInstrument(scope, key, request))
     if (outcome.kind === 'done') {
       setSaved(outcome.result.resource)
-      setMessage(null)
+      // Soru 9: a passive account's cheque is always taken; the server's warning stays on screen with the result.
+      setMessage(outcome.result.issues.map((issue) => RECEIVE_WARNING_TEXT[issue.code]).find((text) => text !== undefined) ?? null)
     } else {
       setMessage(outcome.text)
     }
@@ -286,6 +316,7 @@ export function CustomerInstrumentReceiveForm({
       <section aria-labelledby="finance-instrument-saved-title" className={styles.form}>
         <h2 id="finance-instrument-saved-title">{FORM.title}</h2>
         <p role="status">{FORM.saved}</p>
+        {message === null ? null : <p role="alert">{message}</p>}
         <WithCurrencyCodes>{(codes) => <InstrumentFacts instrument={saved} codes={codes} />}</WithCurrencyCodes>
         <p>
           <Link to={portfolioInstrumentPath(saved.id)}>{FORM.openSaved}</Link>
@@ -429,6 +460,8 @@ export function CustomerInstrumentPortfolio({
       <CustomerInstrumentRiskBlock party={null} />
       {/* P2-f1c (SINAN-CEVAP 7568133617 madde 1): overdue endorsed instruments, marked paid one command each. */}
       <OverdueEndorsementsPanel />
+      {/* FNS-D276: revoked endorsement settlements waiting for Finance (used part kept, unused right gone). */}
+      <SettlementReviewsPanel />
       {selectedId === null ? null : (
         <CustomerInstrumentDetailPanel key={selectedId} instrumentId={selectedId} onClose={() => onSelect(null)} />
       )}
@@ -503,6 +536,8 @@ function Movements({ detail }: { readonly detail: CustomerInstrumentDetail }) {
               ? MOVEMENT_RECEIVED
               : `${STATUS_LABEL[movement.fromStatus]} → ${STATUS_LABEL[movement.toStatus]}`}
             {movement.note === null ? null : ` (${movement.note})`}
+            {movement.evidence === null ? null : ` — ${EVIDENCE.shown(EVIDENCE_KIND_LABEL[movement.evidence.kind],
+              movement.evidence.reference, movement.evidence.documentOn)}`}
           </li>
         ))}
       </ol>
@@ -558,6 +593,10 @@ function ActionForm({
   const [bank, setBank] = useState(lockedBank ?? '')
   const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  // FNS-D276: a settlement carries its document; a revoked settlement its reason.
+  const settles = action === 'SettleEndorsement'
+  const revokes = action === 'RevokeEndorsementSettlement'
+  const [evidenceDraft, setEvidenceDraft] = useState<EvidenceDraft>(EMPTY_EVIDENCE)
   const options = banks.state.kind === 'ready' ? usableBanks(banks.state.data.items, instrument.currencyId) : []
 
   const submit = async (event: FormEvent) => {
@@ -565,6 +604,15 @@ function ActionForm({
     if (command.busy) return
     if (!isDateOnly(date) || (needsBank && bank === '') || (valueOn !== '' && !isDateOnly(valueOn))) {
       setMessage(MESSAGE.invalid)
+      return
+    }
+    const evidence = settles ? evidenceOf(evidenceDraft) : null
+    if (evidence !== null && !evidence.ok) {
+      setMessage(evidence.message)
+      return
+    }
+    if (revokes && note.trim() === '') {
+      setMessage(REVOKE.reasonRequired)
       return
     }
     const outcome = action === 'Collect'
@@ -582,6 +630,7 @@ function ActionForm({
           occurredOn: date,
           treasuryAccountId: action === 'DepositForCollection' ? bank : null,
           note: note.trim() === '' ? null : note.trim(),
+          ...(evidence !== null && evidence.ok ? { evidence: evidence.evidence } : {}),
         }))
     if (outcome.kind === 'done') onDone(`${actionLabel(action, instrument.kind)}: ${MESSAGE.done}`)
     else setMessage(outcome.text)
@@ -601,10 +650,19 @@ function ActionForm({
           </select>
         </Field>
       ) : null}
+      {settles ? (
+        <>
+          <p className={styles.notice}>{EVIDENCE.notice}</p>
+          <SettlementEvidenceFields idPrefix="instrument-action-evidence" legend={EVIDENCE.legend} draft={evidenceDraft}
+            onChange={setEvidenceDraft} />
+        </>
+      ) : null}
+      {revokes ? <p className={styles.notice}>{REVOKE.notice}</p> : null}
       {action === 'Collect' ? (
         <TextField id="instrument-action-value" label={ACTION_FORM.valueOn} value={valueOn} onChange={setValueOn} type="date" />
       ) : (
-        <TextField id="instrument-action-note" label={ACTION_FORM.note} value={note} onChange={setNote} />
+        <TextField id="instrument-action-note" label={revokes ? REVOKE.reason : ACTION_FORM.note} value={note}
+          onChange={setNote} />
       )}
       <div className={styles.actions}>
         <button type="submit" disabled={command.busy || !command.ready}>{ACTION_FORM.confirm}</button>
@@ -693,6 +751,8 @@ function EndorseForm({
   const [supplier, setSupplier] = useState('')
   const [date, setDate] = useState('')
   const [note, setNote] = useState('')
+  const [purpose, setPurpose] = useState('')
+  const [purposeError, setPurposeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const suppliers = useSuppliers(bound?.binding.companyId ?? null, search.trim(), instrument.companyAccountId)
   const options = suppliers.kind === 'ready' ? suppliers.options : []
@@ -702,7 +762,10 @@ function EndorseForm({
     event.preventDefault()
     if (command.busy) return
     const chosen = options.find((option) => option.key === supplier)
-    if (chosen === undefined || !isDateOnly(date)) {
+    // FNS-D166: the purpose is required and never preselected; nothing leaves until the user chooses one.
+    const chosenPurpose = outgoingPaymentPurposeOf(purpose)
+    setPurposeError(chosenPurpose === null ? PURPOSE_FIELD.required : null)
+    if (chosen === undefined || !isDateOnly(date) || chosenPurpose === null) {
       setMessage(MESSAGE.invalid)
       return
     }
@@ -713,6 +776,7 @@ function EndorseForm({
       endorseeCompanyAccountId: chosen.companyAccountId,
       endorsedOn: date,
       note: note.trim() === '' ? null : note.trim(),
+      purpose: chosenPurpose,
     }
     const fingerprint = JSON.stringify(request)
     const outcome = await command.send((port, scope, key) => port.endorseCustomerInstrument(scope, key, request), {
@@ -758,6 +822,18 @@ function EndorseForm({
       {supplierState}
       <TextField id="instrument-endorse-date" label={ENDORSE_FORM.date} value={date} onChange={setDate} type="date" />
       <TextField id="instrument-endorse-note" label={ACTION_FORM.note} value={note} onChange={setNote} />
+      <Field id="instrument-endorse-purpose" label={PURPOSE_FIELD.label} error={purposeError}>
+        <select id="instrument-endorse-purpose" value={purpose} aria-required="true"
+          aria-invalid={purposeError === null ? undefined : true}
+          aria-describedby={purposeError === null ? undefined : 'instrument-endorse-purpose-error'}
+          onChange={(event) => {
+            setPurpose(event.target.value)
+            if (outgoingPaymentPurposeOf(event.target.value) !== null) setPurposeError(null)
+          }}>
+          <option value="">{PURPOSE_FIELD.placeholder}</option>
+          {OUTGOING_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{PURPOSE_LABEL[value]}</option>)}
+        </select>
+      </Field>
       <div className={styles.actions}>
         <button type="submit" disabled={command.busy || !command.ready}>{ACTION_FORM.confirm}</button>
         <button type="button" onClick={onCancel}>{ACTION_FORM.cancel}</button>

@@ -4,7 +4,9 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Idempotency.Domain.Executions;
+using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
+using GoymenERP.Modules.Product.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Product.Infrastructure.PriceLists;
@@ -32,6 +34,9 @@ namespace GoymenERP.Modules.Product.Infrastructure.PriceLists;
 /// source (an operation that needs kg is refused by its consumer, KLN-D66). A profile matches the table with width and height
 /// swapped too (URN-D19); both directions with different kg/m is a table conflict
 /// (<see cref="ProductDimensionProblemCodesV1.WeightSourceConflict"/>), never a pick.</item>
+/// <item><b>The card's section</b> (AG-020): a row of another section kind or profile series than the card's family is refused
+/// (<see cref="ProductDimensionProblemCodesV1.SectionMismatch"/>); the view names a stored row that no longer describes its card and shows
+/// no kg/m for it. The conversion reads the same rule (<c>ProductCardSectionMatchV1</c>).</item>
 /// </list>
 /// </summary>
 internal sealed class ProductDimensionService(
@@ -40,7 +45,8 @@ internal sealed class ProductDimensionService(
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
     IAuditEventCollector auditEvents,
-    TimeProvider timeProvider) : IProductDimensionServiceV1, IProductDimensionReaderV1
+    TimeProvider timeProvider,
+    ProductCardSectionReader? cards = null) : IProductDimensionServiceV1, IProductDimensionReaderV1
 {
     private const string Permission = ProductDimensionPermissionsV1.Manage;
     private const string SetCommandName = "product.dimension.set.v1";
@@ -64,7 +70,8 @@ internal sealed class ProductDimensionService(
         var row = await database.Dimensions.AsNoTracking()
             .SingleOrDefaultAsync(dimension => dimension.ProductId == productId, cancellationToken);
         // A URN-D19 table conflict shows no kg/m in the view (never one of the two values); the save names the conflict.
-        var weight = row is null ? null : (await WeightOfAsync(row, scope.CompanyId, cancellationToken)).Match;
+        var mismatch = row is null ? null : (await CompareAsync(productId, Read(row), cancellationToken))?.Mismatch;
+        var weight = row is null || mismatch is not null ? null : (await WeightOfAsync(row, scope.CompanyId, cancellationToken)).Match;
         await MeasureAsync(cancellationToken);
         return row is null
             ? new ProductDimensionViewV1(scope.CompanyId, productId, "0", null, null, null, null, null, null, null, null, null, null,
@@ -73,7 +80,7 @@ internal sealed class ProductDimensionService(
                 row.SectionKind, row.ThicknessMm, row.WidthMm, row.LengthMm, row.HeightMm, row.OuterDiameterMm,
                 row.WallThicknessMm, weight?.KgPerMetre, row.UpdatedAtUtc, row.UpdatedBy, row.UpdatedInCompanyId,
                 weight?.SourceLabel, weight?.TableVersion.ToString(CultureInfo.InvariantCulture), row.ProfileSeries,
-                row.ProfileSize, row.MeshSpacingMm, row.SurfaceFinish);
+                row.ProfileSize, row.MeshSpacingMm, row.SurfaceFinish, mismatch);
     }
 
     public async Task<ProductDimensionResultV1> SetAsync(Guid productId, SetProductDimensionRequestV1 request,
@@ -150,10 +157,17 @@ internal sealed class ProductDimensionService(
             refusal = VersionConflict();
         }
 
+        if (refusal is null && await CompareAsync(productId, Read(shape), cancellationToken)
+                is { Mismatch: ProductDimensionCardMismatchV1.OtherSection })
+        {
+            refusal = Problem(409, ProductDimensionProblemCodesV1.SectionMismatch, "Kesit türü ürün kartına uymuyor.",
+                "Ölçü kaydı başka bir kesit için girilmiş; ürün kartının ailesine uyan kesit türünü ve seriyi seçin.");
+        }
+
         var lookup = refusal is null
             ? await ProductProfileWeightTableService.FindAsync(database, scope.CompanyId, shape.SectionKind, shape.WidthMm,
                 shape.HeightMm, shape.OuterDiameterMm, shape.WallThicknessMm, cancellationToken, shape.ProfileSeries,
-                shape.ProfileSize)
+                shape.ProfileSize, shape.ThicknessMm)
             : null;
         var weight = lookup?.Match;
         if (refusal is null && lookup is { IsConflict: true })
@@ -291,7 +305,30 @@ internal sealed class ProductDimensionService(
     private Task<ProfileWeightLookup> WeightOfAsync(ProductCardDimensionRow row, Guid companyId,
         CancellationToken cancellationToken) =>
         ProductProfileWeightTableService.FindAsync(database, companyId, row.SectionKind, row.WidthMm, row.HeightMm,
-            row.OuterDiameterMm, row.WallThicknessMm, cancellationToken, row.ProfileSeries, row.ProfileSize);
+            row.OuterDiameterMm, row.WallThicknessMm, cancellationToken, row.ProfileSeries, row.ProfileSize, row.ThicknessMm);
+
+    /// <summary>Null when the card has no family, or when this service is composed without the card registry (the conversion still compares).</summary>
+    private async Task<ProductCardSectionMatchResultV1?> CompareAsync(Guid productId, ProductDimensionReadV1 row, CancellationToken cancellationToken)
+    {
+        if (cards is null) return null;
+        try
+        {
+            return await cards.CompareAsync(productId, row, cancellationToken);
+        }
+        catch (ProductOperationException)
+        {
+            // The released family definition is missing or malformed: nothing is shown or saved on a guess.
+            throw new ProductDimensionException(503, ProductDimensionProblemCodesV1.ProviderUnavailable);
+        }
+    }
+
+    private static ProductDimensionReadV1 Read(ProductCardDimensionRow row) => new(ProductDimensionOutcomeV1.Found, row.SectionKind,
+        row.ThicknessMm, row.WidthMm, row.LengthMm, row.HeightMm, row.OuterDiameterMm, row.WallThicknessMm, null, row.Version,
+        ProfileSeries: row.ProfileSeries, ProfileSize: row.ProfileSize, MeshSpacingMm: row.MeshSpacingMm, SurfaceFinish: row.SurfaceFinish);
+
+    private static ProductDimensionReadV1 Read(ProductDimensionShape.Measures shape) => new(ProductDimensionOutcomeV1.Found, shape.SectionKind,
+        shape.ThicknessMm, shape.WidthMm, shape.LengthMm, shape.HeightMm, shape.OuterDiameterMm, shape.WallThicknessMm, null, null,
+        ProfileSeries: shape.ProfileSeries, ProfileSize: shape.ProfileSize, MeshSpacingMm: shape.MeshSpacingMm, SurfaceFinish: shape.SurfaceFinish);
 
     private static bool Same(ProductCardDimensionRow row, ProductDimensionShape.Measures shape) =>
         string.Equals(row.SectionKind, shape.SectionKind, StringComparison.Ordinal)

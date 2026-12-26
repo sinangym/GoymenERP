@@ -65,6 +65,11 @@ internal sealed partial class LogisticsCustomerReturnWorkInboxSourceV1 : IWorkAp
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var companyId = context.CompanyId;
         const int pendingStatus = (int)CustomerReturnStatus.Pending;
         List<Pending> pending;
@@ -84,10 +89,11 @@ internal sealed partial class LogisticsCustomerReturnWorkInboxSourceV1 : IWorkAp
                      customerReturn.RequestedBy,
                      customerReturn.RequestedAtUtc,
                  })
-                .Take(maxCount + 1),
+                .Take(LogisticsWorkInboxFence.ReadLimit(visibility, maxCount)),
                 cancellationToken);
             pending = [.. read.Select(row => new Pending(row.CustomerReturnId, row.LoadingInstructionId, row.QuantityUnit,
                 row.Quantity, row.SourceDeliveredQuantity, row.RequestedBy, row.RequestedAtUtc))];
+            pending = await fence.VisibleAsync(visibility, pending, row => row.InstructionId, maxCount, cancellationToken, row => row.RequestedBy);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -97,6 +103,12 @@ internal sealed partial class LogisticsCustomerReturnWorkInboxSourceV1 : IWorkAp
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         var items = new List<WorkInboxItemV1>(Math.Min(pending.Count, maxCount));

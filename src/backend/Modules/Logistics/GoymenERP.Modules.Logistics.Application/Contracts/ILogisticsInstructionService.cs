@@ -27,6 +27,10 @@ public interface ILogisticsInstructionService
         CancellationToken cancellationToken = default);
 
     /// <summary>F-020 (LOJ-D6..D8): cancel an instruction with a reason while no shipment is recorded; nothing recorded is deleted.</summary>
+    /// <summary>SAT-D539: close the unshipped remainder with a reason (the instruction-cancel permission).</summary>
+    Task<LoadingInstructionResponse> CloseRemainderAsync(Guid instructionId, CancelInstructionRequest request,
+        LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default);
+
     Task<LoadingInstructionResponse> CancelInstructionAsync(Guid instructionId, CancelInstructionRequest request,
         LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default);
 

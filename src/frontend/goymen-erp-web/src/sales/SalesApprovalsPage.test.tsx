@@ -99,7 +99,6 @@ describe('UI-51 S-06 sales approvals', () => {
   })
 
   it.each<[string, () => unknown]>([
-    ['a malformed page', () => ({ companyId: COMPANY_A, items: [{ approvalId: FIRST }], nextCursor: null })],
     ['a page of another company', () => page([item(FIRST, { companyId: COMPANY_B })], null, COMPANY_B)],
     ['an item of another company', () => page([item(FIRST, { companyId: COMPANY_B })], null)],
   ])('fails closed on %s', async (_name, body) => {
@@ -108,6 +107,42 @@ describe('UI-51 S-06 sales approvals', () => {
 
     await waitFor(() => expect(document.querySelector('[data-state="malformed-response"]')).not.toBeNull())
     expect(screen.queryByTestId('sales-approvals-table')).toBeNull()
+  })
+
+  it('draws an unreadable item as a row with no link or decision; the readable rows stay', async () => {
+    installWork(() => json({ companyId: COMPANY_A, items: [item(FIRST), { approvalId: SECOND }], nextCursor: null }))
+    renderSalesApp(PATH)
+
+    await screen.findByTestId('sales-approvals-table')
+    const unreadable = [...document.querySelectorAll('[data-testid="sales-approvals-unreadable"] tr')]
+    expect(unreadable).toHaveLength(1)
+    expect(unreadable[0]!.textContent).toBe('Bu kayıt okunamadı; kaydın kendi ekranından açın.')
+    expect(unreadable[0]!.querySelectorAll('a, button')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-approval-id]')).toHaveLength(1)
+  })
+
+  it('a first page holding only unreadable items is not "no records": the rows are drawn as unreadable', async () => {
+    installWork(() => json({ companyId: COMPANY_A, items: [{ approvalId: FIRST }, 'SENTETIK'], nextCursor: null }))
+    renderSalesApp(PATH)
+
+    await screen.findByTestId('sales-approvals-table')
+    expect(document.querySelectorAll('[data-testid="sales-approvals-unreadable"] tr')).toHaveLength(2)
+    expect(document.querySelector('[data-state="empty-no-data"]')).toBeNull()
+    expect(document.querySelectorAll('[data-approval-id]')).toHaveLength(0)
+  })
+
+  it('counts a second page\'s unreadable item and keeps one repeated across pages once', async () => {
+    installWork((url) => url.searchParams.get('cursor') === null
+      ? json({ companyId: COMPANY_A, items: [item(FIRST), { approvalId: SECOND }], nextCursor: 'c2' })
+      : json({ companyId: COMPANY_A, items: [{ approvalId: SECOND }, { approvalId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' }, 'SENTETIK'], nextCursor: null }))
+    renderSalesApp(PATH)
+
+    await screen.findByTestId('sales-approvals-table')
+    expect(document.querySelectorAll('[data-testid="sales-approvals-unreadable"] tr')).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: T.loadMore }))
+    // SECOND again (once), a new unreadable id, and one with no readable id at all: 1 + 1 + 1.
+    await waitFor(() => expect(document.querySelectorAll('[data-testid="sales-approvals-unreadable"] tr')).toHaveLength(3))
+    expect(document.querySelectorAll('[data-approval-id]')).toHaveLength(1)
   })
 
   it('keeps the rows on a transient next-page failure and asks the same cursor again', async () => {

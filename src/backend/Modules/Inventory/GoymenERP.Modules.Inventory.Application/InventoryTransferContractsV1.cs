@@ -54,13 +54,16 @@ public sealed record PlanInventoryTransferV1(
 /// B-22a dispatch request: the Logistics-owned outgoing document is named only by its identity and the exact version the
 /// caller saw (canonical positive integer text). No free-form document kind can select the owner; Inventory asks the
 /// typed <see cref="IInventoryTransferOutgoingDocumentProofPortV1"/> and moves stock only on a current effective proof.
+/// <see cref="SubcontractOrderId"/> is required when the goods go to an outside party, and refused otherwise.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DispatchInventoryTransferV1(
     [property: JsonRequired] string ExpectedTransferVersion,
     [property: JsonRequired] DateTimeOffset DispatchedAtUtc,
     [property: JsonRequired] Guid OutgoingDocumentId,
-    [property: JsonRequired] string ExpectedOutgoingDocumentVersion);
+    [property: JsonRequired] string ExpectedOutgoingDocumentVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SubcontractOrderId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryWholeCoilExcessV1? WholeCoilExcess = null);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record AcceptInventoryTransferLineV1(
@@ -145,7 +148,8 @@ public interface IInventoryTransferWriterV1
         InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        InventoryTransferOutsideDispatchV1? outside = null);
 
     /// <summary>
     /// Records a terminal dispatch refusal (a 409 outgoing-document state or version refusal) under the dispatch key with
@@ -354,4 +358,7 @@ public sealed class InventoryTransferException(int status, string code, Exceptio
 
     /// <summary>The correlation of the request that recorded the refusal; set only on a replay.</summary>
     public string? OriginalCorrelationId { get; }
+
+    /// <summary>The other transfer the refusal is about, when there is one.</summary>
+    public Guid? RelatedTransferId { get; init; }
 }

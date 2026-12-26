@@ -43,7 +43,8 @@ public sealed partial class InventorySubcontractDeliveryParticipant
         RequireReadActive();
         var version = Hash(new { companyId, labelId, label.Version, label.ProductId, label.ProductVersion, positions, allocations = views });
         return new(companyId, labelId, label.Code, label.Version.ToString(CultureInfo.InvariantCulture), label.ProductId,
-            label.ProductVersion!, material.IsReleasableForProductionOrShipment, positions, views, version);
+            label.ProductVersion!, material.IsReleasableForProductionOrShipment, positions, views, version,
+            balances.Count > 0 && balances.All(row => row.PieceCount.HasValue) ? balances.Sum(row => row.PieceCount!.Value) : null);
         static string Kg(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     }
 

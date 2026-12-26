@@ -122,6 +122,30 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Empty(await scope.ServiceProvider.GetRequiredService<IAccountingSourceVoucherStoreV1>().ListAsync());
     }
 
+    /// <summary>Two sales wait for their accounts; one is cancelled. Only the other is still listed, offered again and answered.</summary>
+    [SqlServerFact]
+    public async Task A_cancelled_waiting_document_leaves_the_waiting_list_and_its_retry_reads_while_the_other_stays()
+    {
+        await using var run = await Run.StartAsync(false);
+        var cancelled = Request(CompanyA);
+        var invoice = Guid.NewGuid();
+        var other = cancelled with { InvoiceId = invoice, SourceDocumentId = Guid.NewGuid(),
+            IdempotencyKey = cancelled.IdempotencyKey.Replace(cancelled.InvoiceId.ToString("D"), invoice.ToString("D"), StringComparison.Ordinal) };
+        await run.AdmitAsync(CompanyA, cancelled); await run.AdmitAsync(CompanyA, other);
+        Assert.Equal(2, (await Waiting(run, CompanyA)).Count);
+
+        await CancelVoucherSource(run, Cancellation());
+
+        Assert.Equal(other.SourceDocumentId, Assert.Single(await Waiting(run, CompanyA)).SourceDocumentId);
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentAdmissions WHERE CompanyId=@c AND Status=1", ("@c", CompanyA)));
+        await using var scope = run.Factory.Services.CreateAsyncScope(); scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        var retry = scope.ServiceProvider.GetRequiredService<IAccountingWaitingSourceDocumentReadV1>();
+        Assert.Equal([other.SourceDocumentId], await retry.ListAsync());
+        Assert.Null(await retry.ReadHeldRequestAsync(cancelled.SourceDocumentId));
+        Assert.NotNull(await retry.ReadHeldRequestAsync(other.SourceDocumentId));
+        Assert.False(await scope.ServiceProvider.GetRequiredService<IAccountingWaitingRetryAuditV1>().RecordRequestAsync(cancelled.SourceDocumentId, VoucherMetadata(VoucherChecker)));
+    }
+
     [SqlServerFact]
     public async Task Posted_source_cancellation_preserves_the_original_journal_and_leaves_reversal_period_unselected()
     {
@@ -181,16 +205,16 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         await periods.ApprovePeriodAsync(id, created.Version, VoucherChecker, VoucherMetadata(VoucherChecker));
     }
     private static async Task<AccountingSourceVoucherViewV1> ApproveVoucher(Run run, Guid id, Func<CancellationToken, Task> fence,
-        VoucherApprovalSave? save = null)
+        VoucherApprovalSave? save = null, Guid? functionalCurrency = null)
     {
         // Real native service -> exact owner runner, same actual collector/writer/context. No synthetic transaction port.
-        await using var owner = new VoucherApprovalScope(run, save: save);
+        await using var owner = new VoucherApprovalScope(run, save: save, functionalCurrency: functionalCurrency);
         owner.Authority.BeforeRead = fence;
         var answer = await owner.Service.ApproveAsync(id, 1, Key("voucher"));
         if (answer.Status == AccountingApiStatus.Ok && answer.Resource is { } view) return view;
         if (answer.Code == AccountingApiCodes.VersionConflict && answer.ExpectedVersion is { } expected && answer.CurrentVersion is { } current)
             throw new AccountingVersionConflictException(expected, current);
-        throw new AccountingStoreException(answer.Code ?? AccountingStoreCodes.ConcurrentChange, "SENTETIK native source-voucher refusal");
+        throw new AccountingStoreException(answer.Code ?? AccountingStoreCodes.ConcurrentChange, $"SENTETIK native source-voucher refusal: {answer.Status} {answer.Code}");
     }
 
     private static async Task<AccountingSourceInvoiceCancellationAnswerV1> CancelVoucherSource(Run run, AccountingSourceInvoiceCancellationV1 request)
@@ -199,9 +223,10 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         return await scope.ServiceProvider.GetRequiredService<IAccountingSourceInvoiceCancellationStoreV1>()
             .CancelAsync(request, VoucherMetadata(VoucherChecker) with { ActorId = request.ActorId, CorrelationId = request.CorrelationId }, _ => Task.CompletedTask);
     }
-    private sealed class VoucherCurrencies : ISettingsMoneyCandidateReader
+    /// <summary>The suite's synthetic TRY identity unless a test names another one (M1b: the Settings TRY identity).</summary>
+    private sealed class VoucherCurrencies(Guid? currency = null) : ISettingsMoneyCandidateReader
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<MoneyCurrencyCandidateV1>>([new(Request(CompanyA).CurrencyId, "TRY", "SENTETIK TL")]);
+            Task.FromResult<IReadOnlyList<MoneyCurrencyCandidateV1>>([new(currency ?? VoucherTurkishLira, "TRY", "SENTETIK TL")]);
     }
 }

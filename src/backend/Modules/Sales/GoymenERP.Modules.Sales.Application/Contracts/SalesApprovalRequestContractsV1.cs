@@ -296,7 +296,9 @@ public sealed record SalesOverDeliveryGateRequestV1(
     Guid ShipmentId,
     decimal ShippedBefore,
     decimal Quantity,
-    SalesDraftWriteEnvelope Envelope);
+    SalesDraftWriteEnvelope Envelope,
+    // SAT-D543: the excess of this load that another person already approved in Logistics (plan excess), exact in the order unit.
+    decimal LoadApprovedExcess = 0m);
 
 /// <summary>The gate answer: the result, the pending request's number (Held only) and the contract version.</summary>
 public sealed record SalesOverDeliveryGateReadV1(

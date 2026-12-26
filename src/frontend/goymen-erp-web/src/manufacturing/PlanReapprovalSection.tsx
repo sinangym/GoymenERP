@@ -3,6 +3,7 @@ import type { ProductionPlanView } from './contract'
 import { newCommandId } from './commandId'
 import { reapprovePlan, type PlanReapprovalSnapshot } from './planCommandApi'
 import { PLAN_REAPPROVAL_TEXT as T } from './manufacturingText'
+import { SALES_CANCELLATION_UNDECIDED_CODE, SALES_CANCELLATION_UNDECIDED_TEXT } from './salesCancellationText'
 import { Button } from '../ui/Button'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { PlanInputAvailabilityPanel } from './PlanInputAvailabilityPanel'
@@ -39,7 +40,8 @@ export function PlanReapprovalSection({ plan, companyId, namespace, canApprove, 
     setRefreshGeneration((current) => current + 1)
     setShortfall(result.planAllocationShortfall ?? null)
     setMessage(result.code === 'manufacturing_plan_reapproval_settings_changed' ? T.changedSettings
-      : result.code === 'manufacturing_plan_reapproval_label_mismatch' ? T.changedLabels : T.refused)
+      : result.code === 'manufacturing_plan_reapproval_label_mismatch' ? T.changedLabels
+      : result.code === SALES_CANCELLATION_UNDECIDED_CODE ? SALES_CANCELLATION_UNDECIDED_TEXT : T.refused)
   }
   return <section aria-label={T.heading}>
     <PlanInputAvailabilityPanel key={`${companyId}:${plan.planId}:${plan.version}`}

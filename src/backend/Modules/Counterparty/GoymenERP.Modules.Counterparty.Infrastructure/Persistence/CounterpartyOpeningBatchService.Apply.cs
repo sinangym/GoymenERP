@@ -108,6 +108,9 @@ internal sealed partial class CounterpartyOpeningBatchService
                     var code = await CounterpartyOpeningPartyCodeSequence.NextAsync(dbContext, cancellationToken);
                     var party = new Party(first.PartyId, code, (PartyKind)first.PartyKind, first.LegalName, first.TradeName,
                         taxOffice, first.ForeignTaxCountryCode, StoredForeignNumber(first.ForeignTaxNumber));
+                    // KIM-D127 / KIM-D63: a cari the file opens without what an official document needs (an address, the
+                    // tax identity) stays a draft; a complete one opens active. The same rule as the card's completeness.
+                    if (OpeningMissing(first, lines).Count > 0) party.MarkAsNewDraft();
                     if (first.TaxIdentityNumber is { } number)
                     {
                         party.EnterTaxIdentityNumber(TaxIdentityNumber.Parse(number), now);
@@ -201,6 +204,15 @@ internal sealed partial class CounterpartyOpeningBatchService
             dbContext.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    /// <summary>What a new cari from this group lacks for an official document (the card's own completeness rule).</summary>
+    internal static IReadOnlyList<string> OpeningMissing(CounterpartyOpeningBatchLineRow first, IReadOnlyList<CounterpartyOpeningBatchLineRow> lines)
+    {
+        var fileLines = lines.Select(ToFileLine).ToArray();
+        return CounterpartyCompletenessRulesV1.Missing(CounterpartyCompletenessPurposeV1.OfficialDocument, new(true, first.LegalName,
+            first.TaxIdentityNumber, first.ForeignTaxCountryCode, first.ForeignTaxNumber,
+            fileLines.Any(line => !string.IsNullOrWhiteSpace(line.AddressLine1)), false));
     }
 
     /// <summary>

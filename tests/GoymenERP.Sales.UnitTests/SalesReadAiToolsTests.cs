@@ -445,7 +445,7 @@ public sealed class SalesReadAiToolsTests
     private static Guid Id(int number) => new($"00000000-0000-4000-8000-{number:D12}");
 
     /// <summary>Only the connection string the module reads at registration; every section is empty.</summary>
-    private sealed class ConnectionOnlyConfiguration(string connectionString) : IConfiguration
+    internal sealed class ConnectionOnlyConfiguration(string connectionString) : IConfiguration
     {
         public string? this[string key]
         {

@@ -153,7 +153,7 @@ public sealed partial class PurchasingStore : IPurchaseMixedServicePriceRevision
             && old.PreparedBy == current.PreparedBy && old.ApprovedBy == current.ApprovedBy
             && old.SupplierPartyId == current.SupplierPartyId && old.CompanyAccountId == current.CompanyAccountId
             && old.Lines.Count == current.Lines.Count && old.Lines.All(line => current.Lines.Count(x => x.LineId == line.LineId
-                && (x with { AcceptedQuantity = line.AcceptedQuantity }) == line) == 1)
+                && (x with { AcceptedQuantity = line.AcceptedQuantity, ClosedQuantity = line.ClosedQuantity }) == line) == 1)
             && old.Money == current.Money && old.Materials.SequenceEqual(current.Materials) && old.ExpectedOutputs.SequenceEqual(current.ExpectedOutputs)
             && old.PriceRevision == current.PriceRevision && old.PartyVersion == current.PartyVersion && old.AccountVersion == current.AccountVersion
             && old.SupplierRevisionOrigin == current.SupplierRevisionOrigin
@@ -161,5 +161,7 @@ public sealed partial class PurchasingStore : IPurchaseMixedServicePriceRevision
             && (old with { Version = current.Version, UpdatedAtUtc = current.UpdatedAtUtc, Lines = current.Lines, Materials = current.Materials,
                 ExpectedOutputs = current.ExpectedOutputs, Acceptances = current.Acceptances }) == current
             && old.Acceptances.All(x => current.Acceptances.Contains(x))
-            && old.Lines.All(x => current.Lines.Single(line => line.LineId == x.LineId).AcceptedQuantity >= x.AcceptedQuantity);
+            // ALS-D167: a closure moves the closed part only, and never back.
+            && old.Lines.All(x => current.Lines.Single(line => line.LineId == x.LineId) is var now
+                && now.AcceptedQuantity >= x.AcceptedQuantity && now.ClosedQuantity >= x.ClosedQuantity);
 }

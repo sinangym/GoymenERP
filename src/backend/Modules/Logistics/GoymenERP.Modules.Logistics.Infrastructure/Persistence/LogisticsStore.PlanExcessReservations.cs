@@ -47,7 +47,7 @@ public sealed partial class LogisticsStore
             throw new LogisticsInstructionServiceException(409, LogisticsPlanExcessV1.Conflict);
         var header = await dbContext.Instructions.SingleAsync(row => row.Id == proof.InstructionId, token);
         var line = await dbContext.Lines.SingleAsync(row => row.InstructionId == proof.InstructionId && row.LineId == proof.LineId, token);
-        if (header.ShipmentKind != (int)LoadingInstructionShipmentKind.ContractProcessingDelivery || header.Status != (int)LoadingInstructionStatus.Issued
+        if (header.ShipmentKind != (int)LoadingInstructionShipmentKind.ContractProcessingDelivery || header.Status != (int)LoadingInstructionStatus.Issued || header.ClosedAtUtc != null
             || line.IsBlocked || !line.UnitIsKilogram || line.AllocationId == proof.AllocationId)
             throw new LogisticsInstructionServiceException(409, LogisticsPlanExcessV1.Conflict);
         var now = timeProvider.GetUtcNow();

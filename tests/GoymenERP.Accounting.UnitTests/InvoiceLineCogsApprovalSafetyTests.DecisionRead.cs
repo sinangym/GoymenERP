@@ -123,7 +123,7 @@ public sealed partial class InvoiceLineCogsApprovalSafetyTests
     {
         var store = new DecisionProtocol(); var company = new CompanyContextDouble(); var user = new User(); var authority = new Authority();
         var service = Service(store, store, new(), authority, company, user); await using var db = Db(company);
-        var source = new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, new(company, user, authority), service);
+        var source = new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, new(company, user, authority), service, new SyntheticVoucherOwner());
         var context = new WorkInboxSourceContextV1(Company, Checker.ToString("D"), "work-cogs", null);
         var snapshot = (await source.ReadDecisionAsync(context, Proposal, default))!;
         Assert.True(snapshot.Pending); Assert.Equal("1", snapshot.SourceVersion); Assert.NotNull(snapshot.InvoiceLineCogsProof);

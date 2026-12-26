@@ -1,9 +1,9 @@
 import { isGuid, isLabelTransformationRequest, type LabelTransformationRequest } from './labelTransformationContract'
 
 /**
- * One split/merge attempt whose outcome is not known yet. It is remembered per session, actor, company and
- * the label it was started from, so a reload or a return to the label offers exactly the same key and payload
- * again instead of a second, different attempt.
+ * One split/merge attempt whose outcome is not known yet. It is remembered per actor, company and the label it was
+ * started from, so a reload, a return to the label or a new sign-in of the same person offers exactly the same key and
+ * payload again instead of a second, different attempt.
  */
 export interface PendingLabelTransformation {
   readonly actorId: string
@@ -14,14 +14,13 @@ export interface PendingLabelTransformation {
 }
 
 export function pendingTransformationKey(
-  sessionEpoch: number,
   actorId: string | null,
   companyId: string | null,
   originLabelId: string | undefined,
 ): string | null {
   return actorId === null || companyId === null || originLabelId === undefined
     ? null
-    : `goymen.inventory.label-transformation.v1:${sessionEpoch}:${actorId}:${companyId}:${originLabelId}`
+    : `goymen.inventory.label-transformation.v2:${actorId}:${companyId}:${originLabelId}`
 }
 
 function pending(value: unknown): PendingLabelTransformation | null {

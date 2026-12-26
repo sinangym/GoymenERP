@@ -62,6 +62,12 @@ public sealed partial class FinancePaymentReversalSqlServerRelationalAcceptanceT
             "SELECT COUNT(*) FROM finance.PaymentReversalProposals WHERE Id = @id AND Status = 1 "
             + "AND ProposedBy = @maker AND DecidedBy = @checker AND ReversalEventId = @event",
             ("@id", proposed.Resource.Id), ("@maker", Maker), ("@checker", Checker), ("@event", reversalEvent)));
+        // FNS-D237: the counter event names four different people — the payment's preparer and recorder, the reversal's
+        // proposer and its approver (user ids only).
+        Assert.Equal("SENTETIK-recorder|SENTETIK-preparer|" + Maker + "|" + Checker, await run.ScalarAsync<string>(
+            "SELECT CONCAT(JSON_VALUE(PayloadJson, '$.reversesRecordedBy'), '|', JSON_VALUE(PayloadJson, '$.reversesPreparedBy'), '|', "
+            + "JSON_VALUE(PayloadJson, '$.preparedBy'), '|', JSON_VALUE(PayloadJson, '$.recordedBy')) FROM finance.OutboxMessages "
+            + "WHERE EventType = 'finance.party-payment.reversed.v1' AND AggregateId = @id", ("@id", reversalEvent)));
         Assert.Equal("0.00", await run.ScalarAsync<string>(
             "SELECT UnallocatedAmountText FROM finance.PaymentAllocationStates WHERE PaymentId = @id AND Version = 1",
             ("@id", payment)));
@@ -356,10 +362,10 @@ public sealed partial class FinancePaymentReversalSqlServerRelationalAcceptanceT
                     null)]);
             var (companyContext, collector) = Scope();
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Maker), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(new FinanceContext(CompanyA, Maker, $"api23-{Guid.NewGuid():N}",
                 null), new CommandMetadata($"api23-admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);

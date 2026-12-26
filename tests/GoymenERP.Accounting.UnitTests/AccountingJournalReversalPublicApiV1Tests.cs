@@ -85,6 +85,23 @@ public sealed class AccountingJournalReversalPublicApiV1Tests
         Assert.NotNull(lifecycle.Proposal);
     }
 
+    /// <summary>FNS-D264 C: the reason of a manual reversal is mandatory; a missing or blank one is the route's 400 on the
+    /// reason field and nothing is proposed.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task FnsD264_a_manual_reversal_without_a_reason_is_the_routes_400_on_reason_and_proposes_nothing(string? reason)
+    {
+        var lifecycle = new CapturingLifecycle();
+        var service = new AccountingJournalReversalPublicServiceV1(lifecycle);
+
+        var refused = await service.ProposeAsync(Request() with { Reason = reason! }, "proposal-key-blank-reason");
+
+        Assert.Equal((AccountingApiStatus.Invalid, AccountingApiCodes.RequestInvalid, "reason"), (refused.Status, refused.Code, refused.Field));
+        Assert.Null(lifecycle.Proposal);
+    }
+
     [Fact]
     public async Task Approval_dto_forwards_only_proposal_version_and_idempotency_key()
     {

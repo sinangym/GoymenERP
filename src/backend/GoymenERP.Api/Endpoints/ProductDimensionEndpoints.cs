@@ -138,7 +138,8 @@ public static class ProductDimensionEndpoints
                 ProductDimensionProblemCodesV1.IdempotencyConflict,
                 ProductDimensionProblemCodesV1.VersionConflict,
                 ProductDimensionProblemCodesV1.WeightSourceMissing,
-                ProductDimensionProblemCodesV1.WeightSourceConflict)
+                ProductDimensionProblemCodesV1.WeightSourceConflict,
+                ProductDimensionProblemCodesV1.SectionMismatch)
             .ProducesErpServiceUnavailable(ProductDimensionProblemCodesV1.ProviderUnavailable)
             .ProducesErpAuthenticatedProblems();
 

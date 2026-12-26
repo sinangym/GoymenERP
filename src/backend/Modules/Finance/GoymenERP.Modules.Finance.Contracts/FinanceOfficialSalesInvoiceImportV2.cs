@@ -57,6 +57,12 @@ public static class FinanceOfficialSalesInvoiceImportCodesV2
     /// <summary>FNS-D19: a not-cancelled receivable from another acceptance already carries this ETTN.</summary>
     public const string EttnAlreadyOpen = "finance_ettn_already_open";
 
+    /// <summary>
+    /// YOL-D259 / FNS-D293: the file's template (v1 or v2) carries no invoice date, so its receivables cannot be placed before
+    /// or after the opening cut-off; the date is never guessed. The same invoices are admitted from a v3 file.
+    /// </summary>
+    public const string InvoiceDateMissingUseV3 = "finance_official_invoice_import_date_missing_use_v3";
+
     /// <summary>The stored v2 document facts of an approved batch cannot be read back consistently.</summary>
     public const string DocumentsUnavailable = "finance_official_documents_unavailable";
 }

@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Monetary;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Sales.Application;
@@ -27,7 +28,7 @@ namespace GoymenERP.Modules.Sales.Application;
 /// main; when it is, amounts are added from it under <c>sales.orders.price.read</c> — never computed by the screen.</item>
 /// </list>
 /// </summary>
-public sealed class SalesDispatchReadService(
+public sealed partial class SalesDispatchReadService(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
@@ -37,7 +38,11 @@ public sealed class SalesDispatchReadService(
     ISalesDispatchNoteReadPortV1? dispatchNotes = null,
     ISalesInvoiceableShipmentReadPortV1? invoiceableShipments = null,
     ISettingsExchangeRateResolverV1? exchangeRates = null,
-    ISalesDispatchWeighingDifferenceReadPortV1? weighingDifferences = null)
+    ISalesDispatchWeighingDifferenceReadPortV1? weighingDifferences = null,
+    // AG-062: the Sales store's own order and invoice reads. Absent: no due date or invoice type is resolved (fail-closed).
+    ISalesOrderDraftStore? draftStore = null,
+    ISalesInvoiceStore? invoiceStore = null,
+    ISalesDocumentVisibilityStoreV1? documentVisibility = null)
     : ISalesDispatchReadService, ISalesDispatchWeighingDifferenceReadService
 {
     private const int MaximumCursorLength = 8192;
@@ -68,56 +73,32 @@ public sealed class SalesDispatchReadService(
             state = (SalesDispatchNoteStateV1)(int)parsed;
         }
 
-        var owner = dispatchNotes ?? throw DispatchUnavailable();
-        SalesDispatchNotePageAnswerV1? answer;
-        try
+        // AG-006: the owner pages its own notes and knows no Sales owner, so the page is narrowed here. A page may hold fewer notes than
+        // asked; pages without a visible note are skipped up to a bound, and the owner's cursor always reaches the rest.
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+        var answer = await ReadNotePageAsync(scope, permission, new SalesDispatchNotePageQueryV1(query.PageSize, query.Cursor, state),
+            cancellationToken);
+        var notes = await VisibleNotesAsync(scope, permission, answer.Notes, visibility, cancellationToken);
+        for (var skipped = 1; notes.Count == 0 && answer.NextCursor is not null && skipped < MaximumSkippedPages; skipped++)
         {
-            answer = await owner.ListSalesDispatchNotesAsync(new SalesDispatchNotePageQueryV1(query.PageSize, query.Cursor, state),
+            answer = await ReadNotePageAsync(scope, permission, new SalesDispatchNotePageQueryV1(query.PageSize, answer.NextCursor, state),
                 cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            await RequireStillAsync(scope, permission, cancellationToken);
-            throw DispatchUnavailable();
+            notes = await VisibleNotesAsync(scope, permission, answer.Notes, visibility, cancellationToken);
         }
 
-        await RequireStillAsync(scope, permission, cancellationToken);
-        if (answer is null)
-        {
-            throw DispatchUnavailable();
-        }
-
-        switch (answer.Outcome)
-        {
-            case SalesDispatchReadOutcomeV1.Found:
-                break;
-            case SalesDispatchReadOutcomeV1.InvalidCursor:
-                throw new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor);
-            case SalesDispatchReadOutcomeV1.Denied:
-                throw new SalesDraftServiceException(403, "forbidden");
-            default:
-                throw DispatchUnavailable();
-        }
-
-        if (answer.CompanyId != scope.CompanyId || answer.Notes is null || answer.Notes.Count > query.PageSize
-            || answer.NextCursor is { Length: 0 }
-            || answer.Notes.Any(note => note is null || note.Lines is null || note.Lines.Count == 0 || note.Lines.Any(line => line is null)))
-        {
-            throw DispatchUnavailable();
-        }
-
-        if (answer.Notes.Count == 0)
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
+        if (notes.Count == 0)
         {
             return new SalesDispatchListResponse([], answer.NextCursor);
         }
 
         var references = await ReadOrderReferencesAsync(scope, permission,
-            answer.Notes.SelectMany(note => note.Lines).Select(line => line.SalesOrderId), cancellationToken);
-        var customers = await ReadCustomersAsync(scope, permission, answer.Notes.Select(note => note.CustomerPartyId), cancellationToken);
+            notes.SelectMany(note => note.Lines).Select(line => line.SalesOrderId), cancellationToken);
+        var customers = await ReadCustomersAsync(scope, permission, notes.Select(note => note.CustomerPartyId), cancellationToken);
         await RequireStillAsync(scope, permission, cancellationToken);
 
-        var items = new List<SalesDispatchSummaryView>(answer.Notes.Count);
-        foreach (var note in answer.Notes)
+        var items = new List<SalesDispatchSummaryView>(notes.Count);
+        foreach (var note in notes)
         {
             var noteState = (SalesDispatchNoteStateView)(int)note.State;
             if (!Enum.IsDefined(noteState) || note.DispatchNoteId == Guid.Empty || note.InstructionId == Guid.Empty
@@ -159,6 +140,7 @@ public sealed class SalesDispatchReadService(
             throw new SalesDraftServiceException(400, "validation_failed");
         }
 
+        await RequireVisibleNoteAsync(scope, permission, dispatchNoteId, cancellationToken);
         var owner = weighingDifferences ?? throw WeighingDifferenceUnavailable();
         SalesDispatchWeighingDifferenceReadV1? answer;
         try
@@ -218,11 +200,11 @@ public sealed class SalesDispatchReadService(
         }
 
         var owner = invoiceableShipments ?? throw DispatchUnavailable();
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         SalesInvoiceableShipmentAnswerV1? answer;
         try
         {
-            answer = await owner.ReadInvoiceableShipmentsAsync(
-                new SalesInvoiceableShipmentQueryV1(query.CompanyAccountId, SalesDispatchApiV1.MaximumCandidateShares), cancellationToken);
+            answer = await SalesVisibleShipmentsV1.ReadAsync(owner, documentVisibility, visibility, query.CompanyAccountId, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -249,7 +231,28 @@ public sealed class SalesDispatchReadService(
             throw DispatchUnavailable();
         }
 
-        if (answer.Shares.Count == 0)
+        // AG-006: a share of an order the actor does not see is no candidate of theirs.
+        var visibleOrders = await VisibleOrdersAsync(scope, permission, answer.Shares.Select(share => share.SalesOrderId), visibility,
+            cancellationToken);
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
+        answer = answer with { Shares = [.. answer.Shares.Where(share => visibleOrders.Contains(share.SalesOrderId))] };
+        // AG-062: a share an active invoice already holds is not offered again (share_already_invoiced stays the command's fence).
+        // Without a readable invoice store nobody can say a share is free: it stays listed, but nothing about it is resolved.
+        var candidates = answer.Shares;
+        var invoicedStateRead = false;
+        if (invoiceStore is not null && candidates.Count > 0)
+        {
+            var invoiced = await ReadOwnStoreAsync(scope, permission,
+                () => invoiceStore.FindInvoicedShipmentsAsync([.. answer.Shares.Select(share => share.ShipmentId)], cancellationToken),
+                cancellationToken);
+            if (invoiced is not null)
+            {
+                invoicedStateRead = true;
+                candidates = [.. candidates.Where(share => !invoiced.Contains(share.ShipmentId))];
+            }
+        }
+
+        if (candidates.Count == 0)
         {
             return new SalesInvoiceCandidatesResponse([], answer.HasMore, SalesInvoicedStateView.NoSource);
         }
@@ -262,38 +265,47 @@ public sealed class SalesDispatchReadService(
             throw ReferenceInvalid();
         }
 
-        var references = await ReadOrderReferencesAsync(scope, permission, answer.Shares.Select(share => share.SalesOrderId),
+        var references = await ReadOrderReferencesAsync(scope, permission, candidates.Select(share => share.SalesOrderId),
             cancellationToken);
-        var customers = await ReadCustomersAsync(scope, permission, answer.Shares.Select(share => share.CustomerPartyId), cancellationToken);
+        var customers = await ReadCustomersAsync(scope, permission, candidates.Select(share => share.CustomerPartyId), cancellationToken);
         await RequireStillAsync(scope, permission, cancellationToken);
+
+        var orderFacts = invoicedStateRead
+            ? await ReadCandidateOrdersAsync(scope, permission, candidates.Select(share => share.SalesOrderId), cancellationToken)
+            : null;
 
         // SAT-D101 (DEC-SAL-006 as Sinan reads it): one candidate per (company, customer account, currency, rate day/value, due
         // date, invoice type) — the largest compatible group per customer (SAT-D87). The customer covers the e-Fatura / e-Arşiv
         // status (SAT-D102). A part without a source never merges what it might separate: an unresolved rate value keeps the
-        // shipment days apart, a missing due date makes the group "vade eksik" (not invoiceable), the invoice type stays unresolved.
-        var rates = await InvoiceRatesAsync(scope, permission, answer.Shares
+        // shipment days apart, a missing due date makes the group "vade eksik" (not invoiceable).
+        var rates = await InvoiceRatesAsync(scope, permission, candidates
             .Select(share => (references.TryGetValue(share.SalesOrderId, out var reference) ? reference.CurrencyId : Guid.Empty,
                 BusinessDateOf(share.ShippedAtUtc))), cancellationToken);
-        var groups = new List<(SalesInvoiceGroupKeyView Key, List<(SalesInvoiceableShipmentV1 Share, SalesInvoiceCandidateShareView View, bool Kilogram)> Shares)>();
-        var index = new Dictionary<SalesInvoiceGroupKeyView, int>();
-        foreach (var share in answer.Shares)
+        // The key record shows one due date (the first of the plan); two shares merge only when API-32 would accept them together:
+        // same terms, every date and money profile, and for USD the same shipment day (GOV-D16).
+        var groups = new List<(SalesInvoiceGroupKeyView Key, SalesInvoiceCandidateKeyFacts Facts, DateOnly? UsdDay,
+            List<(SalesInvoiceableShipmentV1 Share, SalesInvoiceCandidateShareView View, bool Kilogram)> Shares)>();
+        foreach (var share in candidates)
         {
             var (order, orderLine, quantity) = MatchShare(references, share.CustomerPartyId, share.CompanyAccountId, share.SalesOrderId,
                 share.SalesOrderLineId, share.ProductId, share.UnitId, share.Quantity);
             var shipmentDate = BusinessDateOf(share.ShippedAtUtc);
-            // No due-date source: the order holds no vade model yet (API-04), so DueDate is null and the group is "vade eksik".
-            // No invoice-type source until the line tax decision (SAT-D93) exists.
+            var facts = orderFacts is null
+                ? SalesInvoiceCandidateKeyFacts.Unresolved
+                : SalesInvoiceService.CandidateKeyFacts(share, orderFacts[share.SalesOrderId]);
             var key = new SalesInvoiceGroupKeyView(scope.CompanyId, order.PartyId, order.CompanyAccountId, order.CurrencyId,
-                InvoiceRate(rates, order.CurrencyId, shipmentDate), DueDate: null, InvoiceType: null);
+                InvoiceRate(rates, order.CurrencyId, shipmentDate), facts.DueDates.Count == 0 ? null : facts.DueDates[0].DueDate,
+                facts.InvoiceType, facts.DueDates.Count > 1 ? facts.DueDates.Count : null);
+            DateOnly? usdDay = order.CurrencyId == SettingsCurrencyIdentitiesV1.UnitedStatesDollar ? shipmentDate : null;
             var view = new SalesInvoiceCandidateShareView(share.DispatchNoteId, share.SystemNumber, share.EDispatchNumber,
                 share.ApprovedAtUtc, share.NoteLineNo, share.ShipmentId, share.ShippedAtUtc, shipmentDate, order.OrderId, order.DocumentNo,
                 orderLine.LineId, orderLine.LineNo, orderLine.ProductId, orderLine.ProductCode, orderLine.ProductName, orderLine.OrderUnitId,
                 orderLine.OrderUnitCode, quantity, SalesInvoicedStateView.NoSource);
-            if (!index.TryGetValue(key, out var position))
+            var position = groups.FindIndex(group => group.Key == key && group.UsdDay == usdDay && group.Facts.SameInvoice(facts));
+            if (position < 0)
             {
                 position = groups.Count;
-                index.Add(key, position);
-                groups.Add((key, []));
+                groups.Add((key, facts, usdDay, []));
             }
 
             groups[position].Shares.Add((share, view, orderLine.OrderUnitIsKilogram));
@@ -303,6 +315,51 @@ public sealed class SalesDispatchReadService(
             [.. groups.Select(group => Group(group.Key, group.Shares, customers))],
             answer.HasMore,
             SalesInvoicedStateView.NoSource);
+    }
+
+    /// <summary>AG-062: the orders of the shares, read once each; null without a readable store (nothing is resolved).</summary>
+    private async Task<IReadOnlyDictionary<Guid, SalesOrderDraft>?> ReadCandidateOrdersAsync(ReadScope scope, string? permission,
+        IEnumerable<Guid> orderIds, CancellationToken cancellationToken)
+    {
+        if (draftStore is null)
+        {
+            return null;
+        }
+
+        var result = new Dictionary<Guid, SalesOrderDraft>();
+        foreach (var orderId in orderIds.Distinct())
+        {
+            var order = await ReadOwnStoreAsync(scope, permission, () => draftStore.FindDraftAsync(orderId, cancellationToken),
+                cancellationToken);
+            if (order is null)
+            {
+                return null;
+            }
+
+            result[orderId] = order.CompanyId == scope.CompanyId
+                ? order
+                : throw ReferenceInvalid();
+        }
+
+        return result;
+    }
+
+    /// <summary>Null = the store could not be read; the caller shows "unresolved", never a guess.</summary>
+    private async Task<T?> ReadOwnStoreAsync<T>(ReadScope scope, string? permission, Func<Task<T>> read,
+        CancellationToken cancellationToken) where T : class?
+    {
+        T? result;
+        try
+        {
+            result = await read();
+        }
+        catch (SalesDraftStoreException)
+        {
+            result = null;
+        }
+
+        await RequireStillAsync(scope, permission, cancellationToken);
+        return result;
     }
 
     private static SalesInvoiceCandidateGroupView Group(SalesInvoiceGroupKeyView key,

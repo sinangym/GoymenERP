@@ -10,6 +10,7 @@ namespace GoymenERP.Api.IntegrationTests;
 public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanceTests
 {
     private const string OffsetApprover = "SENTETIK-offset-approver";
+    private const string OffsetReverser = "SENTETIK-offset-reverser";
 
     [SqlServerFact]
     public async Task An_approved_party_offset_lowers_both_items_in_one_save_and_the_Down_refuses_while_it_exists()
@@ -112,11 +113,12 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "\nSELECT 1;"));
         Assert.Equal(52585, refused.Number);
         // Review B (#1296) P3: an INSERT reaches the widened check (an UPDATE would stop at the immutability trigger first).
-        // P2-f1d: source kind 5 is the endorsement allocation now (AddEndorsementAllocationFxAndTransfer); 6 is unknown.
+        // P2-f1d: source kind 5 is the endorsement allocation now (AddEndorsementAllocationFxAndTransfer); KK-1c: 6 is the card-closed
+        // payable (AddCompanyCardPayableExchangeDifferences); 7 is unknown.
         var unknownSource = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(
             "INSERT INTO finance.RealizedExchangeDifferences (Id, CompanyId, SourceKind, AllocationId, EventKind, OpenItemId, PartyId, "
             + "CompanyAccountId, CurrencyId, AmountText, State, InvoiceRateText, SettlementDay, CreatedBy, CreatedAtUtc) "
-            + "SELECT NEWID(), CompanyId, 6, NEWID(), 1, OpenItemId, PartyId, CompanyAccountId, CurrencyId, AmountText, 3, NULL, SettlementDay, "
+            + "SELECT NEWID(), CompanyId, 7, NEWID(), 1, OpenItemId, PartyId, CompanyAccountId, CurrencyId, AmountText, 3, NULL, SettlementDay, "
             + "CreatedBy, CreatedAtUtc FROM finance.RealizedExchangeDifferences WHERE AllocationId = @id AND SourceKind = 3; SELECT 1;",
             ("@id", request.OffsetId)));
         Assert.Equal(547, unknownSource.Number);
@@ -148,15 +150,20 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var reversalDay = new DateOnly(2026, 11, 25);
         ProposeFinancePartyOffsetReversalV1 Reversal() => new(Guid.NewGuid(), "2", reversalDay, "SENTETIK ters kayit");
         var raced = await Task.WhenAll(
-            run.OffsetAsync(Actor, service => service.ProposeReversalAsync(run.OffsetContext(Actor), new CommandMetadata("fx-f3-r1"),
-                request.OffsetId, Reversal(), CancellationToken.None)),
-            run.OffsetAsync(Actor, service => service.ProposeReversalAsync(run.OffsetContext(Actor), new CommandMetadata("fx-f3-r2"),
-                request.OffsetId, Reversal(), CancellationToken.None)));
+            run.OffsetAsync(OffsetReverser, service => service.ProposeReversalAsync(run.OffsetContext(OffsetReverser),
+                new CommandMetadata("fx-f3-r1"), request.OffsetId, Reversal(), CancellationToken.None)),
+            run.OffsetAsync(OffsetReverser, service => service.ProposeReversalAsync(run.OffsetContext(OffsetReverser),
+                new CommandMetadata("fx-f3-r2"), request.OffsetId, Reversal(), CancellationToken.None)));
         var stored = Assert.Single(raced, result => result.Outcome == CommandOutcome.Succeeded).Reversal!;
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.PartyOffsetReversals"));
         var approved = await run.OffsetAsync(OffsetApprover, service => service.ApproveReversalAsync(run.OffsetContext(OffsetApprover),
             new CommandMetadata("fx-f3-reverse"), request.OffsetId, stored.Id, new("1", null), CancellationToken.None));
         Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
+        // FNS-D237: the offset's approver and proposer, the reversal's proposer and approver, carried apart (user ids only).
+        Assert.Equal($"{OffsetApprover}|{Actor}|{OffsetReverser}|{OffsetApprover}", await run.ScalarAsync<string>(
+            "SELECT CONCAT(JSON_VALUE(PayloadJson, '$.reversesRecordedBy'), '|', JSON_VALUE(PayloadJson, '$.reversesPreparedBy'), '|', "
+            + "JSON_VALUE(PayloadJson, '$.preparedBy'), '|', JSON_VALUE(PayloadJson, '$.recordedBy')) FROM finance.OutboxMessages "
+            + "WHERE EventType = 'finance.party-offset.reversal-approved.v1' AND AggregateId = @id", ("@id", stored.Id)));
 
         Assert.Equal("250.00", await run.ScalarAsync<string>(
             "SELECT OutstandingAmountText FROM finance.OpenItems WHERE Id = @id AND Status = 1 AND Version = 3", ("@id", receivable)));
@@ -237,10 +244,10 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 EconomicDate: economicDate);
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"fx-f1b-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"fx-f1b-admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
@@ -250,7 +257,8 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         public FinanceContext OffsetContext(string actor) => new(CompanyA, actor, $"fx-f-{Guid.NewGuid():N}", null);
 
         public async Task<FinancePartyOffsetCommandResultV1> OffsetAsync(string actor,
-            Func<FinancePartyOffsetServiceV1, Task<FinancePartyOffsetCommandResultV1>> call)
+            Func<FinancePartyOffsetServiceV1, Task<FinancePartyOffsetCommandResultV1>> call,
+            IFinanceSupplierReturnPendingPortV1? supplierReturns = null)
         {
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
@@ -258,7 +266,8 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 new(FinancePartyOffsetPermissionsV1.Propose, ["SENTETIK-FINANCE"], "Web"),
                 new(FinancePartyOffsetPermissionsV1.Approve, ["SENTETIK-FINANCE"], "Web"));
             var service = new FinancePartyOffsetServiceV1(dbContext, companyContext, new FixedCurrentUser(actor, CompanyA),
-                new OffsetPermissions(), new OffsetOpenPeriod(), new FxSqlRates(), collector, envelopes, TimeProvider.System);
+                new OffsetPermissions(), new OffsetOpenPeriod(), new FxSqlRates(), collector, envelopes, TimeProvider.System,
+                supplierReturns: supplierReturns);
             return await call(service);
         }
     }

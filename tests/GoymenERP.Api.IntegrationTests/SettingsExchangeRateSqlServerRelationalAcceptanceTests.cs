@@ -30,7 +30,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// never overwrites a definite answer, company isolation, 403 without the names and the rollback refusal (51201). Every grant is
 /// a fresh synthetic role; every rate is SENTETIK.
 /// </summary>
-public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
+public sealed partial class SettingsExchangeRateSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -230,6 +230,12 @@ public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
             + "AND JSON_VALUE([AfterJson], '$.reason') = N'SENTETIK bülten düzeltmesi' AND JSON_VALUE([BeforeJson], '$.sellingRate') = N'41.6' "
             + "AND [PermissionCode] = N'settings.exchange-rates.correct' AND [ActorId] = @a", ("@a", editorActor)));
 
+        // Without the independent second approval no reader gets it: the official number stays (user decision of 23 December 2026).
+        Assert.Equal(("Resolved", "2026-10-16", "41.6", "Official", false), Summary(await Resolve(editor, run, "2026-10-19", "USD")));
+        var approvers = await ApproversAsync(run);
+        await PublishDutiesAsync(run, approvers, "0");
+        await ApproveLatestAsync(run, approvers.Finance.Subject, "2026-10-16", "USD", "k-c-approve");
+
         // Documents reading afterwards get the corrected number with its provenance (SAT-D172 snapshot shape); EUR keeps TCMB's.
         var corrected = await Resolve(editor, run, "2026-10-19", "USD");
         Assert.Equal(("Resolved", "2026-10-16", "41.65", "Manual", false), Summary(corrected));
@@ -325,6 +331,9 @@ public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
             await AssertProblemAsync(stale, HttpStatusCode.Conflict, ExchangeRateProblemCodesV1.VersionConflict);
         }
 
+        // FNS-D283: the mark is only a proposal until the independent second person approves it.
+        Assert.Equal(RateDayCode("exchange_rate_half_day_undetermined", "2026-10-27"), Failure(await Resolve(editor, run, "2026-10-27", "USD")));
+        await ApproveHalfDayAsync(run, approvers.Finance.Subject, "2026-10-27", "k-m-ok");
         Assert.Equal(("Resolved", "2026-10-26", "41.9", "Official", false), Summary(await Resolve(editor, run, "2026-10-27", "USD")));
         var marked = (await run.JsonAsync(editor, $"{Root}?from=2026-10-27&to=2026-10-27")).GetProperty("days")[0];
         Assert.Equal((ExchangeRateHalfDayStatesV1.FullDay, ExchangeRateProvenancesV1.Manual), (marked.GetProperty("halfDayState").GetString(),
@@ -366,7 +375,7 @@ public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
             await AssertProblemAsync(stale, HttpStatusCode.Conflict, ExchangeRateProblemCodesV1.VersionConflict);
         }
 
-        var reopen = new ReverifyExchangeRateDayRequestV1("3", "SENTETIK geçici TCMB cevabı şüphesi");
+        var reopen = new ReverifyExchangeRateDayRequestV1("5", "SENTETIK geçici TCMB cevabı şüphesi");
         await run.CommandAsync(editor, HttpMethod.Post, reverify, "k-r-1", reopen, HttpStatusCode.NoContent);
         await run.CommandAsync(editor, HttpMethod.Post, reverify, "k-r-1", reopen, HttpStatusCode.NoContent, replayed: true);
         using (var reused = await editor.SendAsync(Json(HttpMethod.Post, reverify, "k-r-1", reopen with { Reason = "SENTETIK başka" })))
@@ -420,13 +429,28 @@ public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
         Assert.Equal(ExchangeRateBulletinStatesV1.NotFound, thursday.GetProperty("bulletinState").GetString());
         Assert.Equal(RateDayCode("exchange_rate_day_unconfirmed", "2026-10-15"), Failure(await Resolve(editor, run, "2026-10-16", "USD")));
 
-        // The rollback is refused while rate records exist (forward fix); nothing is dropped. The state amendment refuses first
+        // The rollback is refused while rate records exist (forward fix); nothing is dropped. The approvals refuse first (52785, 52772, 52719), then
+        // the state amendment
         // (51202: NotFound and manual half-day records exist), so every exchange-rate migration stays applied.
         await using var context = run.SettingsContext(CompanyA, out _);
         var applied = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
         var index = Array.IndexOf(applied, Migration);
         var amendment = Array.IndexOf(applied, AmendmentMigration);
         Assert.True(index > 0 && amendment > index);
+        var setupKept = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(applied[index - 1]));
+        Assert.Equal(52785, setupKept.Number);
+        // Later migrations of the module hold no data here and roll back first; the refusing one and all before it stay.
+        string[] Through(string suffix) => [.. applied.Take(Array.FindIndex(applied, name => name.EndsWith(suffix, StringComparison.Ordinal)) + 1)];
+        Assert.Equal(Through("_AddExchangeRateDutiesSetups"), await context.Database.GetAppliedMigrationsAsync());
+        await run.ExecuteAsync("DELETE FROM [settings].[ExchangeRateDutiesSetups]; UPDATE [settings].[ExchangeRateApprovalDuties] SET [ProposedBy] = NULL;");
+        var marksKept = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(applied[index - 1]));
+        Assert.Equal(52772, marksKept.Number);
+        Assert.Equal(Through("_AddExchangeRateHalfDayApprovals"), await context.Database.GetAppliedMigrationsAsync());
+        await run.ExecuteAsync("DELETE FROM [settings].[ExchangeRateHalfDayApprovals];");
+        var approvalsKept = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(applied[index - 1]));
+        Assert.Equal(52719, approvalsKept.Number);
+        Assert.Equal(Through("_AddExchangeRateApprovals"), await context.Database.GetAppliedMigrationsAsync());
+        await run.ExecuteAsync("DELETE FROM [settings].[ExchangeRateApprovals]; DELETE FROM [settings].[ExchangeRateApprovalDuties];");
         var rollback = await Assert.ThrowsAsync<SqlException>(() => context.GetService<IMigrator>().MigrateAsync(applied[index - 1]));
         Assert.Equal(51202, rollback.Number);
         Assert.Equal(applied.Take(amendment + 1), await context.Database.GetAppliedMigrationsAsync());
@@ -600,12 +624,12 @@ public sealed class SettingsExchangeRateSqlServerRelationalAcceptanceTests
         /// </summary>
         public DateOnly Today { get; }
 
-        public static async Task<HostRun> StartAsync(Action<IServiceCollection>? configure)
+        public static async Task<HostRun> StartAsync(Action<IServiceCollection>? configure, TimeProvider? decisionClock = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
             // Only the exchange-rate administration (the one server reader of the business date here) takes the fixed
             // clock; Identity and the other modules keep the system clock, so the synthetic grants stay in force.
-            TimeProvider clock = new FixedClock(DateTimeOffset.UtcNow);
+            TimeProvider clock = decisionClock ?? new FixedClock(DateTimeOffset.UtcNow);
             var factory = new SqlServerRelationalApiFactory(baseConnectionString, services =>
             {
                 configure?.Invoke(services);

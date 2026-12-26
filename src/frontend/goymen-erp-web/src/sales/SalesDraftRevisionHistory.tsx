@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { CertificateRequestText } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { useQuery } from '@tanstack/react-query'
 import { fetchDraftRevisions } from './api'
 import { SALES_CAPABILITY } from './capabilities'
@@ -112,6 +114,7 @@ function ArchivedRevision({ revision: r, next }: {
             <th scope="col">{T.product}</th><th scope="col">{T.productVersion}</th>
             <th scope="col">{T.orderUnit}</th><th scope="col">{T.quantity}</th><th scope="col">{T.nextQuantity}</th>
             <th scope="col">{T.unitPrice}</th><th scope="col">{T.priceUnit}</th><th scope="col">{T.discount}</th>
+            <th scope="col">{CERTIFICATE_REQUEST_LABEL}</th>
           </tr></thead>
           <tbody>{r.lines.map((line) => {
             const hidden = line.priceDisclosure === 'Withheld'
@@ -130,6 +133,7 @@ function ArchivedRevision({ revision: r, next }: {
                 <td className={styles.numeric}>{hidden ? T.withheld : line.unitPrice ?? T.notPriced}</td>
                 <td className={styles.identifier}>{hidden ? T.withheld : line.priceUnitId ?? T.notSpecified}</td>
                 <td className={styles.numeric}>{hidden ? T.withheld : line.discountPercent ?? T.notSpecified}</td>
+                <td data-testid={`sales-revision-${r.revision}-line-${line.lineNo}-certificate`}><CertificateRequestText value={line.certificateRequest} /></td>
               </tr>
             )
           })}</tbody>

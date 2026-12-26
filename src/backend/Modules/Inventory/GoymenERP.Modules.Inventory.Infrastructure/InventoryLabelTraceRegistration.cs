@@ -11,8 +11,8 @@ public static class InventoryLabelTraceRegistration
 {
     /// <summary>
     /// STK-S33 (KLN-D44): registers the owner read only; it adds no permission, grant or capability (the trace rides the label
-    /// detail's). The production, party and supplier-search sources are the host's adapters (Inventory never references
-    /// Manufacturing, Purchasing or Logistics); the defaults below answer "not answered" until they are replaced, so the trace
+    /// detail's). The production, party, supplier-search and invoice sources are the host's adapters (Inventory never references
+    /// Manufacturing, Purchasing, Logistics or Sales); the defaults below answer "not answered" until they are replaced, so the trace
     /// still shows Inventory's own chain and says what it could not enrich.
     /// </summary>
     public static IServiceCollection AddInventoryLabelTrace(this IServiceCollection services)
@@ -21,6 +21,7 @@ public static class InventoryLabelTraceRegistration
         services.TryAddScoped<IInventoryLabelTraceProductionSourceV1, InventoryNotAnsweredLabelTraceProductionSourceV1>();
         services.TryAddScoped<IInventoryLabelTracePartySourceV1, InventoryNotAnsweredLabelTracePartySourceV1>();
         services.TryAddScoped<IInventoryLabelTraceSupplierSearchSourceV1, InventoryNotAnsweredLabelTraceSupplierSearchSourceV1>();
+        services.TryAddScoped<IInventoryLabelTraceInvoiceSourceV1, InventoryNotAnsweredLabelTraceInvoiceSourceV1>();
         services.AddScoped<InventoryLabelTraceService>(CreateService);
         services.AddScoped<IInventoryLabelTraceV1>(provider => provider.GetRequiredService<InventoryLabelTraceService>());
         return services;
@@ -36,5 +37,6 @@ public static class InventoryLabelTraceRegistration
             services.GetService<IInventoryLabelTraceProductionSourceV1>(),
             services.GetService<IInventoryLabelTracePartySourceV1>(),
             services.GetService<IInventoryStockOwnerDisplaySourceV1>(),
-            services.GetService<IInventoryLabelTraceSupplierSearchSourceV1>());
+            services.GetService<IInventoryLabelTraceSupplierSearchSourceV1>(),
+            services.GetService<IInventoryLabelTraceInvoiceSourceV1>());
 }

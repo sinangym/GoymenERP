@@ -27,6 +27,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Actual_stale_cost_closure_flows_through_owner_outbox_and_dispatcher_to_one_preparer_notification_on_replay()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start();
         var period = await run.Period(); var profiles = new MutableCostProfiles();
         var reader = new RoundedCostReader(run.Source.Facts, new("1", "3"), purchase: false);

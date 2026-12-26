@@ -15,6 +15,11 @@ public static class InventoryReferenceEndpoints
 {
     public const string ProductPath = "/api/v1/inventory/references/products";
     public const string LocationPath = "/api/v1/inventory/references/locations";
+    /// <summary>AG-042: the same two pickers for the customer goods receipt form, under its own record permission.</summary>
+    public const string CustomerReceiptProductPath = "/api/v1/inventory/customer-goods-receipts/references/products";
+    public const string CustomerReceiptLocationPath = "/api/v1/inventory/customer-goods-receipts/references/locations";
+    /// <summary>URT-D127: the products a subcontractor's work may have become, under the permission that records the return.</summary>
+    public const string SubcontractProcessingProductPath = "/api/v1/inventory/subcontract-processings/references/products";
     public const string ProductFamilyPath = "/api/v1/inventory/references/product-families";
 
     private static readonly HashSet<string> ProductQueryNames =
@@ -24,29 +29,8 @@ public static class InventoryReferenceEndpoints
 
     public static IEndpointRouteBuilder MapInventoryReferenceEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet(ProductPath, GetProductsAsync)
-            .WithName("GetInventoryProductCandidatesV1")
-            .WithTags("Inventory")
-            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
-            .RequireCompanyContext()
-            .RequireAuthorization(ErpPermissions.InventoryOpeningStockRecord)
-            .Produces<ProductStockCandidatesV1>()
-            .ProducesErpBadRequest(InventoryReferenceCodesV1.ProductInvalidQuery)
-            .ProducesErpConflict(InventoryReferenceCodesV1.ProductReadConflict)
-            .ProducesErpServiceUnavailable()
-            .ProducesErpAuthenticatedProblems();
-
-        endpoints.MapGet(LocationPath, GetLocationsAsync)
-            .WithName("GetInventoryLocationCandidatesV1")
-            .WithTags("Inventory")
-            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
-            .RequireCompanyContext()
-            .RequireAuthorization(ErpPermissions.InventoryOpeningStockRecord)
-            .Produces<OrganizationLocationCandidatesV1>()
-            .ProducesErpBadRequest(InventoryReferenceCodesV1.LocationInvalidQuery)
-            .ProducesErpConflict(InventoryReferenceCodesV1.LocationReadConflict)
-            .ProducesErpServiceUnavailable()
-            .ProducesErpAuthenticatedProblems();
+        MapProductCandidates(endpoints, ProductPath, "GetInventoryProductCandidatesV1", ErpPermissions.InventoryOpeningStockRecord);
+        MapLocationCandidates(endpoints, LocationPath, "GetInventoryLocationCandidatesV1", ErpPermissions.InventoryOpeningStockRecord);
 
         endpoints.MapGet(ProductFamilyPath, GetProductFamiliesAsync)
             .WithName("GetInventoryProductFamilyOptionsV1")
@@ -62,6 +46,50 @@ public static class InventoryReferenceEndpoints
 
         return endpoints;
     }
+
+    private static void MapProductCandidates(IEndpointRouteBuilder endpoints, string path, string name, string permission) =>
+        endpoints.MapGet(path, (HttpContext context, ICompanyContext company, ICurrentUser user,
+                IErpAuthorityRevalidationService authority, IProductStockCandidatesV1 candidates, CancellationToken cancellationToken) =>
+                GetProductsAsync(context, company, user, authority, candidates, permission, cancellationToken))
+            .WithName(name)
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(permission)
+            .Produces<ProductStockCandidatesV1>()
+            .ProducesErpBadRequest(InventoryReferenceCodesV1.ProductInvalidQuery)
+            .ProducesErpConflict(InventoryReferenceCodesV1.ProductReadConflict)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+    private static void MapLocationCandidates(IEndpointRouteBuilder endpoints, string path, string name, string permission) =>
+        endpoints.MapGet(path, (HttpContext context, ICompanyContext company, ICurrentUser user,
+                IErpAuthorityRevalidationService authority, IOrganizationLocationCandidatesV1 candidates, CancellationToken cancellationToken) =>
+                GetLocationsAsync(context, company, user, authority, candidates, permission, cancellationToken))
+            .WithName(name)
+            .WithTags("Inventory")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(permission)
+            .Produces<OrganizationLocationCandidatesV1>()
+            .ProducesErpBadRequest(InventoryReferenceCodesV1.LocationInvalidQuery)
+            .ProducesErpConflict(InventoryReferenceCodesV1.LocationReadConflict)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+    /// <summary>AG-042: mapped together with the receipt commands.</summary>
+    internal static void MapCustomerReceiptReferenceEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        MapProductCandidates(endpoints, CustomerReceiptProductPath, "GetInventoryCustomerReceiptProductCandidatesV1",
+            ErpPermissions.InventoryCustomerGoodsReceiptRecord);
+        MapLocationCandidates(endpoints, CustomerReceiptLocationPath, "GetInventoryCustomerReceiptLocationCandidatesV1",
+            ErpPermissions.InventoryCustomerGoodsReceiptRecord);
+    }
+
+    /// <summary>URT-D127: mapped together with the returns.</summary>
+    internal static void MapSubcontractProcessingReferenceEndpoints(IEndpointRouteBuilder endpoints) =>
+        MapProductCandidates(endpoints, SubcontractProcessingProductPath, "GetInventorySubcontractProcessingProductCandidatesV1",
+            ErpPermissions.InventoryStockTransferWrite);
 
     private static async Task<IResult> GetProductFamiliesAsync(
         HttpContext context,
@@ -115,10 +143,11 @@ public static class InventoryReferenceEndpoints
         ICurrentUser user,
         IErpAuthorityRevalidationService authority,
         IProductStockCandidatesV1 candidates,
+        string permission,
         CancellationToken cancellationToken)
     {
         SetPrivateNoStore(context.Response);
-        var scope = await CaptureScopeAsync(company, user, authority, cancellationToken);
+        var scope = await CaptureScopeAsync(company, user, authority, permission, cancellationToken);
         if (scope is null) return Problem(StatusCodes.Status403Forbidden);
         if (!TryReadProductQuery(context.Request.Query, out var query))
             return Problem(StatusCodes.Status400BadRequest, InventoryReferenceCodesV1.ProductInvalidQuery);
@@ -177,10 +206,11 @@ public static class InventoryReferenceEndpoints
         ICurrentUser user,
         IErpAuthorityRevalidationService authority,
         IOrganizationLocationCandidatesV1 candidates,
+        string permission,
         CancellationToken cancellationToken)
     {
         SetPrivateNoStore(context.Response);
-        var scope = await CaptureScopeAsync(company, user, authority, cancellationToken);
+        var scope = await CaptureScopeAsync(company, user, authority, permission, cancellationToken);
         if (scope is null) return Problem(StatusCodes.Status403Forbidden);
         if (!TryReadLocationQuery(context.Request.Query, out var query))
             return Problem(StatusCodes.Status400BadRequest, InventoryReferenceCodesV1.LocationInvalidQuery);
@@ -276,13 +306,14 @@ public static class InventoryReferenceEndpoints
         ICompanyContext company,
         ICurrentUser user,
         IErpAuthorityRevalidationService authority,
+        string permission,
         CancellationToken cancellationToken)
     {
         if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(user.UserId)
             || !company.IsResolved || company.CompanyId == Guid.Empty
             || !user.CanAccessCompany(company.CompanyId))
             return null;
-        var scope = new ConsumerScope(company.CompanyId, user.UserId);
+        var scope = new ConsumerScope(company.CompanyId, user.UserId, permission);
         return await StillAuthorizedAsync(scope, company, user, authority, cancellationToken) ? scope : null;
     }
 
@@ -295,7 +326,7 @@ public static class InventoryReferenceEndpoints
     {
         if (!Matches(scope, company, user)) return false;
         var permission = await authority.RevalidatePermissionScopeAsync(
-            ErpPermissions.InventoryOpeningStockRecord, scope.CompanyId, cancellationToken);
+            scope.Permission, scope.CompanyId, cancellationToken);
         return permission.IsGranted && Matches(scope, company, user);
     }
 
@@ -313,7 +344,7 @@ public static class InventoryReferenceEndpoints
             || !company.IsResolved || company.CompanyId == Guid.Empty
             || !user.CanAccessCompany(company.CompanyId))
             return null;
-        var scope = new ConsumerScope(company.CompanyId, user.UserId);
+        var scope = new ConsumerScope(company.CompanyId, user.UserId, ErpPermissions.InventoryLabelsRead);
         return await StillStockReadAuthorizedAsync(scope, company, user, authority, cancellationToken) ? scope : null;
     }
 
@@ -373,7 +404,7 @@ public static class InventoryReferenceEndpoints
         : Results.Problem(statusCode: status,
             extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    private sealed record ConsumerScope(Guid CompanyId, string ActorId);
+    private sealed record ConsumerScope(Guid CompanyId, string ActorId, string Permission);
 }
 
 public static class InventoryReferenceCodesV1

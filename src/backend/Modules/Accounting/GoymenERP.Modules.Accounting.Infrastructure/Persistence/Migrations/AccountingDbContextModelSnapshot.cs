@@ -22,6 +22,153 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingAccountPostingMarkRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountCode")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsClosed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset>("ProposedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AccountPostingMarks_InForce")
+                        .HasFilter("[Status] = 2");
+
+                    b.ToTable("AccountPostingMarks", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountPostingMarks_Decision", "([Status] = 1 AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionNote] IS NULL) OR ([Status] IN (2, 3, 4) AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedByUserId] <> [ProposedByUserId])");
+
+                            t.HasCheckConstraint("CK_AccountPostingMarks_Mark", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1 AND LEN([Reason]) > 0 AND LEN([AccountCode]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingAccountRootRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovedRequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("PendingIsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RootClass")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RootCode")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "RootCode")
+                        .IsUnique()
+                        .HasDatabaseName("UX_AccountRoots_ActiveRoot")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("AccountRoots", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountRoots_Approval", "(([PendingIsActive] IS NULL AND [RequestedByUserId] IS NULL AND [RequestedAtUtc] IS NULL) OR ([PendingIsActive] IS NOT NULL AND [PendingIsActive] <> [IsActive] AND [RequestedByUserId] IS NOT NULL AND [RequestedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [RequestedAtUtc] IS NOT NULL)) AND (([ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [ApprovedRequestedByUserId] IS NULL AND [IsActive] = 0) OR ([ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedRequestedByUserId] IS NOT NULL AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedByUserId] <> [ApprovedRequestedByUserId]))");
+
+                            t.HasCheckConstraint("CK_AccountRoots_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [CreatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [UpdatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND LEN([RootCode]) > 0 AND [RootCode] NOT LIKE N'% %' AND [Version] >= 1 AND [RootClass] IN (N'Stock', N'Customer', N'Supplier')");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCommandRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -71,6 +218,235 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_Commands_PayloadHash", "LEN([PayloadHash]) = 64");
 
                             t.HasCheckConstraint("CK_Commands_ResultJson", "ISJSON([ResultJson]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostComparisonRecordRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("EntryActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErpFiguresJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("FromMonth")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MikroLinesJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly>("ToMonth")
+                        .HasColumnType("date");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "FromMonth", "ToMonth", "Sequence")
+                        .IsUnique();
+
+                    b.ToTable("CostComparisonRecords", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_CostComparisonRecords_Act", "([Kind] = 1 AND [EntryActorUserId] IS NULL AND [MikroLinesJson] IS NOT NULL AND ISJSON([MikroLinesJson]) = 1) OR ([Kind] = 2 AND [Sequence] >= 2 AND [MikroLinesJson] IS NULL AND [EntryActorUserId] IS NOT NULL AND [EntryActorUserId] <> [ActorUserId])");
+
+                            t.HasCheckConstraint("CK_CostComparisonRecords_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [ActorUserId] <> '00000000-0000-0000-0000-000000000000' AND [Sequence] >= 1 AND DATEPART(DAY, [FromMonth]) = 1 AND DATEPART(DAY, [ToMonth]) = 1 AND [ToMonth] >= [FromMonth] AND ISJSON([ErpFiguresJson]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFinanceRejectionReplayRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("CompletedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("HandledCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Position")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("ReadCount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RefusedCount")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTimeOffset>("StartedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("FinanceRejectionReplays", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_FinanceRejectionReplays_Completion", "[CompletedAtUtc] IS NULL OR [CompletedAtUtc] >= [StartedAtUtc]");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReplays_Counts", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ReadCount] >= 0 AND [HandledCount] >= 0 AND [RefusedCount] >= 0 AND [HandledCount] + [RefusedCount] <= [ReadCount]");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFinanceRejectionReversalRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid?>("OriginalPreparedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OriginalRecordedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("OriginalSourceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("ParentEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RecordedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RejectedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RejectedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<decimal?>("ReversalAmount")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.Property<Guid?>("ReversalCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("ReversalOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ReversalPreparedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReversalSourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long?>("ReversalSourceVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("ReversesPreparedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ReversesRecordedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CompanyId", "EventId");
+
+                    b.HasIndex("CompanyId", "ParentEventId");
+
+                    b.HasIndex("CompanyId", "ProposalId")
+                        .IsUnique()
+                        .HasFilter("[ProposalId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "ReversalSourceId")
+                        .IsUnique()
+                        .HasFilter("[ReversalSourceId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "Status");
+
+                    b.HasIndex("CompanyId", "SourceKind", "SourceId")
+                        .IsUnique();
+
+                    b.ToTable("FinanceRejectionReversals", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [EventId] <> '00000000-0000-0000-0000-000000000000' AND [SourceId] <> '00000000-0000-0000-0000-000000000000' AND [RejectedBy] <> '00000000-0000-0000-0000-000000000000' AND [RecordedBy] <> '00000000-0000-0000-0000-000000000000' AND ([RejectedBy] <> [RecordedBy] OR [SourceKind] IN ('party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset'))");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Kind", "[SourceKind] IN ('expense-payment', 'cash-transfer', 'cash-exchange', 'cash-exchange-book-value', 'party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset', 'employee-advance')");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Parent", "([ParentEventId] IS NULL AND [SourceKind] <> 'cash-exchange-book-value') OR ([ParentEventId] IS NOT NULL AND [SourceKind] = 'cash-exchange-book-value' AND [ParentEventId] <> [EventId])");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Party", "([SourceKind] IN ('party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset') AND [ParentEventId] IS NULL AND [ReversalSourceId] IS NOT NULL AND [ReversalSourceId] <> '00000000-0000-0000-0000-000000000000' AND [ReversalSourceId] <> [SourceId] AND [ReversalSourceVersion] > 0 AND [OriginalSourceVersion] > 0 AND [RejectedBy] = [RecordedBy] AND ([OriginalRecordedBy] IS NULL OR [OriginalRecordedBy] <> '00000000-0000-0000-0000-000000000000') AND [ReversalAmount] > 0 AND [ReversalCurrencyId] IS NOT NULL AND [ReversalCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND ([Status] NOT IN (3,5) OR [OriginalRecordedBy] IS NOT NULL) AND ([OriginalPreparedBy] IS NULL OR [SourceKind] = 'party-bank-receipt' AND [OriginalPreparedBy] <> '00000000-0000-0000-0000-000000000000') AND ([Status] NOT IN (3,5) OR [SourceKind] <> 'party-bank-receipt' OR [OriginalPreparedBy] IS NOT NULL) AND ([ReversesRecordedBy] IS NULL OR [ReversesRecordedBy] <> '00000000-0000-0000-0000-000000000000') AND ([ReversesPreparedBy] IS NULL OR [ReversesPreparedBy] <> '00000000-0000-0000-0000-000000000000') AND ([ReversalPreparedBy] IS NULL OR [ReversalPreparedBy] <> '00000000-0000-0000-0000-000000000000')) OR ([SourceKind] NOT IN ('party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset') AND [ReversalSourceId] IS NULL AND [ReversalSourceVersion] IS NULL AND [OriginalSourceVersion] IS NULL AND [OriginalRecordedBy] IS NULL AND [OriginalPreparedBy] IS NULL AND [ReversesRecordedBy] IS NULL AND [ReversesPreparedBy] IS NULL AND [ReversalPreparedBy] IS NULL AND [ReversalAmount] IS NULL AND [ReversalCurrencyId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Reason", "LEN([Reason]) > 0");
+
+                            t.HasCheckConstraint("CK_FinanceRejectionReversals_Status", "([Status] IN (1,2,4) AND [ProposalId] IS NULL) OR ([Status] IN (3,5) AND [ProposalId] IS NOT NULL) OR ([Status] = 6 AND [ProposalId] IS NULL AND [SourceKind] IN ('cash-exchange', 'employee-advance'))");
                         });
                 });
 
@@ -301,6 +677,69 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalGeneralManagerStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProposalId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<bool>("JournalIsTurkishLira")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("LimitTl")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("LimitVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ManagerApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ManagerApprovedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalDebit")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.HasKey("CompanyId", "ProposalId");
+
+                    b.HasIndex("CompanyId", "Status");
+
+                    b.ToTable("JournalReversalGeneralManagerSteps", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_JournalReversalGeneralManagerSteps_Facts", "[TotalDebit] >= 0 AND (([LimitTl] IS NULL AND [LimitVersion] = 0) OR ([LimitTl] IS NOT NULL AND [LimitTl] >= 0 AND [LimitVersion] >= 1))");
+
+                            t.HasCheckConstraint("CK_JournalReversalGeneralManagerSteps_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProposalId] <> '00000000-0000-0000-0000-000000000000' AND [ManagerApprovedBy] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_JournalReversalGeneralManagerSteps_MakerChecker", "[DecidedBy] IS NULL OR ([DecidedBy] <> '00000000-0000-0000-0000-000000000000' AND [DecidedBy] <> [ManagerApprovedBy])");
+
+                            t.HasCheckConstraint("CK_JournalReversalGeneralManagerSteps_Status", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND LEN([DecisionReason]) > 0)");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalProposalRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -363,8 +802,6 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("CompanyId", "Id");
-
                     b.HasIndex("CompanyId", "ReversalJournalId");
 
                     b.HasIndex("CompanyId", "SourceJournalId");
@@ -377,11 +814,225 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_JournalReversalProposals_MakerChecker", "[DecidedByUserId] IS NULL OR [DecidedByUserId] <> [ProposedByUserId]");
 
-                            t.HasCheckConstraint("CK_JournalReversalProposals_Status", "([Status] = 1 AND [ReversalJournalId] IS NULL AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [ReversalJournalId] IS NOT NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([Status] = 3 AND [ReversalJournalId] IS NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND LEN([DecisionReason]) > 0)");
+                            t.HasCheckConstraint("CK_JournalReversalProposals_Status", "([Status] = 1 AND [ReversalJournalId] IS NULL AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [ReversalJournalId] IS NOT NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([Status] = 3 AND [ReversalJournalId] IS NULL AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND LEN([DecisionReason]) > 0) OR ([Status] = 4 AND [ReversalJournalId] IS NULL AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL)");
 
                             t.HasCheckConstraint("CK_JournalReversalProposals_Text", "LEN([Reason]) > 0");
 
                             t.HasCheckConstraint("CK_JournalReversalProposals_Version", "[Version] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingNormalJournalDraftGeneralManagerStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<bool>("JournalIsTurkishLira")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("LimitTl")
+                        .HasPrecision(19, 2)
+                        .HasColumnType("decimal(19,2)");
+
+                    b.Property<long>("LimitVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("ManagerApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ManagerApprovedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalDebit")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
+
+                    b.HasKey("CompanyId", "DraftId");
+
+                    b.HasIndex("CompanyId", "PeriodId");
+
+                    b.HasIndex("CompanyId", "Status");
+
+                    b.ToTable("NormalJournalDraftGeneralManagerSteps", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_NormalJournalDraftGeneralManagerSteps_Facts", "[TotalDebit] >= 0 AND (([LimitTl] IS NULL AND [LimitVersion] = 0) OR ([LimitTl] IS NOT NULL AND [LimitTl] >= 0 AND [LimitVersion] >= 1))");
+
+                            t.HasCheckConstraint("CK_NormalJournalDraftGeneralManagerSteps_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' AND [ManagerApprovedBy] <> '00000000-0000-0000-0000-000000000000' AND [PeriodId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_NormalJournalDraftGeneralManagerSteps_MakerChecker", "[DecidedBy] IS NULL OR ([DecidedBy] <> '00000000-0000-0000-0000-000000000000' AND [DecidedBy] <> [ManagerApprovedBy])");
+
+                            t.HasCheckConstraint("CK_NormalJournalDraftGeneralManagerSteps_Status", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND LEN([DecisionReason]) > 0)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningCutoffDateRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovedProposedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("CutoffDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTimeOffset>("ProposedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("ProposedCutoffDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("OpeningCutoffDates", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_OpeningCutoffDates_Approval", "(([CutoffDate] IS NULL AND [ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [ApprovedProposedByUserId] IS NULL AND [Status] = N'Proposed') OR ([CutoffDate] IS NOT NULL AND [ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedProposedByUserId] IS NOT NULL AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedByUserId] <> [ApprovedProposedByUserId])) AND ([Status] = N'Proposed' OR ([ProposedCutoffDate] = [CutoffDate] AND [ProposedByUserId] = [ApprovedProposedByUserId]))");
+
+                            t.HasCheckConstraint("CK_OpeningCutoffDates_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProposedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [CreatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [UpdatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_OpeningCutoffDates_Status", "[Status] IN (N'Proposed', N'Approved')");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningStockPurposeChangeRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ChosenAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ChosenByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MikroCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("PreviousPurpose")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "MikroCode", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OpeningStockPurposeChanges_CodeVersion");
+
+                    b.ToTable("OpeningStockPurposeChanges", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_OpeningStockPurposeChanges_Values", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND LEN([MikroCode]) > 0 AND [MikroCode] = LTRIM(RTRIM([MikroCode])) AND [Purpose] IN (N'production-input', N'resale') AND ([PreviousPurpose] IS NULL OR ([PreviousPurpose] IN (N'production-input', N'resale') AND [PreviousPurpose] <> [Purpose])) AND [Version] >= 1 AND [ChosenByUserId] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningStockPurposeRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("MikroCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("ChosenAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ChosenByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "MikroCode");
+
+                    b.ToTable("OpeningStockPurposes", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_OpeningStockPurposes_Values", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND LEN([MikroCode]) > 0 AND [MikroCode] = LTRIM(RTRIM([MikroCode])) AND [Purpose] IN (N'production-input', N'resale') AND [Version] >= 1 AND [ChosenByUserId] <> '00000000-0000-0000-0000-000000000000'");
                         });
                 });
 
@@ -525,6 +1176,12 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AccountId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CostCenterDepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ExpenseItemId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<bool?>("IsExport")
                         .HasColumnType("bit");
 
@@ -544,11 +1201,17 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
 
+                    b.Property<Guid?>("ProductFamilyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Purpose")
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("TreasuryAccountId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("VatRateCode")
                         .HasMaxLength(64)
@@ -557,15 +1220,19 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasKey("CompanyId", "MappingVersion", "LineNumber");
 
-                    b.HasIndex("CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode")
+                    b.HasIndex("CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode", "TreasuryAccountId", "ExpenseItemId", "CostCenterDepartmentId", "ProductFamilyId")
                         .IsUnique()
                         .HasDatabaseName("UX_PostingAccountMappingRows_Selector");
 
                     b.ToTable("PostingAccountMappingRows", "accounting", t =>
                         {
+                            t.HasCheckConstraint("CK_PostingAccountMappingRows_FinanceSelector", "([Purpose] = N'treasury' AND [TreasuryAccountId] IS NOT NULL AND [TreasuryAccountId] <> '00000000-0000-0000-0000-000000000000' AND [ExpenseItemId] IS NULL AND [CostCenterDepartmentId] IS NULL) OR ([Purpose] = N'expense-item' AND [ExpenseItemId] IS NOT NULL AND [ExpenseItemId] <> '00000000-0000-0000-0000-000000000000' AND ([CostCenterDepartmentId] IS NULL OR [CostCenterDepartmentId] <> '00000000-0000-0000-0000-000000000000') AND [TreasuryAccountId] IS NULL) OR ([Purpose] NOT IN (N'treasury', N'expense-item') AND [TreasuryAccountId] IS NULL AND [ExpenseItemId] IS NULL AND [CostCenterDepartmentId] IS NULL)");
+
                             t.HasCheckConstraint("CK_PostingAccountMappingRows_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [MappingVersion] >= 1 AND [LineNumber] >= 1 AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_PostingAccountMappingRows_Key", "([Purpose] = N'sales-invoice' AND [MappingKey] IN (N'receivable', N'revenue', N'vat-output', N'withholding-receivable')) OR ([Purpose] = N'purchase-invoice' AND [MappingKey] IN (N'payable', N'inventory', N'vat-input', N'withholding-payable', N'expense')) OR ([Purpose] = N'cost-of-goods-sold' AND [MappingKey] IN (N'trade-goods', N'manufactured') AND [ItemType] IS NULL AND [LinePurpose] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL)");
+                            t.HasCheckConstraint("CK_PostingAccountMappingRows_Key", "([Purpose] = N'sales-invoice' AND [MappingKey] IN (N'receivable', N'revenue', N'vat-output', N'withholding-receivable')) OR ([Purpose] = N'purchase-invoice' AND [MappingKey] IN (N'payable', N'inventory', N'vat-input', N'withholding-payable', N'expense')) OR ([Purpose] = N'cost-of-goods-sold' AND [MappingKey] IN (N'trade-goods', N'manufactured') AND [ItemType] IS NULL AND [LinePurpose] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL) OR ([Purpose] IN (N'customer-instrument', N'given-instrument') AND [MappingKey] IN (N'finance-debit', N'finance-credit') AND [LinePurpose] IS NOT NULL AND [ItemType] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL) OR ((([Purpose] = N'party-offset' AND [MappingKey] IN (N'finance-debit', N'finance-credit')) OR ([Purpose] = N'treasury' AND [MappingKey] IN (N'cash', N'bank', N'card')) OR ([Purpose] = N'expense-item' AND [MappingKey] = N'expense') OR ([Purpose] = N'party-bank-receipt' AND [MappingKey] IN (N'party', N'pos-commission')) OR ([Purpose] IN (N'party-cash-receipt', N'party-payment') AND [MappingKey] = N'party') OR ([Purpose] = N'cash-exchange' AND [MappingKey] IN (N'realized-gain', N'realized-loss')) OR ([Purpose] = N'credit' AND [MappingKey] IN (N'principal', N'interest', N'bsmv', N'kkdf', N'commission', N'fee', N'vat', N'accrued-total')) OR ([Purpose] = N'employee-advance' AND [MappingKey] = N'employee-advance') OR ([Purpose] = N'party-advance' AND [MappingKey] IN (N'customer-advance', N'supplier-advance', N'customer-receivable', N'supplier-payable')) OR ([Purpose] = N'rejected-expense' AND [MappingKey] = N'rejected-expense-receivable') OR ([Purpose] = N'weighing-difference' AND [MappingKey] IN (N'weighing-difference-stock', N'weighing-difference-counter')) OR ([Purpose] = N'product-stock' AND [MappingKey] IN (N'150', N'151', N'152', N'153')) OR ([Purpose] = N'production-cost' AND [MappingKey] IN (N'material-expense', N'reflection', N'scrap-value', N'scrap-expense'))) AND [ItemType] IS NULL AND [LinePurpose] IS NULL AND [IsExport] IS NULL AND [VatRateCode] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PostingAccountMappingRows_ProductFamily", "[ProductFamilyId] IS NULL OR ([Purpose] = N'product-stock' AND [ProductFamilyId] <> '00000000-0000-0000-0000-000000000000')");
 
                             t.HasCheckConstraint("CK_PostingAccountMappingRows_Text", "LEN([AccountCode]) > 0 AND ([ItemType] IS NULL OR LEN([ItemType]) > 0) AND ([LinePurpose] IS NULL OR LEN([LinePurpose]) > 0)");
 
@@ -648,6 +1315,206 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingProductAccountRuleRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("DecidedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Effect")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("LocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ProposedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ProposedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("nvarchar(8)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("ValidFrom")
+                        .HasColumnType("date");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ProductId", "Role", "LocationId", "BranchId", "ValidFrom")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ProductAccountRules_InForce")
+                        .HasFilter("[Status] = 2");
+
+                    b.ToTable("ProductAccountRules", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductAccountRules_Decision", "([Status] = 1 AND [DecidedByUserId] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionNote] IS NULL) OR ([Status] IN (2, 3, 4) AND [DecidedByUserId] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedByUserId] <> [ProposedByUserId])");
+
+                            t.HasCheckConstraint("CK_ProductAccountRules_Rule", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [Version] >= 1 AND LEN([Reason]) > 0 AND [Role] IN (N'150', N'151', N'152', N'153') AND ([LocationId] IS NULL OR [BranchId] IS NULL) AND (([Effect] = 1 AND [AccountId] IS NOT NULL AND [AccountCode] IS NOT NULL) OR ([Effect] IN (2, 3) AND [AccountId] IS NULL AND [AccountCode] IS NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingProductionCostFactRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SourceCorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("SourceOccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "Kind", "SubjectId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("ProductionCostFacts", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductionCostFacts_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OrderId] <> '00000000-0000-0000-0000-000000000000' AND [SubjectId] <> '00000000-0000-0000-0000-000000000000' AND [Kind] IN (1, 2) AND [Revision] >= 1");
+
+                            t.HasCheckConstraint("CK_ProductionCostFacts_Source", "ISJSON([SourceJson]) = 1 AND LEN([SourceHash]) = 64");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingPurchaseCostReversalRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReversedDifferenceEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceCorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("SourceOccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "CancellationId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "InvoiceId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "ReversedDifferenceEventId")
+                        .IsUnique()
+                        .HasFilter("[ReversedDifferenceEventId] IS NOT NULL");
+
+                    b.ToTable("PurchaseCostReversals", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseCostReversals_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [CancellationId] <> '00000000-0000-0000-0000-000000000000' AND ([ReversedDifferenceEventId] IS NULL OR [ReversedDifferenceEventId] <> '00000000-0000-0000-0000-000000000000')");
+
+                            t.HasCheckConstraint("CK_PurchaseCostReversals_Source", "ISJSON([SourceJson]) = 1 AND LEN([SourceHash]) = 64");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSourceDocumentAdmissionRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -692,6 +1559,16 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastAttemptedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("OwnerProfileId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("OwnerProfileVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.Property<string>("ReasonCode")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -703,6 +1580,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)");
+
+                    b.Property<string>("RequestJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -749,6 +1629,10 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_SourceDocumentAdmissions_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [SourceActorId] <> '00000000-0000-0000-0000-000000000000' AND [FinalizedVersion] >= 1 AND LEN([DocumentKind]) > 0 AND LEN([CorrelationId]) > 0");
 
+                            t.HasCheckConstraint("CK_SourceDocumentAdmissions_OwnerProfile", "([OwnerProfileId] IS NULL AND [OwnerProfileVersion] IS NULL) OR ([OwnerProfileId] IS NOT NULL AND LEN([OwnerProfileId]) > 0 AND [OwnerProfileVersion] IS NOT NULL AND LEN([OwnerProfileVersion]) > 0)");
+
+                            t.HasCheckConstraint("CK_SourceDocumentAdmissions_Request", "[RequestJson] IS NULL OR ISJSON([RequestJson]) = 1");
+
                             t.HasCheckConstraint("CK_SourceDocumentAdmissions_Status", "([Status] = 1 AND [VoucherDraftId] IS NULL AND LEN([ReasonCode]) > 0) OR ([Status] = 2 AND [VoucherDraftId] IS NOT NULL AND [ReasonCode] = 'admitted') OR ([Status] = 3 AND [VoucherDraftId] IS NULL AND LEN([ReasonCode]) > 0 AND [ReasonCode] <> 'admitted')");
                         });
                 });
@@ -771,8 +1655,32 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasPrecision(38, 18)
                         .HasColumnType("decimal(38,18)");
 
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasPrecision(19, 8)
+                        .HasColumnType("decimal(19,8)");
+
+                    b.Property<decimal?>("ForeignAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid?>("ForeignCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MappingKey")
                         .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateOnly?>("RateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RateSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RateType")
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
@@ -794,6 +1702,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_SourceDocumentVoucherDraftLines_Amount", "[Amount] > 0");
 
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDraftLines_Foreign", "([ForeignCurrencyId] IS NULL AND [ForeignAmount] IS NULL AND [ExchangeRate] IS NULL AND [RateDate] IS NULL AND [RateType] IS NULL AND [RateSource] IS NULL) OR ([ForeignCurrencyId] IS NOT NULL AND [ForeignAmount] IS NOT NULL AND [ExchangeRate] IS NOT NULL AND [RateDate] IS NOT NULL AND [RateType] IS NOT NULL AND [RateSource] IS NOT NULL AND [ForeignCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [ForeignCurrencyId] <> '9e60dcf0-f4bd-5bca-b464-f9a2db98e31a' AND [ForeignAmount] > 0 AND [ExchangeRate] > 0 AND LEN([RateType]) > 0 AND [RateSource] IN (N'settings-rate', N'source-document', N'manual'))");
+
                             t.HasCheckConstraint("CK_SourceDocumentVoucherDraftLines_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000' AND [LineNumber] >= 1 AND ([SourceLineNumber] IS NULL OR [SourceLineNumber] >= 1) AND LEN([MappingKey]) > 0");
 
                             t.HasCheckConstraint("CK_SourceDocumentVoucherDraftLines_Side", "[Side] IN (1, 2)");
@@ -807,6 +1717,10 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("AdvanceAmount")
+                        .HasPrecision(38, 18)
+                        .HasColumnType("decimal(38,18)");
 
                     b.Property<DateTimeOffset?>("ApprovedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -848,6 +1762,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly?>("DueDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid?>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("ExchangeRate")
                         .HasMaxLength(40)
                         .IsUnicode(false)
@@ -888,11 +1805,15 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
-                    b.Property<Guid>("PartyId")
+                    b.Property<Guid?>("PartyId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("PeriodId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReturnReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -924,13 +1845,22 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "SourceDocumentId")
                         .IsUnique()
-                        .HasDatabaseName("UX_SourceDocumentVoucherDrafts_Source");
+                        .HasDatabaseName("UX_SourceDocumentVoucherDrafts_Source")
+                        .HasFilter("[Status] <> 3");
 
                     b.ToTable("SourceDocumentVoucherDrafts", "accounting", t =>
                         {
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Advance", "[AdvanceAmount] IS NULL OR ([DocumentKind] IN (N'party-payment', N'party-cash-receipt') AND [AdvanceAmount] >= 0 AND [AdvanceAmount] <= [DocumentPayable])");
+
                             t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Amounts", "[DocumentNet] >= 0 AND [DocumentVat] >= 0 AND [DocumentWithholding] >= 0 AND [DocumentPayable] >= 0 AND [FunctionalNet] >= 0 AND [FunctionalVat] >= 0 AND [FunctionalWithholding] >= 0 AND [FunctionalPayable] >= 0 AND [FunctionalWithholding] <= [FunctionalVat] AND [FunctionalPayable] = [FunctionalNet] + [FunctionalVat] - [FunctionalWithholding]");
 
-                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [SourceDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [SourceActorId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [FinalizedVersion] >= 1 AND [MappingVersion] >= 1");
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_FinanceAmounts", "[DocumentKind] NOT IN (N'customer-instrument', N'given-instrument', N'party-offset', N'party-offset-reversal', N'party-cash-receipt', N'party-payment', N'employee-advance', N'company-card-spend', N'weighing-difference', N'weighing-difference-reversal', N'advance-allocation', N'rejected-expense-receivable') OR ([DocumentVat] = 0 AND [DocumentWithholding] = 0 AND [DocumentPayable] = [DocumentNet] AND [DocumentNet] > 0 AND [FunctionalVat] = 0 AND [FunctionalWithholding] = 0 AND [FunctionalPayable] = [FunctionalNet] AND [FunctionalNet] > 0)");
+
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [SourceDocumentId] <> '00000000-0000-0000-0000-000000000000' AND [InvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [SourceActorId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [FinalizedVersion] >= 1 AND [MappingVersion] >= 1");
+
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Owner", "([DocumentKind] IN (N'employee-advance', N'expense-claim-offset', N'expense-claim-payment') AND [EmployeeId] IS NOT NULL AND [EmployeeId] <> '00000000-0000-0000-0000-000000000000' AND [PartyId] IS NULL) OR ([DocumentKind] IN (N'weighing-difference', N'weighing-difference-reversal') AND [PartyId] IS NULL AND [EmployeeId] IS NULL) OR ([DocumentKind] = N'rejected-expense-receivable' AND [PartyId] IS NULL AND [EmployeeId] IS NOT NULL AND [EmployeeId] <> '00000000-0000-0000-0000-000000000000') OR ([DocumentKind] NOT IN (N'employee-advance', N'expense-claim-offset', N'expense-claim-payment', N'weighing-difference', N'weighing-difference-reversal') AND [PartyId] IS NOT NULL AND [PartyId] <> '00000000-0000-0000-0000-000000000000' AND [EmployeeId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Return", "[ReturnReason] IS NULL OR ([Status] = 3 AND LEN([ReturnReason]) > 0 AND [DocumentKind] IN (N'expense-claim-offset', N'expense-claim-payment'))");
 
                             t.HasCheckConstraint("CK_SourceDocumentVoucherDrafts_Status", "([Status] IN (1,3) AND [JournalId] IS NULL AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL) OR ([Status] = 2 AND [JournalId] IS NOT NULL AND [JournalId] = [Id] AND [PeriodId] IS NOT NULL AND [ApprovedBy] IS NOT NULL AND [ApprovedBy] <> [SourceActorId] AND [ApprovedBy] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedAtUtc] IS NOT NULL)");
 
@@ -1002,6 +1932,141 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_SourceInvoiceCancellations_Kind", "[DocumentKind] IN ('sales-invoice','purchase-invoice')");
 
                             t.HasCheckConstraint("CK_SourceInvoiceCancellations_Reason", "LEN([Reason]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingStockClassTransferRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ChangeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SourceCorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SourceHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength()
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SourceJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("SourceOccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "ChangeId")
+                        .IsUnique();
+
+                    b.ToTable("StockClassTransfers", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_StockClassTransfers_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ChangeId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_StockClassTransfers_Source", "ISJSON([SourceJson]) = 1 AND LEN([SourceHash]) = 64");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSubledgerControlAccountRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AccountCode")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ApprovedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApprovedRequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool?>("PendingIsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTimeOffset?>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SubledgerKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SubledgerControlAccounts_ActiveAccount")
+                        .HasFilter("[IsActive] = 1");
+
+                    b.ToTable("SubledgerControlAccounts", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_SubledgerControlAccounts_Approval", "(([PendingIsActive] IS NULL AND [RequestedByUserId] IS NULL AND [RequestedAtUtc] IS NULL) OR ([PendingIsActive] IS NOT NULL AND [PendingIsActive] <> [IsActive] AND [RequestedByUserId] IS NOT NULL AND [RequestedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [RequestedAtUtc] IS NOT NULL)) AND (([ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [ApprovedRequestedByUserId] IS NULL AND [IsActive] = 0) OR ([ApprovedByUserId] IS NOT NULL AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedRequestedByUserId] IS NOT NULL AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedByUserId] <> [ApprovedRequestedByUserId]))");
+
+                            t.HasCheckConstraint("CK_SubledgerControlAccounts_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000' AND [CreatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [UpdatedByUserId] <> '00000000-0000-0000-0000-000000000000' AND ([CurrencyId] IS NULL OR [CurrencyId] <> '00000000-0000-0000-0000-000000000000') AND LEN([AccountCode]) > 0 AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_SubledgerControlAccounts_Kind", "([SubledgerKind] IN (N'Bank', N'Cash') AND [ScopeId] IS NOT NULL AND [ScopeId] <> '00000000-0000-0000-0000-000000000000') OR ([SubledgerKind] IN (N'Party', N'Stock') AND [ScopeId] IS NULL)");
                         });
                 });
 
@@ -1283,7 +2348,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_FinanceJournalSources_Payload", "ISJSON([SourceJson]) = 1 AND LEN([SourceHash]) = 64");
 
-                            t.HasCheckConstraint("CK_FinanceJournalSources_Source", "[SourceKind] IN (N'finance.expense-payment.recorded.v1', N'finance.cash-transfer.recorded.v1', N'finance.cash-exchange.recorded.v1', N'finance.cash-exchange.book-value-approved.v1') AND LEN([SourceVersion]) > 0 AND LEN([OwnerProfileId]) > 0 AND LEN([OwnerProfileVersion]) > 0 AND LEN([AmountText]) > 0");
+                            t.HasCheckConstraint("CK_FinanceJournalSources_Source", "[SourceKind] IN (N'finance.expense-payment.recorded.v1', N'finance.cash-transfer.recorded.v1', N'finance.cash-exchange.recorded.v1', N'finance.cash-exchange.book-value-approved.v1', N'finance.manual-receipt.recorded.v1') AND LEN([SourceVersion]) > 0 AND LEN([OwnerProfileId]) > 0 AND LEN([OwnerProfileVersion]) > 0 AND LEN([AmountText]) > 0");
                         });
                 });
 
@@ -1662,6 +2727,89 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.JournalDraftLineRateChangeRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("ChangedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("ChangedBy")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DraftKind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<long>("DraftVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("NewRate")
+                        .HasPrecision(19, 8)
+                        .HasColumnType("decimal(19,8)");
+
+                    b.Property<DateOnly>("NewRateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("NewRateSource")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("NewRateType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<decimal>("OldRate")
+                        .HasPrecision(19, 8)
+                        .HasColumnType("decimal(19,8)");
+
+                    b.Property<DateOnly>("OldRateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OldRateSource")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("OldRateType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "DraftKind", "DraftId", "DraftVersion", "LineNumber")
+                        .IsUnique();
+
+                    b.ToTable("JournalDraftLineRateChanges", "accounting", t =>
+                        {
+                            t.HasCheckConstraint("CK_JournalDraftLineRateChanges_Content", "[DraftKind] IN (N'normal', N'source-voucher') AND [DraftVersion] >= 1 AND [LineNumber] >= 1 AND [OldRate] > 0 AND [NewRate] > 0 AND LEN([OldRateType]) > 0 AND LEN([NewRateType]) > 0 AND LEN([Reason]) > 0 AND [OldRateSource] IN (N'settings-rate', N'source-document', N'manual') AND [NewRateSource] IN (N'settings-rate', N'source-document', N'manual') AND ([OldRate] <> [NewRate] OR [OldRateDate] <> [NewRateDate] OR [OldRateType] <> [NewRateType] OR [OldRateSource] <> [NewRateSource]) AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [Id] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' AND [ChangedBy] <> '00000000-0000-0000-0000-000000000000'");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.JournalLineRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -1684,11 +2832,37 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasPrecision(38, 18)
                         .HasColumnType("decimal(38,18)");
 
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasPrecision(19, 8)
+                        .HasColumnType("decimal(19,8)");
+
+                    b.Property<decimal?>("ForeignAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid?>("ForeignCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("RateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RateSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RateType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
                     b.HasKey("CompanyId", "JournalId", "LineNumber");
 
                     b.ToTable("JournalLines", "accounting", t =>
                         {
                             t.HasCheckConstraint("CK_JournalLines_Account", "[AccountId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_JournalLines_Foreign", "([ForeignCurrencyId] IS NULL AND [ForeignAmount] IS NULL AND [ExchangeRate] IS NULL AND [RateDate] IS NULL AND [RateType] IS NULL AND [RateSource] IS NULL) OR ([ForeignCurrencyId] IS NOT NULL AND [ForeignAmount] IS NOT NULL AND [ExchangeRate] IS NOT NULL AND [RateDate] IS NOT NULL AND [RateType] IS NOT NULL AND [RateSource] IS NOT NULL AND [ForeignCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [ForeignCurrencyId] <> '9e60dcf0-f4bd-5bca-b464-f9a2db98e31a' AND [ForeignAmount] > 0 AND [ExchangeRate] > 0 AND LEN([RateType]) > 0 AND [RateSource] IN (N'settings-rate', N'source-document', N'manual'))");
 
                             t.HasCheckConstraint("CK_JournalLines_LineNumber", "[LineNumber] >= 1");
 
@@ -1764,6 +2938,11 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("UX_Journals_Correction")
                         .HasFilter("[CorrectionId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "CurrencyId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Journals_Opening")
+                        .HasFilter("[Kind] = 1 AND [PostingPurpose] = N'accounting.opening-balance'");
 
                     b.HasIndex("CompanyId", "LinkedJournalId")
                         .IsUnique()
@@ -2060,10 +3239,34 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasPrecision(38, 18)
                         .HasColumnType("decimal(38,18)");
 
+                    b.Property<decimal?>("ExchangeRate")
+                        .HasPrecision(19, 8)
+                        .HasColumnType("decimal(19,8)");
+
+                    b.Property<decimal?>("ForeignAmount")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("decimal(19,4)");
+
+                    b.Property<Guid?>("ForeignCurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("MappingKey")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateOnly?>("RateDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RateSource")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RateType")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)")
                         .UseCollation("Latin1_General_100_BIN2");
 
                     b.Property<int>("Side")
@@ -2073,6 +3276,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.ToTable("NormalJournalDraftLines", "accounting", t =>
                         {
+                            t.HasCheckConstraint("CK_NormalJournalDraftLines_Foreign", "([ForeignCurrencyId] IS NULL AND [ForeignAmount] IS NULL AND [ExchangeRate] IS NULL AND [RateDate] IS NULL AND [RateType] IS NULL AND [RateSource] IS NULL) OR ([ForeignCurrencyId] IS NOT NULL AND [ForeignAmount] IS NOT NULL AND [ExchangeRate] IS NOT NULL AND [RateDate] IS NOT NULL AND [RateType] IS NOT NULL AND [RateSource] IS NOT NULL AND [ForeignCurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [ForeignCurrencyId] <> '9e60dcf0-f4bd-5bca-b464-f9a2db98e31a' AND [ForeignAmount] > 0 AND [ExchangeRate] > 0 AND LEN([RateType]) > 0 AND [RateSource] IN (N'settings-rate', N'source-document', N'manual'))");
+
                             t.HasCheckConstraint("CK_NormalJournalDraftLines_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [DraftId] <> '00000000-0000-0000-0000-000000000000' AND [AccountId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_NormalJournalDraftLines_Line", "[LineNumber] >= 1 AND LEN([MappingKey]) > 0");
@@ -2168,6 +3373,10 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PreparedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTimeOffset>("RecordedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -2182,6 +3391,20 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("SupportingAttachmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("SupportingDocumentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SupportingDocumentNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SupportingDocumentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<DateOnly>("TransactionDate")
                         .HasColumnType("date");
@@ -2208,7 +3431,9 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_NormalJournalDrafts_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [SourceId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [PreparedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [AccountPlanApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [PostingRuleApprovedByUserId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_NormalJournalDrafts_Status", "([Status] = 1 AND [ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [PeriodId] IS NULL AND [PostedJournalId] IS NULL) OR ([Status] = 2 AND [ApprovedByUserId] IS NOT NULL AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedAtUtc] IS NOT NULL AND [PeriodId] IS NOT NULL AND [PeriodId] <> '00000000-0000-0000-0000-000000000000' AND [PostedJournalId] = [Id])");
+                            t.HasCheckConstraint("CK_NormalJournalDrafts_Status", "([Status] IN (1, 3, 4) AND [ApprovedByUserId] IS NULL AND [ApprovedAtUtc] IS NULL AND [PeriodId] IS NULL AND [PostedJournalId] IS NULL) OR ([Status] = 2 AND [ApprovedByUserId] IS NOT NULL AND [ApprovedByUserId] <> '00000000-0000-0000-0000-000000000000' AND [ApprovedAtUtc] IS NOT NULL AND [PeriodId] IS NOT NULL AND [PeriodId] <> '00000000-0000-0000-0000-000000000000' AND [PostedJournalId] = [Id])");
+
+                            t.HasCheckConstraint("CK_NormalJournalDrafts_SupportingDocument", "(([SupportingDocumentType] IS NULL AND [SupportingDocumentNumber] IS NULL AND [SupportingDocumentDate] IS NULL) OR ([SupportingDocumentType] IS NOT NULL AND LEN([SupportingDocumentType]) > 0 AND [SupportingDocumentNumber] IS NOT NULL AND LEN([SupportingDocumentNumber]) > 0 AND [SupportingDocumentDate] IS NOT NULL)) AND ([SupportingAttachmentId] IS NULL OR [SupportingAttachmentId] <> '00000000-0000-0000-0000-000000000000')");
 
                             t.HasCheckConstraint("CK_NormalJournalDrafts_Text", "LEN([Consumer]) > 0 AND LEN([MessageId]) > 0 AND LEN([PostingPurpose]) > 0 AND LEN([PostingRuleVersion]) > 0 AND LEN([AccountPlanSourceVersion]) > 0");
 
@@ -2749,6 +3974,24 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingAccountPostingMarkRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingAccountRootRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCommandRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
@@ -2756,6 +3999,44 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostComparisonRecordRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFinanceRejectionReplayRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFinanceRejectionReversalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFinanceRejectionReversalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ParentEventId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalProposalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ProposalId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingFiscalClassificationRevisionRow", b =>
@@ -2813,6 +4094,22 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalGeneralManagerStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalProposalRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ProposalId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingJournalReversalProposalRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
@@ -2831,6 +4128,56 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "SourceJournalId")
                         .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingNormalJournalDraftGeneralManagerStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.NormalJournalDraftRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "DraftId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.PeriodRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PeriodId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningCutoffDateRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningStockPurposeChangeRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingOpeningStockPurposeRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2886,6 +4233,33 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingProductAccountRuleRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingProductionCostFactRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingPurchaseCostReversalRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSourceDocumentAdmissionRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
@@ -2931,6 +4305,24 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSourceInvoiceCancellationRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingStockClassTransferRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingSubledgerControlAccountRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
@@ -3057,6 +4449,15 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "InvoiceId", "InvoiceLineId", "ProposalId")
                         .HasPrincipalKey("CompanyId", "InvoiceId", "InvoiceLineId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Accounting.Infrastructure.Persistence.JournalDraftLineRateChangeRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Accounting.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

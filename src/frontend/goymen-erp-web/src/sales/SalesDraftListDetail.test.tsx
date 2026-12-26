@@ -590,6 +590,7 @@ describe('SALES-DS-01: the S-02 list on GOY-DS-001', () => {
     create.focus()
     await userEvent.tab()
     expect(document.activeElement).toBe(filter)
+    await userEvent.tab() // AG-039: the export button stands between the filter and the rows.
     await userEvent.tab()
     expect(document.activeElement).toBe(within(page).getByRole('link', { name: 'SO-2026-0001' }))
   })
@@ -620,6 +621,26 @@ describe('SALES-DS-01: the S-02 list on GOY-DS-001', () => {
       { companyId: COMPANY_A, cursor: null, approvalState: 'Approved' },
     ])
     expect(screen.getByText(ORDER_LIST_TEXT.end)).toBeTruthy()
+  })
+
+  it('never adds a late next page of the previous filter to the filtered list, and says nothing matched when it is empty', async () => {
+    stubViewport(false)
+    const late = deferred<Response>()
+    installFetch({
+      onList: (url) => {
+        const params = new URL(url, 'http://x').searchParams
+        if (params.get('cursor') !== null) return late.promise
+        return json(params.get('approvalState') === 'Approved' ? { items: [], nextCursor: null } : { items: [draftRow(1)], nextCursor: 'cursor-2' })
+      },
+    })
+    renderSalesApp('/satis/siparisler')
+    await userEvent.click(await screen.findByRole('button', { name: ORDER_LIST_TEXT.loadMore }))
+    await userEvent.selectOptions(screen.getByLabelText(ORDER_LIST_TEXT.filter), 'Approved')
+    await waitFor(() => expect(document.querySelector('[data-state="empty-filtered"]')).toBeTruthy())
+
+    await act(async () => { late.resolve(json({ items: [draftRow(2)], nextCursor: 'cursor-3' })) })
+    expect(screen.queryByRole('link', { name: 'SO-2026-0002' })).toBeNull()
+    expect(screen.queryByRole('button', { name: ORDER_LIST_TEXT.loadMore })).toBeNull()
   })
 
   it('opened from a stock label row, starts on approved orders and carries the label code into the order allocation tab (KLN-D117)', async () => {

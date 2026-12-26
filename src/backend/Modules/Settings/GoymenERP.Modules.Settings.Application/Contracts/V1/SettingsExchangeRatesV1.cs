@@ -29,6 +29,21 @@ public static class SettingsExchangeRatePermissionManifestV1
     /// Intended holders: Muhasebe, Muhasebe Müdürü, Genel Müdür, Admin; the grant is a human gate.
     /// </summary>
     public const string MarkHalfDay = "settings.exchange-rates.half-day.mark";
+
+    /// <summary>
+    /// The independent second approval of a manually entered or changed rate. The name alone decides nothing: the caller must
+    /// also be the person the approval duties require for that rate (<see cref="ExchangeRateApprovalRuleV1"/>).
+    /// </summary>
+    public const string Approve = "settings.exchange-rates.approve";
+
+    /// <summary>Read and publish who holds the exchange-rate approval duties of the company.</summary>
+    public const string ApprovalDutiesManage = "settings.exchange-rates.approval-duties.manage";
+
+    /// <summary>FNS-D298: start the first setup, or the recovery, of the approval duties; it takes effect only when somebody else approves it.</summary>
+    public const string ApprovalDutiesSetupStart = "settings.exchange-rates.approval-duties.setup-start";
+
+    /// <summary>FNS-D298: decide a started setup or recovery; never one's own and never one that names the decider.</summary>
+    public const string ApprovalDutiesSetupApprove = "settings.exchange-rates.approval-duties.setup-approve";
 }
 
 public static class ExchangeRateProblemCodesV1
@@ -62,6 +77,48 @@ public static class ExchangeRateProblemCodesV1
     /// the screen why.
     /// </summary>
     public const string SourceDisabled = "exchange_rate_source_disabled";
+
+    /// <summary>The record is not the latest undecided manual rate of its day and currency.</summary>
+    public const string ApprovalNotPending = "exchange_rate_approval_not_pending";
+
+    /// <summary>The company has not published who gives the second approval; the manual rate stays unused.</summary>
+    public const string ApprovalDutiesNotDefined = "exchange_rate_approval_duties_not_defined";
+
+    /// <summary>Every person of the approval duties entered or changed this rate; the manual rate stays unused.</summary>
+    public const string NoIndependentApprover = "exchange_rate_no_independent_approver";
+
+    /// <summary>The caller is not the person whose independent approval this rate needs.</summary>
+    public const string ApproverNotEligible = "exchange_rate_approver_not_eligible";
+
+    /// <summary>A person named in the approval duties is not an active member of the company.</summary>
+    public const string ApprovalPersonNotActive = "exchange_rate_approval_person_not_active";
+
+    /// <summary>The duties are set up and the general duty's person can still act, so neither the first setup nor a recovery is open.</summary>
+    public const string DutiesSetupNotOpen = "exchange_rate_duties_setup_not_open";
+
+    /// <summary>A started setup or recovery still waits for its decision.</summary>
+    public const string DutiesSetupPending = "exchange_rate_duties_setup_pending";
+
+    /// <summary>The setup or recovery is unknown or already decided.</summary>
+    public const string DutiesSetupNotPending = "exchange_rate_duties_setup_not_pending";
+
+    /// <summary>The decider started this setup or is named in it.</summary>
+    public const string DutiesSetupNotIndependent = "exchange_rate_duties_setup_not_independent";
+
+    /// <summary>Only the general manager duty's permanent person changes the approval duties (KLN-D162).</summary>
+    public const string DutiesPublisherNotEligible = "exchange_rate_duties_publisher_not_eligible";
+
+    /// <summary>The publisher of the duties may not take the finance duty.</summary>
+    public const string DutiesSelfAppointment = "exchange_rate_duties_self_appointment";
+
+    /// <summary>A temporary assignment needs permanent duties to return to and a last day that has not passed.</summary>
+    public const string DutiesTemporaryInvalid = "exchange_rate_duties_temporary_invalid";
+
+    /// <summary>
+    /// A resolution answer, not an HTTP problem ("kur bekliyor"): the day has no official rate of the currency and its manual rate
+    /// still waits for the independent second approval.
+    /// </summary>
+    public const string AwaitingApproval = "exchange_rate_awaiting_approval";
 
     public const string AccessDenied = "settings_access_denied";
     public const string ProviderUnavailable = "settings_provider_unavailable";
@@ -176,6 +233,12 @@ public static class ExchangeRateCurrencyIdentitiesV1
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
         return new Guid(bytes, bigEndian: true);
     }
+
+    /// <summary>The code behind an identity: the derivation has no inverse, so the 26³ possible codes are derived and compared; null when none fits.</summary>
+    public static string? FindIsoCode(Guid currencyId) => Codes.Value.GetValueOrDefault(currencyId);
+
+    private static readonly Lazy<Dictionary<Guid, string>> Codes = new(() => Enumerable.Range(0, 26 * 26 * 26)
+        .Select(n => new string([(char)('A' + n / 676), (char)('A' + n / 26 % 26), (char)('A' + n % 26)])).ToDictionary(ForIsoCode));
 }
 
 /// <summary>One currency's rate on a day, as the record serves it (one source-currency unit in TRY).</summary>
@@ -197,7 +260,105 @@ public sealed record ExchangeRateRecordViewV1(
     string RecordedBy,
     DateTimeOffset RecordedAtUtc,
     string? Reason,
-    string? SourceReference);
+    string? SourceReference,
+    string? ApprovalState = null,
+    ExchangeRateApprovalViewV1? Approval = null);
+
+/// <summary>Where a manual rate record stands in its independent second approval.</summary>
+public static class ExchangeRateApprovalStatesV1
+{
+    /// <summary>The latest manual rate of its day and currency; nobody decided it yet. Never used.</summary>
+    public const string Pending = "Pending";
+    public const string Approved = "Approved";
+    public const string Rejected = "Rejected";
+
+    /// <summary>A later manual rate replaced it before anybody decided it. Never used.</summary>
+    public const string Superseded = "Superseded";
+
+    public static bool IsDecision(string? value) => value is Approved or Rejected;
+}
+
+/// <summary>The immutable decision on a manual rate, with the rate it replaced (null: the day had no rate of the currency).</summary>
+public sealed record ExchangeRateApprovalViewV1(
+    string Decision,
+    string Duty,
+    string DutiesVersion,
+    string DecidedBy,
+    DateTimeOffset DecidedAtUtc,
+    string? Reason,
+    string? PreviousRate,
+    string? PreviousProvenance);
+
+/// <summary>
+/// A manual rate that is not in use because its independent second approval is missing. <c>Situation</c> is one of
+/// <see cref="ExchangeRateApprovalSituationsV1"/>; <c>CanDecide</c> says the caller is the person whose approval it needs.
+/// </summary>
+public sealed record ExchangeRatePendingApprovalViewV1(
+    Guid RecordId,
+    string CurrencyCode,
+    string SellingRate,
+    string? RateInForce,
+    string? RateInForceProvenance,
+    string RecordedBy,
+    DateTimeOffset RecordedAtUtc,
+    string? Reason,
+    string Situation,
+    string? RequiredDuty,
+    bool CanDecide);
+
+/// <summary>
+/// FNS-D283: the day's latest manual full/half-day mark while its independent second approval is missing. Meanwhile the day is
+/// "Undetermined" and so are the rates that need it. <c>PreviousState</c> is the mark approved before it ("Undetermined": none).
+/// </summary>
+public sealed record ExchangeRatePendingHalfDayViewV1(
+    Guid RecordId,
+    string PreviousState,
+    string ProposedState,
+    string RecordedBy,
+    DateTimeOffset RecordedAtUtc,
+    string? Reason,
+    string Situation,
+    string? RequiredDuty,
+    bool CanDecide);
+
+/// <summary>
+/// One currency's rate of the rate day before and after the waiting mark (null: no rate) and their difference for one unit in TRY;
+/// the amount of the counted open documents that take the day's rate and its TRY difference: amount × (proposed − previous), unrounded.
+/// What cannot be calculated is null, never zero.
+/// </summary>
+public sealed record ExchangeRateHalfDayEffectLineV1(string CurrencyCode, string? PreviousRate, DateOnly? PreviousBulletinDate,
+    string? ProposedRate, DateOnly? ProposedBulletinDate, string? UnitDifferenceTry, string? OpenAmount, string? DifferenceTry,
+    IReadOnlyList<ExchangeRateHalfDayEffectAmountV1> Amounts);
+
+/// <summary>One counted module's part of the line's amount and of its TRY difference; amounts are added, never netted.</summary>
+public sealed record ExchangeRateHalfDayEffectAmountV1(string Module, string OpenAmount, string? DifferenceTry);
+
+/// <summary>What the waiting mark would change; the amounts cover the counted modules only and the others are named, never left out.</summary>
+public sealed record ExchangeRateHalfDayEffectViewV1(Guid CompanyId, DateOnly Date, string Version, Guid RecordId, string PreviousState,
+    string ProposedState, IReadOnlyList<ExchangeRateHalfDayEffectLineV1> Lines, IReadOnlyList<string> CountedModules,
+    IReadOnlyList<string> UncountedModules);
+
+/// <summary>The modules whose documents may wait for a rate day's rate; one without an answer is named as not counted.</summary>
+public static class ExchangeRateOpenAmountModulesV1
+{
+    public const string Sales = "Sales";
+    public const string Purchasing = "Purchasing";
+    public const string Finance = "Finance";
+    public const string Inventory = "Inventory";
+    public const string Manufacturing = "Manufacturing";
+    public static IReadOnlyList<string> All { get; } = [Sales, Purchasing, Finance, Inventory, Manufacturing];
+}
+
+/// <summary>The amount per currency of a module's documents that will take the rate day's rate and have not stored one yet.</summary>
+public sealed record ExchangeRateOpenAmountV1(Guid CurrencyId, decimal Amount);
+
+/// <summary>An owner's open amounts for one rate day; null: the owner cannot answer now. Implemented by the documents' owner.</summary>
+public interface IExchangeRateOpenAmountSourceV1
+{
+    string Module { get; }
+
+    Task<IReadOnlyList<ExchangeRateOpenAmountV1>?> ReadAsync(Guid companyId, DateOnly rateDay, CancellationToken cancellationToken);
+}
 
 public static class ExchangeRateRecordKindsV1
 {
@@ -213,7 +374,9 @@ public sealed record ExchangeRateDayViewV1(
     string HalfDayState,
     string? HalfDayProvenance,
     IReadOnlyList<ExchangeRateValueViewV1> Rates,
-    IReadOnlyList<ExchangeRateRecordViewV1> Records);
+    IReadOnlyList<ExchangeRateRecordViewV1> Records,
+    IReadOnlyList<ExchangeRatePendingApprovalViewV1> PendingApprovals,
+    ExchangeRatePendingHalfDayViewV1? PendingHalfDay);
 
 public sealed record ExchangeRateDayListV1(
     Guid CompanyId,
@@ -234,6 +397,58 @@ public sealed record MarkExchangeRateHalfDayRequestV1(string? ExpectedVersion, s
 
 /// <summary>Reopen a day's final official bulletin answer so the next import asks TCMB again (fail-closed until then).</summary>
 public sealed record ReverifyExchangeRateDayRequestV1(string? ExpectedVersion, string? Reason);
+
+/// <summary>
+/// The independent second approval of one manual rate or manual full/half-day mark (FNS-D283): <c>Approved</c> or <c>Rejected</c>. A rejection needs a reason; the
+/// expected version is the day's.
+/// </summary>
+public sealed record DecideExchangeRateRequestV1(string? ExpectedVersion, Guid? RecordId, string? Decision, string? Reason);
+
+/// <summary>
+/// Publish who holds the approval duties (all three are required; one person may hold several). With <c>TemporaryUntil</c> the assignment
+/// is temporary: it holds up to and including that day (Europe/Istanbul), then the last permanent one is in force again by itself.
+/// </summary>
+public sealed record PublishExchangeRateApprovalDutiesRequestV1(string? ExpectedVersion, Guid? FinanceApproverUserId,
+    Guid? GeneralApproverUserId, Guid? SecondManagerUserId, string? Reason, DateOnly? TemporaryUntil = null);
+
+public sealed record ExchangeRateApprovalDutiesVersionViewV1(string Version, Guid FinanceApproverUserId, Guid GeneralApproverUserId,
+    Guid SecondManagerUserId, string PublishedBy, DateTimeOffset PublishedAtUtc, string Reason, DateOnly? TemporaryUntil, string? ProposedBy);
+
+/// <summary>
+/// <c>Version</c> is the latest publication; <c>Current</c> is the one in force, an earlier one once a temporary assignment has ended.
+/// <c>MayPublish</c>: the caller is the person who may change the duties. Version "0" and a null current: nothing is published, so no manual rate can be approved or used. A duty gives no permission:
+/// <c>ApproversWithoutPermission</c> names the current approvers who do not hold the approve permission now, so a rate waiting for
+/// them would wait for good; null when that cannot be measured.
+/// </summary>
+public sealed record ExchangeRateApprovalDutiesViewV1(Guid CompanyId, string Version, ExchangeRateApprovalDutiesVersionViewV1? Current,
+    IReadOnlyList<ExchangeRateApprovalDutiesVersionViewV1> Versions, IReadOnlyList<Guid>? ApproversWithoutPermission, bool MayPublish);
+
+public static class ExchangeRateDutiesSetupKindsV1
+{
+    /// <summary>Nothing was ever published: the one-time first setup.</summary>
+    public const string Initial = "Initial";
+
+    /// <summary>The permanent general duty's person has a closed account, so nobody can hand the duties over.</summary>
+    public const string Recovery = "Recovery";
+}
+
+/// <summary>Start the first setup or the recovery of the approval duties (FNS-D298); always permanent, all three people and the reason required.</summary>
+public sealed record StartExchangeRateDutiesSetupRequestV1(string? ExpectedVersion, Guid? FinanceApproverUserId, Guid? GeneralApproverUserId,
+    Guid? SecondManagerUserId, string? Reason);
+
+/// <summary><c>Approved</c> or <c>Rejected</c>; a rejection needs a reason. The expected version is the duties' latest one.</summary>
+public sealed record DecideExchangeRateDutiesSetupRequestV1(string? ExpectedVersion, Guid? SetupId, string? Decision, string? Reason);
+
+public sealed record ExchangeRateDutiesSetupPendingViewV1(Guid SetupId, string Kind, Guid FinanceApproverUserId, Guid GeneralApproverUserId,
+    Guid SecondManagerUserId, string StartedBy, DateTimeOffset StartedAtUtc, string Reason);
+
+/// <summary>
+/// <c>OpenKind</c>: which one is open now (<see cref="ExchangeRateDutiesSetupKindsV1"/>), null when neither is. <c>MayStart</c> and
+/// <c>MayApprove</c>/<c>MayReject</c> are the caller's own answers; the command measures them again. <c>PendingPeople</c> names whoever the
+/// waiting setup appoints or was started by; a person without a readable name is missing.
+/// </summary>
+public sealed record ExchangeRateDutiesSetupViewV1(Guid CompanyId, string Version, string? OpenKind, ExchangeRateDutiesSetupPendingViewV1? Pending,
+    bool MayStart, bool MayApprove, bool MayReject, IReadOnlyList<SalesDiscountLimitPersonV1> PendingPeople);
 
 /// <summary>Import the official answers for an inclusive day range.</summary>
 public sealed record ImportExchangeRatesRequestV1(DateOnly? From, DateOnly? To);
@@ -305,6 +520,32 @@ public interface ISettingsExchangeRateAdministrationV1
 
     Task<ExchangeRateCommandResultV1> ReverifyAsync(DateOnly date, ReverifyExchangeRateDayRequestV1 request,
         SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+
+    Task<ExchangeRateCommandResultV1> DecideAsync(DateOnly date, DecideExchangeRateRequestV1 request,
+        SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>FNS-D283: the day's waiting mark with its rates and amounts before and after; no mark waits: <c>ApprovalNotPending</c>.</summary>
+    Task<ExchangeRateHalfDayEffectViewV1> ReadHalfDayEffectAsync(DateOnly date, CancellationToken cancellationToken = default);
+
+    Task<ExchangeRateApprovalDutiesViewV1> ReadApprovalDutiesAsync(CancellationToken cancellationToken = default);
+
+    Task<ExchangeRateCommandResultV1> PublishApprovalDutiesAsync(PublishExchangeRateApprovalDutiesRequestV1 request,
+        SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken = default);
+
+    /// <summary>The company's active people for the duties picker (id and display name only).</summary>
+    /// <summary>The setup's own state, for who may start or decide it; the duties themselves stay behind their own name.</summary>
+    Task<ExchangeRateDutiesSetupViewV1> ReadDutiesSetupAsync(CancellationToken cancellationToken = default);
+
+    Task<ExchangeRateCommandResultV1> StartDutiesSetupAsync(StartExchangeRateDutiesSetupRequestV1 request, SettingsCommandMetadataV1 metadata,
+        CancellationToken cancellationToken = default);
+
+    Task<ExchangeRateCommandResultV1> DecideDutiesSetupAsync(DecideExchangeRateDutiesSetupRequestV1 request, SettingsCommandMetadataV1 metadata,
+        CancellationToken cancellationToken = default);
+
+    Task<SalesDiscountLimitPersonListV1> SearchDutiesSetupPeopleAsync(string? query, int? limit, CancellationToken cancellationToken = default);
+
+    Task<SalesDiscountLimitPersonListV1> SearchApprovalPeopleAsync(string? query, int? limit,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

@@ -82,7 +82,11 @@ public sealed partial class WorkDecisionHostV1
             || view.Version != request.ExpectedVersion
             || (request.Approve
                 ? view.ApprovedBy != actor || approval.RejectionReason is not null || approval.ReversalOn is not null
-                : view.ApprovedBy is not null || approval.RejectionReason != request.Reason || approval.ReversalOn is null)
+                    || approval.ReceivableOn is not null
+                // FNS-D249: a rejection names exactly one day — the receivable's (from FNS-D249 on) or, replayed from before
+                // it, the reversal's.
+                : view.ApprovedBy is not null || approval.RejectionReason != request.Reason
+                    || (approval.ReversalOn is null) == (approval.ReceivableOn is null))
             || !Matches(view.Preparation.SourceKind == ExpensePaymentSourceKind.Bank ? "bank-account" : "cash-account",
                 view.Preparation.TreasuryAccountId)
             || !Matches("expense-item", view.Preparation.ExpenseItemId) || !Matches("currency", view.Preparation.Money.CurrencyId)

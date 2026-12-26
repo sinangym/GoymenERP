@@ -38,6 +38,9 @@ public sealed class SalesOrderSignedApprovalService(
     ISalesOrderSignedApprovalDocumentPortV1? documents = null,
     ISalesOrderCustomerAcceptanceWithSignedApprovalV1? acceptance = null) : ISalesOrderSignedApprovalServiceV1
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
     private const string RecordPermission = SalesPermissionManifestV1.OrdersCustomerAcceptanceRecord;
     private const string ReadPermission = SalesPermissionManifestV1.DraftsRead;
 
@@ -68,6 +71,7 @@ public sealed class SalesOrderSignedApprovalService(
         var command = SalesOrderSignedApprovalCommands.RecordV1;
         var requestHash = SalesOrderSignedApprovalHash.Compute(orderId, request);
         var envelope = Envelope(scope, RecordPermission, metadata);
+        await RequireVisibleOrderAsync(scope, orderId, cancellationToken);
         var replay = await FindReplayAsync(scope, RecordPermission, envelope, requestHash, command, cancellationToken);
         if (replay is not null)
         {
@@ -79,7 +83,7 @@ public sealed class SalesOrderSignedApprovalService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var order = await StoreAsync(scope, RecordPermission, () => store.FindSignedApprovalOrderAsync(orderId, cancellationToken),
+        var order = await StoreAsync(scope, RecordPermission, () => FindVisibleOrderAsync(scope, orderId, cancellationToken),
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
         if (!order.IsOpen || !order.IsApproved || order.CurrentRevisionRejected)
         {
@@ -212,6 +216,7 @@ public sealed class SalesOrderSignedApprovalService(
         var command = SalesOrderSignedApprovalCommands.DeactivateV1;
         var requestHash = SalesOrderSignedApprovalHash.Compute(orderId, approvalId, request);
         var envelope = Envelope(scope, RecordPermission, metadata);
+        await RequireVisibleOrderAsync(scope, orderId, cancellationToken);
         var replay = await FindReplayAsync(scope, RecordPermission, envelope, requestHash, command, cancellationToken);
         if (replay is not null)
         {
@@ -329,7 +334,7 @@ public sealed class SalesOrderSignedApprovalService(
     private async Task<SalesOrderSignedApprovalsResponseV1> DetailAsync(Scope scope, string permission, Guid orderId,
         CancellationToken cancellationToken)
     {
-        var order = await StoreAsync(scope, permission, () => store.FindSignedApprovalOrderAsync(orderId, cancellationToken),
+        var order = await StoreAsync(scope, permission, () => FindVisibleOrderAsync(scope, orderId, cancellationToken),
             cancellationToken) ?? throw new SalesDraftServiceException(404, "not_found");
         var items = await StoreAsync(scope, permission,
             () => store.ListSignedApprovalsAsync(orderId, SalesOrderSignedApprovalApiV1.MaximumListed, cancellationToken), cancellationToken);
@@ -445,6 +450,33 @@ public sealed class SalesOrderSignedApprovalService(
         }
 
         return new Scope(companyId, actorId, [.. measured.RoleCodes.Order(StringComparer.Ordinal)]);
+    }
+
+    /// <summary>AG-006 / ROL-D60: the actor's sales record visibility, measured now.</summary>
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
+    }
+
+    /// <summary>The order's facts when this actor sees it, else null: a hidden order is answered like a missing one.</summary>
+    private async Task<SalesOrderSignedApprovalOrderFactsV1?> FindVisibleOrderAsync(Scope scope, Guid orderId, CancellationToken cancellationToken)
+    {
+        var order = await store.FindSignedApprovalOrderAsync(orderId, cancellationToken);
+        return order is not null && SalesRecordOwnersV1.SeesOrder(await RecordVisibilityAsync(scope, cancellationToken), order.CreatedBy,
+            order.SalesOwnerUserId) ? order : null;
+    }
+
+    /// <summary>The command gate, before the key's replay; an actor who sees all is never asked further.</summary>
+    private async Task RequireVisibleOrderAsync(Scope scope, Guid orderId, CancellationToken cancellationToken)
+    {
+        if ((await RecordVisibilityAsync(scope, cancellationToken)).Kind != RecordVisibilityKindV1.All
+            && (orderId == Guid.Empty || await StoreAsync(scope, RecordPermission,
+                () => FindVisibleOrderAsync(scope, orderId, cancellationToken), cancellationToken) is null))
+        {
+            throw new SalesDraftServiceException(404, "not_found");
+        }
     }
 
     private async Task RequireStillAsync(Scope scope, string permission, CancellationToken cancellationToken)

@@ -502,6 +502,9 @@ public sealed class ApprovedSalesPolicyProviderTests
     {
         Assert.Equal(
             [
+                // Peşin müşteri kuralı: a deliberate widening — the cash
+                // shipment weighbridge difference cap. Like the others it takes no company: the company is server context.
+                nameof(ISettingsSalesPolicyProviderV1.GetCashShipmentWeighingDifferenceCapAsync),
                 nameof(ISettingsSalesPolicyProviderV1.GetSalesApprovalAmountThresholdAsync),
                 nameof(ISettingsSalesPolicyProviderV1.GetSalesDeliveryToleranceAsync),
                 nameof(ISettingsSalesPolicyProviderV1.GetSalesDiscountLimitAsync),

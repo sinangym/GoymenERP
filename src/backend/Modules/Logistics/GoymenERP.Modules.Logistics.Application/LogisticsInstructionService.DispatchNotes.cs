@@ -99,6 +99,24 @@ public sealed partial class LogisticsInstructionService
             prepare: null, cancellationToken);
     }
 
+    public Task<LoadingInstructionResponse> CloseRemainderAsync(Guid instructionId, CancelInstructionRequest request,
+        LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.Reason) || !string.Equals(request.Reason, request.Reason.Trim(), StringComparison.Ordinal)
+            || request.Reason.Length > LoadingInstruction.DispatchNoteCancelReasonMaximumLength)
+        {
+            throw new LogisticsInstructionServiceException(400, "validation_failed", [new("reason", "validation_failed")]);
+        }
+
+        return MutateAsync(instructionId, request, request.ExpectedVersion, metadata, LogisticsCommands.CloseRemainderV1,
+            bindings.InstructionCancelPermission,
+            (instruction, expected, now, _, actorId) => instruction.CloseRemainder(expected, actorId, request.Reason, now),
+            // The audit reason is the command's; the user's reason is on the instruction and in the after-image.
+            new LogisticsMutationAudit("logistics.loading-instruction.remainder-closed.v1", "CloseRemainder", "Yükleme talimatının kalanı kapatıldı"),
+            prepare: null, cancellationToken);
+    }
+
     public Task<LoadingInstructionResponse> SetEDispatchNumberAsync(Guid instructionId, Guid dispatchNoteId, SetEDispatchNumberRequest request,
         LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
@@ -145,6 +163,15 @@ public sealed partial class LogisticsInstructionService
         }
 
         var hasMore = stored.Count > SalesOrderDispatchNoteCap;
+        // AG-006: a note is seen with its instruction; an order the actor sees shows every note, a hidden one only their own work.
+        var visibility = await records.MeasureAsync(scope.CompanyId, scope.ActorId, cancellationToken);
+        if (!LogisticsRecordVisibilityV1.SeesAll(visibility))
+        {
+            var seen = await records.VisibleInstructionsAsync(visibility, [.. stored.Select(note => note.InstructionId)], cancellationToken);
+            stored = [.. stored.Where(note => seen.Contains(note.InstructionId))];
+            await RequireStillAsync(scope, bindings.ReadPermission, cancellationToken);
+        }
+
         return new SalesOrderDispatchNotesView(salesOrderId,
             [.. stored.Take(SalesOrderDispatchNoteCap).Select(note => new SalesOrderDispatchNoteView(note.DispatchNoteId, note.InstructionId,
                 note.Status.ToString(), note.Number?.Text, note.EDispatchNumber, note.CreatedAtUtc,
@@ -163,6 +190,6 @@ public sealed partial class LogisticsInstructionService
             {
                 var source = instruction.Lines.Single(candidate => candidate.Id == line.InstructionLineId);
                 return new DispatchNoteLineView(line.LineNo, line.ShipmentId, line.InstructionLineId, source.Source.OrderId, source.Source.LineId,
-                    source.ProductId, source.UnitId, Text(line.Quantity), line.Kilograms is { } kilograms ? Text(kilograms) : null);
+                    source.ProductId, source.UnitId, Text(line.Quantity), line.Kilograms is { } kilograms ? Text(kilograms) : null, line.PieceCount);
             })]);
 }

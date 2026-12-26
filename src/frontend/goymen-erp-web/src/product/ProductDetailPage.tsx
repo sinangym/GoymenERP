@@ -82,6 +82,8 @@ import { ProfileWeightTablePanel } from './ProfileWeightTablePanel'
 import { PackageApprovalPanel } from './PackageApprovalPanel'
 import { PackageImportPanel } from './PackageImportPanel'
 import { CogsClassificationPanel } from './cogsClassification/CogsClassificationPanel'
+import { PurposeProfilePanel } from './purposeProfile/PurposeProfilePanel'
+import { ProductAccountsTab } from './accounts/ProductAccountsTab'
 import {
   duplicateIds,
   duplicateQueryKey,
@@ -971,6 +973,16 @@ function ProductCardView({
 
       {itemTypeCompany !== null && itemTypeNamespace !== null ? (
         <CogsClassificationPanel companyId={itemTypeCompany} productId={product.id} queryNamespace={itemTypeNamespace} />
+      ) : null}
+
+      {/* Z-01: the four card attributes and the default purchase purpose; proposed by one person, decided by another. */}
+      {itemTypeCompany !== null && itemTypeNamespace !== null ? (
+        <PurposeProfilePanel companyId={itemTypeCompany} productId={product.id} queryNamespace={itemTypeNamespace} />
+      ) : null}
+
+      {/* Z-01 (KIM-D152): the four account roles, read from Accounting's product account rules (no second table here). */}
+      {itemTypeCompany !== null && itemTypeNamespace !== null ? (
+        <ProductAccountsTab companyId={itemTypeCompany} productId={product.id} familyId={product.familyId} queryNamespace={itemTypeNamespace} />
       ) : null}
 
       {/* BS-9: the "Ebat/kalınlık" row of the shared card, read like the item type in a single-company context. */}

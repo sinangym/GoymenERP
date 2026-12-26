@@ -48,7 +48,16 @@ public static class ErpPermissions
     public const string OrganizationCompanyTaxIdApprove = "organization.company.tax-id.approve";
 
     public const string CounterpartyPartiesRead = "counterparty.parties.read";
+
+    /// <summary>
+    /// KLN-D158: take the Cari list out of the system as a file. Asked together with <see cref="CounterpartyPartiesRead"/>; reading the
+    /// list never implies it. Registered, not granted: no role, seed or user receives it here. Company-wide only; not Critical.
+    /// </summary>
+    public const string CounterpartyPartiesExport = "counterparty.parties.export";
+
     public const string CounterpartyPartiesCreate = "counterparty.parties.create";
+    /// <summary>KIM-D63: activates a draft cari (MUHM/GM). Registered only; granted to no role or seed (human gate).</summary>
+    public const string CounterpartyPartiesActivate = "counterparty.parties.activate";
     public const string CounterpartyPartiesUpdateBasic = "counterparty.parties.update.basic";
     public const string CounterpartyAccountsCreate = "counterparty.accounts.create";
     public const string CounterpartyAccountsStatusUpdate =
@@ -78,6 +87,12 @@ public static class ErpPermissions
 
     /// <inheritdoc cref="CounterpartyCustomerGroupsManage"/>
     public const string CounterpartyAccountsCustomerGroupAssign = "counterparty.accounts.customer-group.assign";
+
+    /// <summary>
+    /// AG-046: assign (or clear) the responsible person of a Cari card's company account. Registered, not granted: no
+    /// role, seed or user receives it here. Company-wide only; not Critical.
+    /// </summary>
+    public const string CounterpartyAccountsResponsibleAssign = "counterparty.accounts.responsible.assign";
 
     /// <summary>
     /// SAT-D102 / SAT-D119 (Sinan, 2026-10-28 and 2026-10-31): record the e-belge (e-Fatura / e-Arşiv) status check and
@@ -145,6 +160,12 @@ public static class ErpPermissions
     /// granted. Company-wide only; not Critical.
     /// </summary>
     public const string CounterpartyPartyIbansManage = "counterparty.party-ibans.manage";
+
+    /// <summary>
+    /// KIM-D64 / CARI-DEC-004 (AG-034): approve or reject another person's request to add or deactivate a cari IBAN; the
+    /// requester can never decide their own. Registered, not granted. Company-wide only; not Critical.
+    /// </summary>
+    public const string CounterpartyPartyIbansApprove = "counterparty.party-ibans.approve";
 
     /// <summary>
     /// W5-MIGRASYON/CUTOVER P2-c (YOL-D51, KIM-D60–KIM-D62): approve or reject one submitted Cari opening batch (an
@@ -257,6 +278,10 @@ public static class ErpPermissions
     /// Critical, as manufacturing.facts.record: a record-type name, and no source makes it a segregated
     /// duty (T07 = A has no maker≠checker). The opening user also needs product.operational-selection.read
     /// for the per-line eligibility (a human grant pairing).
+    /// Note: T07=A tekil stok açılışı için değişti; karar dosyası henüz yok.
+    /// The single route (POST /api/v1/inventory/opening-counts) is closed by the server setting
+    /// Inventory:OpeningCounts:SingleEntryEnabled (default false) until the period check and a second person's approval
+    /// are verified on the server; this name, its registration and the file path are unchanged.
     /// </summary>
     public const string InventoryOpeningStockRecord = "inventory.opening-stock.record";
 
@@ -400,6 +425,21 @@ public static class ErpPermissions
     /// approved source adds grant-time dual control.
     /// </summary>
     public const string InventoryOpeningStockApprove = "inventory.opening-stock.approve";
+
+    /// <summary>
+    /// URT-D38 (AG-042): record the receipt of a customer's own goods brought for processing; the stock stays the customer's
+    /// and outside the company's stock value. Registered, not granted: no role, seed or real user receives it here.
+    /// Company-wide only: the receipt names any location of the company. Not Critical. The recorder also needs
+    /// <c>counterparty.parties.read</c> (the owner check) and <c>product.operational-selection.read</c>, human grant pairings.
+    /// </summary>
+    public const string InventoryCustomerGoodsReceiptRecord = "inventory.customer-goods-receipt.record";
+
+    /// <summary>
+    /// URT-D38 (AG-042): undo one line of a customer goods receipt by a reverse movement. A separate name from
+    /// <see cref="InventoryCustomerGoodsReceiptRecord"/> so the grants can differ. Registered, not granted; company-wide only;
+    /// not Critical: no approved source makes it a second-person duty.
+    /// </summary>
+    public const string InventoryCustomerGoodsReceiptReverse = "inventory.customer-goods-receipt.reverse";
 
     /// <summary>
     /// AI-D45 (SINAN_KARARLARI_2026-11-22_EK_SORULAR.md, WP-A3b): the "maliyet görme izni" for the Inventory moving-average
@@ -767,6 +807,14 @@ public static class ErpPermissions
     public const string FinanceCashTransfersCommit = "finance.cash-transfers.commit";
 
     /// <summary>
+    /// FNS-D208 / FNS-D210, FNS-D221: the approval AFTER a virman (same currency or currency
+    /// exchange) is recorded. The virman is recorded first and changes the balances at once; another person (never the recorder) then approves it or rejects it,
+    /// the rejection writing its own reversal on the rejection day (FNS-D213/D215). Registered, not granted: no seeded role
+    /// and no user receives it, and the grant is a human gate (NEEDS-SINAN on the grant card). Company-wide only. Not Critical.
+    /// </summary>
+    public const string FinanceCashTransfersApprove = "finance.cash-transfers.approve";
+
+    /// <summary>
     /// AI-D43 (WP-A3c): the treasury (kasa/banka) account balance read from the internal Finance ledger, with the latest
     /// bank statement comparison. Company-wide, not Critical; registration grants nothing (grants are a human gate).
     /// </summary>
@@ -823,12 +871,63 @@ public static class ErpPermissions
     public const string FinancePartyBalanceTransfersRecord = "finance.party-balance-transfers.record";
 
     /// <summary>
+    /// İP-15 / FNS-D142: an employee enters, revises, submits and withdraws expense claims of the
+    /// employee linked to their own ERP user (ASSUMPTION-IP15-EC-1). Registered, not granted. Company-wide only; not
+    /// Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceExpenseClaimsSubmitOwn = "finance.expense-claims.submit-own";
+
+    /// <summary>
+    /// İP-15 / FNS-D142: finance enters, revises, submits and withdraws
+    /// expense claims on behalf of any active employee and reads every claim (ASSUMPTION-IP15-EC-1). Registered, not
+    /// granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceExpenseClaimsManage = "finance.expense-claims.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D142: decides a submitted expense claim in Onaylarım. The
+    /// decider is never the claim's employee user, enterer, reviser or submitter (the service enforces it); the second step
+    /// and each step's roles come from the Settings approval matrix. Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string FinanceExpenseClaimsApprove = "finance.expense-claims.approve";
+
+    /// <summary>
     /// FX-F (FNS-D157, FNS-D156, FNS-D144): propose and decide an offset of a party's receivable open item against the same
     /// party account's payable open item; no money movement. The preparer never approves (service rule). Registered,
     /// not granted. Company-wide only; not Critical; no seeded assignment.
     /// </summary>
     public const string FinancePartyOffsetsPropose = "finance.party-offsets.propose";
     public const string FinancePartyOffsetsApprove = "finance.party-offsets.approve";
+
+    /// <summary>
+    /// AG-043 (FNS-D144, FNS-D157): link a supplier payment to the purchase order it is paid in advance for, and decide
+    /// the system's proposal to offset that advance against the order's invoice (approve, partly or fully, or reject); no
+    /// money movement. The preparer never decides (service rule). Registered, not granted. Company-wide only; not Critical;
+    /// no seeded assignment.
+    /// </summary>
+    public const string FinanceSupplierAdvancesLink = "finance.supplier-advances.link";
+    public const string FinanceSupplierAdvanceOffsetsApprove = "finance.supplier-advance-offsets.approve";
+
+    /// <summary>
+    /// FNS-D201 (E-41, FNS-D3, DEC-FIN-008): DBS lines (both directions) and their assignments. Read shows lines, usage and
+    /// assignments; propose opens / re-limits / closes a line and assigns, settles or cancels an open item on it; approve
+    /// decides a line proposal (the proposer never approves). No money movement. Registered, not granted. Company-wide
+    /// only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceDbsRead = "finance.dbs.read";
+    public const string FinanceDbsPropose = "finance.dbs.propose";
+    public const string FinanceDbsApprove = "finance.dbs.approve";
+
+    /// <summary>
+    /// FNS-D201 (E-42, FNS-D9, DEC-FIN-015): company credit cards. Read shows cards, usage, spends and statements; propose
+    /// opens / re-limits / closes a card; approve decides a card proposal (the proposer never approves); record enters a
+    /// spend, cancels it, creates a statement and links a recorded bank expense payment to it. No money movement of its
+    /// own. Registered, not granted. Company-wide only; not Critical; no seeded assignment.
+    /// </summary>
+    public const string FinanceCompanyCardsRead = "finance.company-cards.read";
+    public const string FinanceCompanyCardsPropose = "finance.company-cards.propose";
+    public const string FinanceCompanyCardsApprove = "finance.company-cards.approve";
+    public const string FinanceCompanyCardsRecord = "finance.company-cards.record";
 
     /// <summary>
     /// WP12 (FNS-D13/D52): reserve a bank statement import for a Finance bank account and parse its uploaded file into
@@ -1202,6 +1301,13 @@ public static class ErpPermissions
     public const string SalesContractsDiscountApprove = "sales.contracts.discount.approve";
 
     /// <summary>
+    /// R6 / AG-110: approve or reject a proposed increase of a contract's commitment (bağlantı); the proposer never decides it
+    /// (a service rule, not a catalogue rule). Sales owner name SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove, same
+    /// string. Registered, not granted (human gate). Company-wide only. Not Critical, like the other Sales approvals.
+    /// </summary>
+    public const string SalesContractsCommitmentIncreaseApprove = "sales.contracts.commitment.increase.approve";
+
+    /// <summary>
     /// DEC-SAL-002 / AT-023: revise an approved order's line quantities into a new revision that needs re-approval (Sales
     /// owner name SalesPermissionManifestV1.OrdersQuantityWrite). Its own name: create, approve, price, delivery-schedule
     /// and cancel names do not confer it. Registration grants nothing: its only grant (user decision 2026-09-28) is the
@@ -1214,9 +1320,13 @@ public static class ErpPermissions
     /// API-04 (DEC-SAL-002, DEC-SAL-008): revise an order's header — customer account, currency, due terms (vade), sales owner
     /// and delivery references — into a new revision that needs re-approval (Sales owner name
     /// SalesPermissionManifestV1.OrdersHeaderWrite, same string). Its own name: create, approve, price, quantity, schedule and
-    /// cancel names do not confer it and it confers none of them. Registered, not granted: no seeded role and no real user
-    /// receives it; the grant is a human gate. Company-wide only, like the other Sales names. Not Critical: the revision itself
-    /// returns to the approval flow.
+    /// cancel names do not confer it and it confers none of them. SAT-D538 (Soru 12, v13 "siparişi düzenleyebilen kişi"): the same
+    /// name also converts an approved credit order to cash (peşine çevirme, with a required reason; no way back). Registered, not
+    /// granted: no seeded role and no real user receives it; the grant is a human gate. Company-wide only, like the other Sales
+    /// names. Not Critical for the header revision: the revision itself returns to the approval flow. The cash conversion does NOT
+    /// return to approval: it is recorded once (no way back) with a required reason and an audit record, and it only makes the order
+    /// stricter (from then on the payment gate decides every vehicle). Whether that use should be Critical is a human decision,
+    /// reported, not chosen here.
     /// </summary>
     public const string SalesOrdersHeaderWrite = "sales.orders.header.write";
 
@@ -1304,6 +1414,12 @@ public static class ErpPermissions
 
     /// <summary>Decides a pending customer return. Registered, not granted; company-wide only.</summary>
     public const string LogisticsCustomerReturnsDecision = "logistics.customer-returns.decision";
+
+    /// <summary>AG-081: ask to cancel an uninvoiced definite shipment.</summary>
+    public const string LogisticsShipmentCancellationsRequest = "logistics.shipment-cancellations.request";
+
+    /// <summary>AG-081: approve or reject that request; the domain still requires a different actor.</summary>
+    public const string LogisticsShipmentCancellationsDecision = "logistics.shipment-cancellations.decision";
 
     /// <summary>
     /// STK-S24 (SAT-D319..D325, SAT-D340..D344): record a dispatch note's sales weighing difference (theoretical ↔ scale bands,
@@ -1462,6 +1578,29 @@ public static class ErpPermissions
     public const string PurchasingInvoicesFinalize = "purchasing.invoices.finalize";
 
     /// <summary>
+    /// AG-080 (Q-20261222-06): the supplier return invoice — prepare (open, calculate again, cancel), approve, and finalise with the
+    /// official document. Three apart names; none confers another and the preparer never approves its own document. Registered, not
+    /// granted: no role, seed or user receives them here; any real grant stays a human gate. Company-wide only. Not Critical.
+    /// </summary>
+    public const string PurchasingSupplierReturnInvoicesPrepare = "purchasing.supplier-return-invoices.prepare";
+
+    /// <inheritdoc cref="PurchasingSupplierReturnInvoicesPrepare"/>
+    public const string PurchasingSupplierReturnInvoicesApprove = "purchasing.supplier-return-invoices.approve";
+
+    /// <inheritdoc cref="PurchasingSupplierReturnInvoicesPrepare"/>
+    public const string PurchasingSupplierReturnInvoicesFinalize = "purchasing.supplier-return-invoices.finalize";
+
+    /// <summary>
+    /// AG-031 (ALS-D140, ALS-D136): one line of a purchase order is decided by its own approver — a department's responsible person, and the
+    /// general manager with the second manager. Neither confers the other or the whole-order approval; who the person is belongs to the
+    /// company's setting. Registered, not granted: no role, seed or user receives them here. Company-wide only. Not Critical.
+    /// </summary>
+    public const string PurchasingOrderLinesApproveDepartment = "purchasing.orders.lines.approve-department";
+
+    /// <inheritdoc cref="PurchasingOrderLinesApproveDepartment"/>
+    public const string PurchasingOrderLinesApproveInvestment = "purchasing.orders.lines.approve-investment";
+
+    /// <summary>
     /// ACC-V0a: the Accounting owner's names (AccountingPermissionManifestV1), the backend owners' technical mapping
     /// (Business #254 5654539215) recorded and confirmed by the coordinator (#66 5743488059). Each read is its own
     /// narrow name and writing is apart from reading (Sinan #66 5738113623 §4); approving a period opening is for a
@@ -1521,6 +1660,14 @@ public static class ErpPermissions
     public const string AccountingJournalReverseApprove = "accounting.journal.reverse.approve";
 
     /// <summary>
+    /// FNS-D136 (S26.1=a, S26.2=a): the General Manager approval an accounting journal needs in addition to the Accounting
+    /// Manager's when the company recorded no TL limit, or when the journal's total debit in TL is strictly above the recorded
+    /// limit (<c>settings.accounting-journal-gm-approval-limit</c>). Registered, not granted: no role, seed or user receives it
+    /// here (a human grant gate). Company-wide only (a journal belongs to its company). Not Critical (no user decision).
+    /// </summary>
+    public const string AccountingJournalGmApprove = "accounting.journal.gm-approve";
+
+    /// <summary>
     /// Registers the Accounting owner's approved source-catalog preparation and activation names.
     /// Registration grants neither permission to a role nor approval of any uploaded catalog. Both
     /// are company-wide; the lifecycle performs its own fresh authority fences and immutable audit.
@@ -1555,6 +1702,29 @@ public static class ErpPermissions
     /// decision. Company-wide only; not Critical.
     /// </summary>
     public const string AccountingAccountPlanRead = "accounting.account-plan.read";
+
+    /// <summary>
+    /// İP-08 / M1 (P33-10, P20-10; YOL-D64, FNS-D139): the Accounting owner's read of the ledger ↔ sub-ledger
+    /// reconciliation report and of the company's control-account rows. Registered, not granted: which persona reads the
+    /// reconciliation is a human grant decision (NEEDS-SINAN). Company-wide only; not Critical. The report shows the ledger
+    /// balance of every mapped control account (a part of the trial balance) without <c>accounting.journals.read</c>, so a
+    /// grant of this name opens those amounts too (#1476 review P3; for the ROL-D30 grant package).
+    /// </summary>
+    public const string AccountingSubledgerReconciliationRead = "accounting.subledger-reconciliation.read";
+
+    /// <summary>
+    /// İP-08 / M1: preparing a control-account row (account → sub-ledger kind) and requesting it active/passive (the maker,
+    /// FNS-D140). Registered, not granted (NEEDS-SINAN: who edits the table). Company-wide only; not Critical. It posts
+    /// nothing and stops nothing; a prepared change is effective only after <see cref="AccountingSubledgerReconciliationApprove"/>.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationManage = "accounting.subledger-reconciliation.manage";
+
+    /// <summary>
+    /// İP-08 / M1 (FNS-D140): approving a prepared control-account change (the
+    /// checker; e.g. the financial advisor). The preparer of a change can never approve it. Registered, not granted (who
+    /// approves is a human grant decision). Company-wide only; not Critical.
+    /// </summary>
+    public const string AccountingSubledgerReconciliationApprove = "accounting.subledger-reconciliation.approve";
 
     /// <summary>
     /// SAT-D65/D68/D69/D70 (Sinan, 2026-10-27, <c>SINAN_KARARLARI_2026-10-27_SATIS_EK11.md</c>): ONE separate name for editing
@@ -1599,6 +1769,16 @@ public static class ErpPermissions
 
     /// <summary>ALS-D8/D15/D63: explicit company invoice-variance policy publication. Registered only; no grant or new Critical class.</summary>
     public const string SettingsPurchaseInvoiceVariancePoliciesManage = "settings.purchase-invoice-variance-policies.manage";
+
+    /// <summary>AG-177 (ALS-D114): publish the overdelivery thresholds of the goods receipt. Registered, not granted. Company-wide only. Not Critical.</summary>
+    public const string SettingsGoodsReceiptOverdeliveryPoliciesManage = "settings.goods-receipt-overdelivery-policies.manage";
+
+    /// <summary>SAT-D344 (AG-058-19): publish the sales weighing-difference rate. Registered, not granted. Company-wide only. Not Critical.</summary>
+    public const string SettingsWeighingDifferencePoliciesManage = "settings.weighing-difference-policies.manage";
+
+    /// <summary>AG-031 (ALS-D136, ALS-D140): publish the purchase order line approval rule. Registered, not granted. Company-wide only. Not Critical.</summary>
+    public const string SettingsPurchaseOrderLineApprovalPoliciesManage = "settings.purchase-order-line-approval-policies.manage";
+
     public const string SettingsWarehouseTransferScaleManage = "settings.warehouse-transfer-scale.manage";
 
     /// <summary>
@@ -1667,6 +1847,13 @@ public static class ErpPermissions
     // SAT-D358/KLN-D109: separate setting, registered only; no persona is hardcoded or granted.
     public const string SettingsSalesContractDiscountLimitManage = "settings.sales-contract-discount-limit.manage";
 
+    /// <summary>
+    /// FNS-D136 (S26a): read the company's accounting journal General Manager approval limit (TL) and record new versions
+    /// (<c>SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage</c>). Registered, not granted: no role, seed or user
+    /// receives it here (a human grant gate). Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsAccountingJournalGmApprovalLimitManage = "settings.accounting-journal-gm-approval-limit.manage";
+
     public const string SettingsCollateralTypesManage = "settings.collateral-types.manage";
 
     public const string SettingsFinanceOpeningPeriodManage = "settings.finance-opening-period.manage";
@@ -1674,6 +1861,11 @@ public static class ErpPermissions
     public const string SettingsManufacturingScrapCostManage = "settings.manufacturing-scrap-cost.manage";
     /// <summary>KLN-D114/D115: register notification passivation duration management, no grant or deletion authority.</summary>
     public const string SettingsNotificationRetentionManage = "settings.notification-retention.manage";
+    /// <summary>
+    /// İP-15 3b-1 (S28.2): records the employee advance policy (currency, amount limit, open days). Registered only;
+    /// company-wide, not Critical, granted to no role (human gate).
+    /// </summary>
+    public const string SettingsEmployeeAdvancePolicyManage = "settings.employee-advance-policy.manage";
     /// <summary>
     /// YOL-D17/YOL-D18 (W1-A): records the hour-scale and business-day approval duration class lengths. Registered, not
     /// granted; company-wide only; not Critical.
@@ -1714,6 +1906,35 @@ public static class ErpPermissions
     public const string SettingsProductionReferenceListsManage = "settings.production-reference-lists.manage";
 
     /// <summary>
+    /// İP-15 / FNS-D145 (YOL-D72): read the company's two-level cost centers (department → line/plant) and add, rename,
+    /// deactivate or reactivate them (<c>SettingsCostCenterPermissionManifestV1.Manage</c>). Who holds it is not decided
+    /// (NEEDS-SINAN). Registered, not granted: no role, seed or user receives it here (a human grant gate). Company-wide only.
+    /// Not Critical.
+    /// </summary>
+    public const string SettingsCostCentersManage = "settings.cost-centers.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D152 (YOL-D72): read the company's fixed asset class list and add, rename, deactivate or reactivate its
+    /// entries (<c>SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage</c>). Who edits it is not decided
+    /// (NEEDS-SINAN). Registered, not granted: no role, seed or user receives it here. Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsFixedAssetClassesManage = "settings.fixed-asset-classes.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D146, FNS-D153 (YOL-D72): read the company's fixed asset cards, open a card and record a new version of it
+    /// (<c>OrganizationFixedAssetPermissionManifestV1.Manage</c>). Who holds it is not decided (human grant gate).
+    /// Registered, not granted: no role, seed or user receives it here. Company-wide only. Not Critical.
+    /// </summary>
+    public const string OrganizationFixedAssetsManage = "organization.fixed-assets.manage";
+
+    /// <summary>
+    /// İP-15 / FNS-D142: read the company's minimal employee list and add, rename, link, deactivate
+    /// or reactivate an employee (<c>OrganizationEmployeePermissionManifestV1.Manage</c>). Registered, not granted: no role,
+    /// seed or user receives it here (human grant gate). Company-wide only. Not Critical.
+    /// </summary>
+    public const string OrganizationEmployeesManage = "organization.employees.manage";
+
+    /// <summary>
     /// DEC-FIN-010 / KUR_GUNU / EK24 SAT-D169…D172: the Settings exchange-rate record's names
     /// (<c>SettingsExchangeRatePermissionManifestV1</c>): read the record and a rate-day resolution, correct a rate with a reason
     /// (SAT-D169; EK28 SAT-D188 intended holders: Muhasebe, Muhasebe Müdürü, Genel Müdür, Admin), and run the import from the
@@ -1734,6 +1955,31 @@ public static class ErpPermissions
     /// Admin. Registered, not granted: no role, seed or user receives it here. Company-wide only. Not Critical.
     /// </summary>
     public const string SettingsExchangeRatesHalfDayMark = "settings.exchange-rates.half-day.mark";
+
+    /// <summary>
+    /// The independent second approval of a manually entered or changed exchange rate
+    /// (<c>SettingsExchangeRatePermissionManifestV1.Approve</c>). The name alone approves nothing: the caller must also be the person the
+    /// published approval duties require for that rate. Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsExchangeRatesApprove = "settings.exchange-rates.approve";
+
+    /// <summary>
+    /// Read and publish who holds the exchange-rate approval duties
+    /// (<c>SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage</c>). Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsExchangeRatesApprovalDutiesManage = "settings.exchange-rates.approval-duties.manage";
+
+    /// <summary>
+    /// Start the first setup or the recovery of the exchange-rate approval duties (FNS-D298,
+    /// <c>SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupStart</c>). Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsExchangeRatesApprovalDutiesSetupStart = "settings.exchange-rates.approval-duties.setup-start";
+
+    /// <summary>
+    /// Decide a started first setup or recovery of the exchange-rate approval duties, never one's own (FNS-D298,
+    /// <c>SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupApprove</c>). Registered, not granted. Company-wide only. Not Critical.
+    /// </summary>
+    public const string SettingsExchangeRatesApprovalDutiesSetupApprove = "settings.exchange-rates.approval-duties.setup-approve";
 
     /// <summary>
     /// Üretim U1-a API-01 (URT-D9/D10, <c>SINAN_KARARLARI_2026-11-01_URETIM.md</c>): the Settings owner's names for the versioned
@@ -1879,6 +2125,12 @@ public static class ErpPermissions
     /// Company-wide only. Registered, not granted; Critical classification and assignments remain human gates.</summary>
     public const string WorkDelegationsManage = "work.delegations.manage";
     /// <summary>
+    /// AG-064: lists the outbox deliveries that ran out of attempts and gives ONE of them one more attempt (expected version,
+    /// reason, audit). It moves no cursor and shows no event content. Company-wide only. Not Critical. Registered, not granted: no
+    /// seeded role holds it; a grant is a human gate.
+    /// </summary>
+    public const string WorkOutboxRequeue = "work.outbox.requeue";
+    /// <summary>
     /// Y-A1 (AI-D12, AI-D32, DALGA_PLANI_v2 A.4 (1)): may use the READ tool <c>decisions.lookup.v1</c> over the decision
     /// index in addition to <see cref="AiPanelUse"/>. AI-D36 recommends it for every user role (consistent with ROL-D16);
     /// registered company-wide only, not critical, and no seeded role holds it: applying the grant is a human gate.
@@ -1948,7 +2200,9 @@ public static class ErpPermissions
             OrganizationCompanyTaxIdRequest,
             OrganizationCompanyTaxIdApprove,
             CounterpartyPartiesRead,
+            CounterpartyPartiesExport,
             CounterpartyPartiesCreate,
+            CounterpartyPartiesActivate,
             CounterpartyPartiesUpdateBasic,
             CounterpartyAccountsCreate,
             CounterpartyAccountsStatusUpdate,
@@ -1956,6 +2210,7 @@ public static class ErpPermissions
             CounterpartyPartiesTaxIdentityApprove,
             CounterpartyCustomerGroupsManage,
             CounterpartyAccountsCustomerGroupAssign,
+            CounterpartyAccountsResponsibleAssign,
             CounterpartyAccountsEDocumentUpdate,
             CounterpartiesLegalNamePropose,
             CounterpartiesLegalNameApprove,
@@ -1964,6 +2219,7 @@ public static class ErpPermissions
             CounterpartyPartiesGroupDeactivate,
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
+            CounterpartyPartyIbansApprove,
             CounterpartyOpeningBatchesApprove,
             CounterpartyAccountsIntegrationCodeUpdate,
             ProductOperationalSelectionRead,
@@ -2017,6 +2273,7 @@ public static class ErpPermissions
             SalesContractsRead,
             SalesContractsWrite,
             SalesContractsDiscountApprove,
+            SalesContractsCommitmentIncreaseApprove,
             ManufacturingPlansWrite,
             ManufacturingPlansApprove,
             ManufacturingOrdersCreate,
@@ -2054,6 +2311,8 @@ public static class ErpPermissions
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
             InventoryOpeningStockApprove,
+            InventoryCustomerGoodsReceiptRecord,
+            InventoryCustomerGoodsReceiptReverse,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
@@ -2072,6 +2331,8 @@ public static class ErpPermissions
             LogisticsCustomerReturnsRead,
             LogisticsCustomerReturnsRequest,
             LogisticsCustomerReturnsDecision,
+            LogisticsShipmentCancellationsRequest,
+            LogisticsShipmentCancellationsDecision,
             LogisticsWeighingDifferencesRecord,
             LogisticsWeighingDifferencesApprove,
             LogisticsWeighingDifferencesRead,
@@ -2093,6 +2354,11 @@ public static class ErpPermissions
             PurchasingGoodsReceiptsApproveOverdelivery,
             PurchasingFutureAllocationRelease,
             PurchasingSupplierReturnsRecord,
+            PurchasingSupplierReturnInvoicesPrepare,
+            PurchasingSupplierReturnInvoicesApprove,
+            PurchasingSupplierReturnInvoicesFinalize,
+            PurchasingOrderLinesApproveDepartment,
+            PurchasingOrderLinesApproveInvestment,
             PurchasingInvoicesRead,
             PurchasingInvoicesImport,
             PurchasingInvoicesMatch,
@@ -2109,6 +2375,7 @@ public static class ErpPermissions
             AccountingNormalJournalDraftApprove,
             AccountingJournalReversePropose,
             AccountingJournalReverseApprove,
+            AccountingJournalGmApprove,
             AccountingApprovedSourceCatalogPrepare,
             AccountingApprovedSourceCatalogActivate,
             AccountingPostingMappingsRead,
@@ -2116,6 +2383,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
+            AccountingSubledgerReconciliationApprove,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
@@ -2161,6 +2431,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceCashTransfersApprove,
         FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
@@ -2176,8 +2447,20 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceExpenseClaimsSubmitOwn,
+        FinanceExpenseClaimsManage,
+        FinanceExpenseClaimsApprove,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
+        FinanceSupplierAdvancesLink,
+        FinanceSupplierAdvanceOffsetsApprove,
+        FinanceDbsRead,
+        FinanceDbsPropose,
+        FinanceDbsApprove,
+        FinanceCompanyCardsRead,
+        FinanceCompanyCardsPropose,
+        FinanceCompanyCardsApprove,
+        FinanceCompanyCardsRecord,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2201,6 +2484,9 @@ public static class ErpPermissions
             SettingsSalesApprovalThresholdsManage,
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
+            SettingsGoodsReceiptOverdeliveryPoliciesManage,
+            SettingsWeighingDifferencePoliciesManage,
+            SettingsPurchaseOrderLineApprovalPoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,
@@ -2211,10 +2497,12 @@ public static class ErpPermissions
             SettingsBankCsvMappingsManage,
             SettingsSegregationOfDutiesManage,
             SettingsSalesContractDiscountLimitManage,
+            SettingsAccountingJournalGmApprovalLimitManage,
             SettingsCollateralTypesManage,
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsEmployeeAdvancePolicyManage,
             SettingsWorkApprovalDurationManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,
@@ -2222,10 +2510,18 @@ public static class ErpPermissions
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
+            SettingsCostCentersManage,
+            SettingsFixedAssetClassesManage,
+            OrganizationFixedAssetsManage,
+            OrganizationEmployeesManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,
             SettingsExchangeRatesHalfDayMark,
+            SettingsExchangeRatesApprove,
+            SettingsExchangeRatesApprovalDutiesManage,
+            SettingsExchangeRatesApprovalDutiesSetupStart,
+            SettingsExchangeRatesApprovalDutiesSetupApprove,
             SettingsManufacturingParameterProfilesRead,
             SettingsPoliciesPrepare,
             SettingsPoliciesApprove,
@@ -2258,6 +2554,7 @@ public static class ErpPermissions
             WorkAssistantMemoryOversee,
             WorkApprovalsEscalate,
             WorkDelegationsManage,
+            WorkOutboxRequeue,
             ReportingExport,
             ReportingAuditorPackageExport,
             ReportingIntercompanyRead,
@@ -2293,7 +2590,9 @@ public static class ErpPermissions
             OrganizationCompanyTaxIdRequest,
             OrganizationCompanyTaxIdApprove,
             CounterpartyPartiesRead,
+            CounterpartyPartiesExport,
             CounterpartyPartiesCreate,
+            CounterpartyPartiesActivate,
             CounterpartyPartiesUpdateBasic,
             CounterpartyAccountsCreate,
             CounterpartyAccountsStatusUpdate,
@@ -2301,6 +2600,7 @@ public static class ErpPermissions
             CounterpartyPartiesTaxIdentityApprove,
             CounterpartyCustomerGroupsManage,
             CounterpartyAccountsCustomerGroupAssign,
+            CounterpartyAccountsResponsibleAssign,
             CounterpartyAccountsEDocumentUpdate,
             CounterpartiesLegalNamePropose,
             CounterpartiesLegalNameApprove,
@@ -2309,6 +2609,7 @@ public static class ErpPermissions
             CounterpartyPartiesGroupDeactivate,
             CounterpartyPartyIbansRead,
             CounterpartyPartyIbansManage,
+            CounterpartyPartyIbansApprove,
             CounterpartyOpeningBatchesApprove,
             CounterpartyAccountsIntegrationCodeUpdate,
             ProductOperationalSelectionRead,
@@ -2361,6 +2662,7 @@ public static class ErpPermissions
             SalesContractsRead,
             SalesContractsWrite,
             SalesContractsDiscountApprove,
+            SalesContractsCommitmentIncreaseApprove,
             ManufacturingPlansWrite,
             ManufacturingPlansApprove,
             ManufacturingOrdersCreate,
@@ -2398,6 +2700,8 @@ public static class ErpPermissions
             InventoryOpeningCostSubmit,
             InventoryOpeningCostApprove,
             InventoryOpeningStockApprove,
+            InventoryCustomerGoodsReceiptRecord,
+            InventoryCustomerGoodsReceiptReverse,
             InventoryAverageCostRead,
             LogisticsLoadingInstructionsCreate,
             LogisticsLoadingInstructionsRead,
@@ -2416,6 +2720,8 @@ public static class ErpPermissions
             LogisticsCustomerReturnsRead,
             LogisticsCustomerReturnsRequest,
             LogisticsCustomerReturnsDecision,
+            LogisticsShipmentCancellationsRequest,
+            LogisticsShipmentCancellationsDecision,
             LogisticsWeighingDifferencesRecord,
             LogisticsWeighingDifferencesApprove,
             LogisticsWeighingDifferencesRead,
@@ -2437,6 +2743,11 @@ public static class ErpPermissions
             PurchasingGoodsReceiptsApproveOverdelivery,
             PurchasingFutureAllocationRelease,
             PurchasingSupplierReturnsRecord,
+            PurchasingSupplierReturnInvoicesPrepare,
+            PurchasingSupplierReturnInvoicesApprove,
+            PurchasingSupplierReturnInvoicesFinalize,
+            PurchasingOrderLinesApproveDepartment,
+            PurchasingOrderLinesApproveInvestment,
             PurchasingInvoicesRead,
             PurchasingInvoicesImport,
             PurchasingInvoicesMatch,
@@ -2453,6 +2764,7 @@ public static class ErpPermissions
             AccountingNormalJournalDraftApprove,
             AccountingJournalReversePropose,
             AccountingJournalReverseApprove,
+            AccountingJournalGmApprove,
             AccountingApprovedSourceCatalogPrepare,
             AccountingApprovedSourceCatalogActivate,
             AccountingPostingMappingsRead,
@@ -2460,6 +2772,9 @@ public static class ErpPermissions
             AccountingPostingMappingsActivate,
             AccountingFiscalClassificationsManage,
             AccountingAccountPlanRead,
+            AccountingSubledgerReconciliationRead,
+            AccountingSubledgerReconciliationManage,
+            AccountingSubledgerReconciliationApprove,
             FinanceBankAccountRead,
             FinanceBankAccountPropose,
             FinanceBankAccountApprove,
@@ -2505,6 +2820,7 @@ public static class ErpPermissions
         FinanceExpensePaymentRecord,
         FinanceCashTransfersRead,
         FinanceCashTransfersCommit,
+        FinanceCashTransfersApprove,
         FinanceTreasuryBalanceRead,
         FinanceCustomerInstrumentRead,
         FinanceCustomerInstrumentAmountRead,
@@ -2520,8 +2836,20 @@ public static class ErpPermissions
         FinancePartyLedgerRead,
         FinancePartyLedgerAmountRead,
         FinancePartyBalanceTransfersRecord,
+        FinanceExpenseClaimsSubmitOwn,
+        FinanceExpenseClaimsManage,
+        FinanceExpenseClaimsApprove,
         FinancePartyOffsetsPropose,
         FinancePartyOffsetsApprove,
+        FinanceSupplierAdvancesLink,
+        FinanceSupplierAdvanceOffsetsApprove,
+        FinanceDbsRead,
+        FinanceDbsPropose,
+        FinanceDbsApprove,
+        FinanceCompanyCardsRead,
+        FinanceCompanyCardsPropose,
+        FinanceCompanyCardsApprove,
+        FinanceCompanyCardsRecord,
         FinanceBankStatementsImport,
         FinanceBankStatementsRead,
         FinanceBankStatementsMatch,
@@ -2545,6 +2873,9 @@ public static class ErpPermissions
             SettingsSalesApprovalThresholdsManage,
             SettingsSalesQuotePoliciesManage,
             SettingsPurchaseInvoiceVariancePoliciesManage,
+            SettingsGoodsReceiptOverdeliveryPoliciesManage,
+            SettingsWeighingDifferencePoliciesManage,
+            SettingsPurchaseOrderLineApprovalPoliciesManage,
             SettingsWarehouseTransferScaleManage,
             SettingsEInvoiceScenariosManage,
             SettingsUnitConversionPoliciesManage,
@@ -2555,10 +2886,12 @@ public static class ErpPermissions
             SettingsBankCsvMappingsManage,
             SettingsSegregationOfDutiesManage,
             SettingsSalesContractDiscountLimitManage,
+            SettingsAccountingJournalGmApprovalLimitManage,
             SettingsCollateralTypesManage,
             SettingsFinanceOpeningPeriodManage,
             SettingsManufacturingScrapCostManage,
             SettingsNotificationRetentionManage,
+            SettingsEmployeeAdvancePolicyManage,
             SettingsWorkApprovalDurationManage,
             SettingsAiGatewayManage,
             SettingsLegalDeadlineCalendarManage,
@@ -2566,10 +2899,18 @@ public static class ErpPermissions
             SettingsDocumentNumberSeriesManage,
             SettingsReferenceListsManage,
             SettingsProductionReferenceListsManage,
+            SettingsCostCentersManage,
+            SettingsFixedAssetClassesManage,
+            OrganizationFixedAssetsManage,
+            OrganizationEmployeesManage,
             SettingsExchangeRatesRead,
             SettingsExchangeRatesCorrect,
             SettingsExchangeRatesImport,
             SettingsExchangeRatesHalfDayMark,
+            SettingsExchangeRatesApprove,
+            SettingsExchangeRatesApprovalDutiesManage,
+            SettingsExchangeRatesApprovalDutiesSetupStart,
+            SettingsExchangeRatesApprovalDutiesSetupApprove,
             SettingsManufacturingParameterProfilesRead,
             SettingsPoliciesPrepare,
             SettingsPoliciesApprove,
@@ -2598,6 +2939,7 @@ public static class ErpPermissions
             WorkAssistantMemoryOversee,
             WorkApprovalsEscalate,
             WorkDelegationsManage,
+            WorkOutboxRequeue,
             ReportingExport,
             ReportingAuditorPackageExport,
             ReportingIntercompanyRead,

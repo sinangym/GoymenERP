@@ -51,7 +51,10 @@ import {
   instrumentOpeningIssueText,
   instrumentOpeningProblemText,
 } from './InstrumentOpeningBatchText'
+import { OpeningLateLedgerPanel } from './OpeningLateLedgerPanel'
+import { OpeningLateTransferNotice } from './OpeningLateTransferNotice'
 import styles from '../cari/CariOpeningBatch.module.css'
+import { openingLineExclusionText } from './openingLineExclusion'
 
 /** In-page anchor of the cheque / note opening file section. */
 export const INSTRUMENT_OPENING_PANEL_ID = 'instrument-opening-file'
@@ -72,8 +75,9 @@ export function InstrumentOpeningBatchPanel({ companyId, namespace, canPrepare, 
   return <section id={INSTRUMENT_OPENING_PANEL_ID} aria-label={T.title} className={styles.page} data-panel="instrument-opening">
     <h2>{T.title}</h2>
     <p>{T.intro}</p>
-    {canPrepare ? <OpeningUpload binding={binding} /> : null}
-    {canApprove ? <OpeningApprovals binding={binding} namespace={namespace} /> : null}
+    <OpeningLateTransferNotice companyId={companyId} namespace={namespace} forDecision={!canPrepare} />
+    {canPrepare ? <OpeningUpload binding={binding} namespace={namespace} /> : null}
+    {canApprove ? <OpeningApprovals binding={binding} namespace={namespace} canPrepare={canPrepare} /> : null}
   </section>
 }
 
@@ -136,7 +140,7 @@ type UploadPhase =
   | { readonly kind: 'unknown'; readonly file: InstrumentOpeningFile; readonly preview: InstrumentOpeningPreview; readonly key: string }
   | { readonly kind: 'submitted'; readonly batch: InstrumentOpeningBatchView; readonly replayed: boolean }
 
-function OpeningUpload({ binding }: { readonly binding: InstrumentOpeningKeyBinding }) {
+function OpeningUpload({ binding, namespace }: { readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string }) {
   const boundary = useAuthBoundary()
   const companyId = binding.companyId
   const storeKey = instrumentOpeningKeyStoreKey(binding, 'submit')
@@ -226,6 +230,8 @@ function OpeningUpload({ binding }: { readonly binding: InstrumentOpeningKeyBind
         <h4>{T.submittedTitle}</h4>
         {phase.replayed ? <p>{T.submittedReplay}</p> : null}
         <BatchFacts batch={phase.batch} />
+        <OpeningLateLedgerPanel binding={binding} namespace={namespace} batchKind="instruments" batchId={phase.batch.batchId}
+          canPropose canDecide={false} />
       </div>
       : null}
     {shown === null ? null : <div aria-label={T.previewTitle}>
@@ -251,7 +257,9 @@ function OpeningUpload({ binding }: { readonly binding: InstrumentOpeningKeyBind
   </div>
 }
 
-function OpeningApprovals({ binding, namespace }: { readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string }) {
+function OpeningApprovals({ binding, namespace, canPrepare }: {
+  readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string; readonly canPrepare: boolean
+}) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
   const [selected, setSelected] = useState<string | null>(null)
@@ -287,7 +295,7 @@ function OpeningApprovals({ binding, namespace }: { readonly binding: Instrument
           </tr>)}
         </tbody></table></div>}
     {selected === null ? null
-      : <OpeningReview key={selected} binding={binding} namespace={namespace} batchId={selected}
+      : <OpeningReview key={selected} binding={binding} namespace={namespace} batchId={selected} canPrepare={canPrepare}
         onDecided={() => void queue.refetch()} />}
   </div>
 }
@@ -304,8 +312,9 @@ type Attempt =
   | { readonly kind: 'refused'; readonly message: string; readonly issues: readonly InstrumentOpeningIssue[] }
   | { readonly kind: 'decided'; readonly command: Command; readonly result: InstrumentOpeningDecisionResult; readonly replayed: boolean }
 
-function OpeningReview({ binding, namespace, batchId, onDecided }: {
-  readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string; readonly batchId: string; readonly onDecided: () => void
+function OpeningReview({ binding, namespace, batchId, canPrepare, onDecided }: {
+  readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string; readonly batchId: string
+  readonly canPrepare: boolean; readonly onDecided: () => void
 }) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
@@ -366,12 +375,12 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
     if (!approve && trimmed === '') { setHint(T.rejectNeedsReason); return }
     setHint(null)
     start({ kind: 'decide', decision: { approve, expectedVersion: batch.version, contentSha256: batch.contentSha256,
-      reason: approve ? null : trimmed } })
+      reason: trimmed === '' ? null : trimmed } })
   }
 
   function exclude(lineNumbers: readonly number[], excludeReason: string, version: number) {
-    start({ kind: 'exclude', exclusion: { expectedVersion: version, contentSha256: batch.contentSha256, lineNumbers,
-      reason: excludeReason } })
+    start({ kind: 'exclude', exclusion: { expectedVersion: version, contentSha256: batch.contentSha256,
+      lineNumbers, reason: excludeReason } })
   }
 
   function reverse(lineNumbers: readonly number[], reverseReason: string, version: number) {
@@ -386,7 +395,8 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
       ? <p className={styles.successCard} role="status">
         {attempt.command.kind === 'reverse' ? T.reversedResult(attempt.result.batch.reversedLines)
           : attempt.result.batch.status === 'Approved'
-            ? T.approvedResult(attempt.result.appliedLines, attempt.result.totalLines) : T.rejectedResult}
+            ? T.approvedResult(attempt.result.appliedLines, attempt.result.totalLines)
+            : attempt.result.batch.status === 'AwaitingPeriodDecision' ? T.awaitingResult : T.rejectedResult}
         {attempt.replayed ? ` ${T.decisionReplay}` : ''}
       </p>
       : incomplete
@@ -399,9 +409,11 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
             </Button>
           </div>
           <PendingLines binding={binding} namespace={namespace} batch={batch} busy={busy} onExclude={exclude} />
+          <OpeningLateLedgerPanel binding={binding} namespace={namespace} batchKind="instruments" batchId={batchId}
+            canPropose={canPrepare} canDecide onDecided={() => void review.refetch()} />
         </div>
-        : batch.status === 'Submitted' ? <>
-          <label>{T.rejectReasonLabel}
+        : batch.status === 'Submitted' || batch.status === 'AwaitingPeriodDecision' ? <>
+          <label>{T.approveReasonLabel}
             <textarea value={reason} maxLength={1000} disabled={busy} onChange={(event) => setReason(event.target.value)} />
           </label>
           {hint === null ? null : <p className={styles.error} role="alert">{hint}</p>}
@@ -427,7 +439,8 @@ function OpeningReview({ binding, namespace, batchId, onDecided }: {
 /** YOL-D55: the pending lines of an incomplete approval; only blocked lines can be selected and excluded with a reason. */
 function PendingLines({ binding, namespace, batch, busy, onExclude }: {
   readonly binding: InstrumentOpeningKeyBinding; readonly namespace: string; readonly batch: InstrumentOpeningBatchView
-  readonly busy: boolean; readonly onExclude: (lineNumbers: readonly number[], reason: string, version: number) => void
+  readonly busy: boolean
+  readonly onExclude: (lineNumbers: readonly number[], reason: string, version: number) => void
 }) {
   const shell = useShellState()
   const boundary = useAuthBoundary()
@@ -488,7 +501,7 @@ function PendingLines({ binding, namespace, batch, busy, onExclude }: {
     </label>
     {hint ? <p className={styles.error} role="alert">{T.excludeNeedsSelection}</p> : null}
     <div className={styles.actions}>
-      <Button type="button" variant="danger" disabled={busy} onClick={submit}>{T.excludeAction}</Button>
+      <Button type="button" variant="danger" disabled={busy} onClick={() => submit()}>{T.excludeAction}</Button>
     </div>
   </div>
 }
@@ -571,7 +584,7 @@ function LinesPanel({ binding, namespace, batch, canReverse, busy, onReverse }: 
           <td>{line.bankAccountName ?? T.none}</td>
           <td>{line.endorseePartyCode === null ? T.none
             : line.endorseeLegalName === null ? line.endorseePartyCode : `${line.endorseePartyCode} ${line.endorseeLegalName}`}</td>
-          <td>{INSTRUMENT_OPENING_LINE_STATE_TEXT[line.state]}</td>
+          <td>{line.exclusion === null ? INSTRUMENT_OPENING_LINE_STATE_TEXT[line.state] : openingLineExclusionText(line.exclusion)}</td>
           <td>{line.warnings.length === 0 ? T.none : line.warnings.map(instrumentOpeningIssueText).join(' ')}</td>
         </tr>)}
       </tbody></table></div>}

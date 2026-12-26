@@ -27,6 +27,15 @@ public sealed record PurchaseIncomingInvoiceMatchSourceV1(IReadOnlyList<Purchase
 /// Actual Purchasing receipts and prices plus versioned Settings facts are read; no client-supplied expected amounts.</summary>
 public interface IPurchaseIncomingInvoiceMatchSourceV1
 {
+    /// <summary>ALS-D157: the selected returns as Purchasing recorded them. A return of another supplier, or one of already billed goods, is refused.</summary>
+    Task<IReadOnlyList<PurchaseInvoiceReturnedGoods>> ReadReturnedGoodsAsync(PurchaseIncomingInvoice invoice,
+        IReadOnlyList<PurchaseInvoiceReturnSelectionV1> selected, Guid? previousInvoiceId, CancellationToken cancellationToken = default) =>
+        throw new PurchasingServiceException(503, "service_unavailable");
+
+    /// <summary>ALS-D168: the receipts of a waiting invoice and the documents that can correct it.</summary>
+    Task<PurchaseInvoiceCorrectionSourceV1> ReadCorrectionAsync(PurchaseIncomingInvoice invoice, CancellationToken cancellationToken = default) =>
+        throw new PurchasingServiceException(503, "service_unavailable");
+
     /// <summary>Internal extension boundary; no existing command/wire/hash changes. Only wholly ordered,
     /// valid selections can reach the old PO price/receipt matcher. Unordered sources require a real
     /// persistent acceptance AND commercial bridge; even valid operational facts cannot be downgraded to a PO.</summary>

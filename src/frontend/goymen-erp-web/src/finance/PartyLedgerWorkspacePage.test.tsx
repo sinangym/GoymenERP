@@ -182,7 +182,7 @@ describe('party ledger workspace (B-05)', () => {
     const fetchMock = vi.fn(async (url: unknown) => {
       const path = String(url)
       if (path.endsWith(`/finance/party-accounts/${LEDGER_PARTY}/${LEDGER_ACCOUNT}`)) {
-        return json({ ...balance, openItemsDisclosure: 'Visible', openItems: [],
+        return json({ ...balance, openItemsDisclosure: 'Visible', openItems: [], pendingApprovalReceipts: [], pendingApprovalReceiptsTruncated: false,
           tryEquivalent: { state: 'Unavailable', rateDay: '2026-12-09', side: null, amount: null } })
       }
       if (path.endsWith('/finance/party-accounts')) {

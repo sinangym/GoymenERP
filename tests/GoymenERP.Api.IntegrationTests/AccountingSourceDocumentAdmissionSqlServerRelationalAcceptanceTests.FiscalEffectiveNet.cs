@@ -34,11 +34,11 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal(new[] { new AccountingFiscalClassificationWorkspaceShareV1("production-input", "7"), new("resale", "3") }, currentLine.Shares);
         var view = await ReadFiscalVoucher(run, id);
         Assert.Equal(2, view.Version);
-        Assert.Equal(new[] { "700", "300" }, view.Lines.Where(x => x.MappingKey == "inventory").Select(x => x.FunctionalAmount));
+        Assert.Equal(new[] { "700", "300", "200" }, view.Lines.Where(x => x.MappingKey == "inventory").Select(x => x.FunctionalAmount));
         Assert.Equal("240", Assert.Single(view.Lines, x => x.MappingKey == "vat-input").FunctionalAmount);
         Assert.Equal("1440", Assert.Single(view.Lines, x => x.MappingKey == "payable").FunctionalAmount);
         Assert.Equal(originalNet, await run.ScalarAsync<decimal>("SELECT SUM(Amount) FROM accounting.SourceDocumentVoucherDraftLines WHERE CompanyId=@c AND DraftId=@id AND MappingKey='inventory'", ("@c", CompanyA), ("@id", id)));
-        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDraftLines WHERE CompanyId=@c AND DraftId=@id AND MappingKey='inventory'", ("@c", CompanyA), ("@id", id)));
+        Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.SourceDocumentVoucherDraftLines WHERE CompanyId=@c AND DraftId=@id AND MappingKey='inventory'", ("@c", CompanyA), ("@id", id)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.Journals WHERE CompanyId=@c", ("@c", CompanyA)));
         await OpenVoucherPeriod(run);
         await using var owner = new VoucherApprovalScope(run);

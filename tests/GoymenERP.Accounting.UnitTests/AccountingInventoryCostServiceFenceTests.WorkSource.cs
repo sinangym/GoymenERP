@@ -19,7 +19,7 @@ public sealed partial class AccountingInventoryCostServiceFenceTests
         var company = new MutableCompany(); var user = new MutableUser(); var authority = new SafetyAuthority(); await using var db = SafetyDb(company);
         var reader = DecisionService(new(retained), company, user, authority); var fence = new AccountingWorkInboxFence(company, user, authority);
         IWorkApprovalDecisionSourceV1 source = kind == AccountingInventoryCostKindV1.SalesInvoicedShipment
-            ? new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, fence, reader) : new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db, fence, reader);
+            ? new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, fence, reader, voucherOwners: new SyntheticVoucherOwner()) : new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db, fence, reader, voucherOwners: new SyntheticVoucherOwner());
         var context = new WorkInboxSourceContextV1(Company, Actor.ToString("D"), "SENTETIK", null);
         var snapshot = Assert.IsType<WorkApprovalDecisionSnapshotV1>(await source.ReadDecisionAsync(context, SafetyId, default));
         var proof = Assert.IsType<WorkInventoryCostProofV1>(snapshot.InventoryCostProof);
@@ -48,7 +48,7 @@ public sealed partial class AccountingInventoryCostServiceFenceTests
         var retained = DecisionSource(AccountingInventoryCostKindV1.SalesInvoicedShipment, "Posted");
         retained = retained with { Proposal = retained.Prepared, SourceCancelled = true };
         var company = new MutableCompany(); var user = new MutableUser(); var authority = new SafetyAuthority(); await using var db = SafetyDb(company);
-        var source = new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, new(company, user, authority), DecisionService(new(retained), company, user, authority));
+        var source = new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, new(company, user, authority), DecisionService(new(retained), company, user, authority), voucherOwners: new SyntheticVoucherOwner());
         var snapshot = await source.ReadDecisionAsync(new(Company, Actor.ToString("D"), "SENTETIK", null), SafetyId, default);
         Assert.NotNull(snapshot); Assert.False(snapshot.Pending); Assert.Equal("Prepared", snapshot.InventoryCostProof?.Status); Assert.True(snapshot.InventoryCostProof?.SourceCancelled);
     }
@@ -60,7 +60,7 @@ public sealed partial class AccountingInventoryCostServiceFenceTests
         await using var db = SafetyDb(company); using var cancellation = new CancellationTokenSource();
         var retained = DecisionSource(kind, "Posted");
         if (fault == "foreign-kind") retained = retained with { Proposal = retained.Proposal with { Kind = AccountingInventoryCostKindV1.PurchaseInvoiceDifference } };
-        var source = new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, new(company, user, authority), fault == "missing-owner" ? null : DecisionService(new(retained), company, user, authority));
+        var source = new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, new(company, user, authority), fault == "missing-owner" ? null : DecisionService(new(retained), company, user, authority), voucherOwners: new SyntheticVoucherOwner());
         var context = new WorkInboxSourceContextV1(Company, Actor.ToString("D"), "SENTETIK", null);
         if (fault == "scope") { authority.CompanyWide = false; await Assert.ThrowsAsync<UnauthorizedAccessException>(() => source.ReadDecisionAsync(context, SafetyId, default)); }
         else if (fault == "cancel") { authority.AfterRead = cancellation.Cancel; await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.ReadDecisionAsync(context, SafetyId, cancellation.Token)); }

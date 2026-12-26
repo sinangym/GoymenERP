@@ -42,7 +42,35 @@ public interface ISettingsSalesPolicyProviderV1
     /// </summary>
     Task<SalesApprovalAmountThresholdPolicyV1> GetSalesApprovalAmountThresholdAsync(
         Guid currencyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Peşin müşteri kuralı (SENTETIK onay kaydı 22 Aralık 2026, proje;
+    /// <c>sales.cash-shipment-weighing-difference-cap</c>): the monetary upper bound of the weighbridge difference of a
+    /// cash (Peşin) customer's shipment, in TL, per company, applied to the shipment total including VAT. The latest
+    /// recorded version is in force. Without a recorded version the answer is <c>Version</c> 0 with amount "0" — NOT a
+    /// permissive value: the consumer treats it as "no cap recorded". The company is the server-resolved one (server
+    /// context, like every read of this port; never a parameter). A source that cannot answer fails with
+    /// <c>settings_provider_unavailable</c> (the default here, so a provider without a store never answers a value).
+    /// </summary>
+    Task<SettingsCashShipmentWeighingDifferenceCapV1> GetCashShipmentWeighingDifferenceCapAsync(
+        CancellationToken cancellationToken) =>
+        throw new SettingsPrerequisiteException("settings_provider_unavailable");
 }
+
+/// <summary>
+/// The cash shipment weighbridge difference cap of a company (Peşin müşteri kuralı, 22 Aralık 2026; the contract fixed with the
+/// proje and the Sales lane, A2): <c>CurrencyId</c> is the company's TRY currency identity (Settings' currency list, code
+/// "TRY"); <c>AmountText</c> the exact invariant decimal text as recorded ("0" and meaningless at version 0); <c>VatIncluded</c>
+/// always true (the cap applies to the shipment total including VAT); <c>Version</c> 0 = not defined; <c>VersionText</c>
+/// <c>"sales.cash-shipment-weighing-difference-cap:&lt;Version&gt;"</c>. A source that cannot be read throws.
+/// </summary>
+public sealed record SettingsCashShipmentWeighingDifferenceCapV1(
+    Guid CompanyId,
+    Guid CurrencyId,
+    string AmountText,
+    bool VatIncluded,
+    long Version,
+    string VersionText);
 
 /// <summary>
 /// Delivery tolerance percents relative to the ordered quantity, with 0 ≤ warn ≤ approval ≤ block ≤ 100.

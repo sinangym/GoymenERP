@@ -40,9 +40,10 @@ import {
 } from './referenceListText'
 import { Frame, stateOf, useBoundaryRead } from './SalesPolicyParts'
 import { useCommandAttempt, type AttemptStatus } from './useCommandAttempt'
+import { ReferenceListExport } from './ReferenceListExport'
 import styles from './settings.module.css'
 
-export type ReferenceListGroup = 'purchasing' | 'production'
+export type ReferenceListGroup = 'purchasing' | 'production' | 'fixedAssets'
 
 /** The lists of each screen and the one server name it stands on. */
 export const REFERENCE_LIST_GROUP: Record<
@@ -51,6 +52,7 @@ export const REFERENCE_LIST_GROUP: Record<
 > = {
   purchasing: { capability: SETTINGS_CAPABILITY.purchasingReferenceLists, lists: ['expenseType', 'serviceType'] },
   production: { capability: SETTINGS_CAPABILITY.productionReferenceLists, lists: ['paintColor', 'scrapKind'] },
+  fixedAssets: { capability: SETTINGS_CAPABILITY.fixedAssetClasses, lists: ['fixedAssetClass'] },
 }
 
 export function ReferenceListPage({ group }: { readonly group: ReferenceListGroup }) {
@@ -121,6 +123,7 @@ function ListSection({
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId}>{label}</h2>
+      {state.kind === 'ready' && state.data.entries.length > 0 ? <ReferenceListExport companyId={companyId} list={list} /> : null}
       {state.kind !== 'ready' ? (
         <StateBlock state={state} subject={label.toLocaleLowerCase('tr-TR')} onRetry={() => void read.refetch()} />
       ) : (

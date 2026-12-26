@@ -195,6 +195,34 @@ public sealed class AuditSaveChangesInterceptorRecoveryTests
         Assert.Single(await dbContext.Probes.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrencyConflict_CleansAuditStateAndAllowsSameScopeRetry(bool asynchronous)
+    {
+        var companyId = Guid.NewGuid();
+        var companyContext = new CompanyContext();
+        companyContext.Set(companyId);
+        var collector = new AuditEventCollector();
+        await using var dbContext = CreateProbeContext(companyContext, collector);
+        dbContext.Attach(new ProbeEntity(Guid.NewGuid(), "never-stored")).State = EntityState.Modified;
+        collector.Enqueue(CreateDraft(companyId, "conflicted"));
+
+        if (asynchronous) await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => dbContext.SaveChangesAsync());
+        else Assert.Throws<DbUpdateConcurrencyException>(() => dbContext.SaveChanges());
+
+        Assert.Empty(collector.Pending);
+        Assert.Empty(dbContext.ChangeTracker.Entries<AuditEvent>());
+
+        dbContext.ChangeTracker.Clear();
+        dbContext.Probes.Add(new ProbeEntity(Guid.NewGuid(), "retry"));
+        collector.Enqueue(CreateDraft(companyId, "retry"));
+        await dbContext.SaveChangesAsync();
+
+        // The in-memory provider has no transaction, so the losing save may leave its own row; the retry must add its one.
+        Assert.Single(await dbContext.AuditEvents.Where(row => row.CorrelationId == "retry").ToListAsync());
+    }
+
     private static AuditEventDraft CreateDraft(
         Guid companyId,
         string correlationId,

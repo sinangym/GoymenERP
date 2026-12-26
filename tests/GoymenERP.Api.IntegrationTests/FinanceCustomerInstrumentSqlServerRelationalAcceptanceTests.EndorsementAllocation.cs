@@ -251,7 +251,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             var instrument = await run.ReceiveAsync(owners, Receive(owners) with { SerialNumber = serial });
             await using var scope = run.Instruments(CompanyA, owners);
             var result = await scope.Service.EndorseAsync(scope.Context, Key($"endorse-{serial}"),
-                new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 26), null),
+                new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 26), null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment),
                 CancellationToken.None);
             endorsed.Add(result.Resource!);
         }
@@ -264,7 +264,8 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
             Assert.Equal(endorsed.Select(row => row.Id).Order(), overdue.Items.Select(row => row.Id).Order());
             var settled = await scope.Service.SettleEndorsementsAsync(scope.Context, Key("bulk"),
                 new CustomerInstrumentBulkSettleRequest(asOf, [.. overdue.Items.Select(row => new CustomerInstrumentSettlementItem(
-                    row.Id, row.Version))], null), CancellationToken.None);
+                    row.Id, row.Version, SettlementEvidence($"SENTETIK-BULK-{row.SerialNumber}", asOf)))], null),
+                CancellationToken.None);
             Assert.All(settled.Items, item => Assert.Equal(CommandOutcome.Succeeded, item.Outcome));
             Assert.Empty((await scope.Service.OverdueEndorsementsAuthorizedAsync(scope.Context,
                 new CustomerInstrumentOverdueEndorsementRequest(asOf, null, null), CancellationToken.None)).Resource!.Items);
@@ -320,7 +321,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var instrument = await run.ReceiveAsync(owners, serial is null ? Receive(owners) : Receive(owners) with { SerialNumber = serial });
         await using var scope = run.Instruments(CompanyA, owners);
         var endorsed = await scope.Service.EndorseAsync(scope.Context, Key($"endorse-{instrument.Id:N}"),
-            new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 26), null),
+            new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 26), null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment),
             CancellationToken.None);
         Assert.Equal(CommandOutcome.Succeeded, endorsed.Outcome);
         return (invoice, endorsed.Resource!);

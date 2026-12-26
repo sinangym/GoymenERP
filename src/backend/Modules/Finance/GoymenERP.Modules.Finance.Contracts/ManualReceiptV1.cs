@@ -34,7 +34,78 @@ public sealed record ReceiptPreparation(Guid PartyId, Guid CompanyAccountId, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosCollectionInput? Pos = null,
     // E-35 / FNS-D206: null or Bank is a bank receipt (the bank payload keeps null and its hash); Cash names a cash account
     // and carries no bank reference and no POS facts. A cash receipt is recorded first and approved afterwards (FNS-D207).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceTreasuryAccountKindV1? TreasuryKind = null,
+    // FNS-D263: what the money is for, omitted when nobody said (the older payload and its hash stay); RefundsAdvanceId names
+    // the advance payment and is present exactly when the purpose is SupplierAdvanceRefund.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualReceiptPurposeV1? Purpose = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RefundsAdvanceId = null,
+    // FNS-D263 (a): with CustomerReceipt on an account that has open supplier advances, their total as the person saw and
+    // confirmed it. Absent otherwise.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ConfirmedOpenAdvance = null,
+    // FNS-D312: the supplier return whose receivable this money pays, present exactly when the purpose is SupplierReturnRefund.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RefundsReturnId = null);
+
+/// <summary>
+/// FNS-D263: what a receipt is for, as the person who prepared it said. Absent: nobody said — it is never taken for a certain
+/// advance refund, and only the part that may overlap an open supplier advance waits for review. A chosen CustomerReceipt is a
+/// marked receipt: it never waits, and the open advances were shown and confirmed when it was chosen.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ManualReceiptPurposeV1>))]
+public enum ManualReceiptPurposeV1
+{
+    CustomerReceipt = 1,
+    SupplierAdvanceRefund = 2,
+
+    /// <summary>FNS-D312 "mal iadesi karşılığı": a supplier pays for returned goods its invoice no longer held; no advance moves.</summary>
+    SupplierReturnRefund = 3,
+}
+
+/// <summary>FNS-D263 refusal codes (422).</summary>
+public static class ManualReceiptPurposeCodesV1
+{
+    public const string AdvanceRequired = "receipt_refund_advance_required";
+    public const string AdvanceNotAllowed = "receipt_refund_advance_not_allowed";
+    public const string PosNotAllowed = "receipt_refund_pos_not_allowed";
+
+    /// <summary>Not a recorded, unreversed advance of this supplier account and currency.</summary>
+    public const string AdvanceNotFound = "receipt_refund_advance_not_found";
+
+    /// <summary>Nothing of the advance is left to pay back.</summary>
+    public const string AdvanceUsedUp = "receipt_refund_advance_used_up";
+
+    /// <summary>The amount asked for is the marked refund of a supplier advance; it closes no customer invoice.</summary>
+    public const string IsAdvanceRefund = "receipt_amount_is_advance_refund";
+
+    /// <summary>The amount asked for may be a refund of an open supplier advance and waits for review.</summary>
+    public const string UnderReview = "receipt_amount_under_advance_review";
+    public const string AmountUnreadable = "receipt_advance_amount_unreadable";
+
+    // FNS-D312: money marked as paying a supplier return's receivable.
+    public const string ReturnRequired = "receipt_refund_return_required";
+    public const string ReturnNotAllowed = "receipt_refund_return_not_allowed";
+
+    /// <summary>Not an accepted return of this supplier account and currency that left anything to be paid back.</summary>
+    public const string ReturnNotFound = "receipt_refund_return_not_found";
+
+    /// <summary>The return's receivable is already paid in full.</summary>
+    public const string ReturnSettled = "receipt_refund_return_settled";
+
+    /// <summary>The amount asked for is the marked payment of a supplier return; it closes no customer invoice.</summary>
+    public const string IsReturnRefund = "receipt_amount_is_return_refund";
+
+    /// <summary>A return's amounts cannot be read: nothing is bound to it.</summary>
+    public const string ReturnUnreadable = "receipt_refund_return_unreadable";
+
+    /// <summary>The account has open supplier advances: their total is shown and confirmed before "müşteri tahsilatı" stands.</summary>
+    public const string ConfirmationRequired = "receipt_open_advance_confirmation_required";
+
+    /// <summary>The open advances are not the total that was confirmed; the person looks again.</summary>
+    public const string ConfirmationChanged = "receipt_open_advance_changed";
+    public const string ConfirmationNotAllowed = "receipt_open_advance_confirmation_not_allowed";
+
+    /// <summary>An advance payment with a refund in force is not reversed before that refund is.</summary>
+    public const string PaymentHasRefund = "finance_reversal_has_advance_refund";
+}
 
 /// <summary>E-35 / FNS-D207: where a recorded cash receipt stands in its post-record approval.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CashReceiptApprovalStatusV1>))]
@@ -76,6 +147,30 @@ public interface ICashReceiptApprovalService
     /// <summary>FNS-D214: the rejection dated on the decision's business day (Onaylarım has no date field).</summary>
     Task<CommandResult> RejectOnDecisionDayAsync(FinanceContext context, CommandMetadata metadata,
         RejectCashReceiptOnDecisionDayRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>FNS-D263: one open advance of a supplier account, as the receipt form offers it. Left is what can still be paid back.</summary>
+public sealed record ReceiptOpenAdvanceV1(Guid PaymentId, DateOnly OccurredOn, string? BankReference, string? Description,
+    bool OrderLinked, AmountView Amount, AmountView Left);
+
+/// <summary>The account's open advances in one currency and their total; amounts only with a fresh amount permission.</summary>
+public sealed record ReceiptOpenAdvancesV1(Guid CompanyAccountId, Guid CurrencyId, AmountView Total,
+    IReadOnlyList<ReceiptOpenAdvanceV1> Items,
+    // FNS-D312: the account's supplier returns still to be paid back; omitted when there is none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReceiptOpenReturnV1>? Returns = null);
+
+/// <summary>FNS-D312: one supplier return whose receivable is still open. Amount is what the supplier owed, Left what is unpaid.</summary>
+public sealed record ReceiptOpenReturnV1(Guid ReturnId, Guid DocumentId, DateOnly BusinessDate, AmountView Amount, AmountView Left);
+
+/// <summary>
+/// FNS-D263: read by the person who prepares a receipt (the draft-save permission), to choose or confirm. The party master is
+/// asked first, whether or not anything is open: a party the reader may not see, or an account that is not the party's, is
+/// NotFound, so the answer never tells that a hidden party has an open advance.
+/// </summary>
+public interface IReceiptOpenAdvanceReader
+{
+    Task<ReadResult<ReceiptOpenAdvancesV1>> OpenAdvancesAsync(FinanceContext context, Guid partyId, Guid companyAccountId,
+        Guid currencyId, CancellationToken cancellationToken);
 }
 
 // Save replaces the complete draft; optional nulls clear fields. No patch semantics.
@@ -185,11 +280,23 @@ public enum FinanceAction
     EndorseCustomerInstrument,
     // FX-F (FNS-D157/D144): the approved party offset (cari mahsup); proposal and decision are separate names.
     ProposePartyOffset, ApprovePartyOffset,
+    // AG-043 (FNS-D144): linking a supplier advance to its purchase order, and deciding its offset proposal.
+    LinkSupplierAdvance, ApproveSupplierAdvanceOffset,
     // YOL-D118 (SINAN-CEVAP #1189 7660186861 item 3): giving or changing a bank account's short code in one step.
     // It maps onto the EXISTING finance.bank-account.propose name: "banka hesabı önerme yetkisi olan kişi" decides it.
     SetBankAccountCode,
     // E-35 / FNS-D210: approving or rejecting a RECORDED receipt (FNS-D207/D211); finance.manual-receipt.approve.
     ApproveRecordedReceipt,
+    // FNS-D208/D210: approving or rejecting a RECORDED virman (record first, then another person); its own name,
+    // finance.cash-transfers.approve. Appended so no earlier member's value moves.
+    ApproveRecordedCashTransfer,
+    // İP-15 / FNS-D142: the expense claim. An employee's own claims and finance on behalf of any
+    // employee are separate names (ASSUMPTION-IP15-EC-1); registration grants nothing.
+    SubmitOwnExpenseClaim, ManageExpenseClaims, ApproveExpenseClaim,
+    // FNS-D201 (E-41): DBS lines and assignments; reading, proposing and approving are separate names.
+    ReadDbs, ProposeDbs, ApproveDbs,
+    // FNS-D201 (E-42): company credit cards; reading, proposing, approving and recording (spends, statements, payments).
+    ReadCompanyCards, ProposeCompanyCard, ApproveCompanyCard, RecordCompanyCard,
 }
 public enum PermissionDecision { Unavailable, Denied, Allowed }
 
@@ -223,7 +330,32 @@ public sealed record SourceDetail(SourceSummary Source, ProfileReference Profile
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PosCollectionView? Pos = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FinanceAllocationPositionV1>? AllocationPositions = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashReceiptApprovalView? CashApproval = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] CashReceiptApprovalView? CashApproval = null,
+    // AG-078 (b): present only on the receipt source a cheque / note collection created; absent on every other receipt.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceReceiptCollectedInstrumentV1? CollectedInstrument = null,
+    // FNS-D263: the chosen purpose with the advance it pays back; the part of the money that is that refund (frozen when
+    // recorded); and, on a detail read, the part that waits for review now. Each is omitted when there is none.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualReceiptPurposeV1? Purpose = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RefundsAdvanceId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountView? AdvanceRefund = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountView? UnderAdvanceReview = null,
+    // Who chose the purpose, the open advances they confirmed then and, on a detail read, the account's open advances now:
+    // the second person decides with the same facts.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PurposeChosenBy = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountView? ConfirmedOpenAdvance = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountView? OpenAdvance = null,
+    // FNS-D312: the supplier return this money pays and, once recorded, the part of it that does.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? RefundsReturnId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AmountView? ReturnRefund = null);
+
+/// <summary>
+/// AG-078 (b): the receipt source a cheque / note collection created. Its one economic event is the instrument's own step
+/// (<c>finance.customer-instrument.moved.v1</c>), so a reader that turns receipts into journals must skip a source that
+/// carries this member. <see cref="InstrumentId"/> is the collected instrument, derived from the instrument's own link
+/// (<c>CollectionSourceId</c>); it is null only when the source is known to be a collection but that link cannot be found —
+/// "unknown", which is still a collection and never an ordinary receipt.
+/// </summary>
+public sealed record FinanceReceiptCollectedInstrumentV1(Guid? InstrumentId);
 /// <summary>Exact available amount held by the original account or by an explicit, bounded balance transfer.</summary>
 public sealed record FinanceAllocationPositionV1(Guid PartyId, Guid CompanyAccountId, string AvailableAmount,
     string AssignmentVersion, Guid? TransferId);
@@ -282,7 +414,7 @@ public static partial class PreparationValidator
             Reject("treasuryAccountId", "bank_account_ineligible");
         if (party is null) Reject("companyAccountId", "party_account_unavailable");
         else if (party.CompanyId != companyId || party.PartyId != request.PartyId ||
-            party.CompanyAccountId != request.CompanyAccountId || !party.IsActive)
+            party.CompanyAccountId != request.CompanyAccountId || !party.IsActive || !party.IsPartyActive)
             Reject("companyAccountId", "party_account_ineligible");
         if (profile is null) Reject("profile", "settings_provider_unavailable");
         else

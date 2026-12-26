@@ -79,11 +79,10 @@ public static class ManufacturingEndpoints
         ManufacturingStoreCodes.OutputLabelCodeRequired,
         ManufacturingStoreCodes.OutputLabelCodeFormatInvalid,
         ManufacturingStoreCodes.OutputLabelCodeEntryNotAllowed,
-        // AK-7 (URT-D112): a counted product's output without pieces, pieces on an uncounted output, and a counted
-        // product whose card gives no theoretical kg per piece.
+        // AK-7 (URT-D112): a counted product's output without pieces, and pieces on an uncounted output.
         ManufacturingRuleCodes.OutputPiecesRequired,
         ManufacturingRuleCodes.OutputPiecesNotApplicable,
-        ManufacturingOutputPieceCodesV1.KilogramsPerPieceSourceMissing,
+        ManufacturingRuleCodes.OutputWidthNotApplicable,
     ];
 
     // F-009 D3 (API-25, URT-S2): the output correction meets Inventory's refusal to take the mass back from the output
@@ -142,10 +141,12 @@ public static class ManufacturingEndpoints
         ManufacturingPlanAllocationCodesV1.LabelIdentityChanged,
     ];
 
-    // Üretim U3-a (API-21): an input issue from its plan allocation may meet the allocation's own refusals.
+    // Üretim U3-a (API-21): an input issue from its plan allocation may meet the allocation's own refusals. URT-D122: and a roll
+    // of another owner than the order's other rolls.
     private static readonly string[] IssueInputConflictCodes =
     [
         .. ConflictCodes,
+        InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch,
         InventoryManufacturingRealizationCodesV1.AllocationNotUsable,
         InventoryManufacturingRealizationCodesV1.AllocationExceeded,
     ];
@@ -171,6 +172,7 @@ public static class ManufacturingEndpoints
         ManufacturingRuleCodes.PlanSelfApproval,
         ManufacturingRuleCodes.PlanDueDateRequired,
         ManufacturingRuleCodes.DueDateInPast,
+        ManufacturingRuleCodes.PlanSalesCancellationUndecided,
     ];
 
     private static readonly string[] RejectPlanUnprocessableCodes =
@@ -271,6 +273,14 @@ public static class ManufacturingEndpoints
         ManufacturingRuleCodes.PlanOrderExists,
         ManufacturingRuleCodes.DueDateInPast,
         ManufacturingRuleCodes.PlanReapprovalRequired,
+        ManufacturingRuleCodes.PlanSalesCancellationUndecided,
+    ];
+
+    // URT-D113: an order's first fact is its start; it waits while the plan's cancelled sales order has no decision.
+    private static readonly string[] StartProductionUnprocessableCodes =
+    [
+        .. ManufacturingProblemCodes.Unprocessable,
+        ManufacturingRuleCodes.PlanSalesCancellationUndecided,
     ];
 
     // F-009 D5 (URT-D33/D34): the order cancel's 422 set — the write set plus "the order still has a net effect".
@@ -294,6 +304,7 @@ public static class ManufacturingEndpoints
         ManufacturingRuleCodes.PlanReapprovalNotRequired,
         ManufacturingRuleCodes.PlanReapprovalSettingsChanged,
         ManufacturingRuleCodes.PlanReapprovalLabelMismatch,
+        ManufacturingRuleCodes.PlanSalesCancellationUndecided,
     ];
 
     // MFG-PLAN-EDIT: the revision's own 422 set — the plan save's, plus the three revision rules. Declared on the
@@ -315,6 +326,7 @@ public static class ManufacturingEndpoints
         var group = endpoints.MapGroup("/api/v1/manufacturing")
             .RequireAuthorization()
             .WithTags("Manufacturing");
+        group.MapManufacturingListExports();
 
         group.MapGet("/references/paint-selections", async (HttpContext context,
                 ICompanyContext company, CancellationToken cancellationToken, [FromServices] IManufacturingPaintSelectionSourceV1? source = null) =>
@@ -665,7 +677,8 @@ public static class ManufacturingEndpoints
             .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
             .WithName("ReopenManufacturingOrderV1").Accepts<ReopenManufacturingOrderRequestV1>("application/json")
             .Produces<OrderViewV1>().ProducesErpBadRequest(BadRequestCodes).AllowsCodeLessErpBadRequestBody()
-            .ProducesErpUnsupportedMediaType().ProducesErpConflict([.. ConflictCodes, ManufacturingStoreCodes.CostTransferReversalRequired])
+            .ProducesErpUnsupportedMediaType().ProducesErpConflict([.. ConflictCodes, ManufacturingStoreCodes.CostTransferReversalRequired,
+                ManufacturingStoreCodes.CostConsumptionReversalRequired])
             .ProducesErpUnprocessableEntity([.. ManufacturingProblemCodes.Unprocessable, "manufacturing_order_not_closed", "manufacturing_order_reopen_period_not_open"])
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems().ProducesErpCodeLessNotFound();
 
@@ -749,6 +762,44 @@ public static class ManufacturingEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        // URT-D125: what one work center consumed and produced on a business day, by shift, over all its orders.
+        group.MapGet("/shift-records", async (
+                Guid workCenterId,
+                string? day,
+                ManufacturingCommandService service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response.Headers);
+                return ToHttpResult(httpContext, await service.ReadShiftRecordsAsync(workCenterId, day, cancellationToken), location: null);
+            })
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.ManufacturingOrdersRead)
+            .WithName("ReadManufacturingShiftRecordsV1")
+            .Produces<ManufacturingShiftRecordsViewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(BadRequestCodes)
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // URT-D113: the plans whose sales order was cancelled and whose planner has not decided, oldest first.
+        group.MapGet("/sales-cancellations/undecided", async (
+                Guid? planId,
+                ManufacturingCommandService service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response.Headers);
+                return ToHttpResult(httpContext, await service.ReadUndecidedSalesCancellationsAsync(planId, cancellationToken), location: null);
+            })
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.ManufacturingPlansRead)
+            .WithName("ListUndecidedManufacturingSalesCancellationsV1")
+            .Produces<ManufacturingUndecidedSalesCancellationsV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(BadRequestCodes)
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
         group.MapPost("/orders", async (
                 CreateOrderRequestV1 request,
                 ManufacturingCommandService service,
@@ -818,6 +869,23 @@ public static class ManufacturingEndpoints
             .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
             .WithName("DeclareManufacturingOutputV1")
             .Accepts<DeclareInventoryOutputRequestV1>("application/json")
+            .Produces<OrderViewV1>(StatusCodes.Status200OK)
+            .WithDeclareOutputProblems();
+
+        // The outputs of one order entered together: all of them or none, one attempt per Idempotency-Key.
+        group.MapPost("/orders/{orderId:guid}/outputs/batch", async (
+                Guid orderId,
+                DeclareInventoryOutputsRequestV1 request,
+                ManufacturingCommandService service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            await WriteAsync(httpContext, key => service.DeclareInventoryOutputsAsync(orderId, request, key,
+                ErpPermissions.ManufacturingFactsRecord, cancellationToken)))
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.ManufacturingFactsRecord)
+            .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
+            .WithName("DeclareManufacturingOutputsV1")
+            .Accepts<DeclareInventoryOutputsRequestV1>("application/json")
             .Produces<OrderViewV1>(StatusCodes.Status200OK)
             .WithDeclareOutputProblems();
 
@@ -1053,7 +1121,7 @@ public static class ManufacturingEndpoints
             .WithIdempotencyContract(StatusCodes.Status200OK, StatusCodes.Status404NotFound, StatusCodes.Status409Conflict)
             .WithName("RecordManufacturingOrderNonKgInputV1").Accepts<RecordManufacturingNonKgInputRequestV1>("application/json")
             .Produces<ManufacturingNonKgInputHistoryV1>().ProducesErpBadRequest(BadRequestCodes).AllowsCodeLessErpBadRequestBody()
-            .ProducesErpUnsupportedMediaType().ProducesErpConflict(ConflictCodes).ProducesErpUnprocessableEntity(ManufacturingProblemCodes.Unprocessable)
+            .ProducesErpUnsupportedMediaType().ProducesErpConflict(ConflictCodes).ProducesErpUnprocessableEntity(StartProductionUnprocessableCodes)
             .ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 
         group.MapGet("/orders/{orderId:guid}/production-cost-usd", async (Guid orderId, ManufacturingCommandService service, HttpContext http, CancellationToken token) =>
@@ -1295,7 +1363,7 @@ public static class ManufacturingEndpoints
             .AllowsCodeLessErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesManufacturingInputIssueConflict(IssueInputConflictCodes)
-            .ProducesErpUnprocessableEntity(ManufacturingProblemCodes.Unprocessable)
+            .ProducesErpUnprocessableEntity(StartProductionUnprocessableCodes)
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems()
             .ProducesErpCodeLessNotFound();

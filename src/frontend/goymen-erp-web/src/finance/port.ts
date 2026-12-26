@@ -58,6 +58,8 @@ import type {
   ApproveManualBankPaymentRequest,
   ManualBankPaymentDraftSaveRequest,
   RecordManualBankPaymentRequest,
+  CancelManualBankPaymentRequest,
+  RejectManualBankPaymentRequest,
 } from './manualBankPaymentContract'
 
 export type PortReply = { readonly kind: 'body'; readonly body: unknown } | { readonly kind: 'no-reply' }
@@ -87,6 +89,18 @@ export interface FinanceReceiptPort {
     scope: FinanceScope,
     idempotencyKey: string,
     request: RecordManualBankPaymentRequest,
+  ): Promise<PortReply>
+  /** Refund cancel/reject slice: `POST /finance/manual-bank-payments/{paymentId}/cancellation` (preparer). */
+  cancelManualBankPayment?(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: CancelManualBankPaymentRequest,
+  ): Promise<PortReply>
+  /** Refund cancel/reject slice: `POST /finance/manual-bank-payments/{paymentId}/rejection` (another person, reason required). */
+  rejectManualBankPayment?(
+    scope: FinanceScope,
+    idempotencyKey: string,
+    request: RejectManualBankPaymentRequest,
   ): Promise<PortReply>
   /** API-23: `POST /finance/manual-bank-payments/{paymentId}/reversal-proposals` → `PaymentReversalProposalCommandResult`. */
   proposePaymentReversal(scope: FinanceScope, idempotencyKey: string, request: ProposePaymentReversalRequest): Promise<PortReply>
@@ -149,6 +163,11 @@ export interface FinanceReceiptPort {
     idempotencyKey: string,
     request: CustomerInstrumentBulkSettleRequest,
   ): Promise<PortReply>
+  /**
+   * FNS-D276: `GET /finance/customer-instruments/settlement-reviews` → `ReadResult<CustomerInstrumentSettlementReviewPage>`
+   * (the open reviews of revoked endorsement settlements, read-only).
+   */
+  customerInstrumentSettlementReviews(scope: FinanceScope, signal: AbortSignal): Promise<PortReply>
   /** P2-f1c: `GET …/{id}/allocations` → `ReadResult<CustomerInstrumentAllocationPage>`. */
   customerInstrumentAllocations(scope: FinanceScope, instrumentId: string, signal: AbortSignal): Promise<PortReply>
   /** P2-f1c: `POST …/{id}/allocations` → `CustomerInstrumentAllocationCommandResult` (F-03, no money event). */
@@ -194,6 +213,8 @@ export interface FinanceReceiptPort {
 
   /** FS0 — `IFinanceBankAccountReader.ListAuthorizedAsync` → `ReadResult<BankAccountPage>`. */
   listBankAccounts(scope: FinanceScope, signal: AbortSignal): Promise<PortReply>
+  /** FNS-D263: `GET /finance/manual-receipts/open-advances?partyId&companyAccountId&currencyId` → `ReadResult<ReceiptOpenAdvances>`. */
+  receiptOpenAdvances(scope: FinanceScope, request: { readonly partyId: string; readonly companyAccountId: string; readonly currencyId: string }, signal: AbortSignal): Promise<PortReply>
   /** `ListAuthorizedAsync(SourceListRequest)` → `ReadResult<SourcePage>`. */
   listSources(scope: FinanceScope, request: { readonly cursor: string | null }, signal: AbortSignal): Promise<PortReply>
   /**

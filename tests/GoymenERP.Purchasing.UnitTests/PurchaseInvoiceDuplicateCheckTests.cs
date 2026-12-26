@@ -149,6 +149,17 @@ public sealed class PurchaseInvoiceDuplicateCheckTests
     }
 
     [Fact]
+    public async Task A_look_alike_the_reader_does_not_see_warns_by_its_rule_only()
+    {
+        var world = new World();
+        var (hidden, seen) = (Candidate(7, number: "gib2026000000123"), Candidate(8, number: "OTHER", date: Date, payable: 1180.50m));
+        world.Candidates.AddRange([hidden, seen]);
+        var answer = await world.Service(new Gate(seen.InvoiceId)).CheckAsync(Request());
+        Assert.Equal([new(null, "purchasing.invoice-duplicate.same-supplier-number", null, null, null),
+            new(seen.InvoiceId, "purchasing.invoice-duplicate.same-supplier-date-amount", "OTHER", Date, "/satinalma/faturalar/" + seen.InvoiceId.ToString("D"))], answer.Warnings);
+    }
+
+    [Fact]
     public async Task More_matches_than_the_page_bound_are_reported_as_truncated()
     {
         var world = new World();
@@ -273,6 +284,16 @@ public sealed class PurchaseInvoiceDuplicateCheckTests
     private static PurchaseInvoiceDuplicateCheckRequestV1 Request() =>
         new(Supplier, "GIB2026000000123", Ettn, Date, Try, "1180.50");
 
+    private sealed class Gate(params Guid[] visible) : IPurchasingRecordGateV1
+    {
+        public Task<RecordVisibilityV1> MeasureAsync(Guid companyId, string actorId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(RecordVisibilityV1.Own(actorId));
+
+        public Task<IReadOnlySet<Guid>> VisibleAsync(RecordVisibilityV1 visibility, PurchasingRecordKindV1 kind, Guid companyId, IReadOnlyCollection<Guid> recordIds,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlySet<Guid>>(kind == PurchasingRecordKindV1.IncomingInvoice ? recordIds.Intersect(visible).ToHashSet() : []);
+    }
+
     private sealed class World(Guid? companyId = null) : ICurrentUser, IErpAuthorityRevalidationService, IPurchasingInvoiceDuplicateCandidateSourceV1,
         IPurchasingIncomingInvoiceStoreV1
     {
@@ -285,7 +306,7 @@ public sealed class PurchaseInvoiceDuplicateCheckTests
         public int Probes { get; private set; }
         public List<PurchaseInvoiceDuplicateCandidate> Candidates { get; } = [];
 
-        public PurchaseInvoiceDuplicateCheck Service() => new(Company, this, this, this, this);
+        public PurchaseInvoiceDuplicateCheck Service(IPurchasingRecordGateV1? records = null) => new(Company, this, this, this, this, records: records);
 
         public bool IsAuthenticated => Authenticated;
         public string? UserId => Authenticated ? "SENTETIK-actor" : null;

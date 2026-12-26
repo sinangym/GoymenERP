@@ -11,6 +11,7 @@
 import { isBoundUuid, isInstant, isOpaqueVersion, type AmountView, type Decoded, type MoneyText, type ValidationIssue } from './contract'
 import { isDateOnly } from './dateOnly'
 import { isNonNegativeDecimalText, isPositiveDecimalText } from './decimalText'
+import type { OutgoingPaymentPurpose } from './outgoingPaymentPurpose'
 
 export type CustomerInstrumentKind = 'Cheque' | 'PromissoryNote'
 export type CustomerInstrumentStatus =
@@ -32,7 +33,26 @@ export type CustomerInstrumentTransition =
   | 'Dishonour'
   | 'ReturnToCustomer'
   | 'SettleEndorsement'
+  // FNS-D276: EndorsementSettled → Bounced / Protested (the verified collection withdrawn; reason required).
+  | 'RevokeEndorsementSettlement'
 export type CustomerInstrumentAction = CustomerInstrumentTransition | 'Collect' | 'Endorse'
+
+/** FNS-D276: the closed list of documents that verify an endorsee's collection. */
+export type CustomerInstrumentSettlementEvidenceKind = 'EndorseeWrittenConfirmation' | 'BankStatementLine' | 'Other'
+export const SETTLEMENT_EVIDENCE_KINDS: readonly CustomerInstrumentSettlementEvidenceKind[] = [
+  'EndorseeWrittenConfirmation', 'BankStatementLine', 'Other',
+]
+/** The server's limits (`CustomerInstrumentSettlementEvidenceRules`). */
+export const EVIDENCE_REFERENCE_MAX = 128
+export const EVIDENCE_DESCRIPTION_MAX = 500
+
+/** FNS-D276: the document of one settlement; `description` is required for `Other` and left out when empty. */
+export interface CustomerInstrumentSettlementEvidence {
+  readonly kind: CustomerInstrumentSettlementEvidenceKind
+  readonly reference: string
+  readonly documentOn: string
+  readonly description?: string
+}
 
 const KINDS: readonly string[] = ['Cheque', 'PromissoryNote']
 const STATUSES: readonly string[] = [
@@ -40,7 +60,8 @@ const STATUSES: readonly string[] = [
   'EndorsementSettled', 'OpeningReversed', 'DishonouredSettled',
 ]
 const ACTIONS: readonly string[] = [
-  'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement', 'Collect', 'Endorse',
+  'DepositForCollection', 'WithdrawFromBank', 'Dishonour', 'ReturnToCustomer', 'SettleEndorsement',
+  'RevokeEndorsementSettlement', 'Collect', 'Endorse',
 ]
 
 export interface CustomerInstrumentView {
@@ -80,6 +101,8 @@ export interface CustomerInstrumentMovementView {
   readonly note: string | null
   readonly recordedBy: string
   readonly recordedAtUtc: string
+  /** FNS-D276: only on a verified settlement step (Endorsed → EndorsementSettled); null otherwise. */
+  readonly evidence: CustomerInstrumentSettlementEvidence | null
 }
 
 export interface CustomerInstrumentDetail {
@@ -131,6 +154,8 @@ export interface CustomerInstrumentStatusChangeRequest {
   readonly occurredOn: string
   readonly treasuryAccountId: string | null
   readonly note: string | null
+  /** FNS-D276: required for `SettleEndorsement`, never sent on another step. */
+  readonly evidence?: CustomerInstrumentSettlementEvidence
 }
 
 /** P2-f1a: endorse to a supplier's company account, at face value in the instrument's own currency. */
@@ -141,6 +166,8 @@ export interface CustomerInstrumentEndorseRequest {
   readonly endorseeCompanyAccountId: string
   readonly endorsedOn: string
   readonly note: string | null
+  /** FNS-D166: why the supplier is paid with the endorsement; required, chosen by the user (no default). */
+  readonly purpose: OutgoingPaymentPurpose
 }
 
 export interface CustomerInstrumentCollectRequest {
@@ -267,18 +294,49 @@ export function decodeCustomerInstrument(value: unknown, companyId: string): Dec
   })
 }
 
+const EVIDENCE_KINDS: readonly string[] = SETTLEMENT_EVIDENCE_KINDS
+
+/** FNS-D276: the database's CK_CustomerInstrumentMovements_Evidence, read back (complete or absent). */
+export function decodeSettlementEvidence(value: unknown, occurredOn: string): CustomerInstrumentSettlementEvidence | null {
+  if (!isRecord(value)) return null
+  const keys = Object.hasOwn(value, 'description')
+    ? ['kind', 'reference', 'documentOn', 'description']
+    : ['kind', 'reference', 'documentOn']
+  if (!hasExactKeys(value, keys) || typeof value.kind !== 'string' || !EVIDENCE_KINDS.includes(value.kind)) return null
+  if (!isText(value.reference) || value.reference !== value.reference.trim() || value.reference.length > EVIDENCE_REFERENCE_MAX) {
+    return null
+  }
+  if (!isDate(value.documentOn) || value.documentOn > occurredOn) return null
+  const description = value.description
+  if (description !== undefined && (!isText(description) || description.length > EVIDENCE_DESCRIPTION_MAX)) return null
+  if (value.kind === 'Other' && description === undefined) return null
+  return {
+    kind: value.kind as CustomerInstrumentSettlementEvidenceKind,
+    reference: value.reference,
+    documentOn: value.documentOn,
+    ...(description === undefined ? {} : { description }),
+  }
+}
+
 function decodeMovement(value: unknown): CustomerInstrumentMovementView | null {
   const keys = [
     'version', 'fromStatus', 'toStatus', 'occurredOn', 'treasuryAccountId', 'collectionSourceId', 'note', 'recordedBy',
     'recordedAtUtc',
   ]
-  if (!isRecord(value) || !hasExactKeys(value, keys)) return null
+  // FNS-D276: a verified settlement step adds its evidence (left out on every other step).
+  if (!isRecord(value) || !hasExactKeys(value, Object.hasOwn(value, 'evidence') ? [...keys, 'evidence'] : keys)) return null
   if (!isOpaqueVersion(value.version) || typeof value.toStatus !== 'string' || !STATUSES.includes(value.toStatus)) return null
   if (value.fromStatus !== null && (typeof value.fromStatus !== 'string' || !STATUSES.includes(value.fromStatus))) return null
   if (!isDate(value.occurredOn) || !isNullableUuid(value.treasuryAccountId) || !isNullableUuid(value.collectionSourceId)) {
     return null
   }
   if (!isNullableText(value.note) || !isText(value.recordedBy) || !isInstant(value.recordedAtUtc)) return null
+  let evidence: CustomerInstrumentSettlementEvidence | null = null
+  if (Object.hasOwn(value, 'evidence')) {
+    if (value.fromStatus !== 'Endorsed' || value.toStatus !== 'EndorsementSettled') return null
+    evidence = decodeSettlementEvidence(value.evidence, value.occurredOn)
+    if (evidence === null) return null
+  }
   return {
     version: value.version,
     fromStatus: value.fromStatus as CustomerInstrumentStatus | null,
@@ -289,6 +347,7 @@ function decodeMovement(value: unknown): CustomerInstrumentMovementView | null {
     note: value.note,
     recordedBy: value.recordedBy,
     recordedAtUtc: value.recordedAtUtc,
+    evidence,
   }
 }
 
@@ -497,6 +556,8 @@ export interface CustomerInstrumentOverdueEndorsementRequest {
 export interface CustomerInstrumentSettlementItem {
   readonly instrumentId: string
   readonly expectedVersion: string
+  /** FNS-D276: the document that verifies the endorsee's collection of THIS instrument (required). */
+  readonly evidence: CustomerInstrumentSettlementEvidence
 }
 
 export interface CustomerInstrumentBulkSettleRequest {
@@ -836,4 +897,92 @@ export function decodeCustomerInstrumentAllocationCommandResult(
     resource: null,
     ...common,
   })
+}
+
+// ---------------------------------------------------------------------------------
+// FNS-D276: the Finance review list of revoked endorsement settlements (`CustomerInstrumentSettlementEvidenceV1.cs`).
+// ---------------------------------------------------------------------------------
+
+export interface CustomerInstrumentSettlementReviewView {
+  readonly id: string
+  readonly companyId: string
+  readonly instrumentId: string
+  readonly kind: CustomerInstrumentKind
+  readonly serialNumber: string
+  readonly partyId: string
+  readonly companyAccountId: string
+  readonly currencyId: string
+  readonly faceAmount: AmountView
+  /** Already used (allocated to invoices); not reversed, not deleted. Zero is a real figure. */
+  readonly usedAmount: AmountView
+  /** The right that disappeared with the revocation. Zero is a real figure. */
+  readonly unusedAmount: AmountView
+  readonly reason: string
+  readonly revokedOn: string
+  readonly status: 'Open'
+  readonly recordedBy: string
+  readonly recordedAtUtc: string
+}
+
+export interface CustomerInstrumentSettlementReviewPage {
+  readonly companyId: string
+  readonly items: readonly CustomerInstrumentSettlementReviewView[]
+  readonly windowFull: boolean
+}
+
+const REVIEW_KEYS = [
+  'id', 'companyId', 'instrumentId', 'kind', 'serialNumber', 'partyId', 'companyAccountId', 'currencyId', 'faceAmount',
+  'usedAmount', 'unusedAmount', 'reason', 'revokedOn', 'status', 'recordedBy', 'recordedAtUtc',
+] as const
+
+function decodeReview(value: unknown, companyId: string): CustomerInstrumentSettlementReviewView | null {
+  if (!isRecord(value) || !hasExactKeys(value, REVIEW_KEYS)) return null
+  const v = value
+  if (!isBoundUuid(v.id) || v.companyId !== companyId || !isBoundUuid(v.instrumentId) || typeof v.kind !== 'string'
+    || !KINDS.includes(v.kind) || !isText(v.serialNumber) || !isBoundUuid(v.partyId) || !isBoundUuid(v.companyAccountId)
+    || !isBoundUuid(v.currencyId) || !isText(v.reason) || !isDate(v.revokedOn) || v.status !== 'Open'
+    || !isText(v.recordedBy) || !isInstant(v.recordedAtUtc)) {
+    return null
+  }
+  const faceAmount = decodeAmount(v.faceAmount, v.currencyId)
+  const usedAmount = decodeRiskAmount(v.usedAmount, v.currencyId)
+  const unusedAmount = decodeRiskAmount(v.unusedAmount, v.currencyId)
+  // One disclosure decision covers the three figures.
+  if (faceAmount === null || usedAmount === null || unusedAmount === null
+    || usedAmount.disclosure !== faceAmount.disclosure || unusedAmount.disclosure !== faceAmount.disclosure) {
+    return null
+  }
+  return {
+    id: v.id,
+    companyId,
+    instrumentId: v.instrumentId,
+    kind: v.kind as CustomerInstrumentKind,
+    serialNumber: v.serialNumber,
+    partyId: v.partyId,
+    companyAccountId: v.companyAccountId,
+    currencyId: v.currencyId,
+    faceAmount,
+    usedAmount,
+    unusedAmount,
+    reason: v.reason,
+    revokedOn: v.revokedOn,
+    status: 'Open',
+    recordedBy: v.recordedBy,
+    recordedAtUtc: v.recordedAtUtc,
+  }
+}
+
+export function decodeCustomerInstrumentSettlementReviewPage(
+  value: unknown,
+  companyId: string,
+): Decoded<CustomerInstrumentSettlementReviewPage> {
+  if (!isRecord(value) || !hasExactKeys(value, ['companyId', 'items', 'windowFull'])) return FAIL
+  if (value.companyId !== companyId || !Array.isArray(value.items) || typeof value.windowFull !== 'boolean') return FAIL
+  const items: CustomerInstrumentSettlementReviewView[] = []
+  for (const raw of value.items) {
+    const item = decodeReview(raw, companyId)
+    if (item === null) return FAIL
+    items.push(item)
+  }
+  return ok({ companyId, items, windowFull: value.windowFull })
 }

@@ -30,6 +30,7 @@ import { PURCHASE_ORDER_STATUS_TONE } from '../purchasing/purchaseOrderStatus'
 import { fetchPartyAccount } from '../finance/partyAccountsHttp'
 import type { PartyAccountAnswer, PartyAccountView } from '../finance/partyAccountsContract'
 import type { AmountView, MoneyText } from '../finance/contract'
+import { PartyAccountPendingReceipts } from '../finance/PartyAccountPendingReceipts'
 import type { PartyLedgerBalance } from '../finance/partyLedgerContract'
 import { WithCurrencyCodes, currencyShown } from '../finance/currencyCodes'
 import { amountShown, amountText } from '../finance/sourceView'
@@ -62,6 +63,7 @@ import {
   ITEMS_TITLE,
   ITEMS_TOO_MANY_FACTS,
   ITEMS_TOO_MANY_OPEN,
+  PENDING_CASH_NOTE,
 } from '../finance/partyAccountsText'
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
@@ -400,6 +402,9 @@ function FinanceTab({ partyId, companyAccountId, companyId, namespace }: Cari360
         <>
           <p className={styles.muted}>{LEDGER_PER_CURRENCY}</p>
           <FinanceBalance view={view} codes={codes} />
+          {/* FNS-D241: cash receipts waiting for the second person, apart from the balance they are already in. */}
+          <PartyAccountPendingReceipts receipts={view.pendingApprovalReceipts} truncated={view.pendingApprovalReceiptsTruncated} codes={codes} tableClassName={styles.table}
+            noteClassName={styles.muted} wrap={(table) => <div className={styles.scroll}>{table}</div>} />
           <FinanceOpenItems view={view} codes={codes} />
         </>
       )}
@@ -453,6 +458,7 @@ function FinanceOpenItems({ view, codes }: { readonly view: PartyAccountView; re
   return (
     <>
       <p className={styles.muted}>{ITEMS_NOTICE}</p>
+      <p className={styles.muted} data-testid="cari-360-pending-cash-note">{PENDING_CASH_NOTE}</p>
       <div className={styles.scroll}>
         <table className={styles.table} data-cari-360-open-items>
           <caption className={styles.caption}>{ITEMS_TITLE}</caption>

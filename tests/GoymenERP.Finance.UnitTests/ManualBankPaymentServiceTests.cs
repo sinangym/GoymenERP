@@ -113,10 +113,11 @@ public sealed partial class ManualBankPaymentServiceTests
     public async Task A_customer_advance_refund_keeps_its_purpose_through_reopen()
     {
         await using var run = await Run.StartAsync();
+        await SeedCollectedAsync(run, "1250.50");
         var request = Draft();
         request = request with { Preparation = request.Preparation with { Purpose = ManualBankPaymentPurpose.CustomerAdvanceRefund } };
         ManualBankPaymentCommandResult draft;
-        await using (var maker = run.Scope("maker", new AllowAll()))
+        await using (var maker = run.Scope("maker", new AllowAll(), customerCashUses: new HeldPort("0")))
         {
             draft = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-refund"), request, CancellationToken.None);
         }
@@ -643,7 +644,8 @@ public sealed partial class ManualBankPaymentServiceTests
             ICompanyContext? companyContext = null,
             IFinanceTreasuryBalanceGuard? balanceGuard = null,
             SyntheticFinanceRecordNumbers? numbers = null,
-            TimeProvider? clock = null)
+            TimeProvider? clock = null,
+            IFinanceCustomerCashUsePortV1? customerCashUses = null)
         {
             var company = companyContext ?? new CompanyContext();
             if (!company.IsResolved) company.Set(Company);
@@ -660,7 +662,8 @@ public sealed partial class ManualBankPaymentServiceTests
                     Envelope(FinancePermissionNames.ManualBankPaymentApprove),
                     Envelope(FinancePermissionNames.ManualBankPaymentRecord)),
                 clock ?? TimeProvider.System,
-                balanceGuard ?? new Balance(TreasuryBalanceOutcome.Sufficient), documentNumbers: numbers ?? new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                balanceGuard ?? new Balance(TreasuryBalanceOutcome.Sufficient), documentNumbers: numbers ?? new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                customerCashUses: customerCashUses);
             return new Scope(context, service, new FinanceContext(Company, actor, $"r47-{Guid.NewGuid():N}", null),
                 company);
         }
@@ -680,6 +683,8 @@ public sealed partial class ManualBankPaymentServiceTests
         : IAsyncDisposable
     {
         public IManualBankPaymentService Service => service;
+        public IManualBankPaymentClosureServiceV1 Closure => service;
+        public IManualBankPaymentPartyPendingReadV1 PartyPending => service;
         public FinanceContext Context => context;
         public ICompanyContext CompanyContext => companyContext;
         public ValueTask DisposeAsync() => db.DisposeAsync();

@@ -217,7 +217,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
                 scope.Invoices.FindInvoiceReplayAsync(run.Envelope("i-create"), Hash('b')));
             Assert.Equal(SalesDraftStoreCodes.SameKeyPayloadMismatch, mismatch.Code);
             Assert.Equal([shipment], await scope.Invoices.FindInvoicedShipmentsAsync([shipment, Guid.NewGuid()]));
-            Assert.Single((await scope.Invoices.ListInvoicesAsync(10, null)).Items);
+            Assert.Single((await scope.Invoices.ListInvoicesAsync(10, null, RecordVisibilityV1.All)).Items);
             // API-09: the order's "Faturalar" tab reads by the order id of a line; an unknown order has none.
             var orderId = stored.Invoice.Lines[0].Share.SalesOrderId;
             var ofOrder = await scope.Invoices.ListInvoicesOfOrderAsync(orderId, 100);
@@ -728,6 +728,19 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         }
 
         Assert.Equal(SalesInvoiceState.Finalized, finalized!.Invoice.State);
+
+        // The label trace's last step shows a finalised invoice as final, the merely approved one as not.
+        await using (var scope = run.Store(CompanyA))
+        {
+            var reader = Assert.IsAssignableFrom<ISalesShipmentInvoiceReadV1>(scope.Invoices);
+            foreach (var (invoice, final) in new[] { (finalized.Invoice, true), (unmatched, false) })
+            {
+                var share = invoice.Lines.First().Share;
+                var seen = await reader.ReadShipmentInvoicesAsync([(share.ShipmentId!.Value, share.ProductId)]);
+                Assert.Contains(seen, row => row.InvoiceId == invoice.Id && row.IsFinal == final && row.DocumentNo == invoice.DocumentNo);
+            }
+        }
+
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.InvoiceFinalizations WHERE InvoiceId = @id AND FinanceStatus = 1 AND AttemptCount = 0",
             ("@id", approved.Id)));
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM sales.OutboxMessages WHERE AggregateId = @id AND EventType = N'sales.invoice.finalized.v1'",
@@ -893,7 +906,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         await using (var scope = run.Store(CompanyA))
         {
             all = await scope.Invoices.ListFinalizedInvoicesAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
-                SalesInvoiceApiV1.MaximumExportInvoices);
+                SalesInvoiceApiV1.MaximumExportInvoices, RecordVisibilityV1.All);
             Assert.False(all.HasMore);
             Assert.Equal([multiOrder.Id, later.Id], all.Items.Select(invoice => invoice.Id));
             Assert.DoesNotContain(onlyApproved.Id, all.Items.Select(invoice => invoice.Id));
@@ -908,17 +921,17 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Assert.Equal((exported.VatFunctionalAmount, exported.WithholdingFunctionalAmount),
                 (exported.Match!.Taxes!.OfficialVatAmount, exported.Match.Taxes.OfficialWithholdingAmount));
 
-            var limited = await scope.Invoices.ListFinalizedInvoicesAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), 1);
+            var limited = await scope.Invoices.ListFinalizedInvoicesAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1), 1, RecordVisibilityV1.All);
             Assert.True(limited.HasMore);
             Assert.Equal([multiOrder.Id], limited.Items.Select(invoice => invoice.Id));
 
             // The bounds: the first finalisation instant is included as "from" and excluded as "to".
             var first = exported.Finalization.FinalizedAtUtc;
-            Assert.Contains(multiOrder.Id, (await scope.Invoices.ListFinalizedInvoicesAsync(first, first.AddDays(1), 10)).Items.Select(i => i.Id));
-            Assert.DoesNotContain(multiOrder.Id, (await scope.Invoices.ListFinalizedInvoicesAsync(first.AddDays(-1), first, 10)).Items
+            Assert.Contains(multiOrder.Id, (await scope.Invoices.ListFinalizedInvoicesAsync(first, first.AddDays(1), 10, RecordVisibilityV1.All)).Items.Select(i => i.Id));
+            Assert.DoesNotContain(multiOrder.Id, (await scope.Invoices.ListFinalizedInvoicesAsync(first.AddDays(-1), first, 10, RecordVisibilityV1.All)).Items
                 .Select(i => i.Id));
             Assert.Empty((await scope.Invoices.ListFinalizedInvoicesAsync(DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(2),
-                10)).Items);
+                10, RecordVisibilityV1.All)).Items);
 
             var numbers = await scope.Invoices.FindOrderDocumentNumbersAsync([firstOrder.Id, secondOrder.Id, otherCompanyOrder.Id]);
             Assert.Equal(new Dictionary<Guid, string> { [firstOrder.Id] = firstOrder.DocumentNo, [secondOrder.Id] = secondOrder.DocumentNo },
@@ -928,7 +941,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         await using (var scope = run.Store(CompanyB))
         {
             Assert.Empty((await scope.Invoices.ListFinalizedInvoicesAsync(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1),
-                SalesInvoiceApiV1.MaximumExportInvoices)).Items);
+                SalesInvoiceApiV1.MaximumExportInvoices, RecordVisibilityV1.All)).Items);
             var numbers = await scope.Invoices.FindOrderDocumentNumbersAsync([firstOrder.Id, otherCompanyOrder.Id]);
             Assert.Equal(new Dictionary<Guid, string> { [otherCompanyOrder.Id] = otherCompanyOrder.DocumentNo }, numbers);
         }
@@ -961,17 +974,19 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
     /// <summary>
     /// A stored one-line order draft of the company (a draft is stored only with a line, #257): the export only needs its number.
     /// </summary>
-    private static async Task<SalesOrderDraft> OrderDraftAsync(Run run, Guid company, string key)
+    private static async Task<SalesOrderDraft> OrderDraftAsync(Run run, Guid company, string key,
+        string? actor = null, Guid? salesOwner = null)
     {
         var money = new MoneyProfileSnapshot(company, Usd, SalesOrderDraft.MoneyOperation, Guid.NewGuid(), "3", Day, true, Day.AddDays(-30),
             null, 2);
-        var header = new SalesDraftHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Day, Day.AddDays(10), DueTerms: TestDueTerms.PointDue30);
+        var header = new SalesDraftHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Day, Day.AddDays(10), SalesOwnerUserId: salesOwner,
+            DueTerms: TestDueTerms.PointDue30);
         var unitProfile = Guid.NewGuid();
         var unit = new UnitProfileSnapshot(company, Kg, "kg", "weight", unitProfile, "4", true, 3, 3, true, Day.AddDays(-30), null);
         var binding = new UnitBindingSnapshot(company, Kg, unitProfile, "4");
         var product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, binding, binding, binding);
         await using var scope = run.Store(company);
-        return (await scope.Drafts.StoreDraftAsync(run.Envelope(key, permission: SalesPermissionManifestV1.DraftsCreate), Hash('d'),
+        return (await scope.Drafts.StoreDraftAsync(run.Envelope(key, actor: actor, permission: SalesPermissionManifestV1.DraftsCreate), Hash('d'),
             documentNo =>
             {
                 var draft = SalesOrderDraft.Create(Guid.NewGuid(), company, documentNo, header, money, DateTimeOffset.UtcNow);
@@ -1063,7 +1078,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
 
     /// <summary>A USD invoice of two 20 % lines (99.99 and 10.01) at 34.5678 — the calculator golden's first group.</summary>
     private static SalesInvoice Invoice(Guid id, string number, string actor, Guid shipment1, Guid shipment2,
-        Guid? order1 = null, Guid? order2 = null)
+        Guid? order1 = null, Guid? order2 = null, Guid? company = null)
     {
         var tax = new SalesLineTaxSnapshot(Product, Day, "Normal", "Steel", "Resolved", null, "Record", Guid.NewGuid(), 1, "Resolved", 20m,
             "NotRequired", null, null, "NotApplied", null, "NotRequired", null, null, null, 0, "Normal", false);
@@ -1071,7 +1086,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             Guid.NewGuid(), "IRS-2026-000001", lineNo, Day, order ?? Guid.NewGuid(), Guid.NewGuid(), 0, Product, Kg, decimal.Parse(quantity,
                 System.Globalization.CultureInfo.InvariantCulture), quantity, new CommercialDraftFields(price, Kg, null), tax);
         var terms = SalesDueTerms.Create([new SalesDueInstalment(1, SalesDueBasis.OrderDate, 30, "100")]);
-        return SalesInvoice.Create(id, CompanyA, number,
+        return SalesInvoice.Create(id, company ?? CompanyA, number,
             new SalesInvoiceHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Guid.NewGuid(), "1", 2, Day,
                 new SalesInvoiceRateSnapshot(34.5678m, Day, Day.AddDays(-1), Try, 2)),
             [Share(shipment1, 1, "3", "33.33", order1), Share(shipment2, 2, "1", "10.01", order2)],

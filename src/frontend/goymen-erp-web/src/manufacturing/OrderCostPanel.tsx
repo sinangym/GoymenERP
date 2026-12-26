@@ -9,6 +9,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
+import { CostScopeEntry } from './CostScope'
 import { fetchOrderCost } from './orderCostApi'
 import type { OrderCostLine, OrderCostView } from './orderCostContract'
 import { ORDER_COST_STATUS_TEXT, ORDER_COST_TEXT, orderCostCodeText } from './orderCostText'
@@ -138,6 +139,7 @@ function AvailableCost({ cost, explain }: { readonly cost: OrderCostView; readon
             <dd>{orderCostCodeText(cost.costBasis)}</dd>
           </>
         ) : null}
+        <CostScopeEntry />
         <dt>{ORDER_COST_TEXT.costPerKg}</dt>
         <dd>
           <span data-testid="order-cost-per-kg">{cost.costPerKgTl}</span>{' '}

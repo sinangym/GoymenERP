@@ -13,9 +13,19 @@ public static class NormalJournalSourceKindsV1
     public const string ApprovedCashExchangeBookValue = "finance.cash-exchange.book-value-approved.v1";
     public const string RecordedCreditMovement = "finance.credit-movement.recorded.v1";
 
+    /// <summary>
+    /// Q-19: an approved opening batch and its trial-balance source (Accounting-owned, no Finance fact). Its rows carry only
+    /// the <see cref="AccountingOpeningJournalV1.PostingPurpose"/> purpose, and that purpose only this kind.
+    /// </summary>
+    public const string OpeningJournal = AccountingOpeningJournalV1.SourceKind;
+
     // Recording an FX movement alone does not prove its carrying value and is deliberately not postable.
     public static bool IsSupported(string? value) => value is RecordedManualReceipt or RecordedExpensePayment or RecordedCashTransfer
-        or ApprovedCashExchangeBookValue or RecordedCreditMovement;
+        or ApprovedCashExchangeBookValue or RecordedCreditMovement or OpeningJournal;
+
+    /// <summary>Q-19: the opening purpose and the opening kind come only together.</summary>
+    public static bool PurposeFits(string? kind, string? purpose) =>
+        (kind == OpeningJournal) == AccountingOpeningJournalV1.IsOpeningPurpose(purpose);
 }
 
 /// <summary>Routes a source identity only from its actual approved Accounting package; ambiguity is unavailable.</summary>

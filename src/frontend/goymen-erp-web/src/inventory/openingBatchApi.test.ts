@@ -9,6 +9,7 @@ import {
   readFileAsBase64,
   submitOpeningBatch,
 } from './openingBatchApi'
+import { openingBatchProblemText } from './openingBatchText'
 
 const COMPANY = '11111111-1111-4111-8111-111111111111'
 const BATCH = '11111111-2222-4333-8444-555555555555'
@@ -90,6 +91,13 @@ describe('opening batch API client (P2-b)', () => {
     expect(await decideOpeningBatch(COMPANY, BATCH, { approve: true, expectedVersion: 1, contentSha256: SHA, reason: null }, 'k')).toMatchObject({
       type: 'failed', status: 409, code: 'inventory_opening_batch_stale', issues: [{ lineNumber: 2, field: 'locationCode', code: 'location_inactive' }] })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')))
+    expect((await submitOpeningBatch(COMPANY, FILE, SHA, 'k')).type).toBe('unknown')
+    // The opening period gate refuses before any write: a named refusal ("Dönem kaydı girilmemiş"), not an unknown outcome.
+    vi.stubGlobal('fetch', respond(503, { code: 'inventory_opening_period_unavailable' }))
+    expect(await submitOpeningBatch(COMPANY, FILE, SHA, 'k')).toEqual({
+      type: 'failed', status: 503, code: 'inventory_opening_period_unavailable', replayed: false, issues: [] })
+    expect(openingBatchProblemText(503, 'inventory_opening_period_unavailable')).toMatch(/^Dönem kaydı girilmemiş/)
+    vi.stubGlobal('fetch', respond(503, {}))
     expect((await submitOpeningBatch(COMPANY, FILE, SHA, 'k')).type).toBe('unknown')
   })
 

@@ -223,6 +223,9 @@ public sealed partial class PurchaseIncomingInvoiceTests
         Assert.Equal(first.Installments, another.Installments);
         Assert.Equal("another-finalizer", another.ActorId);
         Assert.Equal("finalizer", invoice.FinalizedBy);
+        Assert.Equal([invoice.Matches[0].OrderId], first.PurchaseOrderIds!);
+        Assert.Equal(first.PurchaseOrderIds, replay.PurchaseOrderIds);
+        Assert.True(first.ClosesEarlierDocument);
     }
 
     [Theory]

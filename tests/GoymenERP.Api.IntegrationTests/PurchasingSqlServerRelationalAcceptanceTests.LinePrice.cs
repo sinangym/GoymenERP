@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations;
@@ -143,7 +144,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await using (StoreScope b = run.Store(CompanyB))
         {
             Assert.Null(await b.Store.FindOrderAsync(orderId));
-            Assert.Empty((await b.Store.ListOrdersAsync(10, null, null)).Items);
+            Assert.Empty((await b.Store.ListOrdersAsync(10, null, RecordVisibilityV1.All, null)).Items);
         }
     }
 

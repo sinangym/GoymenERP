@@ -21,7 +21,7 @@ const PERMISSIONS = [
   'finance.cash-account.approve', 'finance.cash-account.passivation.approve', 'finance.cash-account.reactivation.approve',
   'finance.official-sales-invoices.approve', 'finance.manual-bank-payment.reverse.approve',
   'finance.manual-receipt.reverse.approve', 'finance.expense-payment.approve', 'finance.bank-account.approve',
-  'finance.credits.approve', 'finance.opening-balances.approve', 'accounting.periods.approve', 'accounting.periods.reopen',
+  'finance.credits.approve', 'finance.opening-balances.approve', 'finance.supplier-advance-offsets.approve', 'accounting.periods.approve', 'accounting.periods.reopen',
   'accounting.normal-journal.draft.approve', 'accounting.journal.reverse.approve',
 ]
 
@@ -37,7 +37,7 @@ describe('WP5 Finance and Accounting inbox kinds', () => {
       if (NO_SCREEN.includes(entry.kind)) expect(entry.capability).toBe(entry.kind.replace('.v1', '.work-decision'))
       else expect(WORK_INBOX_CAPABILITIES).toContain(entry.capability)
     }
-    expect(FINANCE_INBOX_KINDS).toHaveLength(20)
+    expect(FINANCE_INBOX_KINDS).toHaveLength(23)
     expect(ACCOUNTING_INBOX_KINDS).toHaveLength(13)
     expect(inboxModuleText('accounting')).toBe('Muhasebe')
   })
@@ -140,4 +140,12 @@ it('links fiscal correction only through the existing native approve capability,
   expect(inboxRuleText('accounting.fiscal-correction-maker-checker')).not.toBeNull()
   expect(WORK_INBOX_CAPABILITIES).toContain('accounting.normal-journal-drafts.approve')
   expect(WORK_INBOX_CAPABILITIES).not.toContain('accounting.fiscal-correction.work-decision')
+})
+
+it('lists the AG-043 supplier advance offset with its approve control and no inbox decision', () => {
+  expect(FINANCE_INBOX_KINDS.filter((row) => row.kind === 'finance.supplier-advance-offset.v1')).toEqual(
+    [{ kind: 'finance.supplier-advance-offset.v1', module: 'finance', capability: 'finance.supplier-advance-offsets.approve' }])
+  expect(inboxKindText('finance.supplier-advance-offset.v1')).toBe('Tedarikçi avansı mahsubu')
+  expect(inboxRuleText('finance.supplier-advance-offset-approval-required')).not.toBeNull()
+  expect(inboxPermissionText('finance.supplier-advance-offsets.approve')).toBe('Tedarikçi avansı mahsup onayı')
 })

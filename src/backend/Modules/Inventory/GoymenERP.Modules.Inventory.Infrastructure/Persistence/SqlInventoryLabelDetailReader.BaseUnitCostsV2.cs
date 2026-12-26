@@ -25,7 +25,8 @@ internal sealed partial class SqlInventoryLabelDetailReader
                 && x.ProductId == label.ProductId && x.OwnerKind == (int)StockPartyKind.Company && x.OwnerId == label.CompanyId
                 && x.CustodianKind == (int)StockPartyKind.Company && x.CustodianId == label.CompanyId).ToArrayAsync(cancellationToken);
             var pool = await db.ExactCostPools.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == label.CompanyId && x.LocationId == location
-                && x.ProductId == label.ProductId && x.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira, cancellationToken);
+                && x.ProductId == label.ProductId && x.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira
+                && x.CostClass == InventoryCostClasses.NotChosen, cancellationToken);
             var cost = BaseUnitCost(pool, rows, binding, location, label.ProductId);
             if (cost is null) return null; // No partially priced/unknown pool is disclosed as the whole physical position.
             costs.Add(cost);

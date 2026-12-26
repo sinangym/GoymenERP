@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
@@ -8,7 +9,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 
 /// <summary>
 /// W1-A (AI-D31, AI-D32, YOL-D18): the bulk goods receipts waiting for a kg variance decision (ALC-S16, KLN-D45), company-wide,
-/// as Purchasing lists them for the Work inbox. A batch waits while its status is PendingApproval — exactly what
+/// as Purchasing lists them for the Work inbox. A batch waits while its status is PendingApproval and this decision is the last one
+/// missing (AG-177: Work reports an approval as finished only when the batch posts, so a batch that also waits for the separate
+/// overdelivery decision is listed once that one is given; its own screen takes both in any order) — within what
 /// <c>ApprovePurchaseGoodsReceiptBatchV1</c> accepts. Its purpose screen invokes the native decision command for a holder of
 /// <c>purchasing.goods-receipts.approve-variance</c> (the permission the decision command measures, KLN-D45; the separate
 /// overdelivery name is not this decision's) other than its preparer. Every pending batch of the company is returned, the
@@ -60,7 +63,9 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        var row = await dbContext.GoodsReceiptBatches.AsNoTracking().SingleOrDefaultAsync(
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await VisibleBatches(visibility).SingleOrDefaultAsync(
             candidate => candidate.CompanyId == context.CompanyId && candidate.BatchId == itemId, cancellationToken);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
         var orders = await dbContext.Orders.AsNoTracking().Where(candidate => candidate.CompanyId == context.CompanyId && candidate.Id == row.OrderId)
@@ -72,14 +77,23 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
         // Reuse the native read projection for label order, stored kg and piece facts; no second calculator.
         _ = PurchaseGoodsReceiptBatchStore.Restore(row, context.CompanyId, labels);
-        var pending = row.Status == (int)PurchaseGoodsReceiptBatchStatus.PendingApproval;
+        var waiting = row.Status == (int)PurchaseGoodsReceiptBatchStatus.PendingApproval;
+        var varianceRequired = row.KilogramsPerUnit is null && row.VarianceOutcome is (int)GoodsReceiptKgVarianceOutcome.OutsideTolerance
+            or (int)GoodsReceiptKgVarianceOutcome.ToleranceNotSet;
+        var overdeliveryRequired = row.OverdeliveryOutcome == (int)GoodsReceiptOverdeliveryOutcome.ApprovalRequired;
+        var overdeliveryPending = waiting && overdeliveryRequired && row.OverdeliveryDecidedBy is null;
+        var pending = waiting && varianceRequired && row.DecidedBy is null && !overdeliveryPending;
         // Native submission may already post an inside-tolerance/piece batch at version 1
         // without a separate decision. Its terminal refusal still belongs to the owner.
         var postedAtSubmission = row.Status == (int)PurchaseGoodsReceiptBatchStatus.Posted && row.Version == 1;
         if (row.Version < 1 || !Enum.IsDefined((PurchaseGoodsReceiptBatchStatus)row.Status)
-            || (pending || postedAtSubmission ? row.DecidedBy is not null || row.DecidedAtUtc is not null || row.DecisionReason is not null
+            || (waiting && !overdeliveryPending && !pending)
+            // AG-177: this decision is absent while it waits, when it was never needed, or when the other one refused the receipt.
+            || (row.DecidedBy is null && (waiting || postedAtSubmission || overdeliveryRequired && row.OverdeliveryDecidedBy is not null
+                    && (row.Status == (int)PurchaseGoodsReceiptBatchStatus.Rejected || !varianceRequired))
+                ? row.DecidedBy is not null || row.DecidedAtUtc is not null || row.DecisionReason is not null
                 : row.Version < 2 || string.IsNullOrWhiteSpace(row.DecidedBy) || row.DecidedAtUtc is null || row.DecidedBy == row.PreparedBy
-                  || (row.Status == (int)PurchaseGoodsReceiptBatchStatus.Rejected ? string.IsNullOrWhiteSpace(row.DecisionReason) : row.DecisionReason is not null))
+                  || (row.Status == (int)PurchaseGoodsReceiptBatchStatus.Rejected && row.OverdeliveryDecisionReason is null ? string.IsNullOrWhiteSpace(row.DecisionReason) : row.DecisionReason is not null))
             || !TryItem(context, row, orders, labels, out var item))
             throw new InvalidOperationException("Mal kabul partisi karar kaynağı geçersiz.");
         return new(context.CompanyId, item, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), pending);
@@ -98,14 +112,23 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<PurchaseGoodsReceiptBatchRow> batches;
         Dictionary<Guid, string?> orderNumbers;
         ILookup<Guid, PurchaseGoodsReceiptBatchLabelRow> labels;
         try
         {
             var pendingStatus = (int)PurchaseGoodsReceiptBatchStatus.PendingApproval;
-            batches = await dbContext.GoodsReceiptBatches.AsNoTracking()
-                .Where(row => row.CompanyId == context.CompanyId && row.Status == pendingStatus)
+            var (outside, notSet) = ((int)GoodsReceiptKgVarianceOutcome.OutsideTolerance, (int)GoodsReceiptKgVarianceOutcome.ToleranceNotSet);
+            var approvalRequired = (int)GoodsReceiptOverdeliveryOutcome.ApprovalRequired;
+            batches = await VisibleBatches(visibility)
+                .Where(row => row.CompanyId == context.CompanyId && row.Status == pendingStatus && row.DecidedBy == null
+                    && row.KilogramsPerUnit == null && (row.VarianceOutcome == outside || row.VarianceOutcome == notSet)
+                    && (row.OverdeliveryOutcome == null || row.OverdeliveryOutcome != approvalRequired || row.OverdeliveryDecidedBy != null))
                 .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.BatchId)
                 .Take(maxCount + 1)
                 .ToListAsync(cancellationToken);
@@ -132,6 +155,12 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
             return afterRead;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var items = new List<WorkInboxItemV1>(Math.Min(batches.Count, maxCount));
         foreach (var row in batches.Take(maxCount))
         {
@@ -144,6 +173,19 @@ internal sealed class PurchaseGoodsReceiptBatchWorkInboxSourceV1(
         }
 
         return WorkInboxSourceResultV1.Found(context.CompanyId, items, batches.Count > maxCount);
+    }
+
+    /// <summary>AG-006: a goods receipt batch is seen with its order.</summary>
+    private IQueryable<PurchaseGoodsReceiptBatchRow> VisibleBatches(RecordVisibilityV1 visibility)
+    {
+        var batches = dbContext.GoodsReceiptBatches.AsNoTracking();
+        if (PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            return batches;
+        }
+
+        var orders = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
+        return batches.Where(row => orders.Any(order => order.CompanyId == row.CompanyId && order.Id == row.OrderId));
     }
 
     private static bool TryItem(WorkInboxSourceContextV1 context, PurchaseGoodsReceiptBatchRow row,

@@ -10,6 +10,8 @@ export const INVOICE_DUPLICATE_TEXT = {
   date: (date: string) => { const [y, m, d] = date.split('-'); return `${d}.${m}.${y}` },
   caption: 'Benzer faturalar',
   number: 'Fatura no',
+  hiddenSameNumber: 'Aynı numaralı kayıt var; yetkili kişiye sorun.',
+  hiddenAlike: 'Benzer kayıt var; yetkili kişiye sorun.',
   invoiceDate: 'Fatura tarihi',
   reason: 'Neden',
   importWarning: 'Bu faturaya benzeyen kayıtlı bir fatura var (aynı tedarikçi ve fatura no ya da aynı tarih, para birimi ve tutar). Kayıt engellenmez; devam etmek için gerekçe yazın. Gerekçe denetim kaydına geçer.',

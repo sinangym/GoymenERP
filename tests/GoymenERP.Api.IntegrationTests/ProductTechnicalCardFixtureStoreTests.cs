@@ -13,7 +13,7 @@ public sealed class ProductTechnicalCardFixtureStoreTests
     [Fact]
     public void Genuine_release_and_unchanged_synthetic_fixture_are_disjoint_and_jointly_well_formed()
     {
-        var genuine = ProductInitialTechnicalDefinitionV1.Definition();
+        var genuine = ProductReleasedTechnicalDefinitionV1.Definition();
         var synthetic = ProductTechnicalCardFixture.Definition();
         Assert.Empty(genuine.Families.Select(row => row.Id).Intersect(synthetic.Families.Select(row => row.Id)));
         Assert.Empty(genuine.Templates.Select(row => (row.Id, row.Version))

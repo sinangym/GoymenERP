@@ -182,6 +182,31 @@ public static class SalesDraftProblemCodesV1
     public const string OrderNotReadyToClose = "sales_order_not_ready_to_close";
 
     /// <summary>
+    /// 409 (SAT-D538, "araç yoldayken çevrilmez"): a vehicle of the order is on its way — the Logistics owner answers an issued,
+    /// not yet shipped loading instruction for one of its lines. Terminal for the key (recorded, replayed): once the vehicle is
+    /// shipped or its instruction cancelled the user converts with a new key.
+    /// </summary>
+    public const string CashConversionVehicleInTransit = "sales_cash_conversion_vehicle_in_transit";
+
+    /// <summary>
+    /// 503 (SAT-D538): whether a vehicle of the order is on its way cannot be read (the Logistics owner is not composed, refused
+    /// or unavailable). Never assumed "no vehicle"; not terminal — the same key may try again.
+    /// </summary>
+    public const string CashConversionVehicleStateUnavailable = "sales_cash_conversion_vehicle_state_unavailable";
+
+    /// <summary>
+    /// 503 (SAT-D538): the customer's working payment terms (the cash/credit
+    /// answer) cannot be read. Never read as credit; not recorded, not terminal — the same key may try again.
+    /// </summary>
+    public const string CashConversionTermsUnavailable = "sales_cash_conversion_terms_unavailable";
+
+    /// <summary>
+    /// 409 (SAT-D538): the order is already cash — the customer's working terms are cash — so there is nothing to
+    /// convert. Terminal for the key (recorded, replayed). Answered only where the terms owner is composed and answers "cash".
+    /// </summary>
+    public const string CashConversionAlreadyCash = "sales_cash_conversion_already_cash";
+
+    /// <summary>
     /// 409 (SAT-D30): the line is not an over-delivery awaiting approval under the Settings tolerance (nothing shipped above the
     /// measured quantity, within or in the warn band, already covered by an approval, or a revision awaits re-approval). Terminal
     /// for the key (recorded, replayed).
@@ -319,6 +344,13 @@ public static class SalesDraftProblemCodesV1
     public const string KilogramsPerUnitUnavailable = "sales_kg_per_unit_unavailable";
 
     /// <summary>
+    /// Field code under 409 <see cref="KilogramsPerUnitUnavailable"/> (SAT-D541 (a), ASSUMPTION-SATD541-1): a piece line priced per
+    /// kilogram has no kg/piece source on the product card (the owner answered "no value"), so its estimated amount cannot exist — the
+    /// order is neither sent for approval nor approved; never counted as zero.
+    /// </summary>
+    public const string KilogramPriceNeedsKilogramsPerUnit = "sales_kg_price_needs_kg_per_unit";
+
+    /// <summary>
     /// 409 (SAT-D373, SINAN-CEVAP 34.20; STK-S16): the allocation owner holds at least one ACTIVE future supply allocation
     /// ("ileri tarihli tahsis") against a line of the order, so no header revision of it is accepted — customer, currency, due
     /// terms, sales owner or delivery references alike. The field <c>futureSupplyAllocations</c> carries the same code. Not
@@ -427,4 +459,12 @@ public sealed record SalesDraftServiceBindings(
     // SAT-D250 / SAT-D266: the margin disclosure name (a grant, never implied here; the price read does not confer it).
     string? MarginReadPermission = SalesPermissionManifestV1.OrdersMarginRead,
     // SAT-D251..D255 / API-11: the order source plan's own name (a grant, never implied here).
-    string? SourcePlanPermission = SalesPermissionManifestV1.OrdersSourcePlanWrite);
+    string? SourcePlanPermission = SalesPermissionManifestV1.OrdersSourcePlanWrite,
+    // AG-006 / ROL-D60: the "all sales records" name. A reader without it sees only the records they prepared. PROPOSED, not
+    // catalogued: until ErpPermissions knows it the separation is not in force (RecordVisibilityV1.NotActivated).
+    string? RecordsAllReadPermission = SalesDraftServiceBindings.ProposedRecordsAllRead,
+    // SAT-D538: "siparişi düzenleyebilen kişi çevirir" — the order's header (payment terms) edit name; no name of its own.
+    string? CashConversionPermission = SalesPermissionManifestV1.OrdersHeaderWrite)
+{
+    public const string ProposedRecordsAllRead = "sales.records.all.read";
+}

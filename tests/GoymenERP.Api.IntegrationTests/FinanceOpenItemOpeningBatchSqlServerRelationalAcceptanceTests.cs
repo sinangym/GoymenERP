@@ -23,10 +23,11 @@ namespace GoymenERP.Api.IntegrationTests;
 /// SYNTHETIC ports: no grant is implied, so these tests prove the store, its constraints and its rules, not a user outcome.
 /// Every code, name, amount and currency below is SENTETIK / NOT_ENV test data. An opening open item moves no money.
 /// </summary>
-public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTests
 {
     private const string Preparer = "SENTETIK-hazirlayan";
     private const string Approver = "SENTETIK-onaylayan";
+    private const string OtherPreparer = "SENTETIK-hazirlayan-2";
     private const string SecondApprover = "SENTETIK-onaylayan-2";
     private const int DownGuardNumber = 52548;
     private const string Header =
@@ -36,6 +37,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
     // YOL-D105: a TL item is known by the Settings TL identity, so the fake candidates answer TRY with it.
     private static readonly Guid Try = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly Guid Eur = Guid.Parse("7a1e3d4c-5b6a-4798-8a1b-2c3d4e5f6c02");
+    private static readonly DateOnly OpeningCutoff = new(2026, 12, 31);
 
     [SqlServerFact]
     public async Task Open_item_opening_batches_record_receivables_and_payables_once_in_their_own_currency_and_aging_sees_them()
@@ -56,7 +58,8 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
                 "MIKRO,R-6,CAR-000202,Fatura,F-6,2026-11-01,,TRY,10,10,,",
                 "MIKRO,R-7,120.01.SNT201,Fatura,F-7,2026-11-01,,TRY,10,10,1.5,15",
                 "MIKRO,R-8,120.01.SNT201,Fatura,F-8,2026-11-01,,EUR,10,10,,350",
-                "MIKRO,R-9,120.01.SNT201,Fatura,F-9,2026-11-01,,EUR,10,10,abc,1e3");
+                "MIKRO,R-9,120.01.SNT201,Fatura,F-9,2026-11-01,,EUR,10,10,abc,1e3",
+                "MİKRO,R-10,120.01.SNT201,Fatura,F-10,2026-11-01,,TRY,10,10,,");
             var bad = await scope.Service.PreviewAsync(FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-hatali.csv", refused,
                 default);
             Assert.Equal([
@@ -75,7 +78,8 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
                     (8, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.LiraValueNotAllowed),
                     (9, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.Required),
                     (10, "faturaKuru", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid),
-                    (10, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid)],
+                    (10, "tlKarsiligi", FinanceOpenItemOpeningBatchCodesV1.AmountInvalid),
+                    (11, "sourceSystem", FinanceOpenItemOpeningBatchCodesV1.SourceSystemNotAscii)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<FinanceOpenItemOpeningBatchException>(() => scope.Service.SubmitAsync(
                 FinanceOpenItemOpeningBatchFormatV1.ReceivablesKind, "SENTETIK-hatali.csv", refused, bad.ContentSha256, scope.Context,
@@ -537,7 +541,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
 
     private sealed record Party(string PartyCode, Guid PartyId, Guid CompanyAccountId);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
         private readonly List<FinanceOpeningPartyCodeV1> accounts = [];
@@ -552,6 +556,19 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
         public SqlServerRelationalApiFactory Factory { get; }
         public string Correlation { get; } = $"p2e-{Guid.NewGuid():N}";
         public OpeningPeriodState Period { get; set; } = OpeningPeriodState.Open;
+        /// <summary>YOL-D259: the company's opening cut-off (SENTETIK); every opening line of these tests is on or before it.</summary>
+        public IFinanceOpeningCutoffDateReadPortV1 Cutoff { get; set; } = SyntheticFinanceOpeningCutoffDate.Found(OpeningCutoff);
+
+        /// <summary>kural: the synthetic opening journal gate and last day (default: not posted).</summary>
+        public SyntheticOpeningLateTransfer Late { get; } = new();
+
+        /// <summary>FNS-D310: the release gate and the accounting months of the ledger day, and the clock (SENTETIK switches).</summary>
+        public SyntheticFinanceOpeningRelease Release { get; } = new();
+        public SyntheticFinanceRecordPeriods Periods { get; } = new();
+        public SyntheticFinanceLateDeadline Deadline { get; } = new(new DateOnly(2027, 1, 15));
+        public TimeProvider Clock { get; set; } = TimeProvider.System;
+        /// <summary>When set, the periods of a line are read by this rule on the line's own context (the real Accounting reader).</summary>
+        public Func<FinanceDbContext, ICompanyContext, ICurrentUser, IFinanceOpeningLedgerPeriodPortV1>? PeriodsFor { get; set; }
         private Func<int, Task>? AfterResolve { get; set; }
 
         /// <summary>Runs <paramref name="after"/> after each Cari answer from now on, with the answer's number (1, 2, …).</summary>
@@ -713,15 +730,19 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext))
-                .Options;
-            var dbContext = new FinanceDbContext(options, companyContext);
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
+            // YOL-D259: a test that states the guard's ports (Guard) gets the cut-off guard on the context.
+            if (GuardServices is not null) options.AddInterceptors(new FinanceOpeningCutoffGuard(GuardServices));
+            var dbContext = new FinanceDbContext(options.Options, companyContext);
             var correlation = new CorrelationContext();
             correlation.Set(Correlation, null, "Web", null, null);
+            var periods = PeriodsFor?.Invoke(dbContext, companyContext, currentUser) ?? Periods;
             var service = new FinanceOpenItemOpeningBatchService(dbContext, new SyntheticParties(this), new SyntheticCandidates(),
                 new SyntheticPeriod(this), companyContext, currentUser, new SyntheticAuthority(actor), collector, correlation,
-                TimeProvider.System);
-            return new Scope(dbContext, companyContext, service, new FinanceContext(company, actor, Correlation, null));
+                Clock, Late, Late, Cutoff, Release, periods);
+            var late = new FinanceOpeningLateLedgerServiceV1(dbContext, companyContext, currentUser, new SyntheticAuthority(actor), collector,
+                correlation, Clock, Cutoff, Release, Deadline, periods);
+            return new Scope(dbContext, companyContext, service, late, new FinanceContext(company, actor, Correlation, null));
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
@@ -766,11 +787,12 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
     }
 
     private sealed class Scope(FinanceDbContext dbContext, CompanyContext company, FinanceOpenItemOpeningBatchService service,
-        FinanceContext context) : IAsyncDisposable
+        IFinanceOpeningLateLedgerServiceV1 late, FinanceContext context) : IAsyncDisposable
     {
         public FinanceDbContext Db => dbContext;
         public CompanyContext Company => company;
         public FinanceOpenItemOpeningBatchService Service => service;
+        public IFinanceOpeningLateLedgerServiceV1 Late => late;
         public FinanceContext Context => context;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
@@ -833,7 +855,7 @@ public sealed class FinanceOpenItemOpeningBatchSqlServerRelationalAcceptanceTest
 
         private bool Granted(string permission) => actor switch
         {
-            Preparer => permission is ErpPermissions.FinanceOpeningBalancesPropose or ErpPermissions.FinanceOpeningBalancesApprove,
+            Preparer or OtherPreparer => permission is ErpPermissions.FinanceOpeningBalancesPropose or ErpPermissions.FinanceOpeningBalancesApprove,
             Approver or SecondApprover => permission == ErpPermissions.FinanceOpeningBalancesApprove,
             _ => false,
         };

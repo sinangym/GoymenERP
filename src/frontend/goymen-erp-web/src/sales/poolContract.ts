@@ -17,7 +17,8 @@
  * reads — and these decoders only read what it answers.
  */
 
-import { LIMITS, type PriceDisclosure } from './contract'
+import { decodeCertificateRequest, decodeListParties, exactWithOptional, LIMITS, type PartyDisplay, type PriceDisclosure } from './contract'
+import type { CertificateRequest } from '../ui/certificateRequest'
 import { decodeDueTerms, type DueTerms } from './headerRevision'
 import { isDateOnly, isReferenceId, isVersionString } from './wirePrimitives'
 
@@ -107,6 +108,8 @@ export interface SalesQuoteLineBody {
   readonly discountPercent: string | null
   readonly requestedDeliveryDate: string | null
   readonly note: string | null
+  /** SAT-D556: omitted = "Belirtilmedi". */
+  readonly certificateRequest?: CertificateRequest
 }
 
 /** `CreateSalesQuoteRequest`: `requestIds` names the covered requests of ONE customer (No 163); null covers none. */
@@ -205,7 +208,8 @@ export interface SalesRequestMutation {
 }
 
 export interface SalesRequestPage {
-  readonly items: readonly SalesRequestSummary[]
+  /** Each row with its customer's Cari presentation, or null when the server could not read it (D list finding). */
+  readonly items: readonly (SalesRequestSummary & { readonly partyDisplay: PartyDisplay | null })[]
   readonly nextCursor: string | null
 }
 
@@ -243,6 +247,10 @@ export interface SalesQuoteLine {
   readonly priceDisclosure: PriceDisclosure
   readonly requestedDeliveryDate: string | null
   readonly note: string | null
+  /** SAT-D556: which certificate the quoted line asks for; the order line takes it at the conversion. */
+  readonly certificateRequest: CertificateRequest
+  /** SAT-D558: a piece-quoted line priced per kg — its weight is only an estimate until the goods are weighed. */
+  readonly kilogramPricedPiece: boolean
 }
 
 /**
@@ -339,7 +347,8 @@ export interface SalesQuoteMutation {
 }
 
 export interface SalesQuotePage {
-  readonly items: readonly SalesQuoteSummary[]
+  /** Each row with its customer's Cari presentation, or null when the server could not read it (D list finding). */
+  readonly items: readonly (SalesQuoteSummary & { readonly partyDisplay: PartyDisplay | null })[]
   readonly nextCursor: string | null
 }
 
@@ -420,11 +429,11 @@ function decodeLines<L extends { readonly lineId: string; readonly lineNo: numbe
   return lines
 }
 
-function decodePage<T extends { readonly id: string }>(
+function decodePage<T extends { readonly id: string; readonly partyId: string }>(
   value: unknown,
   decode: (entry: unknown) => T | null,
-): { readonly items: readonly T[]; readonly nextCursor: string | null } | null {
-  const o = exact(value, ['items', 'nextCursor'])
+): { readonly items: readonly (T & { readonly partyDisplay: PartyDisplay | null })[]; readonly nextCursor: string | null } | null {
+  const o = exact(value, ['items', 'nextCursor', 'parties'])
   if (o === null || !Array.isArray(o.items) || !isNullable(o.nextCursor, isCursor)) return null
   const items: T[] = []
   const ids = new Set<string>()
@@ -434,7 +443,13 @@ function decodePage<T extends { readonly id: string }>(
     ids.add(item.id)
     items.push(item)
   }
-  return { items, nextCursor: o.nextCursor }
+  // D list finding: each row carries its customer's name when the server could read it (null = shown by identity).
+  const parties = decodeListParties(o.parties, items.map((item) => item.partyId))
+  if (parties === undefined) return null
+  return {
+    items: items.map((item) => ({ ...item, partyDisplay: parties?.get(item.partyId.toLowerCase()) ?? null })),
+    nextCursor: o.nextCursor,
+  }
 }
 
 /* ── Request ── */
@@ -605,9 +620,13 @@ const QUOTE_LINE_KEYS = [
 ] as const
 
 function decodeQuoteLine(value: unknown): SalesQuoteLine | null {
-  const o = exact(value, QUOTE_LINE_KEYS)
+  const o = exactWithOptional(value, QUOTE_LINE_KEYS, ['certificateRequest', 'kilogramPricedPiece'])
+  const certificateRequest = o === null ? null : decodeCertificateRequest(o.certificateRequest)
   if (
     o === null ||
+    certificateRequest === null ||
+    // SAT-D558: present only as true.
+    (o.kilogramPricedPiece !== undefined && o.kilogramPricedPiece !== true) ||
     !isReferenceId(o.lineId) ||
     !isPositiveInt(o.lineNo, LIMITS.lines) ||
     !isReferenceId(o.productId) ||
@@ -646,6 +665,8 @@ function decodeQuoteLine(value: unknown): SalesQuoteLine | null {
     priceDisclosure: o.priceDisclosure,
     requestedDeliveryDate: o.requestedDeliveryDate,
     note: o.note,
+    certificateRequest,
+    kilogramPricedPiece: o.kilogramPricedPiece === true,
   }
 }
 

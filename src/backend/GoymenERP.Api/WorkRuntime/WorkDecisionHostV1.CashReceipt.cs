@@ -27,7 +27,11 @@ public sealed partial class WorkDecisionHostV1
             && snapshot.Item.Rules[0] is { RuleCode: CashReceiptRule, Threshold: null, Deviation: null, Unit: null } rule
             && decimal.TryParse(rule.Actual, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
             && amount > 0
-            && snapshot.Item.References.Count == 5
+            // FNS-D263: besides the five, at most the chosen purpose and the open advances' total.
+            && snapshot.Item.References.Count(reference => reference.Role is not ("receipt-purpose-customer"
+                or "receipt-purpose-advance-refund" or "receipt-purpose-return-refund" or "open-supplier-advance")) == 5
+            && snapshot.Item.References.Count(reference => reference.Role.StartsWith("receipt-purpose-", StringComparison.Ordinal)) <= 1
+            && snapshot.Item.References.Count(reference => reference.Role == "open-supplier-advance") <= 1
             && snapshot.Item.References.Count(reference => reference.Role == "manual-receipt"
                 && reference.RecordId == snapshot.Item.ItemId) == 1
             && new[] { "party", "company-account", "cash-account", "currency" }.All(role =>

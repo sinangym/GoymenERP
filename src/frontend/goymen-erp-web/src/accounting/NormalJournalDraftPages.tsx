@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
-import { parseAmountInput } from '../finance/decimalText'
+import { amountInputFromWire, parseAmountInput } from '../finance/decimalText'
 import { isDateOnly } from '../finance/dateOnly'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellState } from '../shell/shellContext'
@@ -19,13 +19,14 @@ import {
   normalDraftApprovalPath,
   normalDraftDetailPath,
 } from './capabilities'
-import type { CreateNormalJournalDraftLine, CreateNormalJournalDraftRequest, NormalJournalDraft, NormalJournalSide } from './contract'
+import type { CreateNormalJournalDraftLine, CreateNormalJournalDraftRequest, NormalJournalDraft, NormalJournalSide, OpeningForeignPart } from './contract'
 import { sendNormalJournalCommand, type NormalJournalCommandOutcome, type NormalJournalCommandSnapshot } from './normalJournalApi'
 import { clearNormalJournalCreate, recallNormalJournalCreate, storeNormalJournalCreate } from './normalJournalCreateAttempt'
 import {
   NORMAL_JOURNAL_PERIOD_CODES,
   NORMAL_JOURNAL_TEXT as T,
   accountLabel,
+  financeWaitingText,
   normalDraftSavedText,
   normalJournalApprovalFailureText,
   normalJournalCreateFailureText,
@@ -33,17 +34,32 @@ import {
   normalSourceRefText,
 } from './accountingText'
 import { NormalJournalApprovalPeriod } from './NormalJournalApprovalPeriod'
+import { OpeningJournalCheckPanel, OpeningRefusalDetail } from './OpeningJournalCheckPanel'
+import { OpeningForeignItemsPanel } from './OpeningForeignItemsPanel'
+import { OpeningStockPurposesPanel } from './OpeningStockPurposesPanel'
+import { fetchOpeningJournalStatus } from './openingJournalApi'
+import { OPENING_PURPOSE } from './openingJournalContract'
+import { foreignLineText } from './sourceVoucherText'
+import { KIND_LABEL } from './reconciliationText'
+import { OPENING_JOURNAL_TEXT as O, openingRefusalText } from './openingJournalText'
 import styles from './Accounting.module.css'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const newId = () => crypto.randomUUID()
-type LineForm = { readonly accountId: string; readonly side: NormalJournalSide; readonly amount: string }
+type LineForm = { readonly accountId: string; readonly side: NormalJournalSide; readonly amount: string
+  readonly foreign?: OpeningForeignPart }
+const lineForms = (lines: readonly CreateNormalJournalDraftLine[]): readonly LineForm[] => lines.map(line => ({ ...line, amount: amountInputFromWire(line.amount),
+  ...(line.foreign === undefined ? {} : { foreign: { ...line.foreign, amount: amountInputFromWire(line.foreign.amount) } }) }))
 
-type SourceChoice = { id: string; sourceNumber: string; occurredOn: string; stage: string; amount?: string; mappingStatus?: string }
-type SourceChoices = { companyId: string; items: readonly SourceChoice[]; nextCursor: string | null }
+type SourceChoice = { id: string; sourceNumber: string; occurredOn: string; stage: string; amount?: string; mappingStatus?: string
+  waitingReason?: string; hasDraft?: true }
+type SourceChoices = { companyId: string; items: readonly SourceChoice[]; nextCursor: string | null; closedReason?: string | null
+  /** Q-19 P2-2: balances a pending opening draft of another currency leaves out (warnings, never a stop). */
+  notEntered?: readonly string[]; afterPosting?: readonly string[] }
 function sourceLabel(source: SourceChoice): string {
   const number = GUID.test(source.sourceNumber) ? normalSourceRefText(source.id) : source.sourceNumber
-  return `${number} - ${source.occurredOn}${source.amount === undefined ? '' : ` - ${source.amount}`}`
+  return `${number}${source.occurredOn === '' ? '' : ` - ${source.occurredOn}`}${source.amount === undefined ? '' : ` - ${source.amount}`}${source.hasDraft ? ` - ${T.sourceDrafted}`
+    : source.mappingStatus === 'BindingUnavailable' ? ` - ${T.sourceWaiting}` : ''}`
 }
 
 export function NormalJournalDraftCreatePage() {
@@ -74,14 +90,15 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
   const canCreate = hasCapability(shell, ACCOUNTING_CAPABILITY.normalDraftCreate)
   const recovered = useRef(recallNormalJournalCreate(attemptOwner))
   const [sourceId, setSourceId] = useState(recovered.current?.request.sourceId ?? '')
-  const [sourceMode, setSourceMode] = useState<'manual' | 'financial' | 'credit'>('manual')
+  const [sourceMode, setSourceMode] = useState<'manual' | 'financial' | 'credit' | 'opening'>('manual')
   const [transactionDate, setTransactionDate] = useState(recovered.current?.request.transactionDate ?? '')
   const [accountingDate, setAccountingDate] = useState(recovered.current?.request.accountingDate ?? '')
   const [valueDate, setValueDate] = useState(recovered.current?.request.valueDate ?? '')
-  const [lines, setLines] = useState<readonly LineForm[]>(recovered.current?.request.lines ?? [
+  const [lines, setLines] = useState<readonly LineForm[]>(recovered.current ? lineForms(recovered.current.request.lines) : [
     { accountId: '', side: 'Debit', amount: '' },
     { accountId: '', side: 'Credit', amount: '' },
   ])
+  const [reason, setReason] = useState(recovered.current?.request.reason ?? '')
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<NormalJournalCommandSnapshot | null>(recovered.current)
   const [outcome, setOutcome] = useState<NormalJournalCommandOutcome | null>(
@@ -100,6 +117,21 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
           items: answer.data.items.map(({ id, sourceNumber, occurredOn, stage }) => ({ id, sourceNumber, occurredOn, stage })) } }
           : answer.type === 'ok' ? { type: 'malformed' } : answer
       }
+      if (sourceMode === 'opening') {
+        // Q-19: the approved package's opening rows; a closed flow has none and says why.
+        const answer = await fetchOpeningJournalStatus(companyId ?? '', signal)
+        if (answer.type === 'http' && (answer.status === 401 || answer.status === 403)) boundary.report(answer.status, security)
+        return answer.type === 'ok-single' ? { type: 'ok-single', data: { companyId: answer.data.companyId, nextCursor: null,
+          closedReason: answer.data.closedReason,
+          notEntered: answer.data.currencies.flatMap(currency => currency.notEntered.map(left =>
+            O.notEntered(normalSourceRefText(currency.currencyId), left.amount))),
+          afterPosting: answer.data.currencies.flatMap(currency => (currency.afterPosting ?? []).map(line =>
+            O.afterPosting(KIND_LABEL[line.subledgerKind], line.difference))),
+          items: answer.data.currencies.filter(currency => currency.state === 'Open').flatMap(currency => currency.sources.map(source => ({
+            id: source.sourceId, sourceNumber: O.sourceLabel(source.sourceVersion, normalSourceRefText(currency.currencyId)),
+            occurredOn: '', stage: 'Recorded' }))) } }
+          : answer.type === 'ok' ? { type: 'malformed' } : answer
+      }
       if (sourceMode === 'credit') {
         const answer = await fetchCreditPostingProposals(companyId ?? '', signal)
         if (answer.type === 'http' && (answer.status === 401 || answer.status === 403)) boundary.report(answer.status, security)
@@ -114,10 +146,12 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
         const received = answer.data
         return { type: 'ok-single' as const, data: { companyId: received.companyId, nextCursor: null,
           items: received.items.map(item => ({ id: item.sourceId, sourceNumber: `${item.sourceKind === 'finance.expense-payment.recorded.v1' ? T.expenseSource
+            : item.sourceKind === 'finance.manual-receipt.recorded.v1' ? T.receiptSource
             : item.sourceKind === 'finance.cash-transfer.recorded.v1' ? T.transferSource
               : item.cashExchange?.postingState === 'TargetBookValueUnavailable' ? T.targetBookValueUnavailable
                 : item.cashExchange?.postingState === 'ApprovedSourceBookValue' ? T.approvedExchangeSource : T.exchangeSource} (${normalSourceRefText(item.sourceId)})`,
-            occurredOn: item.occurredOn, stage: 'Recorded', amount: item.amount, mappingStatus: item.mappingStatus })) } }
+            occurredOn: item.occurredOn, stage: 'Recorded', amount: item.amount, mappingStatus: item.mappingStatus,
+            ...item.waitingReason === undefined ? {} : { waitingReason: item.waitingReason }, ...item.hasDraft ? { hasDraft: true as const } : {} })) } }
       }
       return answer.type === 'ok' ? { type: 'malformed' } : answer
     },
@@ -182,15 +216,22 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
     if (!GUID.test(sourceId) || !isDateOnly(transactionDate) || !isDateOnly(accountingDate)
         || (valueDate !== '' && !isDateOnly(valueDate))) return setError(T.invalidSourceAndDates)
     if (preparation === null) return setError(T.preparationRequired)
+    // FNS-D264: this form attaches no supporting document, so a manual source always needs the reason; K-114: an opening draft
+    // always goes to the General Manager, so it needs the reason too. Elsewhere the server decides.
+    if ((sourceMode === 'manual' || sourceMode === 'opening') && reason.trim() === '') return setError(T.reasonRequired)
     const requestLines: CreateNormalJournalDraftLine[] = []
     for (const line of lines) {
       const amount = parseAmountInput(line.amount)
       if (!GUID.test(line.accountId) || !amount.ok) return setError(T.invalidLines)
-      requestLines.push({ accountId: line.accountId, side: line.side, amount: amount.wire })
+      const foreign = line.foreign === undefined ? undefined : parseAmountInput(line.foreign.amount)
+      if (foreign !== undefined && !foreign.ok) return setError(O.foreignInvalid)
+      requestLines.push({ accountId: line.accountId, side: line.side, amount: amount.wire,
+        ...(foreign === undefined ? {} : { foreign: { ...line.foreign!, amount: foreign.wire } }) })
     }
     const request: CreateNormalJournalDraftRequest = {
       draftId: newId(), sourceId, transactionDate, accountingDate, valueDate: valueDate || null,
       expectedPreparationVersion: preparation.preparationVersion, lines: requestLines,
+      ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
     }
     setError(null)
     void send({ operation: 'create', idempotencyKey: newId(), request })
@@ -214,9 +255,9 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
     <form className={styles.page} noValidate onSubmit={submit}>
       <div className={styles.form}>
         <label className={styles.control}>{T.sourceMode}<select value={sourceMode} disabled={sending || unresolved} onChange={event => {
-          setSourceMode(event.target.value === 'credit' ? 'credit' : event.target.value === 'financial' ? 'financial' : 'manual'); setSourceId(''); setSnapshot(null); setOutcome(null); setError(null)
+          setSourceMode(event.target.value === 'credit' ? 'credit' : event.target.value === 'financial' ? 'financial' : event.target.value === 'opening' ? 'opening' : 'manual'); setSourceId(''); setSnapshot(null); setOutcome(null); setError(null)
           setLines(current => current.map(line => ({ ...line, accountId: '' })))
-        }}><option value="manual">{T.manualSources}</option><option value="financial">{T.financialSources}</option><option value="credit">{T.creditSources}</option></select></label>
+        }}><option value="manual">{T.manualSources}</option><option value="financial">{T.financialSources}</option><option value="credit">{T.creditSources}</option><option value="opening">{O.sourceMode}</option></select></label>
         <div className={styles.control}><label htmlFor="normal-journal-source">{T.source}</label><select id="normal-journal-source" value={sourceId} disabled={sending || unresolved || sourceListState.kind !== 'ready'} onChange={event => {
           setSourceId(event.target.value)
           setSnapshot(null)
@@ -227,12 +268,24 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
         <label className={styles.control}>{T.transactionDate}<input type="date" value={transactionDate} disabled={sending || unresolved} onChange={event => setTransactionDate(event.target.value)} /></label>
         <label className={styles.control}>{T.accountingDate}<input type="date" value={accountingDate} disabled={sending || unresolved} onChange={event => setAccountingDate(event.target.value)} /></label>
         <label className={styles.control}>{T.valueDate}<input type="date" value={valueDate} disabled={sending || unresolved} onChange={event => setValueDate(event.target.value)} /></label>
+        <label className={styles.control}>{T.reason}<textarea maxLength={500} value={reason} aria-required={sourceMode === 'manual'} disabled={sending || unresolved} onChange={event => setReason(event.target.value)} /></label>
       </div>
       {sourceListState.kind !== 'ready' ? <StateBlock state={sourceListState} subject={T.sourcesSubject} onRetry={() => void sourceListQuery.refetch()} /> : null}
       {sourceListState.kind === 'ready' && authorizedSources.length === 0 ? <p role="status" className={styles.help}>{T.sourcesEmpty}</p> : null}
+      {sourceMode === 'opening' && sourceListState.kind === 'ready' && sourceListState.data.closedReason
+        ? <p role="alert" className={styles.noticeWarn}>{O.closed} {openingRefusalText(sourceListState.data.closedReason)}</p> : null}
+      {sourceMode === 'opening' && sourceListState.kind === 'ready' && (sourceListState.data.afterPosting?.length ?? 0) > 0
+        ? <div role="alert" className={styles.noticeWarn}><ul>{sourceListState.data.afterPosting!.map((warning, index) =>
+          <li key={`${index}:${warning}`}>{warning}</li>)}</ul><p>{O.afterPostingNote}</p></div> : null}
+      {sourceMode === 'opening' && sourceListState.kind === 'ready' && (sourceListState.data.notEntered?.length ?? 0) > 0
+        ? <div role="status" className={styles.noticeWarn}><ul>{sourceListState.data.notEntered!.map((warning, index) =>
+          <li key={`${index}:${warning}`}>{warning}</li>)}</ul><p>{O.notEnteredNote}</p></div> : null}
+      {sourceMode === 'opening' && single && companyId !== null && namespace !== null
+        ? <OpeningStockPurposesPanel namespace={namespace} companyId={companyId} /> : null}
       {sourceMode === 'financial' ? <p className={styles.help}>{T.receivedSourceHelp}</p> : null}
       {selectedSource?.amount ? <p className={styles.help}>{T.sourceAmount}: {selectedSource.amount}</p> : null}
-      {selectedSource?.mappingStatus === 'BindingUnavailable' || selectedSource?.mappingStatus === 'MappingMissing' || selectedSource?.mappingStatus === 'MappingDetailsPending' ? <p role="alert" className={styles.noticeWarn}>{T.bindingUnavailable}</p> : null}
+      {selectedSource?.mappingStatus === 'BindingUnavailable' || selectedSource?.mappingStatus === 'MappingMissing' || selectedSource?.mappingStatus === 'MappingDetailsPending' ? <p role="alert" className={styles.noticeWarn}>{financeWaitingText(selectedSource.waitingReason)}</p> : null}
+      {selectedSource?.hasDraft ? <p role="note" className={styles.noticeWarn}>{T.sourceDraftedHelp}</p> : null}
       {sourceIsValid && preparationQuery.isPending ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.preparationSubject} /> : null}
       {sourceIsValid && preparationQuery.data !== undefined && preparationQuery.data.type !== 'ok-single'
         ? <p role="alert" className={styles.error}>{T.preparationUnreadable}</p> : null}
@@ -240,8 +293,12 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
       {preparation?.exactSourceLines ? <><p className={styles.help}>{T.sourceExactHelp}</p><button type="button" disabled={sending || unresolved}
         onClick={() => setLines(preparation.exactSourceLines!.map(line => {
           const mapping = preparation.mappings.find(item => item.mappingKey === line.mappingKey && item.side === line.side)!
-          return { accountId: mapping.accountId, side: line.side, amount: line.amount }
+          return { accountId: mapping.accountId, side: line.side, amount: amountInputFromWire(line.amount) }
         }))}>{T.sourceExactAmounts}</button></> : null}
+      {preparation?.openingForeignItems ? <OpeningForeignItemsPanel items={preparation.openingForeignItems} disabled={sending || unresolved}
+        written={item => lines.some(line => line.foreign?.currencyId === item.currencyId && line.foreign.exchangeRate === item.exchangeRate && line.side === item.side)}
+        onAdd={item => setLines(current => [...current, { accountId: '', side: item.side, amount: amountInputFromWire(item.localAmount),
+          foreign: { currencyId: item.currencyId, amount: amountInputFromWire(item.amount), exchangeRate: item.exchangeRate } }])} /> : null}
       {lines.map((line, index) => <div className={styles.form} key={index}>
         <div className={styles.control}><label htmlFor={`normal-journal-account-${index}`}>{T.account}</label><select id={`normal-journal-account-${index}`} value={line.accountId === '' ? '' : `${line.side}:${line.accountId}`} disabled={sending || unresolved || preparation === null} onChange={event => {
           const mapping = preparation?.mappings.find(candidate => `${candidate.side}:${candidate.accountId}` === event.target.value)
@@ -249,6 +306,8 @@ function NormalJournalDraftCreate({ namespace, attemptOwner }: { readonly namesp
             ? { ...item, accountId: mapping?.accountId ?? '', side: mapping?.side ?? item.side } : item))
         }}><option value="">{T.chooseAccount}</option>{preparation?.mappings.map(mapping => <option key={`${mapping.side}:${mapping.accountId}`} value={`${mapping.side}:${mapping.accountId}`}>{mapping.accountCode} - {mapping.accountName} ({mapping.side === 'Debit' ? T.debit : T.credit})</option>)}</select></div>
         <label className={styles.control}>{T.amount}<input inputMode="decimal" value={line.amount} disabled={sending || unresolved} onChange={event => setLines(current => current.map((item, i) => i === index ? { ...item, amount: event.target.value } : item))} /></label>
+        {line.foreign === undefined ? null : <><label className={styles.control}>{O.foreignAmount}<input inputMode="decimal" value={line.foreign.amount} disabled={sending || unresolved} onChange={event => setLines(current => current.map((item, i) => i === index && item.foreign !== undefined ? { ...item, foreign: { ...item.foreign, amount: event.target.value } } : item))} /></label>
+          <p className={styles.help}>{O.foreignRate(normalSourceRefText(line.foreign.currencyId), amountInputFromWire(line.foreign.exchangeRate))}</p></>}
         {lines.length > 2 ? <button type="button" disabled={sending || unresolved} onClick={() => setLines(current => current.filter((_, i) => i !== index))}>{T.removeLine}</button> : null}
       </div>)}
       <div className={styles.actions}><button type="button" disabled={sending || unresolved || preparation === null} onClick={() => setLines(current => [...current, { accountId: '', side: 'Debit', amount: '' }])}>{T.addLine}</button><button type="submit" disabled={sending || unresolved || preparation === null}>{T.saveDraft}</button><Link to={ACCOUNTING_ROUTE.journalsList}>{T.closeForm}</Link></div>
@@ -333,10 +392,14 @@ function NormalJournalDraftDetail({ namespace, draftId, mode }: { readonly names
     void send({ operation: 'approve', idempotencyKey: newId(), draftId, expectedVersion: draft.version, periodId })
   }
   return <Frame title={T.draftTitle}>
-    <dl className={styles.form}><div className={styles.control}><dt>{T.status}</dt><dd>{draft.status}</dd></div><div className={styles.control}><dt>{T.version}</dt><dd>{draft.version}</dd></div><div className={styles.control}><dt>{T.sourceRef}</dt><dd>{normalSourceRefText(draft.sourceId)}</dd></div><div className={styles.control}><dt>{T.postingRule}</dt><dd>{draft.postingRuleVersion}</dd></div></dl>
+    <dl className={styles.form}><div className={styles.control}><dt>{T.status}</dt><dd>{T.draftStatuses[draft.status]}</dd></div><div className={styles.control}><dt>{T.version}</dt><dd>{draft.version}</dd></div><div className={styles.control}><dt>{T.sourceRef}</dt><dd>{normalSourceRefText(draft.sourceId)}</dd></div><div className={styles.control}><dt>{T.postingRule}</dt><dd>{draft.postingRuleVersion}</dd></div>{draft.postingPurpose === OPENING_PURPOSE ? <div className={styles.control}><dt>{T.sourceMode}</dt><dd>{O.label}</dd></div> : null}</dl>
+    {draft.reason === undefined ? null : <p><strong>{T.reason}:</strong> {draft.reason}</p>}
     <NormalJournalDraftLines namespace={namespace ?? 'no-context'} companyId={companyId ?? ''} draft={draft} onDraftChanged={() => void query.refetch()} />
+    {draft.postingPurpose === OPENING_PURPOSE && (draft.status === 'Draft' || draft.status === 'AwaitingGeneralManager') ? <OpeningJournalCheckPanel namespace={namespace ?? 'no-context'} companyId={companyId ?? ''} draft={draft} /> : null}
     {outcome?.type === 'unknown' ? <div role="alert" className={styles.noticeWarn}>{T.approvalUnknown}<button type="button" onClick={() => snapshot && void send(snapshot, true)}>{T.resend}</button></div> : null}
     {outcome?.type === 'failed' ? <p role="alert" className={styles.error}>{normalJournalApprovalFailureText(outcome.failure)}</p> : null}
+    {outcome?.type === 'failed' && outcome.failure.kind === 'opening-refusal' && outcome.failure.detail !== null
+      ? <OpeningRefusalDetail detail={outcome.failure.detail} /> : null}
     {mode === 'approve' && draft.status === 'Draft' ? <div className={styles.actions}><NormalJournalApprovalPeriod key={periodReload} reloadToken={periodReload} namespace={namespace ?? 'no-context'} companyId={companyId ?? ''} accountingDate={draft.accountingDate} value={periodId} onChange={setPeriodId} disabled={sending || unresolved} /><button type="button" disabled={sending || unresolved || periodId === ''} onClick={approve}>{T.approve}</button></div> : null}
     <div className={styles.actions}>{draft.status === 'Approved' && draft.postedJournalId && hasCapability(shell, ACCOUNTING_CAPABILITY.journalsDetail) ? <Link to={journalDetailPath(draft.postedJournalId)}>{T.openPostedJournal}</Link> : null}{mode === 'own' && hasCapability(shell, ACCOUNTING_CAPABILITY.normalDraftApprove) ? <Link to={normalDraftApprovalPath(draftId)}>{T.openApproval}</Link> : null}<Link to={ACCOUNTING_ROUTE.journalsList}>{T.backToJournals}</Link></div>
   </Frame>
@@ -383,7 +446,7 @@ function NormalJournalDraftLines({ namespace, companyId, draft, onDraftChanged }
   }
   // 401/403 already went to the shell boundary; every other failure is said here.
   const said = failure !== null && failure.kind !== 'unauthenticated' && failure.kind !== 'forbidden' ? failure : null
-  return <><div className={styles.tableWrap}><table className={styles.table} aria-busy={query.isPending}><thead><tr><th>{T.lineNumber}</th><th>{T.lineAccount}</th><th>{T.lineSide}</th><th className={styles.amount}>{T.amount}</th></tr></thead><tbody>{draft.lines.map(line => <tr key={line.lineNumber}><td>{line.lineNumber}</td><td>{accountText(line.lineNumber)}</td><td>{line.side === 'Debit' ? T.debit : T.credit}</td><td className={styles.amount}>{line.amount}</td></tr>)}</tbody></table></div>
+  return <><div className={styles.tableWrap}><table className={styles.table} aria-busy={query.isPending}><thead><tr><th>{T.lineNumber}</th><th>{T.lineAccount}</th><th>{T.lineSide}</th><th className={styles.amount}>{T.amount}</th></tr></thead><tbody>{draft.lines.map(line => <tr key={line.lineNumber}><td>{line.lineNumber}</td><td>{accountText(line.lineNumber)}</td><td>{line.side === 'Debit' ? T.debit : T.credit}{line.foreign === undefined ? null : <><br />{foreignLineText(line.foreign)}</>}</td><td className={styles.amount}>{line.amount}</td></tr>)}</tbody></table></div>
     {said !== null ? <StateBlock state={said} subject={T.accountsSubject} onRetry={() => void query.refetch()} /> : null}
     {said?.kind === 'conflict' ? <button type="button" onClick={onDraftChanged}>{T.rereadDraft}</button> : null}
   </>

@@ -77,6 +77,7 @@ async function fillCreateForm() {
   await screen.findByText(/Onaylı ayna 1; kural 1/i)
   fireEvent.change(screen.getByLabelText(/İşlem tarihi/i), { target: { value: '2026-09-24' } })
   fireEvent.change(screen.getByLabelText(/Muhasebe tarihi/i), { target: { value: '2026-09-24' } })
+  fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: 'SENTETIK gerekçe' } })
   const accounts = screen.getAllByLabelText(/Onaylı hesap/i)
   const amounts = screen.getAllByLabelText(/Tutar/i)
   fireEvent.change(accounts[0], { target: { value: `Debit:${DEBIT}` } })

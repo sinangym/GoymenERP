@@ -19,8 +19,19 @@ public sealed partial class PurchaseIncomingInvoiceWorkspace
         var items = new List<PurchaseInvoiceAdditionalCostCandidateV1>();
         if (line.ItemType != "Expense" || line.LinePurpose != "expense" || snapshot.Status != PurchaseIncomingInvoiceStatus.Recorded)
             return new(invoiceId, invoiceLineId, snapshot.Version.ToString(CultureInfo.InvariantCulture), snapshot.CurrencyId, pageIndex, false, []);
+        var visibility = await VisibilityAsync(scope, cancellationToken);
+        var costs = context.AdditionalCosts.AsNoTracking();
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            var services = (await GuardReadAsync(scope, () => new PurchasingDocumentVisibilityStoreV1(context)
+                .ServiceOrdersAsync(null, visibility, cancellationToken), cancellationToken)).ToArray();
+            var orders = context.Orders.AsNoTracking().VisibleTo(visibility).Select(x => x.Id);
+            costs = costs.Where(x => (x.NormalOrderId != null && orders.Contains(x.NormalOrderId.Value))
+                || (x.ServiceOrderId != null && services.Contains(x.ServiceOrderId.Value)));
+        }
+
         // Bounded advisory pages of immutable facts; authoritative remaining value is re-read under owner locks by Match.
-        var rows = await GuardReadAsync(scope, () => context.AdditionalCosts.AsNoTracking().OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.CostId)
+        var rows = await GuardReadAsync(scope, () => costs.OrderBy(x => x.RecordedAtUtc).ThenBy(x => x.CostId)
             .Skip(pageIndex * PageSize).Take(PageSize + 1).ToArrayAsync(cancellationToken), cancellationToken);
         foreach (var row in rows.Take(PageSize))
         {
@@ -40,6 +51,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkspace
                 cost.BusinessDate, Text(cost.NetAmount), Text(available), line.VatPercent.ToString(CultureInfo.InvariantCulture)));
         }
         await FenceAsync(scope, cancellationToken);
+        await StillSeesAsync(scope, visibility, cancellationToken);
         return new(invoiceId, invoiceLineId, snapshot.Version.ToString(CultureInfo.InvariantCulture), snapshot.CurrencyId, pageIndex, rows.Length > PageSize, items);
         static string Text(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
     }

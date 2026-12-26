@@ -28,12 +28,33 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
     IFinanceInvoiceOpenItemAdmissionAuthorityV1 authority,
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
-    TimeProvider timeProvider) : IFinanceInvoiceOpenItemAdmissionPortV1
+    TimeProvider timeProvider,
+    IFinanceOpeningCutoffDateReadPortV1? openingCutoff = null,
+    IFinanceInvoiceOrderSharePortV1? orderShares = null) : IFinanceInvoiceOpenItemAdmissionPortV1
 {
     internal const string CommandName = "finance.invoice-open-items.admit.v1";
     internal const string AlreadyAdmittedCode = "finance_invoice_already_admitted";
     internal const string AdmissionIdentityConflictCode = "finance_invoice_admission_identity_conflict";
     internal const string AlreadyCancelledCode = FinanceInvoiceOpenItemCancellationService.AlreadyCancelledCode;
+    /// <summary>YOL-D259: the invoice's document number is that of a live opening invoice line (FNS-D293: whatever the two dates are).</summary>
+    internal const string InOpeningCode = "finance_invoice_in_opening";
+    /// <summary>YOL-D259: dated on or before the opening cut-off; it enters the ERP only through a late opening batch.</summary>
+    internal const string BeforeOpeningCutoffCode = "finance_invoice_before_opening_cutoff";
+    /// <summary>YOL-D259: a cut-off is known but the invoice states no document date, so it cannot be placed.</summary>
+    internal const string OpeningCutoffDateRequiredCode = "finance_invoice_date_required_for_opening_cutoff";
+    /// <summary>
+    /// YOL-D259: the company has no approved opening cut-off date yet; nothing is admitted until it has one. A wait, not a
+    /// refusal: the outcome is <see cref="CommandOutcome.Unavailable"/> and the hosts carry this code to the producer.
+    /// </summary>
+    public const string OpeningCutoffNotConfiguredCode = "finance_invoice_opening_cutoff_not_configured";
+    /// <summary>FNS-D293: the document's lock was not granted (another save of the same document is still running); retry.</summary>
+    internal const string DocumentLockUnavailableCode = "finance_invoice_document_lock_unavailable";
+    /// <summary>YOL-D259: the opening cut-off date could not be read (unavailable outcome; try again).</summary>
+    internal const string OpeningCutoffUnavailableCode = "finance_invoice_opening_cutoff_unavailable";
+    /// <summary>YOL-D259: a document date was given but is not a date.</summary>
+    internal const string DocumentDateInvalidCode = "finance_invoice_document_date_invalid";
+    /// <summary>YOL-D259: the source document number is longer than 64 characters, blank or carries control characters.</summary>
+    internal const string SourceDocumentNoInvalidCode = "finance_invoice_source_document_no_invalid";
     private const int TokenMaximumLength = 128;
     private const string EntityType = "Finance.InvoiceOpenItemAdmission";
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
@@ -97,8 +118,11 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
                     new ValidationIssue("companyAccountId", "party_account_not_found")),
             };
         }
+        // ALS-D99 (3): a passive account or party is refused unless the producer states the invoice closes a document opened
+        // before it was made passive; the identities must match either way.
         if (party.CompanyId != context.CompanyId || party.PartyId != invoice.PartyId
-            || party.CompanyAccountId != invoice.CompanyAccountId || !party.IsActive || !party.IsPartyActive)
+            || party.CompanyAccountId != invoice.CompanyAccountId
+            || (!invoice.ClosesEarlierDocument && (!party.IsActive || !party.IsPartyActive)))
         {
             return Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("companyAccountId", "party_account_ineligible"));
@@ -120,6 +144,9 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("invoiceId", AlreadyCancelledCode));
         }
+
+        if (!reused && await OpeningCutoffRefusalAsync(context, invoice, cancellationToken) is { } openingRefusal)
+            return openingRefusal;
 
         var now = timeProvider.GetUtcNow();
         if (!reused)
@@ -180,8 +207,30 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             CorrelationId = context.CorrelationId,
             CausationId = context.CausationId,
             AdmittedAtUtc = now,
+            // YOL-D259: the invoice's document date and normalised number, read by the opening batch's reverse side.
+            DocumentDate = invoice.DocumentDate,
+            SourceDocumentNo = FinanceInvoiceDocumentNumber.ForAdmission(invoice),
         };
         dbContext.OpenItemSourceBatches.Add(receipt);
+        // The save's own transaction starts here: its first step is the opening cut-off lock (FinanceOpeningCutoffGuard).
+        await using var transaction = await FinanceOpeningCutoffSave.BeginAsync(dbContext, cancellationToken);
+        // FNS-D293: the same document may be on its way in as an opening line, and the cut-off may have moved since the check
+        // above. Under the document's lock both are read again; whoever commits first is seen by the other.
+        if (!reused)
+        {
+            if (DocumentIdentity(context, invoice) is { } document
+                && !await FinanceInvoiceDocumentLock.AcquireAsync(dbContext, [document], cancellationToken))
+            {
+                dbContext.ChangeTracker.Clear();
+                return Refused(context, CommandOutcome.Unavailable, new ValidationIssue(NumberField(invoice), DocumentLockUnavailableCode));
+            }
+            if (await OpeningCutoffRefusalAsync(context, invoice, cancellationToken) is { } lateRefusal)
+            {
+                dbContext.ChangeTracker.Clear();
+                return lateRefusal;
+            }
+        }
+
         // The authority is measured again right before the save: a grant withdrawn meanwhile writes nothing, and no
         // audit event is queued for it.
         if (await FenceAsync(context, invoice, cancellationToken) is { } late)
@@ -190,17 +239,37 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             return late;
         }
 
-        Audit(context, metadata, invoice, kind, reused);
+        // AG-043 (FNS-D144): a Purchasing invoice of an order with a linked advance proposes its offset in this same save;
+        // accounting decides it later. A reused admission proposes nothing new.
+        if (!reused && invoice.Producer == FinanceInvoiceProducerV1.Purchasing && invoice.PurchaseOrderIds is { Count: > 0 } orders)
+        {
+            // FNS-D253: the invoice's orders, kept for the linked-advance rule (an advance pays only its own order's invoice).
+            foreach (var order in orders.Distinct().Where(x => x != Guid.Empty))
+                dbContext.InvoicePurchaseOrders.Add(new FinanceInvoicePurchaseOrderRow
+                {
+                    CompanyId = context.CompanyId, InvoiceId = invoice.InvoiceId, PurchaseOrderId = order,
+                });
+            var created = dbContext.ChangeTracker.Entries<FinanceOpenItemRow>()
+                .Where(entry => entry.State == EntityState.Added && entry.Entity.SourceId == invoice.InvoiceId)
+                .Select(entry => entry.Entity).ToList();
+            await FinanceSupplierAdvanceServiceV1.ProposeForInvoice(dbContext, context, invoice.InvoiceId, orders, created, now,
+                orderShares, cancellationToken);
+        }
+
+        Audit(context, metadata, invoice, kind, reused, passive: !party.IsActive || !party.IsPartyActive);
 
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return result;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
             || exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             dbContext.ChangeTracker.Clear();
+            // The failed write is rolled back before the winner's stored answer is read.
+            if (transaction is not null) await transaction.DisposeAsync();
             return await PriorAsync(context, metadata, invoice, payloadHash, cancellationToken)
                 ?? Refused(context, CommandOutcome.VersionConflict, new ValidationIssue("request", "concurrent_change"));
         }
@@ -235,6 +304,11 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
 
         if (invoice.EconomicDate == default(DateOnly))
             issues.Add(new ValidationIssue("economicDate", "finance_invoice_economic_date_invalid"));
+        if (invoice.DocumentDate == default(DateOnly))
+            issues.Add(new ValidationIssue("documentDate", DocumentDateInvalidCode));
+        if (invoice.SourceDocumentNo is { } sourceNo && (sourceNo.Length > FinanceDbContext.SourceDocumentNoMaximumLength
+                || sourceNo.Any(char.IsControl) || FinanceInvoiceDocumentNumber.Stored(sourceNo) is null))
+            issues.Add(new ValidationIssue("sourceDocumentNo", SourceDocumentNoInvalidCode));
         var installments = invoice.Installments;
         if (installments is null || installments.Count == 0)
         {
@@ -348,7 +422,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             .SingleOrDefaultAsync(row => row.IdempotencyKeyHash == keyHash, cancellationToken);
         if (prior is not null)
         {
-            return prior.PayloadHash != payloadHash || prior.ActorId != context.ActorId
+            return prior.PayloadHash != payloadHash || prior.ActorId != context.ActorId || !SameDocumentIdentity(prior, invoice)
                 ? Refused(context, CommandOutcome.IdempotencyConflict)
                 : await StoredWithDateProofAsync(prior);
         }
@@ -360,7 +434,7 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
             return null;
         }
 
-        return prior.PayloadHash != payloadHash
+        return prior.PayloadHash != payloadHash || !SameDocumentIdentity(prior, invoice)
             ? Refused(context, CommandOutcome.ValidationFailed,
                 new ValidationIssue("admissionId", AdmissionIdentityConflictCode))
             : await StoredWithDateProofAsync(prior);
@@ -379,26 +453,51 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
         }
     }
 
+    /// <summary>
+    /// YOL-D259: the document date and number are not in the V1 payload hash, so a replay is compared with the values the
+    /// receipt stored: another date or number under the same admission is a conflict, never the old answer in silence.
+    /// Additive like the economic date and the official identity: a value the receipt never stored (a receipt from before
+    /// the extension, or an offer without it) is not filled and does not conflict; a stored value cannot be replaced or
+    /// omitted.
+    /// </summary>
+    private static bool SameDocumentIdentity(FinanceOpenItemSourceBatchRow prior, FinanceInvoiceOpenItemAdmissionV1 invoice) =>
+        (prior.DocumentDate is null || prior.DocumentDate == invoice.DocumentDate)
+        && (prior.SourceDocumentNo is null
+            || string.Equals(prior.SourceDocumentNo, FinanceInvoiceDocumentNumber.ForAdmission(invoice), StringComparison.Ordinal));
+
     private static FinanceOpenItemAdmissionResult Stored(FinanceOpenItemSourceBatchRow prior) =>
         (JsonSerializer.Deserialize<FinanceOpenItemAdmissionResult>(prior.ResultJson, Json)
             ?? throw new InvalidOperationException("Stored invoice admission result cannot be read."))
         with { IsReplay = true };
 
     private void Audit(FinanceContext context, CommandMetadata metadata, FinanceInvoiceOpenItemAdmissionV1 invoice,
-        string kind, bool reused) =>
+        string kind, bool reused, bool passive) =>
         auditEvents.Enqueue(new AuditEventDraft(
             context.CompanyId, "finance.invoice-open-items.admitted.v1", EntityType,
             invoice.AdmissionId.ToString("D"), "Admit", null, 1, AuditActorTypes.User, context.ActorId,
             envelope.PermissionCode, envelope.RoleCodes, "{}",
-            JsonSerializer.Serialize(new
-            {
-                Producer = invoice.Producer.ToString(),
-                SourceKind = kind,
-                invoice.InvoiceId,
-                invoice.InvoiceVersion,
-                InstallmentCount = invoice.Installments.Count,
-                ReusedExistingIdentity = reused,
-            }, Json),
+            // ALS-D99 (3): an invoice admitted on a passive account says so (the producer's earlier-document statement);
+            // every other admission keeps its historical detail shape.
+            passive
+                ? JsonSerializer.Serialize(new
+                {
+                    Producer = invoice.Producer.ToString(),
+                    SourceKind = kind,
+                    invoice.InvoiceId,
+                    invoice.InvoiceVersion,
+                    InstallmentCount = invoice.Installments.Count,
+                    ReusedExistingIdentity = reused,
+                    PassivePartyEarlierDocument = true,
+                }, Json)
+                : JsonSerializer.Serialize(new
+                {
+                    Producer = invoice.Producer.ToString(),
+                    SourceKind = kind,
+                    invoice.InvoiceId,
+                    invoice.InvoiceVersion,
+                    InstallmentCount = invoice.Installments.Count,
+                    ReusedExistingIdentity = reused,
+                }, Json),
             reused ? "Invoice already admitted with the same installments; no second open item created"
                 : "Finalised invoice admitted as open items",
             ApprovalContextJson: null, AuditAiInvolvement.None, AiContextJson: null,
@@ -463,6 +562,107 @@ public sealed class FinanceInvoiceOpenItemAdmissionService(
         // Claims, source receipt and installments are persisted by the same existing owner SaveChanges transaction.
         return null;
     }
+
+    /// <summary>
+    /// YOL-D259: an invoice dated on or before the opening cut-off belongs to Mikro's books; its
+    /// open part enters the ERP once, through the two-person opening batch (a late one when it was missed), never through
+    /// admission. The cut-off comes only from <see cref="IFinanceOpeningCutoffDateReadPortV1"/>; no other date stands in.
+    /// Found: checked. NotConfigured: <see cref="CommandOutcome.Unavailable"/> with <see cref="OpeningCutoffNotConfiguredCode"/>
+    /// — the invoice waits and the producer's re-drive admits it once the cut-off is approved (inceleme; never a permanent
+    /// refusal). Unavailable (or a port that fails): <see cref="CommandOutcome.Unavailable"/> with
+    /// <see cref="OpeningCutoffUnavailableCode"/>. The check uses <see cref="FinanceInvoiceOpenItemAdmissionV1.DocumentDate"/>
+    /// only (never the economic date); without one against a found cut-off it is refused
+    /// <see cref="OpeningCutoffDateRequiredCode"/>. FNS-D293: on any date, a document number equal to that of a
+    /// live opening invoice line — company-wide for a sales invoice, of the same supplier for a purchase — is
+    /// <see cref="InOpeningCode"/> with that line; there is no way past it but correcting the wrong record. Otherwise, on or
+    /// before the cut-off: <see cref="BeforeOpeningCutoffCode"/> with the Cari's lines of the same currency that could be the same
+    /// document. Called once before the save and again under the document's lock. Nothing
+    /// is written and no refusal is recorded: each attempt is judged again (a cut-off configured later admits the same key).
+    /// </summary>
+    private async Task<FinanceOpenItemAdmissionResult?> OpeningCutoffRefusalAsync(FinanceContext context,
+        FinanceInvoiceOpenItemAdmissionV1 invoice, CancellationToken token)
+    {
+        FinanceOpeningCutoffDateAnswerV1? answer;
+        try
+        {
+            answer = openingCutoff is null ? UnavailableFinanceOpeningCutoffDateReadPort.Unavailable
+                : await openingCutoff.ReadAsync(context.CompanyId, token);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            answer = null;
+        }
+        if (await FenceAsync(context, invoice, token) is { } fenced) return fenced;
+        if (answer is { Status: FinanceOpeningCutoffDateStatusV1.NotConfigured })
+            return Refused(context, CommandOutcome.Unavailable, new ValidationIssue("documentDate", OpeningCutoffNotConfiguredCode));
+        if (answer is not { Status: FinanceOpeningCutoffDateStatusV1.Found, CutoffDate: { } cut })
+            return Refused(context, CommandOutcome.Unavailable, new ValidationIssue("documentDate", OpeningCutoffUnavailableCode));
+        if (invoice.DocumentDate is not { } invoiceDate)
+            return Refused(context, CommandOutcome.ValidationFailed, new ValidationIssue("documentDate", OpeningCutoffDateRequiredCode));
+
+        // FNS-D293: the document number is compared whatever the invoice's date is: one document has one debt, also when its
+        // two dates fall on two sides of the cut-off. The amount never stops an invoice dated after the cut-off.
+        var receivable = invoice.Producer == FinanceInvoiceProducerV1.Sales;
+        var openingKind = receivable
+            ? FinanceOpenItemSourceKinds.OpeningReceivableInvoice : FinanceOpenItemSourceKinds.OpeningPayableInvoice;
+        // A sales number is the company's own, on whichever Cari it was written; a purchase number is its supplier's.
+        var lines = await dbContext.OpenItemOpeningBatchLines.AsNoTracking()
+            .Where(line => line.CompanyId == context.CompanyId && !line.Released && line.OpenItemSourceKind == openingKind
+                && (receivable || line.PartyId == invoice.PartyId))
+            .OrderBy(line => line.DocumentDate).ThenBy(line => line.BatchId).ThenBy(line => line.LineNumber)
+            .ToListAsync(token);
+        if (await FenceAsync(context, invoice, token) is { } afterLines) return afterLines;
+
+        if (DocumentIdentity(context, invoice) is { } document)
+        {
+            var exact = lines.Where(line => FinanceInvoiceDocumentIdentity.Of(line.CompanyId, receivable, line.PartyId,
+                line.DocumentNumber) == document).Select(Candidate).ToList();
+            if (exact.Count > 0)
+                return new(CommandOutcome.ValidationFailed, [], false, context.CorrelationId,
+                    [new ValidationIssue(NumberField(invoice), InOpeningCode)], exact);
+        }
+
+        if (invoiceDate > cut) return null;
+        var total = InvoiceTotal(invoice);
+        // Candidates are of the invoice's own currency only: the same figure in another currency is another document.
+        var candidates = lines.Where(line => line.CompanyAccountId == invoice.CompanyAccountId && line.CurrencyId == invoice.CurrencyId)
+            .Where(line => !OfficialNumberFormat(FinanceInvoiceDocumentNumber.Normalize(line.DocumentNumber) ?? "")
+            || line.DocumentDate == invoiceDate && total is { } sum
+                && decimal.TryParse(line.OriginalAmountText, System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out var amount) && amount == sum)
+            .Select(Candidate).ToList();
+        return new(CommandOutcome.ValidationFailed, [], false, context.CorrelationId,
+            [new ValidationIssue("documentDate", BeforeOpeningCutoffCode)], candidates.Count > 0 ? candidates : null);
+    }
+
+    /// <summary>FNS-D293: the invoice's document identity, or null when the producer gave no number.</summary>
+    private static FinanceInvoiceDocumentIdentity? DocumentIdentity(FinanceContext context, FinanceInvoiceOpenItemAdmissionV1 invoice) =>
+        FinanceInvoiceDocumentIdentity.Of(context.CompanyId, invoice.Producer == FinanceInvoiceProducerV1.Sales, invoice.PartyId,
+            FinanceInvoiceDocumentNumber.ForAdmission(invoice));
+
+    private static string NumberField(FinanceInvoiceOpenItemAdmissionV1 invoice) =>
+        invoice.SourceDocumentNo is null ? "officialInvoiceNo" : "sourceDocumentNo";
+
+    /// <summary>YOL-D259: the e-invoice number shape (3 letters or digits, the year, a 9-digit sequence); comparison only.</summary>
+    internal static bool OfficialNumberFormat(string value) =>
+        value.Length == 16 && value.Take(3).All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9')
+        && value.Skip(3).All(char.IsAsciiDigit);
+
+    private static decimal? InvoiceTotal(FinanceInvoiceOpenItemAdmissionV1 invoice)
+    {
+        var total = 0m;
+        foreach (var installment in invoice.Installments)
+        {
+            if (!decimal.TryParse(installment.Amount, System.Globalization.NumberStyles.AllowDecimalPoint,
+                    System.Globalization.CultureInfo.InvariantCulture, out var amount)) return null;
+            total += amount;
+        }
+        return total;
+    }
+
+    private static FinanceOpeningInvoiceCandidateV1 Candidate(FinanceOpenItemOpeningBatchLineRow line) => new(line.BatchId,
+        line.LineNumber, line.DocumentNumber, line.DocumentDate, line.CurrencyCode, line.OriginalAmountText,
+        line.OutstandingAmountText);
 
     private static FinanceOpenItemAdmissionResult Refused(FinanceContext context, CommandOutcome outcome,
         params ValidationIssue[] issues) =>

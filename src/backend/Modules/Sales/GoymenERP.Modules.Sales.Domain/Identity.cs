@@ -93,6 +93,21 @@ public static class SalesRuleCodes
     public const string PriceScaleExceeded = "sales_price_scale_exceeded";
     /// <summary>The price unit is none of the product owner's three unit bindings (stock, sales, order).</summary>
     public const string PriceUnitUnsupported = "sales_price_unit_unsupported";
+
+    /// <summary>
+    /// SAT-D541 guard: an order line's price unit must be its order
+    /// unit — a price in another unit is refused openly instead of leaving the line without an amount (PriceUnitNotOrderUnit).
+    /// </summary>
+    public const string PriceUnitNotOrderUnit = "sales_price_unit_not_order_unit";
+
+    /// <summary>YOL-D259: the old order number is blank or too long.</summary>
+    public const string LegacyOrderNoInvalid = "sales_legacy_order_no_invalid";
+
+    /// <summary>YOL-D259: a line of an order carried over from the old system has no, a too long or a repeated old line number.</summary>
+    public const string LegacyLineNoInvalid = "sales_legacy_line_no_invalid";
+
+    /// <summary>SAT-D556: a line's certificate request is one of the four shared codes (MaterialCertificateRequestsV1), exactly.</summary>
+    public const string CertificateRequestUnknown = "sales_certificate_request_unknown";
     /// <summary>The discount percent is outside 0..100 (a percentage, not a threshold).</summary>
     public const string DiscountOutOfRange = "sales_discount_out_of_range";
     /// <summary>A discount without a unit price: a percentage of nothing (ASSUMPTION-SALESP-1).</summary>
@@ -223,6 +238,13 @@ public static class SalesRuleCodes
     /// <summary>A force-close reason over the technical bound (the note's) is refused, never cut.</summary>
     public const string ForceCloseReasonTooLong = "sales_force_close_reason_too_long";
 
+    /// <summary>SAT-D538: a credit order converted to cash carries its reason; a blank reason is refused, never defaulted.</summary>
+    public const string CashConversionReasonRequired = "sales_cash_conversion_reason_required";
+    /// <summary>SAT-D538: a cash-conversion reason over the technical bound (the note's) is refused, never cut.</summary>
+    public const string CashConversionReasonTooLong = "sales_cash_conversion_reason_too_long";
+    /// <summary>SAT-D538 ("geri dönüş yok"): an order already converted to cash is not converted again and never back.</summary>
+    public const string CashConversionAlreadyRecorded = "sales_cash_conversion_already_recorded";
+
     // Partial delivery (user decision 2026-09-30): the undelivered remainder of a partly delivered line is cancelled or its
     // quantity revised, with approval; the delivered and loaded part is kept.
     /// <summary>The line has no recorded shipment yet: it is not partly delivered, so its remainder is not this command's (a revision is).</summary>
@@ -231,6 +253,9 @@ public static class SalesRuleCodes
     public const string RemainderNone = "sales_remainder_none";
     /// <summary>The new quantity is below what the delivery owner has loaded (loaded ≥ shipped ≥ delivered): never reduced below it.</summary>
     public const string RemainderBelowFloor = "sales_remainder_below_floor";
+
+    /// <summary>SAT-D553: a remainder change would raise a line beyond the quantity its discount/floor approval was given for.</summary>
+    public const string RemainderExceedsExceptionScope = "sales_remainder_exceeds_exception_scope";
     /// <summary>
     /// SAT-D104 (EK13): a quantity revision may not take a line below what the delivery owner (Logistics) has already SHIPPED
     /// for it; refused on that line.
@@ -386,6 +411,9 @@ public static class SalesRuleCodes
     /// <summary>SAT-D201 (EK31): a subcontract service order is not submitted while a service line has no per-kg price entered.</summary>
     public const string SubcontractPriceRequired = "sales_subcontract_price_required";
 
+    /// <summary>Soru 11: a line without a unit price is never sent for approval; the refusal names the line.</summary>
+    public const string LinePriceRequired = "sales_line_price_required";
+
     /// <summary>SAT-D195 (EK29): a subcontract service is sold per kilogram — its order unit and its price unit are kilograms.</summary>
     public const string SubcontractUnitNotKilogram = "sales_subcontract_unit_not_kilogram";
 
@@ -482,6 +510,7 @@ public static class SalesRuleCodes
 
     /// <summary>API-07 (EK56 SAT-D284): the order's risk is within its credit limit, so no exception is needed; nothing is recorded.</summary>
     public const string RiskExceptionWithinLimit = "sales_risk_exception_within_limit";
+    public const string RiskExceptionCashCustomer = "sales_risk_exception_cash_customer";
 
     /// <summary>API-07 (EK56 SAT-D286): only the requester withdraws their own pending exception; another actor's request is not opened.</summary>
     public const string RiskExceptionNotRequester = "sales_risk_exception_not_requester";
@@ -495,6 +524,13 @@ public static class SalesRuleCodes
     /// <summary>API-40: a return line names a line that is not on the original invoice, or names the same line twice.</summary>
     public const string CustomerReturnLineNotOnInvoice = "sales_customer_return_line_not_on_invoice";
 
+    /// <summary>
+    /// SAT-D541 (a): a piece line invoiced per kilogram is returned on the kg weighed in the warehouse for the returned goods; until
+    /// that weighing is read (the Logistics port, E) the return of such a line waits — never pieces × the kg price, never the
+    /// shipment's kg ÷ pieces.
+    /// </summary>
+    public const string CustomerReturnWeighingMissing = "sales_customer_return_weighing_missing";
+
     /// <summary>API-40: a return quantity is not a positive number of the original line's precision.</summary>
     public const string CustomerReturnQuantityInvalid = "sales_customer_return_quantity_invalid";
 
@@ -503,6 +539,10 @@ public static class SalesRuleCodes
 
     /// <summary>API-40 (SAT-D290 (3), SAT-D88/D204): the preparer or the submitter of a return does not approve it.</summary>
     public const string CustomerReturnSelfApproval = "sales_customer_return_self_approval";
+    /// <summary>KT-16: closing an approved return after Finance's refusal needs a reason; a blank one is refused, never defaulted.</summary>
+    public const string CustomerReturnFinanceClosureReasonRequired = "sales_customer_return_finance_closure_reason_required";
+    /// <summary>KT-16: Finance holds no permanent refusal of this return version (temporary, accepted, none or another version).</summary>
+    public const string CustomerReturnFinanceRefusalNotPermanent = "sales_customer_return_finance_refusal_not_permanent";
 
     /// <summary>
     /// API-40 (SAT-D293 (4)): a return without a shipment link exceeds the line's SAT-D99 invoiced-not-shipped balance; it is refused
@@ -548,6 +588,76 @@ public static class SalesRuleCodes
 
     /// <summary>S-11 (NS-13): the contract's creator tried to approve or reject its own discount (maker≠checker).</summary>
     public const string ContractSelfDecision = "sales_contract_self_decision";
+
+    /// <summary>AG-079 (SAT-D524): a bağlantı or allocation quantity is not positive or carries more decimals than its unit allows.</summary>
+    public const string ContractCommitmentQuantityInvalid = "sales_contract_commitment_quantity_invalid";
+
+    /// <summary>
+    /// AG-079 / AG-108 (SAT-D524, K-04): the bind or revision would take the bound total above the bağlantı quantity; the excess
+    /// needs a separate commercial revision (no tolerance is applied).
+    /// </summary>
+    public const string ContractCommitmentExceeded = "sales_contract_commitment_exceeded";
+
+    /// <summary>AG-079: the order is not of the contract's customer (party and company account).</summary>
+    public const string ContractCommitmentCustomerMismatch = "sales_contract_commitment_customer_mismatch";
+
+    /// <summary>AG-079: the order line is already bound to this bağlantı; a changed quantity is a revision of that allocation.</summary>
+    public const string ContractCommitmentLineAlreadyBound = "sales_contract_commitment_line_already_bound";
+
+    /// <summary>AG-079: the contract already carries a bağlantı quantity (a change is a separate commercial revision).</summary>
+    public const string ContractCommitmentAlreadyRecorded = "sales_contract_commitment_already_recorded";
+
+    /// <summary>AG-079: the contract carries no bağlantı quantity yet.</summary>
+    public const string ContractCommitmentMissing = "sales_contract_commitment_missing";
+
+    /// <summary>
+    /// R7: a product determination INCREASE needs the commercial authority of someone other than the person
+    /// determining it. It is covered by the order approval chain only when the order line's approved quantity covers the new total
+    /// and the order's approver is not the actor; otherwise it is refused (the separate determination approval step is not built).
+    /// </summary>
+    public const string ContractAllocationNeedsIndependentApproval = "sales_contract_allocation_needs_independent_approval";
+
+    /// <summary>
+    /// C9: the pending revision cannot be withdrawn by this path — it changed the header or the line set, or the
+    /// order needs a customer acceptance (the restored approval would not carry one). The message names which; nothing moves.
+    /// </summary>
+    public const string RevisionWithdrawalUnsupported = "sales_revision_withdrawal_unsupported";
+
+    /// <summary>C9: restoring the last approved quantity would go below what was already shipped, loaded or invoiced on a line.</summary>
+    public const string RevisionWithdrawalBelowFloor = "sales_revision_withdrawal_below_floor";
+
+    /// <summary>C9: only the person who opened the pending revision withdraws it.</summary>
+    public const string RevisionWithdrawalNotPreparer = "sales_revision_withdrawal_not_preparer";
+
+    /// <summary>AG-079: the allocation is not one of this bağlantı (or of the named order line).</summary>
+    public const string ContractAllocationNotFound = "sales_contract_allocation_not_found";
+
+    /// <summary>AG-108: a revision carries the same quantity as the current one (nothing to record).</summary>
+    public const string ContractAllocationUnchanged = "sales_contract_allocation_unchanged";
+
+    /// <summary>AG-079: the bound quantity is above the order line's quantity.</summary>
+    public const string ContractAllocationAboveLine = "sales_contract_allocation_above_line";
+
+    /// <summary>S16: a bound share never goes below the line's open shipment requests (requested − shipped).</summary>
+    public const string ContractAllocationBelowOpenRequests = "sales_contract_allocation_below_open_requests";
+
+    /// <summary>AG-109 (DEC-SAL-003, K-04): the shipment requests of a line would exceed the line's quantity (the same quantity twice).</summary>
+    public const string ShipmentRequestExceedsLine = "sales_shipment_request_exceeds_line";
+
+    /// <summary>AG-109: a shipment request quantity is not positive, over-scale, or below what was already shipped against it.</summary>
+    public const string ShipmentRequestQuantityInvalid = "sales_shipment_request_quantity_invalid";
+
+    /// <summary>
+    /// R6: the line is bound to a bağlantı and its requests would exceed the product determined for it (e.g. 20 t
+    /// determined, 22 t asked); the extra share needs its own product determination revision first — never used unapproved.
+    /// </summary>
+    public const string ShipmentRequestAboveDetermination = "sales_shipment_request_above_determination";
+
+    /// <summary>AG-109: the shipment request is not one of the named order line.</summary>
+    public const string ShipmentRequestNotFound = "sales_shipment_request_not_found";
+
+    /// <summary>AG-109: a shipment request's address text exceeds its bound (never cut).</summary>
+    public const string ShipmentRequestAddressTooLong = "sales_shipment_request_address_too_long";
 
     /// <summary>S-11 (NS-13): a discount rejection carries no reason.</summary>
     public const string ContractReasonRequired = "sales_contract_reason_required";

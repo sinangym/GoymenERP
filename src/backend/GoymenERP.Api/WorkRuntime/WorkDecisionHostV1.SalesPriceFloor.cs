@@ -76,7 +76,9 @@ public sealed partial class WorkDecisionHostV1
         }
         catch (OperationCanceledException) { throw; }
         catch (SalesDraftServiceException refusal)
-        { await Fence(token); throw new WorkDecisionException(refusal.Status, refusal.Code, refusal.IsReplay, refusal.OriginalCorrelationId); }
+        { await Fence(token); throw new WorkDecisionException(refusal.Status, refusal.Status == 422 && refusal.Errors.Any(error => error.Code
+            == GoymenERP.Modules.Sales.Domain.SalesRuleCodes.PriceFloorExceptionSameActor) ? WorkDecisionException.SameActor : refusal.Code,
+            refusal.IsReplay, refusal.OriginalCorrelationId); }
         catch (UnauthorizedAccessException) { throw new WorkDecisionException(403); }
         catch (Exception failure) when (failure is InvalidOperationException or JsonException)
         { await Fence(token); throw new WorkDecisionException(503); }

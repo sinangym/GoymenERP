@@ -138,7 +138,7 @@ public sealed class PosCollectionContractTests
     private static IReadOnlyList<ValidationIssue> Validate(ReceiptPreparation preparation) =>
         PreparationValidator.Validate(preparation, Company,
             new BankAccountView(BankId, Company, Currency, "SENTETIK", true, true, "1"),
-            new PartyAccountEligibility(PartyId, AccountId, Company, true),
+            new PartyAccountEligibility(PartyId, AccountId, Company, true, IsPartyActive: true),
             new MoneyProfileV1(Company, Currency, "SENTETIK", Operation, new ProfileVersionV1(Guid.Parse(Reference.ProfileId), 1),
                 2, true, new DateOnly(2026, 1, 1), null),
             Operation);

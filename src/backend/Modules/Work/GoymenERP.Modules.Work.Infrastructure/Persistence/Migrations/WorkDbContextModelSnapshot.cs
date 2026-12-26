@@ -1129,6 +1129,15 @@ namespace GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations
                         .HasColumnType("char(64)")
                         .IsFixedLength();
 
+                    b.Property<string>("PreviousPosition")
+                        .HasMaxLength(256)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(256)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset?>("RequeuedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1154,6 +1163,8 @@ namespace GoymenERP.Modules.Work.Infrastructure.Persistence.Migrations
                     b.ToTable("OutboxDeliveries", "work", t =>
                         {
                             t.HasCheckConstraint("CK_WorkOutboxDeliveries_Company", "[CompanyId] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_WorkOutboxDeliveries_Requeue", "([PreviousPosition] IS NULL OR LEN([PreviousPosition]) > 0) AND ([RequeuedAtUtc] IS NULL OR [Status] = 2)");
 
                             t.HasCheckConstraint("CK_WorkOutboxDeliveries_State", "[Status] IN (1,2,3) AND [AttemptCount] >= 1 AND [SchemaVersion] >= 1 AND LEN([EventType]) > 0 AND [MessageId] <> '00000000-0000-0000-0000-000000000000' AND [LastAttemptAtUtc] >= [FirstAttemptAtUtc] AND DATALENGTH([PayloadSha256]) = 64 AND [PayloadSha256] COLLATE Latin1_General_100_BIN2 NOT LIKE '%[^0-9a-f]%' AND (([Status] = 1 AND [DeliveredAtUtc] IS NOT NULL AND [NextAttemptAtUtc] IS NULL) OR ([Status] = 2 AND [DeliveredAtUtc] IS NULL AND [NextAttemptAtUtc] IS NOT NULL AND [LastErrorCode] IS NOT NULL) OR ([Status] = 3 AND [DeliveredAtUtc] IS NULL AND [NextAttemptAtUtc] IS NULL AND [LastErrorCode] IS NOT NULL))");
                         });

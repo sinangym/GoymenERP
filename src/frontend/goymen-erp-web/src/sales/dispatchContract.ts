@@ -112,6 +112,8 @@ export interface InvoiceGroupKey {
   readonly currencyId: string
   readonly exchangeRate: InvoiceGroupRate
   readonly dueDate: string | null
+  /** Present when the due plan has more than one instalment; `dueDate` is then the first. */
+  readonly installmentCount?: number
   readonly invoiceType: string | null
 }
 
@@ -281,14 +283,17 @@ function decodeRate(value: unknown): InvoiceGroupRate | null {
 }
 
 function decodeKey(value: unknown): InvoiceGroupKey | null {
-  const o = exact(value, KEY_KEYS)
-  if (o === null || !isReferenceId(o.companyId) || !isReferenceId(o.partyId) || !isReferenceId(o.companyAccountId)
+  const hasCount = typeof value === 'object' && value !== null && Object.hasOwn(value, 'installmentCount')
+  const o = exact(value, hasCount ? [...KEY_KEYS, 'installmentCount'] : KEY_KEYS)
+  if (o === null || hasCount && (!isPositiveInt(o.installmentCount) || (o.installmentCount as number) < 2 || o.dueDate === null)
+    || !isReferenceId(o.companyId) || !isReferenceId(o.partyId) || !isReferenceId(o.companyAccountId)
     || !isReferenceId(o.currencyId) || !isNullableDate(o.dueDate) || !isNullableText(o.invoiceType)) return null
   const exchangeRate = decodeRate(o.exchangeRate)
   if (exchangeRate === null) return null
   return {
     companyId: o.companyId, partyId: o.partyId, companyAccountId: o.companyAccountId, currencyId: o.currencyId, exchangeRate,
     dueDate: o.dueDate, invoiceType: o.invoiceType,
+    ...(hasCount ? { installmentCount: o.installmentCount as number } : {}),
   }
 }
 

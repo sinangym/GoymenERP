@@ -106,6 +106,31 @@ public sealed partial class InventoryPurchaseInvoiceCostSourceTests
     }
 
     [Fact]
+    public void A_subcontract_service_line_keeps_its_net_in_TL_and_the_orders_it_names_and_an_old_payload_names_none()
+    {
+        var (first, second) = (Guid.NewGuid(), Guid.NewGuid());
+        var envelope = Envelope(Source());
+        var payload = JsonNode.Parse(envelope.PayloadJson)!.AsObject();
+        var line = payload["lines"]![0]!.AsObject();
+        line["linePurpose"] = "service";
+        line["goodsCostSource"] = null;
+        Assert.Empty(ReadPayload(payload).SubcontractServices ?? []);
+        line["subcontractTaxSources"] = new JsonArray(Order(second), Order(first), Order(second));
+        var service = Assert.Single(ReadPayload(payload).SubcontractServices!);
+        Assert.Equal(new[] { first, second }.Order(), service.OrderIds);
+        Assert.Equal((Guid.Parse(line["lineId"]!.GetValue<string>()), line["net"]!.GetValue<decimal>()), (service.InvoiceLineId, service.NetTl));
+        line["subcontractTaxSources"] = new JsonArray(Order(Guid.Empty));
+        Assert.Throws<OutboxPermanentFailureException>(() => ReadPayload(payload));
+
+        static JsonObject Order(Guid id) => new() { ["orderId"] = id.ToString("D"), ["orderVersion"] = 1 };
+        InventoryPurchaseInvoiceCostProjectionV1 ReadPayload(JsonObject value)
+        {
+            var company = new CompanyContext(); company.Set(Company);
+            return InventoryPurchaseInvoiceCostSourceReaderV1.Read(envelope with { PayloadJson = value.ToJsonString() }, company);
+        }
+    }
+
+    [Fact]
     public void Another_company_or_unknown_event_never_reaches_inventory_projection()
     {
         var source = Source(); var company = new CompanyContext(); company.Set(Company);

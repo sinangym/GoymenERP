@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { DecimalInputNote } from '../ui/DecimalInputNote'
 import { useQuery } from '@tanstack/react-query'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
@@ -89,7 +90,9 @@ function SourceEntry({ title, availableKg, availableQuantity, wholePairAvailable
       </> : null}
       {!draft.takeAll || !wholePairAvailable ? <>
         <label htmlFor={`${id}-quantity`}>{T.sourceQuantity(title)}</label><input id={`${id}-quantity`} inputMode="decimal" value={draft.quantity} onChange={event => onChange({ ...draft, quantity: event.target.value })} />
-      </> : null}
+        <DecimalInputNote values={[draft.kg, draft.quantity]} />
+    </> : null}
+      <DecimalInputNote values={[draft.kg, draft.quantity]} />
     </> : null}
   </fieldset>
 }

@@ -10,6 +10,7 @@ import {
 import type { CustomerReturnContext } from './customerReturnApi';
 import { CustomerReturnWeighing, CustomerReturnWeighingFacts } from './CustomerReturnWeighing';
 import { customerReturnText as text } from "./customerReturnText";
+import { CustomerReturnSendBacks } from './CustomerReturnSendBacks';
 
 export interface CustomerReturnVisibility {
   canRead: boolean;
@@ -23,6 +24,8 @@ export interface CustomerReturnDeliveryOption {
   label: string;
   deliveredQuantity: string;
   unitId: string;
+  /** KIM-D66: the pieces the source shipment of a kg line carried; absent when it carried none. */
+  shippedPieces?: number;
 }
 
 export interface CustomerReturnPanelProps {
@@ -84,8 +87,10 @@ export function CustomerReturnPanel({
 }: CustomerReturnPanelProps) {
   const [deliveryId, setDeliveryId] = useState(deliveryOptions[0]?.sourceDeliveryId ?? "");
   const [quantity, setQuantity] = useState("");
+  const [pieces, setPieces] = useState("");
   const [reason, setReason] = useState("");
   const [occurredAtUtc, setOccurredAtUtc] = useState("");
+  const [held, setHeld] = useState<Record<string, string>>({})
   const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
   const requestLocked = requestController !== undefined
     && requestController.state.type !== "idle"
@@ -129,7 +134,12 @@ export function CustomerReturnPanel({
     if (!requestController || !visibility.canRequest || deliveryId.length === 0) return;
     if (requestController.state.type !== "idle" && requestController.state.type !== "failed") return;
 
+    const shippedPieces = deliveryOptions.find((option) => option.sourceDeliveryId === deliveryId)?.shippedPieces;
+    const pieceCount = shippedPieces !== undefined && /^[1-9]\d{0,8}$/.test(pieces.trim()) ? Number(pieces.trim()) : undefined;
+    if (shippedPieces !== undefined && (pieceCount === undefined || pieceCount > shippedPieces)) return;
+
     requestController.submit({
+      ...(pieceCount === undefined ? {} : { pieceCount }),
       sourceDeliveryId: deliveryId,
       expectedInstructionVersion: instructionVersion,
       quantity: quantity.trim(),
@@ -146,10 +156,14 @@ export function CustomerReturnPanel({
         <ul>
           {readState.returns.map((customerReturn) => (
             <li key={customerReturn.customerReturnId}>
-              <p>{customerReturn.quantity} - {statusLabel(customerReturn.status)}</p>
+              <p>{customerReturn.quantity}{customerReturn.pieceCount === undefined ? null : ` (${text.pieceCountOf(customerReturn.pieceCount)})`} - {statusLabel(customerReturn.status)}</p>
               <p>{customerReturn.reason}</p>
+              {customerReturn.heldLocation && customerReturn.heldResponsible
+                ? <p>{text.heldFacts(customerReturn.heldLocation, customerReturn.heldResponsible)}</p> : null}
               {customerReturn.weighing ? <CustomerReturnWeighingFacts value={customerReturn.weighing} /> : null}
               {weighingContext?.quantityUnit === 'Piece' && customerReturn.status === 'Pending' && !customerReturn.weighing ? <p>{text.weighingPending}</p> : null}
+              {weighingContext && customerReturn.status !== 'Pending'
+                ? <CustomerReturnSendBacks companyId={weighingContext.companyId} customerReturnId={customerReturn.customerReturnId} /> : null}
               {weighingContext && canRecordWeighing && onWeighingRecorded ? <CustomerReturnWeighing context={weighingContext} customerReturn={customerReturn} canRecord={canRecordWeighing} onRecorded={onWeighingRecorded} /> : null}
               {customerReturn.status === "Pending" && (visibility.canApprove || visibility.canReject) && decisionController ? (
                 <div>
@@ -163,6 +177,19 @@ export function CustomerReturnPanel({
                       }))}
                     />
                   </label>
+                  {visibility.canReject ? (
+                    <>
+                      {(['heldLocation', 'heldResponsible'] as const).map((field) => (
+                        <label key={field}>
+                          {text[field]}
+                          <input maxLength={200} value={held[`${field}:${customerReturn.customerReturnId}`] ?? ""}
+                            onChange={(event) => setHeld((current) => ({ ...current,
+                              [`${field}:${customerReturn.customerReturnId}`]: event.target.value }))} />
+                        </label>
+                      ))}
+                      <p>{text.rejectNeeds}</p>
+                    </>
+                  ) : null}
                   {visibility.canApprove && (weighingContext?.quantityUnit !== 'Piece' || customerReturn.weighing !== undefined) ? (
                     <button
                       type="button"
@@ -180,12 +207,16 @@ export function CustomerReturnPanel({
                   {visibility.canReject ? (
                     <button
                       type="button"
-                      disabled={decisionLocked}
+                      disabled={decisionLocked || !decisionNotes[customerReturn.customerReturnId]?.trim()
+                        || !held[`heldLocation:${customerReturn.customerReturnId}`]?.trim()
+                        || !held[`heldResponsible:${customerReturn.customerReturnId}`]?.trim()}
                       onClick={() => decisionController.submit({
                         customerReturnId: customerReturn.customerReturnId,
                         expectedVersion: customerReturn.version,
                         action: "reject",
                         note: decisionNotes[customerReturn.customerReturnId]?.trim() || null,
+                        heldLocation: held[`heldLocation:${customerReturn.customerReturnId}`]?.trim() ?? null,
+                        heldResponsible: held[`heldResponsible:${customerReturn.customerReturnId}`]?.trim() ?? null,
                       })}
                     >
                       {text.reject}
@@ -219,6 +250,12 @@ export function CustomerReturnPanel({
             {text.quantity}
             <input value={quantity} onChange={(event) => setQuantity(event.target.value)} inputMode="decimal" required />
           </label>
+          {deliveryOptions.find((option) => option.sourceDeliveryId === deliveryId)?.shippedPieces === undefined ? null : (
+            <label>
+              {text.pieces}
+              <input value={pieces} onChange={(event) => setPieces(event.target.value)} inputMode="numeric" required />
+            </label>
+          )}
           <label>
             {text.reason}
             <textarea value={reason} onChange={(event) => setReason(event.target.value)} required />

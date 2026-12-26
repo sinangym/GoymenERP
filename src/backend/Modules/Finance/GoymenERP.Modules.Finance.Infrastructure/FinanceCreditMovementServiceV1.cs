@@ -122,9 +122,8 @@ public sealed partial class FinanceCreditMovementServiceV1(FinanceDbContext db, 
                     async () => await Fence(context, action, cancellationToken) is null, cancellationToken);
                 if (await Fence(context, action, cancellationToken) is { } afterClaim) { db.ChangeTracker.Clear(); auditOwner?.DiscardPending(); return afterClaim; }
                 if (claim != FinanceBankClaimOutcomeV1.Staged)
-                    return Failure(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                        new ValidationIssue("bankEffect", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                            ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                    return Failure(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                        new ValidationIssue("bankEffect", FinanceBankTransactionClaimV1.CodeOf(claim)));
             }
             var before = JsonSerializer.Serialize(View(row, context.ActorId), Json);
             var version = row.Version;

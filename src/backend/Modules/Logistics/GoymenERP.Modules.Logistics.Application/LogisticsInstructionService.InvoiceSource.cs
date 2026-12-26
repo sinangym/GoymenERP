@@ -16,6 +16,11 @@ public sealed partial class LogisticsInstructionService
             throw new LogisticsInstructionServiceException(404, "not_found");
         }
 
+        if (!await records.SeesDispatchNoteAsync(scope.CompanyId, scope.ActorId, dispatchNoteId, cancellationToken))
+        {
+            throw new LogisticsInstructionServiceException(404, "not_found");
+        }
+
         StoredApprovedDispatchInvoiceSource? stored;
         try
         {

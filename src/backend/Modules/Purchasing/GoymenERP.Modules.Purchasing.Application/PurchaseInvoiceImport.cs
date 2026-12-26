@@ -8,13 +8,13 @@ namespace GoymenERP.Modules.Purchasing.Application;
 
 public sealed class PurchaseInvoiceImport(ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority,
     ICorrelationContext correlation, IPurchaseInvoiceImportReservationStoreV1 reservations,
-    IPurchaseInvoiceImportDocumentReadV1 documents, IPurchaseInvoiceFileReaderV1 reader) : IPurchaseInvoiceImportV1
+    IPurchaseInvoiceImportDocumentReadV1 documents, IPurchaseInvoiceFileReaderV1 reader, IPurchasingRecordGateV1? records = null) : IPurchaseInvoiceImportV1
 {
     public async Task<PurchaseInvoiceImportReservationPageV1> ListAsync(int pageIndex, CancellationToken token = default)
     {
         var scope = await RequireAsync(token);
         if (pageIndex < 0 || pageIndex > int.MaxValue / 25) throw Invalid();
-        var page = await GuardAsync(scope, () => reservations.ListAsync(pageIndex, token), token);
+        var page = await GuardAsync(scope, () => records.ReadVisibleAsync(scope.Company, scope.Actor, visibility => reservations.ListAsync(pageIndex, visibility, token), token), token);
         if (page is null || page.CompanyId != scope.Company || page.PageIndex != pageIndex || page.Items is null
             || page.Items.Count > 25 || page.Items.Select(x => x.Id).Distinct().Count() != page.Items.Count) throw Unavailable();
         foreach (var item in page.Items) Validate(item, scope.Company, item.Id);
@@ -67,6 +67,8 @@ public sealed class PurchaseInvoiceImport(ICompanyContext company, ICurrentUser 
     private async Task<PurchaseInvoiceImportReservationV1> FindAsync(Scope scope, Guid id, CancellationToken token)
     {
         if (id == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
+        // ROL-D60: every operation on one import finds it here.
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.InvoiceImport, scope.Company, scope.Actor, id, token);
         var reservation = await GuardAsync(scope, () => reservations.FindAsync(id, token), token)
             ?? throw new PurchasingServiceException(404, "not_found");
         Validate(reservation, scope.Company, id);

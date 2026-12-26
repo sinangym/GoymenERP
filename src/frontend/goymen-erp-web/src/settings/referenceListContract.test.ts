@@ -21,8 +21,8 @@ const ENTRY = {
 }
 
 describe('reference list contract', () => {
-  it('opens exactly the four lists and no operation type route', () => {
-    expect(Object.keys(REFERENCE_LIST).sort()).toEqual(['expenseType', 'paintColor', 'scrapKind', 'serviceType'])
+  it('opens exactly the five lists and no operation type route', () => {
+    expect(Object.keys(REFERENCE_LIST).sort()).toEqual(['expenseType', 'fixedAssetClass', 'paintColor', 'scrapKind', 'serviceType'])
     expect(Object.values(REFERENCE_LIST).map((list) => list.kind)).not.toContain('OperationType')
     expect(referenceListPath('serviceType')).toBe('/settings/reference-lists/service-types')
     expect(referenceListEntryVersionsPath('scrapKind', ENTRY.id)).toBe(
@@ -63,5 +63,16 @@ describe('reference list contract', () => {
       }),
     ).toBeNull()
     expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [], extra: 1 })).toBeNull()
+  })
+
+  it('keeps the card statement payment mark and refuses an unknown one', () => {
+    const marked = { ...ENTRY, purpose: 'CardStatementPayment' }
+    expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [marked] })?.entries[0].purpose).toBe(
+      'CardStatementPayment',
+    )
+    expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [ENTRY] })?.entries[0]).not.toHaveProperty('purpose')
+    expect(decodeReferenceListView('serviceType', { kind: 'ServiceType', entries: [marked] })).toBeNull()
+    for (const purpose of ['Other', null, ''])
+      expect(decodeReferenceListView('expenseType', { kind: 'ExpenseType', entries: [{ ...ENTRY, purpose }] })).toBeNull()
   })
 })

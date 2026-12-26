@@ -30,15 +30,16 @@ internal sealed class SalesSubcontractInvoiceWorkInboxSourceV1(
     public async Task<WorkApprovalDecisionSnapshotV1?> ReadDecisionAsync(WorkInboxSourceContextV1 context, Guid itemId, CancellationToken cancellationToken)
     {
         if (itemId == Guid.Empty || !await DecisionAllowedAsync(context, cancellationToken)) return null;
-        var row = await store.FindSubcontractInvoiceDecisionAsync(context.CompanyId, itemId, cancellationToken);
+        var row = await store.FindSubcontractInvoiceDecisionAsync(context.CompanyId, itemId,
+            await MeasureVisibilityAsync(context, cancellationToken), cancellationToken);
         if (!await DecisionAllowedAsync(context, cancellationToken) || row is null || row.Version < 1) return null;
         var item = Project(context.CompanyId, [row.Invoice], 1).Items.Single();
         return new(context.CompanyId, item, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), row.Pending);
     }
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken) =>
-        Project(companyId, await store.ListPendingSubcontractInvoicesAsync(companyId, take + 1, cancellationToken), take);
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken) =>
+        Project(companyId, await store.ListPendingSubcontractInvoicesAsync(companyId, take + 1, visibility, cancellationToken), take);
 
     internal static (IReadOnlyList<WorkInboxItemV1> Items, bool HasMore) Project(Guid companyId,
         IReadOnlyList<SalesWorkInboxInvoiceV1> invoices, int take)

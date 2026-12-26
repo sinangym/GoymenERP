@@ -14,6 +14,7 @@ public sealed partial class PurchasingService : IPurchaseMixedServicePriceRevisi
         if (store is not IPurchaseMixedServicePriceRevisionStoreV1 prices || !prices.MixedServicePriceEntryIsClean)
             throw new PurchasingServiceException(503, "service_unavailable");
         var permission = bindings.RevisePermission; var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var envelope = Envelope(scope, metadata, permission!);
         var hash = PurchasingRequestHash.Compute(PurchaseMixedServicePriceIntentV1.Command, orderId, request);
         PurchaseMixedServicePriceAnswerV1 answer;

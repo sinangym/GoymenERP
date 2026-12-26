@@ -1,0 +1,147 @@
+{
+  "revisionId": "10000000-0000-4000-8000-000000000041",
+  "order": {
+    "orderId": "10000000-0000-4000-8000-000000000001",
+    "orderVersion": "5",
+    "revisionNo": 1,
+    "priceDisclosure": "Visible",
+    "currency": {
+      "currencyId": "10000000-0000-4000-8000-000000000060",
+      "currencyCode": "USD",
+      "scale": 2
+    },
+    "exchangeRate": {
+      "rate": "40.25",
+      "rateDate": "2026-12-01"
+    },
+    "rateState": "Invoiced",
+    "canRequest": false,
+    "lines": [
+      {
+        "lineId": "10000000-0000-4000-8000-000000000011",
+        "lineNo": 1,
+        "productId": "10000000-0000-4000-8000-000000000031",
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "ordered": "20000",
+        "accepted": "20000",
+        "pricePending": true,
+        "price": null,
+        "state": "Open",
+        "certificateRequest": "Type32"
+      },
+      {
+        "lineId": "10000000-0000-4000-8000-000000000012",
+        "lineNo": 2,
+        "productId": "10000000-0000-4000-8000-000000000031",
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "ordered": "20000",
+        "accepted": "0",
+        "pricePending": false,
+        "price": {
+          "unitPrice": "28",
+          "priceUnitId": "10000000-0000-4000-8000-000000000030",
+          "discountPercent": null,
+          "discountAmount": null,
+          "netUnitPrice": "28",
+          "lineAmount": "560000",
+          "deferralPercent": null,
+          "deferralAmount": null
+        },
+        "state": "Invoiced",
+        "certificateRequest": null
+      }
+    ],
+    "revisions": [
+      {
+        "revisionId": "10000000-0000-4000-8000-000000000040",
+        "revisionNo": null,
+        "state": "Refused",
+        "currencyCode": "USD",
+        "prices": [
+          {
+            "lineId": "10000000-0000-4000-8000-000000000012",
+            "lineNo": 2,
+            "wasPending": false,
+            "previousPrice": {
+              "unitPrice": "28",
+              "priceUnitId": "10000000-0000-4000-8000-000000000030",
+              "discountPercent": null,
+              "discountAmount": null,
+              "netUnitPrice": "28",
+              "lineAmount": "560000",
+              "deferralPercent": null,
+              "deferralAmount": null
+            },
+            "price": {
+              "unitPrice": "30",
+              "priceUnitId": "10000000-0000-4000-8000-000000000030",
+              "discountPercent": "2.5",
+              "discountAmount": null,
+              "netUnitPrice": "29.25",
+              "lineAmount": "585000",
+              "deferralPercent": "1",
+              "deferralAmount": null
+            }
+          }
+        ],
+        "certificates": [],
+        "exchangeRate": {
+          "previous": null,
+          "current": {
+            "rate": "41",
+            "rateDate": "2026-12-05"
+          }
+        },
+        "reason": "SENTETIK",
+        "requestedAtUtc": "2026-12-24T09:00:00\u002B00:00",
+        "decisionReason": "SENTETIK pahal\u0131",
+        "decidedAtUtc": "2026-12-24T10:00:00\u002B00:00",
+        "changed": false,
+        "canApprove": false,
+        "canRefuse": false
+      },
+      {
+        "revisionId": "10000000-0000-4000-8000-000000000041",
+        "revisionNo": 2,
+        "state": "Requested",
+        "currencyCode": "USD",
+        "prices": [
+          {
+            "lineId": "10000000-0000-4000-8000-000000000011",
+            "lineNo": 1,
+            "wasPending": true,
+            "previousPrice": null,
+            "price": {
+              "unitPrice": "30",
+              "priceUnitId": "10000000-0000-4000-8000-000000000030",
+              "discountPercent": "2.5",
+              "discountAmount": null,
+              "netUnitPrice": "29.25",
+              "lineAmount": "585000",
+              "deferralPercent": "1",
+              "deferralAmount": null
+            }
+          }
+        ],
+        "certificates": [
+          {
+            "lineId": "10000000-0000-4000-8000-000000000011",
+            "lineNo": 1,
+            "previous": "Type32",
+            "current": "NotRequired"
+          }
+        ],
+        "exchangeRate": null,
+        "reason": "SENTETIK",
+        "requestedAtUtc": "2026-12-24T11:00:00\u002B00:00",
+        "decisionReason": null,
+        "decidedAtUtc": null,
+        "changed": false,
+        "canApprove": true,
+        "canRefuse": true
+      }
+    ]
+  },
+  "isReplay": false,
+  "originalCorrelationId": "SENTETIK-original"
+}

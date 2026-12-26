@@ -14,7 +14,8 @@ public sealed partial class ManufacturingCommandServiceTests
         var (fixture, plan, _, service) = CustomerGoodsLinkCase();
         Assert.Equal(ManufacturingApiStatus.Ok, (await service.ChangePlanSalesOrderLinkAsync(plan.Id,
             LinkRequest(), "completion-v2-link", "manufacturing.plans.write", CancellationToken.None)).Status);
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At);
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), At);
+        fixture.Store.Plans[plan.Id] = plan;
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(1000m), At);
         order.DeclareOutput(order.Version, LineageOutputOne, Roll, OutputClass.GoodProduct, new Kilograms(1000m), At);
@@ -53,7 +54,7 @@ public sealed partial class ManufacturingCommandServiceTests
     {
         var (fixture, plan, _, service) = CustomerGoodsLinkCase();
         await service.ChangePlanSalesOrderLinkAsync(plan.Id, LinkRequest(), "completion-v2-ambiguous", "manufacturing.plans.write", CancellationToken.None);
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At);
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), At);
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(1000m), At);
         order.DeclareOutput(order.Version, LineageOutputOne, Roll, OutputClass.GoodProduct, new Kilograms(1000m), At);
@@ -72,7 +73,7 @@ public sealed partial class ManufacturingCommandServiceTests
     {
         var (fixture, plan, _, service) = CustomerGoodsLinkCase();
         await service.ChangePlanSalesOrderLinkAsync(plan.Id, LinkRequest(), "completion-v2-process-loss", "manufacturing.plans.write", CancellationToken.None);
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At);
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), At);
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(1000m), At);
         order.DeclareOutput(order.Version, LineageOutputOne, Roll, OutputClass.GoodProduct, new Kilograms(900m), At);

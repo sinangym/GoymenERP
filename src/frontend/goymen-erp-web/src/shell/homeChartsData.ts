@@ -71,8 +71,9 @@ export const CATEGORY_LABEL_WIDTH = 128
 // Legend sits under the plot and scrolls on narrow phones, so it never overlaps the category labels (UX 360 px finding).
 // Category labels wrap at CATEGORY_LABEL_WIDTH, and single (unstacked) bars print their value at the bar's end, so a
 // small bucket next to a large one still reads (UX phone finding on the risk card). The tooltip is confined to the chart:
-// its host clips overflow, and a tall tooltip would otherwise lose its top on a phone.
-export function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly number[] }[],
+// its host clips overflow, and a tall tooltip would otherwise lose its top on a phone. A null value draws no bar (a figure the
+// server withheld is never drawn as 0).
+export function barOption(categories: readonly string[], series: readonly { readonly name: string; readonly data: readonly (number | null)[] }[],
   shape: BarShape): EChartOption {
   const legend = series.length > 1
   return {

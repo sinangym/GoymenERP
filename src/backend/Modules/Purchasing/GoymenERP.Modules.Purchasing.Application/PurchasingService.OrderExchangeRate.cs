@@ -15,7 +15,7 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// <item>The preparer may change the rate while the order is a Draft (on the order preparer's permission), with an optional reason;
 /// the old rate, the new rate and the reason go to the audit record's before/after snapshots (FNS-D91).</item>
 /// <item>The rate is required and locked at approval (FNS-D80): an order without one is not approved, and a change after approval
-/// is refused — a revision with a new approval is not built (NEEDS-SINAN, never chosen here).</item>
+/// is refused here; it goes through an order revision that another person approves (ALS-D9).</item>
 /// </list>
 /// The same fences as every Purchasing command (#276), ADR-011 replay first, and the terminal refusals recorded under the key.
 /// </summary>
@@ -33,6 +33,7 @@ public sealed partial class PurchasingService
         var permission = bindings.CreatePermission;
         const string commandName = PurchasingCommands.OrderExchangeRateChangeV1;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var disclosure = await DiscloseAsync(scope, cancellationToken);
         var expectedVersion = ParseVersion(request.ExpectedVersion);
         var requestHash = PurchasingRequestHash.Compute(commandName, orderId, request);
@@ -120,6 +121,7 @@ public sealed partial class PurchasingService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         if (orderId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");

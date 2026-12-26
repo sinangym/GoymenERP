@@ -67,6 +67,12 @@ public sealed class CompanyPartyAccount
     /// </summary>
     public Guid? CustomerGroupId { get; private set; }
 
+    /// <summary>
+    /// AG-046: the user responsible for this account in this company, or none. It feeds the "my accounts" list filter
+    /// only; it never decides who may see the account.
+    /// </summary>
+    public Guid? ResponsibleUserId { get; private set; }
+
     public bool IsActive { get; private set; } = true;
 
     public long Version { get; private set; } = 1;
@@ -208,6 +214,27 @@ public sealed class CompanyPartyAccount
         }
 
         CustomerGroupId = customerGroupId;
+        Touch(DateTimeOffset.UtcNow);
+        return true;
+    }
+
+    /// <summary>
+    /// AG-046: assigns (or, with null, clears) the responsible user. The caller has already proven that the person is an
+    /// active member of this account's company; false when the value is unchanged (no version move).
+    /// </summary>
+    public bool AssignResponsibleUser(Guid? responsibleUserId)
+    {
+        if (responsibleUserId == Guid.Empty)
+        {
+            throw new ArgumentException("Sorumlu temsilci kimliği boş olamaz.", nameof(responsibleUserId));
+        }
+
+        if (ResponsibleUserId == responsibleUserId)
+        {
+            return false;
+        }
+
+        ResponsibleUserId = responsibleUserId;
         Touch(DateTimeOffset.UtcNow);
         return true;
     }

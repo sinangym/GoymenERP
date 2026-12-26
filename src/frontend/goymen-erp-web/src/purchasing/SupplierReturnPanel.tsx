@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchSupplierReturns } from './supplierReturnApi'
 import type { SupplierReturn, SupplierReturnPage } from './supplierReturnContract'
 import {
-  SUPPLIER_RETURN_COST_BASIS_TEXT,
+  SUPPLIER_RETURN_COST_BASIS_TEXT, SUPPLIER_RETURN_PRICE_SOURCE_TEXT,
   SUPPLIER_RETURN_LINEAGE_MODE_TEXT,
   SUPPLIER_RETURN_SOURCE_BLOCK_TEXT,
   SUPPLIER_RETURN_STATUS_TEXT,
@@ -107,7 +107,7 @@ function ReturnFacts({ item, index }: { readonly item: SupplierReturn; readonly 
       <caption>{T.partsCaption}</caption>
       <thead><tr><th scope="col">{T.partReceipt}</th><th scope="col">{T.partKg}</th><th scope="col">{T.partPieces}</th>
         <th scope="col">{T.partCostBasis}</th><th scope="col">{T.partUnitCost}</th><th scope="col">{T.partChoice}</th>
-        {supplierFigures ? <><th scope="col">{T.partSupplierPrice}</th><th scope="col">{T.partSupplierAmount}</th>
+        {supplierFigures ? <><th scope="col">{T.partSupplierPrice}</th><th scope="col">{T.partSupplierPriceSource}</th><th scope="col">{T.partSupplierAmount}</th>
           <th scope="col">{T.partSupplierPieces}</th></> : null}</tr></thead>
       <tbody>{item.lineageParts.map((part) => <tr key={part.goodsAcceptanceId}>
         <td className={styles.identifier}>{part.goodsAcceptanceId}</td>
@@ -121,6 +121,10 @@ function ReturnFacts({ item, index }: { readonly item: SupplierReturn; readonly 
         {supplierFigures ? <>
           <td className={styles.number} data-testid="supplier-return-part-supplier-price">
             {part.supplierUnitPriceTry ?? (item.priceDisclosure === 'Withheld' ? T.priceWithheld : T.partNoSupplierFigure)}</td>
+          <td data-testid="supplier-return-part-supplier-price-source">{part.supplierPriceSource !== undefined
+            ? SUPPLIER_RETURN_PRICE_SOURCE_TEXT[part.supplierPriceSource]
+            : item.priceDisclosure === 'Withheld' ? T.priceWithheld
+              : part.supplierUnitPriceTry === undefined ? T.partNoSupplierFigure : T.partSupplierPriceSourceUnknown}</td>
           <td className={styles.number}>{part.supplierAmountTry ?? (item.priceDisclosure === 'Withheld' ? T.priceWithheld : T.partNoSupplierFigure)}</td>
           <td className={styles.number} data-testid="supplier-return-part-supplier-pieces">{part.supplierPieceQuantity ?? T.partNoSupplierFigure}</td>
         </> : null}

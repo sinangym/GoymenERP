@@ -25,6 +25,8 @@ export const SALES_APPROVALS_TEXT = {
   loadMore: 'Daha fazla göster',
   loadingMore: 'Yükleniyor…',
   end: 'Listenin sonu.',
+  /** One item of the queue this screen cannot read: no fact, link or decision for it; the others stay usable. */
+  unreadableRow: 'Bu kayıt okunamadı; kaydın kendi ekranından açın.',
   nextPageFailed: 'Sonraki sayfa okunamadı; gösterilen satırlar korunuyor.',
   nextPageSubject: 'sonraki sayfa',
   restart: 'Listeyi baştan oku',

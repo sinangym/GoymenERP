@@ -35,8 +35,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(shipment.ShipmentRequest.LabelId, first.OriginalLabelId);
         Assert.Equal("15", first.QuantityKg);
         Assert.Equal(75m, await run.ScalarAsync<decimal>(
-            "SELECT QuantityKg FROM inventory.Balances WHERE LabelId = @label AND Block = 1",
+            "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @label",
             ("@label", first.OriginalLabelId)));
+        // SAT-D546: the 15 kg are here but blocked until a second person has decided them.
+        Assert.Equal(15m, await run.ScalarAsync<decimal>(
+            "SELECT QuantityKg FROM inventory.Balances WHERE LabelId = @label AND Block = 2", ("@label", first.OriginalLabelId)));
         Assert.Equal(1, await run.ScalarAsync<int>(
             """
             SELECT COUNT(*)
@@ -294,7 +297,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             ("@source", InventoryCustomerReturnContractV1.SourceKind),
             ("@original", shipment.ShipmentRequest.MovementId)));
         Assert.Equal(85m, await run.ScalarAsync<decimal>(
-            "SELECT QuantityKg FROM inventory.Balances WHERE LabelId = @label AND Block = 1",
+            "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @label",
             ("@label", shipment.ShipmentRequest.LabelId)));
     }
 
@@ -342,7 +345,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static async Task<CustomerReturnEffects> ReturnEffectsAsync(Run run, Guid labelId) => new(
         await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id = @label", ("@label", labelId)),
-        await run.ScalarAsync<decimal>("SELECT QuantityKg FROM inventory.Balances WHERE LabelId = @label AND Block = 1",
+        await run.ScalarAsync<decimal>("SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @label",
             ("@label", labelId)),
         await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Kind = @kind AND SourceKind = @source",
             ("@kind", (int)StockMovementKind.Return), ("@source", InventoryCustomerReturnContractV1.SourceKind)),

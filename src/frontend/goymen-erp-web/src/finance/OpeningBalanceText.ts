@@ -15,6 +15,7 @@ import type {
   OpeningPeriodState,
 } from './OpeningBalanceContract'
 import type { OpeningBalanceOperation } from './OpeningBalanceHttp'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
 
 export const OPENING_BALANCE_TEXT = {
   title: 'Açılış bakiyeleri',
@@ -159,6 +160,8 @@ export const OPENING_BALANCE_REVERSAL_STATUS: Readonly<Record<OpeningBalanceReve
 /** Stable issue codes → text. An unknown code falls back to the generic refusal. */
 export const OPENING_BALANCE_ISSUE: Readonly<Record<string, string>> = {
   opening_amount_invalid: 'Tutar sıfırdan büyük, geçerli bir ondalık sayı olmalı.',
+  opening_amount_ambiguous: NUMBER_ENTRY_TEXT.ambiguous,
+  opening_amount_decimal_comma: NUMBER_ENTRY_TEXT.commandComma,
   opening_balance_exists: 'Bu hedef ve para birimi için bekleyen veya onaylanmış bir açılış bakiyesi zaten var.',
   opening_open_items_exist:
     'Bu cari ve para birimi için açık kalem açılışı var (bekleyen dosya satırı veya kayıtlı açılış kalemi); açılış ya bakiye ya açık kalem olarak bir kez yazılır.',

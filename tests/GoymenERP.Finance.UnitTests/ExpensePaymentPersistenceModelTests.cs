@@ -269,7 +269,7 @@ public sealed class ExpensePaymentPersistenceModelTests
     public void The_record_approval_migration_is_pure_ddl_up_and_its_rollback_refuses_first_while_record_first_rows_exist()
     {
         using var context = Context();
-        Assert.Equal("20261215110653_AddExpensePaymentRecordApproval", context.Database.GetMigrations().Last());
+        Assert.Contains("20261215110653_AddExpensePaymentRecordApproval", context.Database.GetMigrations());
         var migration = new AddExpensePaymentRecordApproval();
 
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
@@ -282,6 +282,57 @@ public sealed class ExpensePaymentPersistenceModelTests
         Assert.Contains("[RecordApproval] IS NOT NULL", guard, StringComparison.Ordinal);
         Assert.Contains("forward fix", guard, StringComparison.Ordinal);
         Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void The_advance_cancellation_and_reversal_migration_is_pure_ddl_up_and_its_rollback_refuses_first_while_one_exists()
+    {
+        // FNS-D252: the model holds the two new checks and nothing is pending (FNS-D284's migration follows it).
+        using var context = Context();
+        Assert.Equal("20261223170433_AddEmployeeAdvanceCancellationAndReversal", context.Database.GetMigrations().SkipLast(8).Last());
+        var migration = new AddEmployeeAdvanceCancellationAndReversal();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal(["CancelReason", "CancelledAtUtc", "CancelledBy", "ReversalReason", "ReversedAtUtc", "ReversedBy"],
+            migration.UpOperations.OfType<AddColumnOperation>().Select(x => x.Name).Order(StringComparer.Ordinal));
+        Assert.All(migration.UpOperations.OfType<AddColumnOperation>(), column => Assert.True(column.IsNullable));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52735", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[EmployeeAdvances] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 3", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[EmployeeAdvanceMovements] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 4", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        var checks = context.GetService<IDesignTimeModel>().Model.GetEntityTypes().SelectMany(x => x.GetCheckConstraints()).Select(x => x.Name).ToList();
+        Assert.Contains("CK_EmployeeAdvances_Cancelled", checks);
+        Assert.Contains("CK_EmployeeAdvanceMovements_Reversed", checks);
+        Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void The_money_kept_migration_is_pure_ddl_up_and_its_rollback_refuses_first_while_a_kept_payment_exists()
+    {
+        // FNS-D284: a nullable day and refund reason, the widened decision check, the money-kept and
+        // the record-reason checks.
+        using var context = Context();
+        Assert.Equal("20261224001423_AddEmployeeAdvancePaymentMoneyKept", context.Database.GetMigrations().SkipLast(5).Last());
+        var migration = new AddEmployeeAdvancePaymentMoneyKept();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal(["MoneyKeptOn", "RecordReason"],
+            migration.UpOperations.OfType<AddColumnOperation>().Select(x => x.Name).Order(StringComparer.Ordinal));
+        Assert.All(migration.UpOperations.OfType<AddColumnOperation>(), column => Assert.True(column.IsNullable));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
+        Assert.Contains("THROW 52768", guard, StringComparison.Ordinal);
+        Assert.Contains("[finance].[EmployeeAdvanceMovements] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 5 OR [RecordReason] IS NOT NULL", guard,
+            StringComparison.Ordinal);
+        Assert.Contains("OR ([Status] = 3 AND [Kind] = 2 AND [ReversalOn] IS NULL)", guard, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        var checks = context.GetService<IDesignTimeModel>().Model.GetEntityTypes().SelectMany(x => x.GetCheckConstraints())
+            .ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal("([Status] = 5 AND [MoneyKeptOn] IS NOT NULL AND [MoneyKeptOn] >= [OccurredOn]) OR ([Status] <> 5 AND [MoneyKeptOn] IS NULL)",
+            checks["CK_EmployeeAdvanceMovements_MoneyKept"]);
+        Assert.Contains("OR ([Status] = 5 AND [Version] = 2 AND [Kind] = 1 AND [DecidedBy] IS NOT NULL ", checks["CK_EmployeeAdvanceMovements_Decision"],
+            StringComparison.Ordinal);
+        Assert.Equal("[RecordReason] IS NULL OR ([Kind] = 2 AND LEN(LTRIM(RTRIM([RecordReason]))) > 0)",
+            checks["CK_EmployeeAdvanceMovements_RecordReason"]);
         Assert.False(context.Database.HasPendingModelChanges());
     }
 

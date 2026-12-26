@@ -495,7 +495,9 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
                 var definitionBefore = await new SqlProductFamilyDefinitionSource(genuineOnly).GetAsync(default);
                 var groupsBefore = (await genuineOnly.CodeGroups.AsNoTracking().ToListAsync())
                     .Select(row => row.ToContract()).OrderBy(row => row.Id).ToArray();
-                Assert.Equal((5, 2, 5, 11, 5), before);
+                var released = ProductReleasedTechnicalDefinitionV1.Definition();
+                Assert.Equal((released.Families.Count, released.Templates.Count, released.Templates.Sum(template => template.FamilyIds.Count),
+                    released.Templates.Sum(template => template.Fields.Count), released.Entries.Count), before);
                 var store = new ProductStockDisplayQualifiedFixtureStore(
                     genuineOnly,
                     new ProductUnitProfileAdapter(
@@ -1283,6 +1285,15 @@ public sealed partial class ProductGlobalRuntimeSqlServerRelationalAcceptanceTes
                         "SELECT COL_LENGTH(N'[manufacturing].[PlanRevisionInputs]', N'TechnicalLengthMm') AS [Value]")
                     .SingleAsync());
             }
+        },
+        // The journey records its opening through the single route, which is closed by default (a human gate); this
+        // disposable host opens it to keep proving the Product facts the count reads.
+        services =>
+        {
+            services.Configure<InventoryOpeningCountOptions>(options => options.SingleEntryEnabled = true);
+            // and treats the Settings opening period as open (a real host answers "never opened" until a person opens it).
+            services.RemoveAll<IInventoryOpeningPeriodReaderV1>();
+            services.AddSingleton<IInventoryOpeningPeriodReaderV1>(new SyntheticOpenInventoryOpeningPeriod());
         });
 
     [SqlServerFact]

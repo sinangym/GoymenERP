@@ -10,7 +10,9 @@ public sealed record SalesInvoiceLineInput(
     Guid OrderUnitId,
     decimal Quantity,
     CommercialDraftFields Commercial,
-    SalesLineTaxSnapshot? Tax);
+    SalesLineTaxSnapshot? Tax,
+    // SAT-D541 (a): a kg-priced piece share is invoiced on its scale kg (never the theoretical weight).
+    decimal? PriceQuantity = null);
 
 /// <summary>
 /// The conversion of a foreign-currency invoice into the functional currency (TL): the invoice's ONE rate (SAT-D90/SAT-D170, fixed
@@ -117,7 +119,7 @@ public static class SalesInvoiceCalculator
         }
 
         var inputs = lines.Select(line => new SalesTotalsLineInput(line.LineId, line.LineNo, line.OrderUnitId, line.Quantity,
-            line.Commercial, line.Tax)).ToList();
+            line.Commercial, line.Tax, line.PriceQuantity)).ToList();
         var totals = SalesOrderTotalsCalculator.CalculateWithLineTax(inputs, currencyId, amountScale);
         var reasons = totals.Lines.Where(line => line.TaxReason is not null).Select(line => line.TaxReason!)
             .Distinct(StringComparer.Ordinal).ToArray();

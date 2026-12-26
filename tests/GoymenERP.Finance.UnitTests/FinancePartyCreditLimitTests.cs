@@ -26,7 +26,7 @@ namespace GoymenERP.Finance.UnitTests;
 /// authority lost before the save and what a read-only caller sees. What SQL Server enforces is proven by the
 /// relational acceptance tests. SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class FinancePartyCreditLimitTests
+public sealed partial class FinancePartyCreditLimitTests
 {
     private static readonly Guid CompanyA = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid CompanyB = Guid.Parse("12121212-1212-1212-1212-121212121212");
@@ -845,6 +845,22 @@ public sealed class FinancePartyCreditLimitTests
             CommandAsync(actor, null, null, null, null,
                 (service, finance) => service.RejectAsync(finance, new CommandMetadata(Key()), request, CancellationToken.None));
 
+        public Task<PartyWorkingTermsCommandResult> TermsAsync(string actor,
+            Func<IFinancePartyWorkingTermsMaster, FinanceContext, CommandMetadata, Task<PartyWorkingTermsCommandResult>> call,
+            IFinancePermissionPort? permissions = null, string? key = null) =>
+            CommandAsync(actor, permissions, null, null, null,
+                (service, finance) => call(service, finance, new CommandMetadata(key ?? Key())));
+
+        public Task<ReadResult<PartyWorkingTermsAccountView>> TermsViewAsync(string actor, IFinancePermissionPort? permissions = null) =>
+            CommandAsync(actor, permissions, null, null, null,
+                (service, finance) => service.GetAccountAsync(finance, Party, Account, CancellationToken.None));
+
+        public async Task<List<PartyWorkingTermsRow>> TermsRowsAsync()
+        {
+            await using var context = Memory(CompanyA);
+            return await context.PartyWorkingTerms.AsNoTracking().OrderBy(row => row.ProposedAtUtc).ToListAsync();
+        }
+
         public Task<ReadResult<PartyCreditLimitListPage>> ListAsync(string actor, IFinancePermissionPort? permissions = null) =>
             CommandAsync(actor, permissions, null, null, null, (service, finance) => service.ListAsync(finance, CancellationToken.None));
 
@@ -898,10 +914,34 @@ public sealed class FinancePartyCreditLimitTests
             await context.Database.EnsureDeletedAsync();
         }
 
+        /// <summary>
+        /// Peşin müşteri kuralı (22.12.2026): a limit is written only on a Credit (Vadeli) account, so the account these
+        /// facts use is Credit unless a fact turns it off (<see cref="WorkingTerms"/> null = NotSelected).
+        /// </summary>
+        public int? WorkingTerms { get; set; } = FinancePartyWorkingTermsStore.Credit;
+
+        private bool termsSeeded;
+
+        private async Task SeedTermsAsync()
+        {
+            if (termsSeeded || WorkingTerms is not { } terms) return;
+            termsSeeded = true;
+            await using var context = Memory(CompanyA);
+            context.PartyWorkingTerms.Add(new PartyWorkingTermsRow
+            {
+                Id = Guid.NewGuid(), CompanyId = CompanyA, PartyId = Party, CompanyAccountId = Account, Terms = terms,
+                Status = FinancePartyWorkingTermsStore.Approved, Source = FinancePartyWorkingTermsStore.SourceDirect,
+                Reason = "SENTETIK çalışma şekli", BaseRevision = 0, AccountRevision = 1, Version = 1,
+                ProposedBy = Approver, ProposedAtUtc = At, DecidedBy = Approver, DecidedAtUtc = At, UpdatedAtUtc = At,
+            });
+            await context.SaveChangesAsync();
+        }
+
         private async Task<T> CommandAsync<T>(string actor, IFinancePermissionPort? permissions,
             ISettingsMoneyCandidateReader? currencies, IFinancePartyAccountPort? parties, string? correlation,
             Func<FinancePartyCreditLimitService, FinanceContext, Task<T>> call)
         {
+            await SeedTermsAsync();
             var company = new CompanyContext();
             company.Set(CompanyA);
             var collector = new AuditEventCollector();

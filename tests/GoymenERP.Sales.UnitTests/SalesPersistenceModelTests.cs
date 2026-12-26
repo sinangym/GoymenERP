@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -63,6 +64,33 @@ public sealed partial class SalesPersistenceModelTests
             else row.KilogramsPerUnit = 12.4m;
         }
         Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    [Fact]
+    public void SAT_D556_quote_order_and_revision_lines_store_the_certificate_request_with_exactly_the_shared_codes_and_forward_fix_52766()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        const string expected = "[CertificateRequest] IN (N'NotSpecified', N'NotRequired', N'Type31', N'Type32')";
+        foreach (var (type, table) in new[] { (typeof(QuoteLineRow), "QuoteLines"), (typeof(DraftLineRow), "DraftLines"),
+                     (typeof(DraftRevisionLineRow), "DraftRevisionLines") })
+        {
+            var entity = model.FindEntityType(type)!;
+            var property = entity.FindProperty("CertificateRequest")!;
+            Assert.Equal((GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.MaxLength, false),
+                (property.GetMaxLength(), property.IsNullable));
+            Assert.Contains(entity.GetCheckConstraints(), item => item.Name == $"CK_{table}_CertificateRequest" && item.Sql == expected);
+        }
+
+        Assert.Equal(expected, SalesDbContext.CertificateRequestConstraint);
+        Assert.Contains("THROW 52766", GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.SalesLineCertificateRequestGuards.DownGuardSql,
+            StringComparison.Ordinal);
+        // Every existing line reads "Belirtilmedi" after the Up; the Down guard runs first.
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddLineCertificateRequests();
+        Assert.All(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>(),
+            add => Assert.Equal("NotSpecified", add.DefaultValue));
+        Assert.Equal(3, migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddColumnOperation>().Count());
+        Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
     }
 
     [Fact]
@@ -309,8 +337,22 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSalesContracts", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddShipmentRiskExceptionUsages", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddSubcontractServiceInvoices", StringComparison.Ordinal));
-        Assert.Equal(new[] { "AddSubcontractInvoiceClaimRange", "AddSubcontractInvoiceReplaySequence", "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing", "AddCustomerReturnDocumentDateIndex" },
-            context.Database.GetMigrations().TakeLast(12).Select(name => name[(name.IndexOf('_') + 1)..]));
+        Assert.Equal(new[] { "AddSalesOfficialInvoiceCancellation", "RepairSalesOfficialInvoiceCancellationActorCollation", "AddSalesMarginSaleRates", "AddSalesPieceLineKilograms", "AddSalesOrderSignedApprovals", "AddSalesApprovalRequests", "RequireSignedApprovalDeactivationKind", "AllowServiceLineWithoutStockUnit", "AllowServiceLineInvoicing", "AddCustomerReturnDocumentDateIndex",
+                // AG-079 / AG-108 and AG-109 (R17): the bağlantı ledger, then the shipment requests, in this order.
+                "AddContractCommitments", "AddShipmentRequests",
+                // Peşin sevk ödeme kapısı: the append-only cash use ledger (THROW 52655).
+                "AddShipmentCashUses",
+                // SAT-D538 (Soru 12): the append-only conversions of credit orders to cash (THROW 52683).
+                "AddDraftCashConversions",
+                // KT-16 / YOL-D153: an approved return closed after Finance's permanent refusal (THROW 52703).
+                "AddCustomerReturnFinanceRefusalClosure",
+                // YOL-D259 (A8): the old order numbers and the active-claim rule (THROW 52731).
+                "AddDraftLegacyOrderClaims",
+                // FNS-D254: the official cancellation declarations.
+                "AddOfficialCancellationDeclarations",
+                // SAT-D556: the quote/order/revision line certificate request (THROW 52766).
+                "AddLineCertificateRequests" },
+            context.Database.GetMigrations().TakeLast(18).Select(name => name[(name.IndexOf('_') + 1)..]));
         Assert.False(context.Database.HasPendingModelChanges());
     }
 
@@ -511,15 +553,49 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains("(d.[State] = 2 AND i.[State] IN (3, 5, 6))", up.Sql, StringComparison.Ordinal);
         var checks = migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()
             .ToDictionary(check => check.Name, check => check.Sql, StringComparer.Ordinal);
-        Assert.Equal(SalesDbContext.CustomerReturnFactsConstraint, checks["CK_CustomerReturns_Facts"]);
-        Assert.Equal(SalesDbContext.CustomerReturnMakerCheckerConstraint, checks["CK_CustomerReturns_MakerChecker"]);
-        Assert.Equal(SalesDbContext.CustomerReturnAttemptCommandConstraint, checks["CK_CustomerReturnAttempts_Command"]);
+        // KT-16 widened these three again; its Down restores exactly the texts this migration added.
+        var restored = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddCustomerReturnFinanceRefusalClosure().DownOperations
+            .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()
+            .ToDictionary(check => check.Name, check => check.Sql, StringComparer.Ordinal);
+        Assert.Equal(restored["CK_CustomerReturns_Facts"], checks["CK_CustomerReturns_Facts"]);
+        Assert.Equal(restored["CK_CustomerReturns_MakerChecker"], checks["CK_CustomerReturns_MakerChecker"]);
+        Assert.Equal(restored["CK_CustomerReturnAttempts_Command"], checks["CK_CustomerReturnAttempts_Command"]);
         var down = migration.DownOperations;
         var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[0]);
         Assert.Contains("THROW 51259,", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[State] IN (5, 6)", guard.Sql, StringComparison.Ordinal);
         var restore = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[^1]);
         Assert.Contains("ALTER TRIGGER [sales].[TR_CustomerReturns_Guard]", restore.Sql, StringComparison.Ordinal);
+        Assert.Equal(2, down.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Count());
+    }
+
+    /// <summary>
+    /// KT-16 / YOL-D153: the Finance refusal closure widens the state (7), the facts, the maker-checker and the attempt command
+    /// checks to the model's constants, lets the guard trigger take 3 → 7, and its Down refuses with 52703 first, then restores the
+    /// previous trigger before the generated drops.
+    /// </summary>
+    [Fact]
+    public void The_customer_return_finance_refusal_closure_migration_widens_the_checks_and_its_down_refuses_with_52703_first()
+    {
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddCustomerReturnFinanceRefusalClosure();
+        var checks = migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()
+            .ToDictionary(check => check.Name, check => check.Sql, StringComparer.Ordinal);
+        Assert.Equal("[State] IN (1, 2, 3, 4, 5, 6, 7)", checks["CK_CustomerReturns_State"]);
+        Assert.Equal(SalesDbContext.CustomerReturnFactsConstraint, checks["CK_CustomerReturns_Facts"]);
+        Assert.Equal(SalesDbContext.CustomerReturnMakerCheckerConstraint, checks["CK_CustomerReturns_MakerChecker"]);
+        Assert.Equal(SalesDbContext.CustomerReturnAttemptCommandConstraint, checks["CK_CustomerReturnAttempts_Command"]);
+        Assert.Contains("[State] = 7", SalesDbContext.CustomerReturnFactsConstraint, StringComparison.Ordinal);
+        Assert.Contains("[FinanceClosedBy] COLLATE Latin1_General_100_BIN2 <> [ApprovedBy]", SalesDbContext.CustomerReturnMakerCheckerConstraint,
+            StringComparison.Ordinal);
+        var up = Assert.Single(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Contains("(d.[State] = 3 AND i.[State] IN (4, 7))", up.Sql, StringComparison.Ordinal);
+        Assert.Contains("d.[State] >= 4", up.Sql, StringComparison.Ordinal);
+        var down = migration.DownOperations;
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[0]);
+        Assert.Contains("THROW 52703,", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[State] = 7", guard.Sql, StringComparison.Ordinal);
+        var restore = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[1]);
+        Assert.Contains("(d.[State] = 3 AND i.[State] = 4))", restore.Sql, StringComparison.Ordinal);
         Assert.Equal(2, down.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>().Count());
     }
 
@@ -1219,8 +1295,8 @@ public sealed partial class SalesPersistenceModelTests
         await Assert.ThrowsAsync<ArgumentException>(() => store.StoreDraftAsync(Envelope("k-1") with { ActorId = " " }, hash, _ => throw new InvalidOperationException("not reached")));
         Assert.Equal(SalesDraftStoreCodes.ValueDoesNotFit, (await Assert.ThrowsAsync<SalesDraftStoreException>(
             () => store.StoreDraftAsync(Envelope(new string('k', 201)), hash, _ => throw new InvalidOperationException("not reached")))).Code);
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(0, null));
-        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(101, null));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(0, null, RecordVisibilityV1.All));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => store.ListDraftsAsync(101, null, RecordVisibilityV1.All));
 
         using var unresolved = Context(resolved: false);
         var unresolvedStore = Store(unresolved);
@@ -1229,7 +1305,7 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Equal(SalesDraftStoreCodes.CompanyContextMismatch, (await Assert.ThrowsAsync<SalesDraftStoreException>(
             () => unresolvedStore.FindDraftAsync(Guid.NewGuid()))).Code);
         Assert.Equal(SalesDraftStoreCodes.CompanyContextMismatch, (await Assert.ThrowsAsync<SalesDraftStoreException>(
-            () => unresolvedStore.ListDraftsAsync(10, null))).Code);
+            () => unresolvedStore.ListDraftsAsync(10, null, RecordVisibilityV1.All))).Code);
     }
 
     [Fact]
@@ -1494,6 +1570,89 @@ public sealed partial class SalesPersistenceModelTests
         Assert.Contains("THROW 51212,", guard.Sql, StringComparison.Ordinal);
         var drop = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropTableOperation>(down[1]);
         Assert.Equal(("sales", "DraftUserClosures"), (drop.Schema, drop.Name));
+    }
+
+    /// <summary>
+    /// SAT-D538: the cash-conversion table — keyed by (company, draft) so an order is converted at most once, bound to the draft,
+    /// the reason required; the header's lifecycle and approval checks do not change.
+    /// </summary>
+    [Fact]
+    public void The_cash_conversion_table_is_keyed_by_the_draft_bound_to_it_and_carries_its_reason()
+    {
+        using var context = Context();
+        var conversions = context.Model.FindEntityType(typeof(DraftCashConversionRow))!;
+        Assert.Equal(["CompanyId", "DraftId"], conversions.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Equal(("DraftCashConversions", "sales"), (conversions.GetTableName(), conversions.GetSchema()));
+        var foreignKey = Assert.Single(conversions.GetForeignKeys());
+        Assert.Equal(typeof(DraftRow), foreignKey.PrincipalEntityType.ClrType);
+        Assert.Equal(["CompanyId", "Id"], foreignKey.PrincipalKey.Properties.Select(property => property.Name));
+        Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
+        Assert.Equal(["CompanyId", "ConvertedAtUtc", "ConvertedBy", "CorrelationId", "DraftId", "DraftVersion", "Reason", "Revision"],
+            conversions.GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal((128, SalesOrderDraft.MaximumCashConversionReasonLength, 128),
+            (conversions.FindProperty(nameof(DraftCashConversionRow.ConvertedBy))!.GetMaxLength(),
+                conversions.FindProperty(nameof(DraftCashConversionRow.Reason))!.GetMaxLength(),
+                conversions.FindProperty(nameof(DraftCashConversionRow.CorrelationId))!.GetMaxLength()));
+        Assert.NotEmpty(conversions.GetDeclaredQueryFilters());
+        var design = context.GetService<IDesignTimeModel>().Model;
+        var constraint = Assert.Single(design.FindEntityType(typeof(DraftCashConversionRow))!.GetCheckConstraints());
+        Assert.Equal(("CK_DraftCashConversions_Identity", SalesDbContext.CashConversionIdentityConstraint), (constraint.Name, constraint.Sql));
+        Assert.Contains("LEN([Reason]) > 0", constraint.Sql, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// SAT-D538: the table is append-only (the trigger refuses UPDATE/DELETE with 52683) and its rollback refuses with the same
+    /// 52683 while any conversion is recorded, BEFORE the trigger and the table are dropped (forward fix).
+    /// </summary>
+    [Fact]
+    public void The_cash_conversion_migration_is_append_only_and_its_down_refuses_with_52683_before_it_drops_anything()
+    {
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddDraftCashConversions();
+        var up = migration.UpOperations;
+        Assert.Equal(2, up.Count);
+        var trigger = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(up[1]);
+        Assert.Contains("AFTER UPDATE, DELETE", trigger.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52683,", trigger.Sql, StringComparison.Ordinal);
+        var down = migration.DownOperations;
+        Assert.Equal(3, down.Count);
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[0]);
+        Assert.Contains("IF EXISTS (SELECT 1 FROM [sales].[DraftCashConversions])", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52683,", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("DROP TRIGGER IF EXISTS [sales].[TR_DraftCashConversions_RejectMutation]",
+            Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(down[1]).Sql, StringComparison.Ordinal);
+        var drop = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.DropTableOperation>(down[2]);
+        Assert.Equal(("sales", "DraftCashConversions"), (drop.Schema, drop.Name));
+    }
+
+    /// <summary>
+    /// YOL-D259 (A8): the old order line claims — keyed by (company, draft, line), the ACTIVE claim unique per (company, old order no,
+    /// old line no) through the filtered index, bound to the draft, tenant-filtered; Up's trigger lets only the cancellation's
+    /// release through (52731) and Down refuses with 52731 while any old number is recorded, BEFORE it drops anything.
+    /// </summary>
+    [Fact]
+    public void YOL_D259_the_legacy_line_claims_are_unique_while_active_append_only_and_the_down_refuses_with_52731()
+    {
+        using var context = Context();
+        var entity = context.Model.FindEntityType(typeof(DraftLegacyLineClaimRow))!;
+        Assert.Equal(("sales", "DraftLegacyLineClaims"), (entity.GetSchema(), entity.GetTableName()));
+        Assert.Equal(["CompanyId", "DraftId", "LineId"], entity.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        var index = Assert.Single(entity.GetIndexes(), candidate => candidate.GetDatabaseName() == SalesDbContext.ActiveLegacyLineClaimIndex);
+        Assert.True(index.IsUnique);
+        Assert.Equal("[IsActive] = 1", index.GetFilter());
+        Assert.Equal(["CompanyId", "LegacyOrderNo", "LegacyLineNo"], index.Properties.Select(property => property.Name));
+        Assert.NotEmpty(entity.GetDeclaredQueryFilters());
+        Assert.Equal(SalesOrderDraft.MaximumLegacyOrderNoLength,
+            context.Model.FindEntityType(typeof(DraftRow))!.FindProperty(nameof(DraftRow.LegacyOrderNo))!.GetMaxLength());
+        Assert.Equal("[LegacyOrderNo] IS NULL OR LEN([LegacyOrderNo]) > 0", Assert.Single(context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(DraftRow))!
+            .GetCheckConstraints(), check => check.Name == "CK_Drafts_LegacyOrderNo").Sql);
+
+        var migration = new GoymenERP.Modules.Sales.Infrastructure.Persistence.Migrations.AddDraftLegacyOrderClaims();
+        var trigger = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.UpOperations[^1]);
+        Assert.Contains("AFTER UPDATE, DELETE", trigger.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52731,", trigger.Sql, StringComparison.Ordinal);
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Contains("IF EXISTS (SELECT 1 FROM [sales].[DraftLegacyLineClaims])", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("THROW 52731,", guard.Sql, StringComparison.Ordinal);
     }
 
     private static DraftUserClosureRow UserClosure() => new()

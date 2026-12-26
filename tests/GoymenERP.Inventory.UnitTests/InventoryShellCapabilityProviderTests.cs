@@ -20,16 +20,29 @@ public sealed class InventoryShellCapabilityProviderTests
     }
 
     [Fact]
+    public void The_opening_cost_file_preview_route_uses_the_existing_submit_permission_only()
+    {
+        var declaration = Assert.Single(new InventoryShellCapabilityProvider().GetDeclarations(),
+            x => x.CapabilityId == InventoryShellCapabilityProvider.OpeningCostFilePreviewCapabilityId);
+        Assert.Equal(("inventory.opening-cost-files.preview", "/stok/acilis/maliyet-dosyasi", "INV-OPEN-COST-FILE"),
+            (declaration.CapabilityId, declaration.RoutePath, declaration.ScreenId));
+        Assert.Null(declaration.ParentCapabilityId);
+        Assert.Equal([ErpPermissions.InventoryOpeningCostSubmit], declaration.RequiredPermissions);
+        Assert.Equal(ShellCapabilityRoutePrecedence.Static, declaration.RoutePrecedence);
+        Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, declaration.ScopeRequirement);
+    }
+
+    [Fact]
     public void Opening_stock_workspace_reuses_the_existing_permission_and_one_route()
     {
         var provider = new InventoryShellCapabilityProvider();
         var declarations = provider.GetDeclarations();
-        Assert.Equal(27, declarations.Count);
+        Assert.Equal(31, declarations.Count); // 1.25 adds the Z-05 opening cost file preview route.
         var declaration = Assert.Single(declarations,
             item => item.CapabilityId == InventoryShellCapabilityProvider.OpeningStockCapabilityId);
 
         Assert.Equal("INVENTORY", provider.Owner);
-        Assert.Equal("1.23", provider.ContractVersion);
+        Assert.Equal("1.25", provider.ContractVersion);
         Assert.Equal(ErpPermissions.InventoryOpeningStockRecord, declaration.CapabilityId);
         Assert.Equal("inventory.opening-stock", declaration.RouteId);
         Assert.Equal("/stok/acilis", declaration.RoutePath);
@@ -40,6 +53,28 @@ public sealed class InventoryShellCapabilityProviderTests
         Assert.Equal([ErpPermissions.InventoryOpeningStockRecord], declaration.RequiredPermissions);
         Assert.True(declaration.ImplementationAvailable);
         Assert.Null(declaration.ParentCapabilityId);
+    }
+
+    [Fact]
+    public void Customer_goods_receipts_are_a_read_route_with_separate_record_and_undo_controls()
+    {
+        var declarations = new InventoryShellCapabilityProvider().GetDeclarations();
+        var list = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipts.list");
+        var record = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipt.record");
+        var reverse = Assert.Single(declarations, item => item.CapabilityId == "inventory.customer-goods-receipt.reverse");
+
+        Assert.Equal("/stok/musteri-mali", list.RoutePath);
+        Assert.Null(list.ParentCapabilityId);
+        string[] read = [ErpPermissions.InventoryLabelsRead, ErpPermissions.InventoryBalancesRead];
+        Assert.Equal(read, list.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.InventoryCustomerGoodsReceiptRecord], record.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.InventoryCustomerGoodsReceiptReverse], reverse.RequiredPermissions);
+        Assert.All([record, reverse], control =>
+        {
+            Assert.Equal(list.CapabilityId, control.ParentCapabilityId);
+            Assert.Equal(list.RoutePath, control.RoutePath);
+            Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, control.ScopeRequirement);
+        });
     }
 
     [Fact]

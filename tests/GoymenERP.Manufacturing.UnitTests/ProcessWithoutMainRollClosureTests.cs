@@ -40,7 +40,7 @@ public sealed class ProcessWithoutMainRollClosureTests
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, process,
             inputs.Select(input => new PlannedInput(input, Kg(10_000m))));
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch);
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 

@@ -11,4 +11,6 @@ export const SETTINGS_INBOX_KINDS: readonly WorkInboxKind[] = [
   { kind: 'settings.collateral-rate-policy.v1', module: 'settings', capability: null },
   { kind: 'settings.manufacturing-parameter-profile.v1', module: 'settings', capability: null },
   { kind: 'settings.manufacturing-tolerance-profile.v1', module: 'settings', capability: null },
+  { kind: 'settings.exchange-rate-approval.v1', module: 'settings', capability: null },
+  { kind: 'settings.exchange-rate-approver-missing.v1', module: 'settings', capability: null },
 ]

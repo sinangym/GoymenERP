@@ -34,7 +34,10 @@ export function InvoiceDuplicatePanel({ company, namespace, entry, invoiceId }: 
             <table>
               <caption>{T.caption}</caption>
               <thead><tr><th scope="col">{T.number}</th><th scope="col">{T.invoiceDate}</th><th scope="col">{T.reason}</th></tr></thead>
-              <tbody>{data.data.warnings.map((warning) => <tr key={warning.invoiceId}>
+              <tbody>{data.data.warnings.map((warning, index) => warning.hidden ? <tr key={`hidden-${index}`}>
+                <td colSpan={2}>{warning.code === 'purchasing.invoice-duplicate.same-supplier-date-amount' ? T.hiddenAlike : T.hiddenSameNumber}</td>
+                <td>{INVOICE_DUPLICATE_REASON[warning.code]}</td>
+              </tr> : <tr key={warning.invoiceId}>
                 <td><Link to={warning.link}>{warning.officialNumber}</Link></td>
                 <td>{warning.invoiceDate === null ? '—' : <time dateTime={warning.invoiceDate}>{T.date(warning.invoiceDate)}</time>}</td>
                 <td>{INVOICE_DUPLICATE_REASON[warning.code]}</td>

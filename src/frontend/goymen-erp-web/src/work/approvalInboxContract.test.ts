@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  APPROVAL, COMPANY, COUNT, DRAFT, SCRAP, countDetail, countItem, detail, item, salesDetail, salesItem, scrapDetail, scrapItem,
+  APPROVAL, COMPANY, COUNT, DRAFT, SCRAP, countDetail, countItem, detail, item, salesDetail, salesItem, scrapDetail, scrapItem, scrapDecoded, baseScrapItem,
+  METRE_UNIT, PIECE_UNIT,
 } from './approvalInboxFixtures'
 import {
   FINANCE_OFFICIAL_INVOICE_IMPORT_KIND as FINANCE,
@@ -13,17 +14,24 @@ import {
   LABEL_CODE_MAX_LENGTH,
   WORK_APPROVAL_CONTRACT_HEADER,
   decodeApprovalPage,
+  mergeUnreadable,
   isApprovalKind,
   workApprovalContractOf,
   workApprovalPath,
 } from './approvalInboxContract'
 
 const OTHER = '22222222-2222-4222-8222-222222222222'
+/**
+ * proje kuralı: one item this client cannot read no longer closes a readable page; it is kept as unreadable and the
+ * readable items stay. A broken envelope, another company's item or a repeated id still closes the whole page (null).
+ */
+const shape = (page: ReturnType<typeof decodeApprovalPage>) =>
+  page === null ? null : { items: page.items.length, unreadable: page.unreadable.length }
 
 describe('the Work approval read — Finance under Finance\'s own rules (unchanged)', () => {
   it('decodes the page and the detail of the Finance kind', () => {
     expect(decodeApprovalPage({ companyId: COMPANY, items: [item], nextCursor: null }, FINANCE)?.items).toEqual([item])
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [], nextCursor: 'opaque' }, FINANCE)).toEqual({ companyId: COMPANY, items: [], nextCursor: 'opaque' })
+    expect(decodeApprovalPage({ companyId: COMPANY, items: [], nextCursor: 'opaque' }, FINANCE)).toEqual({ companyId: COMPANY, items: [], unreadable: [], nextCursor: 'opaque' })
     expect(decodeApprovalDetail(detail, FINANCE, APPROVAL)).toEqual({ item, preview: detail.preview })
   })
 
@@ -46,7 +54,7 @@ describe('the Work approval read — Finance under Finance\'s own rules (unchang
     expect(decodeApprovalItem({ ...item, amount: '1' }, FINANCE)).toBeNull()
     const { submittedBy: _submittedBy, ...missing } = item
     expect(decodeApprovalItem(missing, FINANCE)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [item, { ...item, approvalId: OTHER, status: 'Approved' }], nextCursor: null }, FINANCE)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [item, { ...item, approvalId: OTHER, status: 'Approved' }], nextCursor: null }, FINANCE))).toEqual({ items: 1, unreadable: 1 })
   })
 
   it('refuses another company\'s item, a repeated item and an empty cursor', () => {
@@ -68,7 +76,7 @@ describe('the Work approval read — Finance under Finance\'s own rules (unchang
 describe('the Work approval read — Sales order drafts awaiting internal approval (#645)', () => {
   it('decodes the page and the item-only detail of the Sales kind', () => {
     expect(decodeApprovalPage({ companyId: COMPANY, items: [salesItem], nextCursor: 'c-1' }, SALES)).toEqual({
-      companyId: COMPANY, items: [salesItem], nextCursor: 'c-1',
+      companyId: COMPANY, items: [salesItem], unreadable: [], nextCursor: 'c-1',
     })
     expect(decodeApprovalDetail(salesDetail, SALES, DRAFT)).toEqual({ item: salesItem })
     expect(decodeApprovalItem({ ...salesItem, isOwnDraft: true }, SALES)?.isOwnDraft).toBe(true)
@@ -100,8 +108,8 @@ describe('the Work approval read — Sales order drafts awaiting internal approv
 
   it('binds a page to the kind and company asked for', () => {
     // A Finance item in a Sales answer (or the reverse) is not an answer to that request.
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [salesItem, item], nextCursor: null }, SALES)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [salesItem], nextCursor: null }, FINANCE)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [salesItem, item], nextCursor: null }, SALES))).toEqual({ items: 1, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [salesItem], nextCursor: null }, FINANCE))).toEqual({ items: 0, unreadable: 1 })
     expect(decodeApprovalPage({ companyId: '99999999-9999-4999-8999-999999999999', items: [salesItem], nextCursor: null }, SALES)).toBeNull()
     expect(decodeApprovalPage({ companyId: COMPANY, items: [salesItem, salesItem], nextCursor: null }, SALES)).toBeNull()
   })
@@ -133,13 +141,13 @@ describe('the Work approval read — Inventory stock counts and scraps awaiting 
 
   it('decodes the page and the item-only detail of each Inventory kind, exactly as published', () => {
     expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: 'c-1' }, COUNT_KIND)).toEqual({
-      companyId: COMPANY, items: [countItem], nextCursor: 'c-1',
+      companyId: COMPANY, items: [countItem], unreadable: [], nextCursor: 'c-1',
     })
     expect(decodeApprovalPage({ companyId: COMPANY, items: [scrapItem], nextCursor: null }, SCRAP_KIND)).toEqual({
-      companyId: COMPANY, items: [scrapItem], nextCursor: null,
+      companyId: COMPANY, items: [scrapDecoded], unreadable: [], nextCursor: null,
     })
     expect(decodeApprovalDetail(countDetail, COUNT_KIND, COUNT)).toEqual({ item: countItem })
-    expect(decodeApprovalDetail(scrapDetail, SCRAP_KIND, SCRAP)).toEqual({ item: scrapItem })
+    expect(decodeApprovalDetail(scrapDetail, SCRAP_KIND, SCRAP)).toEqual({ item: scrapDecoded })
     // Member order on the wire is not part of the contract (#667 9cf4c35c only reordered it).
     const reordered = Object.fromEntries(Object.entries(countItem).reverse())
     expect(decodeApprovalItem(reordered, COUNT_KIND)).toEqual(countItem)
@@ -150,7 +158,7 @@ describe('the Work approval read — Inventory stock counts and scraps awaiting 
     expect(decodeApprovalItem({ ...countItem, countedKg: '0', differenceKg: '-1250.5' }, COUNT_KIND)?.countedKg).toBe('0')
     expect(decodeApprovalItem({ ...countItem, bookKg: '10.125', countedKg: '10', differenceKg: '-0.125' }, COUNT_KIND)).not.toBeNull()
     expect(decodeApprovalItem({ ...countItem, submittedAtUtc: '2026-10-10T07:00:00.1234567+00:00' }, COUNT_KIND)).not.toBeNull()
-    expect(decodeApprovalItem({ ...scrapItem, scrapKg: '100', remainingKg: '0' }, SCRAP_KIND)?.remainingKg).toBe('0')
+    expect(decodeApprovalItem({ ...scrapItem, scrapKg: '100', remainingKg: '0' }, SCRAP_KIND)?.quantity.remaining).toBe('0')
   })
 
   it.each([
@@ -190,7 +198,7 @@ describe('the Work approval read — Inventory stock counts and scraps awaiting 
   ])('refuses a stock-count item with %s', (_, change) => {
     expect(decodeApprovalItem({ ...countItem, ...change }, COUNT_KIND)).toBeNull()
     // One bad item refuses the whole page: nothing of it is partly shown.
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [{ ...countItem, ...change }], nextCursor: null }, COUNT_KIND)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [{ ...countItem, ...change }], nextCursor: null }, COUNT_KIND))).toEqual({ items: 0, unreadable: 1 })
   })
 
   it.each([
@@ -209,7 +217,7 @@ describe('the Work approval read — Inventory stock counts and scraps awaiting 
     ['an empty label id', { labelId: NIL }],
   ])('refuses a stock-scrap item with %s', (_, change) => {
     expect(decodeApprovalItem({ ...scrapItem, ...change }, SCRAP_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [{ ...scrapItem, ...change }], nextCursor: null }, SCRAP_KIND)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [{ ...scrapItem, ...change }], nextCursor: null }, SCRAP_KIND))).toEqual({ items: 0, unreadable: 1 })
   })
 
   it('refuses unknown members, missing members and the other kind\'s members', () => {
@@ -228,12 +236,12 @@ describe('the Work approval read — Inventory stock counts and scraps awaiting 
   })
 
   it('binds a page to the kind, the company and one row per record', () => {
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem, scrapItem], nextCursor: null }, COUNT_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, SCRAP_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [scrapItem], nextCursor: null }, COUNT_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, FINANCE)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, SALES)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [salesItem], nextCursor: null }, COUNT_KIND)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [countItem, scrapItem], nextCursor: null }, COUNT_KIND))).toEqual({ items: 1, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, SCRAP_KIND))).toEqual({ items: 0, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [scrapItem], nextCursor: null }, COUNT_KIND))).toEqual({ items: 0, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, FINANCE))).toEqual({ items: 0, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [countItem], nextCursor: null }, SALES))).toEqual({ items: 0, unreadable: 1 })
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [salesItem], nextCursor: null }, COUNT_KIND))).toEqual({ items: 0, unreadable: 1 })
     expect(decodeApprovalPage({ companyId: '99999999-9999-4999-8999-999999999999', items: [countItem], nextCursor: null }, COUNT_KIND)).toBeNull()
     expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem, countItem], nextCursor: null }, COUNT_KIND)).toBeNull()
     expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem, { ...countItem, approvalId: COUNT.toUpperCase() }], nextCursor: null }, COUNT_KIND)).toBeNull()
@@ -332,18 +340,18 @@ describe('the Work approval contract 2.0 — Inventory label code (#683)', () =>
   ])('refuses an Inventory item whose label code is %s, and the page and detail that carry it', (_, labelCode) => {
     expect(decodeApprovalItem({ ...countItem, labelCode }, COUNT_KIND)).toBeNull()
     expect(decodeApprovalItem({ ...scrapItem, labelCode }, SCRAP_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [{ ...countItem, labelCode }], nextCursor: null }, COUNT_KIND)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [{ ...countItem, labelCode }], nextCursor: null }, COUNT_KIND))).toEqual({ items: 0, unreadable: 1 })
     expect(decodeApprovalDetail({ item: { ...scrapItem, labelCode } }, SCRAP_KIND, SCRAP)).toBeNull()
   })
 
   it('refuses the legacy Inventory shape: an item without a label code is not an answer to the 2.0 read', () => {
     expect(decodeApprovalItem(legacy(countItem), COUNT_KIND)).toBeNull()
     expect(decodeApprovalItem(legacy(scrapItem), SCRAP_KIND)).toBeNull()
-    expect(decodeApprovalPage({ companyId: COMPANY, items: [legacy(countItem)], nextCursor: null }, COUNT_KIND)).toBeNull()
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [legacy(countItem)], nextCursor: null }, COUNT_KIND))).toEqual({ items: 0, unreadable: 1 })
     // One legacy row among 2.0 rows refuses the whole page.
-    expect(decodeApprovalPage({
+    expect(shape(decodeApprovalPage({
       companyId: COMPANY, items: [countItem, legacy({ ...countItem, approvalId: OTHER })], nextCursor: null,
-    }, COUNT_KIND)).toBeNull()
+    }, COUNT_KIND))).toEqual({ items: 1, unreadable: 1 })
     expect(decodeApprovalDetail({ item: legacy(countItem) }, COUNT_KIND, COUNT)).toBeNull()
     expect(decodeApprovalDetail({ item: legacy(scrapItem) }, SCRAP_KIND, SCRAP)).toBeNull()
   })
@@ -362,5 +370,86 @@ describe('the Work approval contract 2.0 — Inventory label code (#683)', () =>
     expect(decodeApprovalDetail({ item: { ...salesItem, labelCode: 'RULO-1' } }, SALES, DRAFT)).toBeNull()
     expect(decodeApprovalItem(item, FINANCE)).toEqual(item)
     expect(decodeApprovalItem(salesItem, SALES)).toEqual(salesItem)
+  })
+})
+
+describe('stock scrap in the label\'s own measure (ebe9bb5b)', () => {
+  it('reads a kilogram scrap as kilograms', () => {
+    expect(decodeApprovalItem(scrapItem, SCRAP_KIND)?.quantity).toEqual({ measure: 'kg', book: '100', scrap: '6', remaining: '94' })
+  })
+
+  it('reads a piece scrap in its own unit and scale', () => {
+    expect(decodeApprovalItem(baseScrapItem(), SCRAP_KIND)?.quantity).toEqual({
+      measure: 'base', unitId: PIECE_UNIT, unitCode: 'adet', unitProfileId: expect.any(String), unitProfileVersion: '3', quantityScale: 0,
+      book: '10', scrap: '4', remaining: '6',
+    })
+  })
+
+  it('reads a metre scrap with fraction digits up to its scale, and the whole book', () => {
+    const metre = { unitId: METRE_UNIT, quantityScale: 2, bookQuantity: '12.5', scrapQuantity: '3.25', remainingQuantity: '9.25' }
+    expect(decodeApprovalItem(baseScrapItem(metre), SCRAP_KIND)?.quantity).toMatchObject({ unitId: METRE_UNIT, scrap: '3.25', remaining: '9.25' })
+    expect(decodeApprovalItem(baseScrapItem({ ...metre, scrapQuantity: '12.5', remainingQuantity: '0' }), SCRAP_KIND)).not.toBeNull()
+    // More fraction digits than the scale, a remaining that is not book − scrap, a zero or larger-than-book scrap.
+    expect(decodeApprovalItem(baseScrapItem({ ...metre, scrapQuantity: '3.255', remainingQuantity: '9.245' }), SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ ...metre, remainingQuantity: '9.3' }), SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ ...metre, scrapQuantity: '0', remainingQuantity: '12.5' }), SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ ...metre, scrapQuantity: '13', remainingQuantity: '0' }), SCRAP_KIND)).toBeNull()
+  })
+
+  it('refuses a scrap with both measures, with neither, or with a part of either', () => {
+    const base = baseScrapItem()
+    expect(decodeApprovalItem({ ...base, bookKg: '100', scrapKg: '6', remainingKg: '94' }, SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem({ ...base, scrapKg: '6' }, SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem({ ...scrapItem, baseQuantity: base.baseQuantity }, SCRAP_KIND)).toBeNull()
+    const { baseQuantity: _gone, ...neither } = base
+    expect(decodeApprovalItem(neither, SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem({ ...base, baseQuantity: null }, SCRAP_KIND)).toBeNull()
+    const { remainingQuantity: _r, ...partial } = base.baseQuantity
+    expect(decodeApprovalItem({ ...base, baseQuantity: partial }, SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ extra: 1 }), SCRAP_KIND)).toBeNull()
+    // The unit code is required with the base quantity: absent, empty, padded or not text is not an answer.
+    const { unitCode: _code, ...noCode } = base.baseQuantity
+    expect(decodeApprovalItem({ ...base, baseQuantity: noCode }, SCRAP_KIND)).toBeNull()
+    for (const unitCode of ['', ' adet', 'adet ', 7, null]) expect(decodeApprovalItem(baseScrapItem({ unitCode }), SCRAP_KIND), String(unitCode)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ quantityScale: '0' }), SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ unitProfileVersion: 3 }), SCRAP_KIND)).toBeNull()
+    expect(decodeApprovalItem(baseScrapItem({ bookQuantity: 10 }), SCRAP_KIND)).toBeNull()
+  })
+
+  it('refuses the whole page when one scrap mixes the measures', () => {
+    const mixed = { ...baseScrapItem(), bookKg: '100', scrapKg: '6', remainingKg: '94' }
+    const piece = { ...baseScrapItem(), approvalId: OTHER }
+    const third = { ...mixed, approvalId: '33333333-3333-4333-8333-333333333333' }
+    // Kilogram and piece rows side by side are one valid page; one mixed row closes all of it.
+    expect(decodeApprovalPage({ companyId: COMPANY, items: [scrapItem, piece], nextCursor: null }, SCRAP_KIND)?.items
+      .map((row) => row.kind === SCRAP_KIND ? row.quantity.measure : null)).toEqual(['kg', 'base'])
+    expect(shape(decodeApprovalPage({ companyId: COMPANY, items: [scrapItem, piece, third], nextCursor: null }, SCRAP_KIND))).toEqual({ items: 2, unreadable: 1 })
+  })
+})
+
+describe('one unreadable item does not close a readable page', () => {
+  it('keeps the readable items and names each unreadable one by its place, with its id only when that is an id', () => {
+    const page = decodeApprovalPage({ companyId: COMPANY, items: [countItem, 'SENTETIK', { ...countItem, approvalId: OTHER, extra: 1 },
+      { approvalId: 'not-an-id' }], nextCursor: null }, COUNT_KIND)
+    expect(page?.items).toEqual([countItem])
+    expect(page?.unreadable).toEqual([
+      { position: 1, approvalId: null }, { position: 2, approvalId: OTHER }, { position: 3, approvalId: null },
+    ])
+  })
+
+  it('still closes the whole page for another company\'s item, even an unreadable one, and for a repeated id', () => {
+    const foreign = '99999999-9999-4999-8999-999999999999'
+    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem, { ...countItem, approvalId: OTHER, companyId: foreign, extra: 1 }],
+      nextCursor: null }, COUNT_KIND)).toBeNull()
+    expect(decodeApprovalPage({ companyId: COMPANY, items: [countItem, { ...countItem, extra: 1 }], nextCursor: null }, COUNT_KIND)).toBeNull()
+  })
+})
+
+describe('unreadable items across pages', () => {
+  it('keeps an unreadable item with a readable id once, and every one without an id', () => {
+    const a = { position: 0, approvalId: OTHER }
+    const merged = mergeUnreadable([a, { position: 1, approvalId: null }],
+      [{ position: 0, approvalId: OTHER }, { position: 1, approvalId: null }, { position: 2, approvalId: COUNT }])
+    expect(merged).toEqual([a, { position: 1, approvalId: null }, { position: 1, approvalId: null }, { position: 2, approvalId: COUNT }])
   })
 })

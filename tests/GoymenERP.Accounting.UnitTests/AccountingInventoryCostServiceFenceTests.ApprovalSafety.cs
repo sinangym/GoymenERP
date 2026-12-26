@@ -127,7 +127,7 @@ public sealed partial class AccountingInventoryCostServiceFenceTests
     // Explicit lifecycle protocol. This fixture proves neither actual SQL rollback nor durable Audit acceptance.
     private sealed class SafetyProtocolStore : IAccountingInventoryCostStoreV1, IAccountingCommandLog
     {
-        internal string Status = "Posted"; internal bool ReplayOnly; internal Action? AfterFind; internal int Effects, Finds; internal List<AccountingCommandRecord> Commands { get; } = [];
+        internal string Status = "Posted"; internal bool ReplayOnly, Hold; internal Action? AfterFind; internal int Effects, Finds; internal List<AccountingCommandRecord> Commands { get; } = [];
         public async Task<AccountingApiResult<AccountingInventoryCostProposalV1>> RunApprovalAsync(Func<bool, Task<AccountingApiResult<AccountingInventoryCostProposalV1>>> attempt, Func<CancellationToken, Task> fence, CancellationToken token = default)
         { try { await fence(token); var answer = await attempt(ReplayOnly); await fence(token); token.ThrowIfCancellationRequested(); return answer; } catch (NormalJournalAuthorityDeniedException) { return new(AccountingApiStatus.Denied, null, false, AccountingApiCodes.AuthorityDenied); } }
         public Task<AccountingCommandRecord?> FindCommandAsync(string command, string key, CancellationToken token = default)
@@ -136,7 +136,7 @@ public sealed partial class AccountingInventoryCostServiceFenceTests
         public Task RecordAttemptAsync(AccountingCommandRecord command, Func<CancellationToken, Task> fence, CancellationToken token = default) { Commands.Add(command); return Task.CompletedTask; }
         public async Task<AccountingInventoryCostProposalV1> ApproveAsync(Guid id, AccountingInventoryCostKindV1 kind, long version, Guid actor, Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default)
         {
-            await fence(token); Effects++;
+            await fence(token); if (Hold) throw AccountingCostCorrectionGeneralManagerHoldV1.Refusal(); Effects++;
             var value = new AccountingInventoryCostProposalV1(id, Company, Guid.NewGuid(), kind, Guid.NewGuid(), 1, Guid.NewGuid(), new(2026, 11, 17), "SENTETIK",
                 new("SENTETIK component", Guid.NewGuid(), null, null, null, new("1", "1"), "{}", new string('A', 64)), version + 1, Status, DateTimeOffset.UtcNow, ApprovedBy: actor);
             Commands.Add(metadata.Completion!(value)); return value;

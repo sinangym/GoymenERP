@@ -318,10 +318,13 @@ public sealed class SalesOrderDraftTests
         var stock = new UnitBindingSnapshot(Company, PieceUnit, Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), "1");
         var order = new UnitBindingSnapshot(Company, orderUnit.UnitId, orderUnit.ProfileId, orderUnit.ProfileVersion);
         var product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, stock, order, order);
-        Assert.Equal(PieceUnit, draft.AddLine(1, Line(1m, product: product, commercial: new CommercialDraftFields("3", PieceUnit, null)), T0).Commercial.PriceUnitId);
-        Assert.Equal(KgUnit, draft.AddLine(2, Line(1m, product: product, commercial: new CommercialDraftFields("3", KgUnit, null)), T0).Commercial.PriceUnitId);
+        // SAT-D541 guard: a binding of the product that is not the line's order unit is an open refusal until the kg-priced
+        // piece order lands (never a line without an amount).
+        Assert.Equal(SalesRuleCodes.PriceUnitNotOrderUnit,
+            CodeOf(() => draft.AddLine(1, Line(1m, product: product, commercial: new CommercialDraftFields("3", PieceUnit, null)), T0)));
+        Assert.Equal(KgUnit, draft.AddLine(1, Line(1m, product: product, commercial: new CommercialDraftFields("3", KgUnit, null)), T0).Commercial.PriceUnitId);
         Assert.Equal(SalesRuleCodes.PriceUnitUnsupported,
-            CodeOf(() => draft.AddLine(3, Line(1m, product: product, commercial: new CommercialDraftFields("3", Guid.NewGuid(), null)), T0)));
+            CodeOf(() => draft.AddLine(2, Line(1m, product: product, commercial: new CommercialDraftFields("3", Guid.NewGuid(), null)), T0)));
     }
 
     [Fact]
@@ -567,5 +570,60 @@ public sealed class SalesOrderDraftTests
         Assert.NotEmpty(codes);
         Assert.Equal(codes.Length, codes.Distinct(StringComparer.Ordinal).Count());
         Assert.All(codes, code => Assert.StartsWith("sales_", code, StringComparison.Ordinal));
+    }
+
+    /// <summary>A piece-order line of a product sold by kg, priced per kg: what a line stored before the SAT-D541 guard looks like.</summary>
+    private static SalesDraftLineInput KgPricedPieceLine(string price = "3")
+    {
+        var piece = PieceUnitProfile();
+        var kg = new UnitBindingSnapshot(Company, KgUnit, KgProfile, "4");
+        var pieceBinding = new UnitBindingSnapshot(Company, PieceUnit, piece.ProfileId, piece.ProfileVersion);
+        var product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, kg, kg, pieceBinding);
+        return Line(2m, unit: piece, product: product, commercial: new CommercialDraftFields(price, KgUnit, null));
+    }
+
+    [Fact]
+    public void SAT_D541_review_A_a_stored_kg_priced_piece_line_loads_does_not_lock_the_other_lines_and_never_goes_to_approval()
+    {
+        var draft = Draft();
+        var stored = KgPricedPieceLine();
+        // P1-1: the command refuses the line; the store's rebuild of a STORED line loads it (no exception on read).
+        Assert.Equal(SalesRuleCodes.PriceUnitNotOrderUnit, CodeOf(() => draft.AddLine(1, stored, T0)));
+        var old = draft.RestoreLine(1, stored, T0);
+        var other = draft.AddLine(draft.Version, Line(1m, commercial: new CommercialDraftFields("10", KgUnit, null, ListedAt("10"))), T0);
+
+        // Approval: the line without a computable amount is refused, by its id.
+        var refused = Assert.Throws<SalesRuleException>(() => draft.Submit(draft.Version, "SENTETIK-writer", T0));
+        Assert.Equal((SalesRuleCodes.PriceUnitNotOrderUnit, (Guid?)old.Id), (refused.Code, refused.LineId));
+
+        // P2-1: revising ONLY the other line passes — the unchanged old line does not lock it.
+        draft.ReviseCommercial(draft.Version, [new LineCommercialInput(old.Id, old.Commercial),
+            new LineCommercialInput(other.Id, new CommercialDraftFields("11", KgUnit, null, ListedAt("11")))], "SENTETIK-pricer", T0);
+        Assert.Equal("11", other.Commercial.UnitPrice);
+        // Writing the old line's price again per kg is refused, naming it; re-entering it in the order unit lets the order go.
+        var rewritten = Assert.Throws<SalesRuleException>(() => draft.ReviseCommercial(draft.Version,
+            [new LineCommercialInput(old.Id, new CommercialDraftFields("4", KgUnit, null)), new LineCommercialInput(other.Id, other.Commercial)],
+            "SENTETIK-pricer", T0));
+        Assert.Equal((SalesRuleCodes.PriceUnitNotOrderUnit, (Guid?)old.Id), (rewritten.Code, rewritten.LineId));
+        draft.ReviseCommercial(draft.Version, [new LineCommercialInput(old.Id, new CommercialDraftFields("6", PieceUnit, null)),
+            new LineCommercialInput(other.Id, other.Commercial)], "SENTETIK-pricer", T0);
+        // The price-unit refusal is gone; what remains is the hand-typed price's own exception approval (SAT-D2), as for any line.
+        Assert.Equal(SalesRuleCodes.DiscountExceptionPending, CodeOf(() => draft.Submit(draft.Version, "SENTETIK-writer", T0)));
+    }
+
+    [Fact]
+    public void SAT_D541_review_A_a_line_a_line_revision_adds_meets_the_guard_and_its_stored_rebuild_does_not()
+    {
+        var draft = Draft();
+        draft.AddLine(1, Line(1m, commercial: new CommercialDraftFields("10", KgUnit, null, ListedAt("10"))), T0);
+        draft.Submit(draft.Version, "SENTETIK-writer", T0);
+        draft.Approve(draft.Version, "SENTETIK-approver", T0);
+        var added = KgPricedPieceLine();
+
+        // P3-2: the line revision's added line is a command: refused, naming the added line; nothing changes.
+        var version = draft.Version;
+        var refused = Assert.Throws<SalesRuleException>(() => draft.ReviseLines(version, [added], [], "SENTETIK-writer", "SENTETIK neden", T0, Day));
+        Assert.Equal((SalesRuleCodes.PriceUnitNotOrderUnit, (Guid?)added.LineId), (refused.Code, refused.LineId));
+        Assert.Equal((version, 1), (draft.Version, draft.Lines.Count));
     }
 }

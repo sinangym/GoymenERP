@@ -56,7 +56,8 @@ public sealed class PurchasingInvoiceStatusAiToolV1(IPurchaseIncomingInvoiceWork
             || snapshot.AdmissionId == Guid.Empty || snapshot.FinalizedVersion is <= 0 || snapshot.FinalizedVersion > snapshot.Version
             || snapshot.FinalizedAtUtc is { } finalized && (finalized == default || finalized.Offset != TimeSpan.Zero)
             || snapshot.FinanceAcceptedAtUtc is { } accepted && (accepted == default || accepted.Offset != TimeSpan.Zero)
-            || (snapshot.Status is PurchaseIncomingInvoiceStatus.Recorded or PurchaseIncomingInvoiceStatus.Matched
+            || (snapshot.Status is PurchaseIncomingInvoiceStatus.Recorded or PurchaseIncomingInvoiceStatus.Matched or PurchaseIncomingInvoiceStatus.Closed
+                or PurchaseIncomingInvoiceStatus.AwaitingCorrection
                 ? snapshot.AdmissionId is not null || snapshot.FinalizedVersion is not null || snapshot.FinalizedAtUtc is not null || snapshot.FinanceAcceptedAtUtc is not null
                 : snapshot.AdmissionId is null || snapshot.FinalizedVersion is null || snapshot.FinalizedAtUtc is null)
             || (snapshot.Status == PurchaseIncomingInvoiceStatus.FinanceAccepted ? snapshot.FinanceAcceptedAtUtc is null : snapshot.FinanceAcceptedAtUtc is not null))

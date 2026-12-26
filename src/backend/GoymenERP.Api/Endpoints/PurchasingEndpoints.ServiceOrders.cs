@@ -33,7 +33,7 @@ public static partial class PurchasingEndpoints
         ServiceWrite(group.MapPost("", (HttpContext http, [FromServices] IPurchaseServiceOrderServiceV1 service,
             ICorrelationContext correlation, CancellationToken token) => ServiceMutateAsync<CreatePurchaseServiceOrderV1>(http, correlation,
                 (request, metadata) => service.CreateAsync(request, metadata, token), token))
-            .WithName("CreatePurchaseServiceOrderV1").Accepts<CreatePurchaseServiceOrderV1>("application/json"));
+            .WithName("CreatePurchaseServiceOrderV1").Accepts<CreatePurchaseServiceOrderV1>("application/json"), PurchasingProblemCodesV1.DocumentNumberFormatMissing);
         ServiceWrite(group.MapPost("/{id:guid}/approval", (Guid id, HttpContext http, [FromServices] IPurchaseServiceOrderServiceV1 service,
             ICorrelationContext correlation, CancellationToken token) => ServiceMutateAsync<ApprovePurchaseServiceOrderV1>(http, correlation,
                 (request, metadata) => service.ApproveAsync(id, request, metadata, token), token))
@@ -85,11 +85,11 @@ public static partial class PurchasingEndpoints
     }
     private static void ServiceRead(RouteHandlerBuilder endpoint) => endpoint.ProducesErpBadRequest("validation_failed")
         .ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
-    private static void ServiceWrite(RouteHandlerBuilder endpoint) => endpoint.WithIdempotencyContract(200, 409)
+    private static void ServiceWrite(RouteHandlerBuilder endpoint, params string[] conflicts) => endpoint.WithIdempotencyContract(200, 409)
         .Produces<PurchaseServiceOrderResponseV1>().ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid)
         .AllowsEmptyErpBadRequestBody().ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
-        .ProducesErpConflict(PurchaseServiceOrder.VersionConflict, PurchaseServiceOrder.StateConflict, PurchaseServiceOrder.SameActor,
-            PurchaseServiceOrder.AcceptanceExceeded, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.SameKeyPayloadMismatch)
+        .ProducesErpConflict([PurchaseServiceOrder.VersionConflict, PurchaseServiceOrder.StateConflict, PurchaseServiceOrder.SameActor,
+            PurchaseServiceOrder.AcceptanceExceeded, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.SameKeyPayloadMismatch, .. conflicts])
         .ProducesErpUnprocessableEntity("validation_failed", "purchasing_subcontract_own_material_required", "purchasing_subcontract_product_invalid")
         .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 }

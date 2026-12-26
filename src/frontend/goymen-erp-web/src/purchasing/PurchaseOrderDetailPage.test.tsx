@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -6,12 +6,17 @@ import { PurchaseOrderDetailPage } from './PurchaseOrderDetailPage'
 import type { PurchaseOrderAcceptanceHistory, PurchaseOrderLine } from './contract'
 import { PURCHASE_ORDER_DETAIL_TEXT as T } from './purchaseOrderDetailText'
 import { ORDER_REJECTION_TEXT } from './purchasingText'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 
 const scenario = vi.hoisted(() => ({
   status: 'Draft' as 'Draft' | 'Approved' | 'Cancelled',
   cancellation: undefined as { cancelledBy: string; cancelledAtUtc: string; reason: string } | null | undefined,
   cancelPanelMounts: [] as Array<Record<string, unknown>>,
   pricePanelMounts: [] as Array<Record<string, unknown>>,
+  jointMounts: [] as Array<Record<string, unknown>>,
+  lineApprovalMounts: [] as Array<Record<string, unknown>>,
+  revisionMounts: [] as Array<Record<string, unknown>>,
+  shareMounts: [] as Array<Record<string, unknown>>,
   canApprove: true,
   canReadSourceRequest: true,
   capabilities: [] as string[],
@@ -114,7 +119,11 @@ vi.mock('@tanstack/react-query', () => ({
 }))
 
 vi.mock('./MixedServicePriceRevisionPanel', () => ({ MixedServicePriceRevisionPanel: (props: Record<string, unknown>) => { scenario.pricePanelMounts.push(props); return null } }))
+vi.mock('./PurchaseOrderLineApprovalsPanel', () => ({ PurchaseOrderLineApprovalsPanel: (props: Record<string, unknown>) => { scenario.lineApprovalMounts.push(props); return null } }))
 vi.mock('./AllocationLinkPanel', () => ({ AllocationLinkPanel: () => null }))
+vi.mock('./JointClosurePanel', () => ({ JointClosurePanel: (props: Record<string, unknown>) => { scenario.jointMounts.push(props); return null } }))
+vi.mock('./OrderRevisionPanel', () => ({ OrderRevisionPanel: (props: Record<string, unknown>) => { scenario.revisionMounts.push(props); return null } }))
+vi.mock('./ReturnSharePanel', () => ({ ReturnSharePanel: (props: Record<string, unknown>) => { scenario.shareMounts.push(props); return null } }))
 vi.mock('./PurchaseOrderPdfAction', () => ({
   PurchaseOrderPdfAction: (props: Record<string, unknown>) => { scenario.pdfMounts.push(props); return <div data-testid="purchase-order-pdf" /> },
 }))
@@ -176,12 +185,35 @@ function renderDetail() {
   return render(<DetailRoutes />)
 }
 
+// AG-045: the detail is six tabs whose hidden panels stay mounted. A role query sees only the open tab, so a positive check
+// opens its tab first and a "not drawn" check is made in every tab — none of them can pass just because a panel is hidden.
+const TAB = T.tab
+function openTab(label: string) {
+  const tab = screen.getAllByRole('tab').find((candidate) => candidate.textContent?.startsWith(label))
+  if (tab === undefined) throw new Error(`no tab ${label}`)
+  fireEvent.click(tab)
+}
+function inTab<E>(label: string, find: () => E): E {
+  openTab(label)
+  return find()
+}
+function inEveryTab(check: () => void) {
+  for (const label of Object.values(TAB)) {
+    openTab(label)
+    check()
+  }
+}
+
 beforeEach(() => {
   scenario.status = 'Draft'
   scenario.cancellation = undefined
   scenario.pricing = undefined
   scenario.cancelPanelMounts = []
   scenario.pricePanelMounts = []
+  scenario.jointMounts = []
+  scenario.lineApprovalMounts = []
+  scenario.revisionMounts = []
+  scenario.shareMounts = []
   scenario.canApprove = true
   scenario.canReadSourceRequest = true
   scenario.capabilities = []
@@ -279,6 +311,7 @@ describe('PurchaseOrderDetailPage record-bound supplier identity (#661)', () => 
 
   it('keeps approval working: the command answers without a supplier identity and the order is re-read', async () => {
     renderDetail()
+    openTab(TAB.islemler)
     await userEvent.click(screen.getByRole('button', { name: 'Onayla' }))
     expect(await screen.findByRole('status')).toBeTruthy()
     expect(screen.getByTestId('purchase-order-supplier-identity').textContent).toContain('CAR-000042')
@@ -290,7 +323,7 @@ describe('PurchaseOrderDetailPage document-vault mount', () => {
     scenario.routeEntryGeneration = 7
     renderDetail()
 
-    expect(screen.getByRole('region', { name: 'Sipariş belge kasası' })).toBeTruthy()
+    // Mounted once with the page, while its tab is still closed: the record is measured before any tab is opened.
     expect(scenario.documentMounts).toEqual([expect.objectContaining({
       ownerKind: 'purchasing.purchase-order',
       ownerId: ORDER,
@@ -298,6 +331,8 @@ describe('PurchaseOrderDetailPage document-vault mount', () => {
       namespace: 'fixture',
       entryGeneration: 7,
     })])
+    openTab(TAB.belgeler)
+    expect(screen.getByRole('region', { name: 'Sipariş belge kasası' })).toBeTruthy()
   })
 
   it('shows the server-backed 360 summary, supplier identities, commitment and linked documents', () => {
@@ -312,6 +347,7 @@ describe('PurchaseOrderDetailPage document-vault mount', () => {
     expect(screen.getByTestId('purchase-order-supplier-facts').textContent).toContain('44444444-4444-4444-8444-444444444444')
     expect(screen.getByTestId('purchase-order-supplier-facts').textContent).toContain('55555555-5555-4555-8555-555555555555')
     expect(screen.getByTestId('purchase-order-lines').textContent).toContain('5.7500')
+    openTab(TAB.belgeler)
     expect(screen.getByRole('region', { name: 'Sipariş belge kasası' })).toBeTruthy()
   })
 
@@ -323,7 +359,7 @@ describe('PurchaseOrderDetailPage document-vault mount', () => {
     scenario.detailOrderId = detailOrderId
     renderDetail()
 
-    expect(screen.queryByRole('region', { name: 'Sipariş belge kasası' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Sipariş belge kasası' })).toBeNull())
     expect(scenario.documentMounts).toEqual([])
   })
 })
@@ -337,8 +373,9 @@ describe('PurchaseOrderDetailPage canonical acceptance history', () => {
     scenario.acceptances = [serverAcceptance()]
     renderDetail()
 
-    expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull())
     const detailRow = screen.getByTestId(`purchase-order-acceptance-detail-${ACCEPTANCE}`)
+    openTab(TAB.kabul)
     expect(screen.getByRole('region', { name: T.acceptanceHistoryHeading }).contains(detailRow)).toBe(true)
     // It follows its own acceptance row and leaves that row's four cells as they were.
     expect(detailRow.previousElementSibling).toBe(screen.getByTestId(`purchase-order-acceptance-${ACCEPTANCE}`))
@@ -355,16 +392,17 @@ describe('PurchaseOrderDetailPage canonical acceptance history', () => {
   it('offers no "Ayrıntı" when the order has no acceptance', () => {
     scenario.status = 'Approved'
     renderDetail()
-    expect(screen.queryByRole('button', { name: /Mal kabul ayrıntısı/ })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: /Mal kabul ayrıntısı/ })).toBeNull())
   })
 
   it('explains an empty normalized history without requiring the receipt-record capability', () => {
     scenario.status = 'Approved'
     renderDetail()
 
+    openTab(TAB.kabul)
     const history = screen.getByRole('region', { name: T.acceptanceHistoryHeading })
     expect(history.textContent).toContain(T.acceptanceHistoryEmpty)
-    expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull())
   })
 
   it('shows exact server quantity and UTC text with the line number from the same detail only', () => {
@@ -379,7 +417,7 @@ describe('PurchaseOrderDetailPage canonical acceptance history', () => {
     expect(row.textContent).toContain('4.2500')
     expect(row.textContent).toContain('2026-10-05T18:30:00Z')
     expect(screen.getByText(T.recordedAtUtc)).toBeTruthy()
-    expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull())
   })
 
   it('publishes history only after a fresh server detail replaces the empty detail', () => {
@@ -408,7 +446,7 @@ describe('PurchaseOrderDetailPage canonical acceptance history', () => {
     view.rerender(<DetailRoutes />)
 
     expect(screen.queryByTestId(`purchase-order-acceptance-${ACCEPTANCE}`)).toBeNull()
-    expect(screen.queryByRole('region', { name: T.acceptanceHistoryHeading })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: T.acceptanceHistoryHeading })).toBeNull())
   })
 })
 
@@ -417,12 +455,13 @@ describe('PurchaseOrderDetailPage approval outcome', () => {
     const user = userEvent.setup()
     renderDetail()
 
+    openTab(TAB.islemler)
     await user.click(screen.getByRole('button', { name: 'Onayla' }))
 
     expect(await screen.findByText('Önceki onay yanıtı yeniden gösterildi.')).toBeTruthy()
     expect(screen.getByText('Onaylandı')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı onayı yeniden gönder' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull())
+    inEveryTab(() => expect(screen.queryByRole('button', { name: 'Aynı onayı yeniden gönder' })).toBeNull())
   })
 
   it('names the separation-of-duties refusal in user words and keeps the order a draft (A2a-5a)', async () => {
@@ -431,6 +470,7 @@ describe('PurchaseOrderDetailPage approval outcome', () => {
     const user = userEvent.setup()
     renderDetail()
 
+    openTab(TAB.islemler)
     await user.click(screen.getByRole('button', { name: 'Onayla' }))
 
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -442,10 +482,10 @@ describe('PurchaseOrderDetailPage approval outcome', () => {
     scenario.status = 'Approved'
     renderDetail()
 
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Aynı onayı yeniden gönder' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('status')).toBeNull())
+    inEveryTab(() => expect(screen.queryByRole('alert')).toBeNull())
+    inEveryTab(() => expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull())
+    inEveryTab(() => expect(screen.queryByRole('button', { name: 'Aynı onayı yeniden gönder' })).toBeNull())
   })
 
   it('links the source request through the canonical route when request detail is authorized', () => {
@@ -457,12 +497,13 @@ describe('PurchaseOrderDetailPage approval outcome', () => {
   })
 
   it('keeps the source request as non-navigable text when request detail is not authorized', () => {
-    scenario.sourceRequestId = '66666666-6666-4666-8666-666666666666'
+    const sourceRequestId = '66666666-6666-4666-8666-666666666666'
+    scenario.sourceRequestId = sourceRequestId
     scenario.canReadSourceRequest = false
     renderDetail()
 
-    expect(screen.queryByRole('link', { name: scenario.sourceRequestId })).toBeNull()
-    expect(screen.getByText(scenario.sourceRequestId)).toBeTruthy()
+    inEveryTab(() => expect(screen.queryByRole('link', { name: sourceRequestId })).toBeNull())
+    expect(screen.getByText(sourceRequestId)).toBeTruthy()
   })
 })
 
@@ -480,7 +521,38 @@ describe('PurchaseOrderDetailPage source-return hint', () => {
   it('does not manufacture a request link for an unlinked order', () => {
     renderDetail()
     expect(screen.getByText(T.sourceNotLinked)).toBeTruthy()
-    expect(screen.queryByRole('link')).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('link')).toBeNull())
+  })
+})
+
+describe('PurchaseOrderDetailPage line approvals mount (AG-031)', () => {
+  const mounted = () => scenario.lineApprovalMounts.at(-1) as {
+    readonly canClassify: boolean; readonly canDecide: Record<string, boolean>; readonly canOpenServiceOrder: boolean
+    readonly onGoToApproval: (() => void) | null
+  } & Record<string, unknown>
+
+  it('gives the panel the shown order and only the capabilities the shell published', () => {
+    scenario.canApprove = false
+    scenario.capabilities = ['purchasing.orders.create', 'purchasing.order-line-general-manager.work-decision']
+    renderDetail()
+    expect(mounted()).toMatchObject({
+      companyId: COMPANY, actorId: ACTOR, canClassify: true, canOpenServiceOrder: false, onGoToApproval: null,
+      canDecide: { stock: false, department: false, generalManager: true, secondManager: false },
+    })
+    expect((mounted().order as { id: string }).id).toBe(ORDER)
+  })
+
+  it('leads to the order approval that the page already has', () => {
+    renderDetail()
+    expect(mounted().canDecide.stock).toBe(true)
+    act(() => mounted().onGoToApproval?.())
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: T.approvalHeading }))
+  })
+
+  it('is not mounted for an answer of another company', () => {
+    scenario.detailCompanyId = OTHER_COMPANY
+    renderDetail()
+    expect(scenario.lineApprovalMounts).toEqual([])
   })
 })
 
@@ -489,6 +561,7 @@ describe('PurchaseOrderDetailPage goods-receipt capability mount', () => {
     scenario.capabilities = ['purchasing.goods-receipts.record']
     renderDetail()
 
+    openTab(TAB.islemler)
     expect(screen.getByRole('region', { name: 'Mal kabul paneli' })).toBeTruthy()
   })
 
@@ -496,6 +569,7 @@ describe('PurchaseOrderDetailPage goods-receipt capability mount', () => {
     scenario.capabilities = ['purchasing.goods-receipts.record']
     renderDetail()
 
+    openTab(TAB.islemler)
     const attempt = screen.getByRole('region', { name: 'Mal kabul paneli' }).getAttribute('data-attempt-binding') ?? ''
     const fields = JSON.parse(attempt) as string[]
     expect(fields[0]).toBe('goymen.purchasing.receipt.v1')
@@ -510,7 +584,7 @@ describe('PurchaseOrderDetailPage goods-receipt capability mount', () => {
     scenario.capabilities = capabilities
     renderDetail()
 
-    expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Mal kabul paneli' })).toBeNull())
   })
 })
 
@@ -536,7 +610,7 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
     return start < 0 ? '' : source.slice(start, source.indexOf('}', start))
   }
   // A1-3 (No.161 §2): the cancelled share sits between the accepted share and the remaining future supply.
-  const LINE_LABELS = ['No', T.productId, T.unitId, T.ordered, T.technical, T.committed, T.accepted, T.cancelledShare, T.remaining]
+  const LINE_LABELS = ['No', T.productId, T.unitId, T.ordered, T.technical, T.committed, T.accepted, T.cancelledShare, T.remaining, CERTIFICATE_REQUEST_LABEL]
   const ACCEPTANCE_LABELS = [T.acceptanceId, T.lineNo, T.quantity, T.recordedAtUtc]
 
   it('is one labelled region under its own heading, not a second main landmark', () => {
@@ -556,9 +630,23 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
     expect(time.closest('div')?.querySelector('dt')?.textContent).toBe(T.businessDate)
   })
 
+  it.each([['Type31', '3.1'], ['NotSpecified', 'Belirtilmedi'], [undefined, '—']] as const)(
+    'ALS-D169: shows the asked certificate %s as %s; a body without it is unknown, not "Belirtilmedi"', (code, shown) => {
+      scenario.lines = [{ ...serverLine(), ...(code === undefined ? {} : { certificateRequest: code }) }]
+      renderDetail()
+      const cell = screen.getByTestId('purchase-order-line-7').querySelector(`[data-label="${CERTIFICATE_REQUEST_LABEL}"]`)
+      expect(cell?.textContent).toBe(shown)
+    })
+  it('ALS-D169: says that the certificate came from the request', () => {
+    scenario.lines = [{ ...serverLine(), certificateRequest: 'Type31', certificateFromRequest: true }]
+    renderDetail()
+    expect(screen.getByTestId('purchase-order-line-7').querySelector(`[data-label="${CERTIFICATE_REQUEST_LABEL}"]`)?.textContent).toBe('3.1 (talepten geldi)')
+  })
+
   it('draws the lines as one named table whose every cell carries its column and its role', () => {
     scenario.lines = [serverLine()]
     renderDetail()
+    openTab(TAB.satirlar)
     const table = screen.getByRole('table', { name: T.linesCaption })
     expect(screen.getByTestId('purchase-order-lines').querySelectorAll('table')).toHaveLength(1)
     const headers = within(table).getAllByRole('columnheader')
@@ -570,7 +658,7 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
     // The label a card shows is the column's own name, in the column's own position.
     expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual(LINE_LABELS)
     expect(cells.map((cell) => cell.textContent)).toEqual([
-      '7', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', '10', '0', '10', '4.2500', '0', '5.7500',
+      '7', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', '10', '0', '10', '4.2500', '0', '5.7500', '—',
     ])
     expect(cells.every((cell) => cell.tagName === 'TD' && cell.getAttribute('role') === 'cell')).toBe(true)
   })
@@ -579,6 +667,7 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
     scenario.lines = [serverLine()]
     scenario.acceptances = [serverAcceptance()]
     renderDetail()
+    openTab(TAB.kabul)
     const table = screen.getByRole('table', { name: T.acceptanceHistoryHeading })
     expect(within(table).getAllByRole('columnheader').map((header) => header.textContent)).toEqual(ACCEPTANCE_LABELS)
     const cells = within(screen.getByTestId(`purchase-order-acceptance-${ACCEPTANCE}`)).getAllByRole('cell')
@@ -607,8 +696,8 @@ describe('PurchaseOrderDetailPage on the design system (PURCHASING-DS-DETAIL-01)
       screen.getByTestId('purchase-order-summary'),
       screen.getByTestId('purchase-order-lines'),
       screen.getByTestId('purchase-order-acceptance-history'),
-      screen.getByRole('region', { name: 'Sipariş belge kasası' }),
-      screen.getByRole('button', { name: 'Onayla' }),
+      inTab(TAB.belgeler, () => screen.getByRole('region', { name: 'Sipariş belge kasası' })),
+      inTab(TAB.islemler, () => screen.getByRole('button', { name: 'Onayla' })),
       screen.getByTestId('purchase-order-receipt-action'),
     ]
     for (let index = 1; index < order.length; index += 1) {
@@ -677,12 +766,13 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
   it('mounts the cancellation control only behind the purchasing.orders.cancel child capability, with the order and the fence', () => {
     scenario.status = 'Approved'
     const first = renderDetail()
-    expect(screen.queryByRole('region', { name: 'Kalan iptali paneli' })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('region', { name: 'Kalan iptali paneli' })).toBeNull())
     expect(scenario.cancelPanelMounts).toHaveLength(0)
     first.unmount()
 
     scenario.capabilities = ['purchasing.orders.cancel']
     renderDetail()
+    openTab(TAB.islemler)
     expect(screen.getByRole('region', { name: 'Kalan iptali paneli' })).toBeTruthy()
     const props = scenario.cancelPanelMounts.at(-1)!
     expect([props.actorId, props.companyId, props.sessionEpoch, props.fenceKey]).toEqual([ACTOR, COMPANY, 1, 'fixture::1'])
@@ -699,14 +789,15 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
     scenario.cancellation = { cancelledBy: 'SENTETIK-manager', cancelledAtUtc: '2026-11-03T09:00:00Z', reason: 'SENTETIK kalan gelmeyecek' }
     renderDetail()
     expect(screen.getByText(T.cancelledStatus)).toBeTruthy()
+    openTab(TAB.satirlar)
     const cells = within(screen.getByTestId('purchase-order-line-7')).getAllByRole('cell')
-    expect(cells.slice(-3).map((cell) => cell.textContent)).toEqual(['4', '6', '0'])
+    expect(cells.slice(-4).map((cell) => cell.textContent)).toEqual(['4', '6', '0', '—'])
     const facts = screen.getByTestId('purchase-order-cancellation-facts')
     expect(facts.textContent).toContain('SENTETIK-manager')
     expect(facts.textContent).toContain('SENTETIK kalan gelmeyecek')
     expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-03T09:00:00Z')
     // A cancelled order offers no approval.
-    expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: T.approve })).toBeNull())
   })
 
   it('A2a-1: draws the server’s price, discount, net and line amount in the order currency when the prices are visible', () => {
@@ -718,6 +809,7 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
     ]
     scenario.pricing = { priceDisclosure: 'Visible', currency: { currencyId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', currencyCode: 'TRY', scale: 2 }, pricePending: true }
     renderDetail()
+    openTab(TAB.satirlar)
     const header = within(screen.getByRole('table', { name: T.linesCaption })).getAllByRole('columnheader').map((cell) => cell.textContent)
     expect(header.slice(-4)).toEqual([T.unitPrice, T.discount, T.netUnitPrice, T.lineAmount])
     expect(within(screen.getByRole('table', { name: T.linesCaption })).getAllByRole('columnheader').every((cell) => cell.getAttribute('scope') === 'col')).toBe(true)
@@ -744,6 +836,7 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
       kgPrice: { theoreticalKgPrice: null, theoreticalUnavailable: 'AmountUnavailable', realKgPrice: null, realUnavailable: 'RealizationNotAvailable' },
     }
     renderDetail()
+    openTab(TAB.satirlar)
     const header = within(screen.getByRole('table', { name: T.linesCaption })).getAllByRole('columnheader').map((cell) => cell.textContent)
     expect(header.slice(-2)).toEqual([T.theoreticalKgPrice, T.realKgPrice])
     expect(within(screen.getByTestId('purchase-order-line-7')).getAllByRole('cell').slice(-2).map((cell) => cell.textContent))
@@ -759,7 +852,7 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
     scenario.lines = [{ ...serverLine(), cancelled: '0', price: null }]
     scenario.pricing = { priceDisclosure: 'Visible', currency: { currencyId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', currencyCode: 'TRY', scale: 2 }, pricePending: true }
     renderDetail()
-    expect(screen.queryByRole('columnheader', { name: T.theoreticalKgPrice })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('columnheader', { name: T.theoreticalKgPrice })).toBeNull())
     expect(screen.queryByTestId('purchase-order-kg-price')).toBeNull()
   })
 
@@ -770,7 +863,7 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
     scenario.pricing = { priceDisclosure: 'Withheld', currency: { currencyId: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', currencyCode: 'TRY', scale: 2 }, pricePending: null }
     renderDetail()
     expect(screen.getByTestId('purchase-order-prices-withheld').textContent).toBe(T.pricesWithheld)
-    expect(screen.queryByRole('columnheader', { name: T.unitPrice })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('columnheader', { name: T.unitPrice })).toBeNull())
     expect(screen.queryByTestId('purchase-order-price-pending')).toBeNull()
     expect(screen.queryByText(T.pricePendingCell)).toBeNull()
   })
@@ -781,7 +874,7 @@ describe('PurchaseOrderDetailPage remainder cancellation (A1-3, plan API-10/UI-0
     scenario.lines = [{ ...serverLine(), cancelled: '0' }]
     scenario.pricing = undefined
     renderDetail()
-    expect(screen.queryByRole('columnheader', { name: T.unitPrice })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('columnheader', { name: T.unitPrice })).toBeNull())
     expect(screen.getByTestId('purchase-order-status-facts').textContent).not.toContain(T.currency)
   })
 
@@ -814,6 +907,7 @@ describe('PurchaseOrderDetailPage realization table (AK-3b; SAT-D436 TK6, TK8)',
     const block = screen.getByTestId('purchase-order-realization')
     expect(block.textContent).toContain(T.realizationHint)
     expect(T.realizationHint).toBe('Yalnız kesinleşmiş faturalar sayılır.')
+    openTab(TAB.satirlar)
     const table = within(block).getByRole('table', { name: T.realizationCaption })
     expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([T.realizationRow, T.invoicedQuantity,
       T.invoicedAmount, T.weighedKg, T.theoreticalKg, T.realizationDifferenceKg, T.deviationPercent, T.realKgPrice, T.theoreticalKgPrice])
@@ -832,6 +926,7 @@ describe('PurchaseOrderDetailPage realization table (AK-3b; SAT-D436 TK6, TK8)',
     renderDetail()
     const none = T.kgPriceUnavailable.NotInvoiced
     expect(none).toBe('Henüz faturalanmadı')
+    openTab(TAB.satirlar)
     expect(cells('purchase-order-realization-line-7')).toEqual(['7', '0', '0.00 TRY', none, none, none, none, none, '20.25 TRY/kg'])
     expect(cells('purchase-order-realization-document').slice(1)).toEqual([T.realizationPerLine, '0.00 TRY', none, none, none, none, none, '20.25 TRY/kg'])
     // The lines table shows the same reason for the real kg price.
@@ -851,6 +946,7 @@ describe('PurchaseOrderDetailPage realization table (AK-3b; SAT-D436 TK6, TK8)',
     scenario.pricing = { priceDisclosure: 'Visible', currency, pricePending: false,
       realization: { ...k02, invoicedQuantity: null, realKgPrice: null, realUnavailable: 'NotAllLinesHaveKg' } }
     renderDetail()
+    openTab(TAB.satirlar)
     expect(cells('purchase-order-realization-line-7')).toEqual(['7', '40', '10000.00 TRY', T.kgPriceUnavailable.WeighedKgUnavailable, '493.8 kg',
       T.noDiscount, T.noDiscount, T.kgPriceUnavailable.WeighedKgUnavailable, '20.25 TRY/kg'])
     expect(cells('purchase-order-realization-line-8')).toEqual(['8', '40', T.kgPriceUnavailable.AmountUnavailable, '469.11 kg',
@@ -869,7 +965,7 @@ describe('PurchaseOrderDetailPage realization table (AK-3b; SAT-D436 TK6, TK8)',
     scenario.pricing = { priceDisclosure: 'Visible', currency, pricePending: false, kgPrice: k02KgPrice }
     renderDetail()
     expect(screen.queryByTestId('purchase-order-realization')).toBeNull()
-    expect(screen.queryByRole('table', { name: T.realizationCaption })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('table', { name: T.realizationCaption })).toBeNull())
     expect(screen.queryByText(T.realizationHint)).toBeNull()
   })
 
@@ -909,6 +1005,22 @@ describe('PurchaseOrderDetailPage mixed price native owner mount', () => {
   })
 })
 
+describe('PurchaseOrderDetailPage joint closure mount (ALS-D167)', () => {
+  it('passes the approved order, its version and its supplier', () => {
+    scenario.status = 'Approved'; scenario.routeEntryGeneration = 7
+    renderDetail()
+    expect(scenario.jointMounts).toEqual([expect.objectContaining({ fenceKey: 'fixture::7', company: COMPANY, orderId: ORDER, orderVersion: '3',
+      firms: expect.objectContaining({ supplierPartyId: expect.any(String) }) })])
+  })
+  it.each(['draft', 'company', 'order'])('is not mounted for %s', (fault) => {
+    scenario.status = fault === 'draft' ? 'Draft' : 'Approved'
+    if (fault === 'company') scenario.detailCompanyId = OTHER_COMPANY
+    if (fault === 'order') scenario.detailOrderId = OTHER_ORDER
+    renderDetail()
+    expect(scenario.jointMounts).toEqual([])
+  })
+})
+
 describe('PurchaseOrderDetailPage rejected draft (KLN-D130; Sinan #1189 7698644929)', () => {
   const rejection = { rejectedBy: 'SENTETIK-onayci', rejectedAtUtc: '2026-12-14T09:00:00Z', reason: 'SENTETIK teslim tarihi yanlış' }
 
@@ -922,9 +1034,9 @@ describe('PurchaseOrderDetailPage rejected draft (KLN-D130; Sinan #1189 76986449
     expect(facts.textContent).toContain('SENTETIK-onayci')
     expect(facts.textContent).toContain('SENTETIK teslim tarihi yanlış')
     expect(facts.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-14T09:00:00Z')
-    expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: T.approve })).toBeNull())
     // Without purchasing.orders.create the banner stays, the command does not.
-    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull())
   })
 
   it('offers "Yeniden gönder" behind the order create capability', () => {
@@ -940,7 +1052,89 @@ describe('PurchaseOrderDetailPage rejected draft (KLN-D130; Sinan #1189 76986449
     scenario.capabilities = ['purchasing.orders.create']
     renderDetail()
     expect(screen.queryByTestId('purchase-order-rejection')).toBeNull()
-    expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('button', { name: ORDER_REJECTION_TEXT.resubmit })).toBeNull())
+    openTab(TAB.islemler)
     expect(screen.getByRole('button', { name: T.approve })).toBeTruthy()
+  })
+})
+
+describe('PurchaseOrderDetailPage order revision mount (ALS-D9)', () => {
+  it.each([['Approved', '3'], ['Cancelled', '4']] as const)('passes the %s order and its version', (status, orderVersion) => {
+    scenario.status = status; scenario.routeEntryGeneration = 7
+    renderDetail()
+    expect(scenario.revisionMounts).toEqual([expect.objectContaining({ fenceKey: 'fixture::7', company: COMPANY, orderId: ORDER, orderVersion, receipts: scenario.acceptances })])
+    expect(scenario.shareMounts).toEqual([expect.objectContaining({ fenceKey: 'fixture::7', company: COMPANY, orderId: ORDER, orderVersion })])
+  })
+  it.each(['draft', 'company', 'order'])('is not mounted for %s', (fault) => {
+    scenario.status = fault === 'draft' ? 'Draft' : 'Approved'
+    if (fault === 'company') scenario.detailCompanyId = OTHER_COMPANY
+    if (fault === 'order') scenario.detailOrderId = OTHER_ORDER
+    renderDetail()
+    expect(scenario.revisionMounts).toEqual([])
+    expect(scenario.shareMounts).toEqual([])
+  })
+})
+
+describe('PurchaseOrderDetailPage tabs (AG-045)', () => {
+  function SearchProbe() {
+    return <span data-testid="search-probe">{useLocation().search}</span>
+  }
+  function renderAt(search: string) {
+    return render(<MemoryRouter initialEntries={[`/satinalma/siparisler/${ORDER}${search}`]}>
+      <Routes>
+        <Route path="/satinalma/siparisler/:orderId" element={<><PurchaseOrderDetailPage /><SearchProbe /></>} />
+      </Routes>
+    </MemoryRouter>)
+  }
+  const selected = () => screen.getAllByRole('tab').filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.textContent)
+
+  it('opens the tab named in the address and keeps the chosen tab there; the first tab leaves the address plain', () => {
+    renderAt('?sekme=kabul')
+    expect(selected()).toEqual([TAB.kabul])
+    expect(screen.getByRole('region', { name: T.acceptanceHistoryHeading })).toBeTruthy()
+    openTab(TAB.islemler)
+    expect(screen.getByTestId('search-probe').textContent).toBe('?sekme=islemler')
+    expect(screen.getByRole('button', { name: T.approve })).toBeTruthy()
+    openTab(TAB.ozet)
+    expect(screen.getByTestId('search-probe').textContent).toBe('')
+  })
+
+  it('opens the first tab for an unknown tab name instead of guessing one', () => {
+    renderAt('?sekme=Kabul')
+    expect(selected()).toEqual([TAB.ozet])
+    expect(screen.getByTestId('purchase-order-summary')).toBeTruthy()
+  })
+
+  it('links a waiting draft to its own Onaylarım decision behind the decision capability', () => {
+    scenario.capabilities = ['purchasing.order.work-decision']
+    renderDetail()
+    const link = within(screen.getByTestId('purchase-order-decision-link')).getByRole('link', { name: T.decisionLink })
+    expect(link.getAttribute('href')).toBe(`/onaylarim/purchasing.order.v1/${ORDER}`)
+    expect(screen.getByTestId('purchase-order-tabpanel-ozet').contains(link)).toBe(true)
+  })
+
+  it.each([
+    { name: 'without the decision capability', capabilities: [] as string[], status: 'Draft', pricing: undefined },
+    { name: 'for an approved order', capabilities: ['purchasing.order.work-decision'], status: 'Approved', pricing: undefined },
+    { name: 'for a rejected draft waiting for its preparer', capabilities: ['purchasing.order.work-decision'], status: 'Draft',
+      pricing: { rejection: { rejectedBy: 'SENTETIK-onayci', rejectedAtUtc: '2026-12-14T09:00:00Z', reason: 'SENTETIK' } } },
+  ])('offers no Onaylarım link $name', ({ capabilities, status, pricing }) => {
+    scenario.capabilities = capabilities
+    scenario.status = status as typeof scenario.status
+    scenario.cancellation = null
+    scenario.pricing = pricing
+    renderDetail()
+    expect(screen.queryByTestId('purchase-order-decision-link')).toBeNull()
+    inEveryTab(() => expect(screen.queryByRole('link', { name: T.decisionLink })).toBeNull())
+  })
+
+  it('shows the actions tab and focuses the approval heading when a line asks for the order approval', () => {
+    scenario.canApprove = true
+    renderDetail()
+    const goToApproval = scenario.lineApprovalMounts.at(-1)?.onGoToApproval as (() => void) | null
+    expect(goToApproval).not.toBeNull()
+    act(() => goToApproval?.())
+    expect(selected()).toEqual([TAB.islemler])
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: T.approvalHeading }))
   })
 })

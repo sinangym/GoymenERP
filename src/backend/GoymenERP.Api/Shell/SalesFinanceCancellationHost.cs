@@ -58,11 +58,15 @@ public sealed class SalesFinanceCancellationAdapterV1(ISalesFinanceAdmissionPort
         if (!request.Admission.WasAdmitted)
         {
             var original = request.Admission;
+            // Finance needs the official document's own date against the opening cutoff; it is never guessed. An offer
+            // retained before the date was kept can still use its source-proven economic date.
+            var documentDate = original.DocumentDate ?? original.EconomicDate;
+            if (documentDate is null) return new SalesFinanceCancellationAnswerV1("Pending", "official_invoice_date_unavailable");
             var answer = await admission.AdmitAsync(new SalesFinanceAdmissionRequestV1(request.CompanyId, request.ActorId, request.CorrelationId,
                 request.CausationId, Key("admit", request), original.AdmissionId, original.InvoiceId, original.InvoiceVersion,
                 original.PartyId, original.CompanyAccountId, original.CurrencyId,
                 original.ExchangeRate?.ToString("0.############################", CultureInfo.InvariantCulture), original.Instalments,
-                original.OfficialInvoiceNo, original.Ettn, original.EconomicDate), cancellationToken);
+                original.OfficialInvoiceNo, original.Ettn, original.EconomicDate, DocumentDate: documentDate), cancellationToken);
             await Fence(cancellationToken);
             if (answer.Outcome != SalesFinanceAdmissionOutcomeV1.Admitted) return new SalesFinanceCancellationAnswerV1("Pending", "original_admission_pending");
         }
@@ -72,6 +76,8 @@ public sealed class SalesFinanceCancellationAdapterV1(ISalesFinanceAdmissionPort
         await Fence(cancellationToken);
         if (result.Outcome == CommandOutcome.Succeeded) return new SalesFinanceCancellationAnswerV1("Cancelled");
         if (result.Issues.Any(x => x.Code == "finance_invoice_cancellation_has_allocations")) return new SalesFinanceCancellationAnswerV1("AllocationConfirmationRequired");
+        // OPEN-D276-IPTAL: Finance holds a cancellation that would free more than the customer's real money; the user sees why.
+        if (result.Issues.Any(x => x.Code == "finance_allocation_cash_use_exceeds")) return new SalesFinanceCancellationAnswerV1("Pending", "finance_cancellation_cash_use_exceeds");
         return new SalesFinanceCancellationAnswerV1("Pending", "finance_cancellation_pending");
     }
     private static string Key(string step, SalesFinanceCancellationRequestV1 request) => "sales-cancel-" + step + ":"

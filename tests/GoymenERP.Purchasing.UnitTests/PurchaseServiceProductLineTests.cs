@@ -80,6 +80,7 @@ public sealed class PurchaseServiceProductLineTests
 
         Assert.Empty(invoice.Matches);
         Assert.Equal(share, Assert.Single(invoice.ServiceLineMatches));
+        Assert.Equal((share.OrderId, invoice.Amounts.Payable), Assert.Single(PurchaseInvoiceOrderShares.Of(invoice)) is var own ? (own.Key, own.Value) : default); // FNS-D277
         var variance = Assert.Single(invoice.Variances);
         Assert.Equal(("Price", 1000m, 1050m), (variance.Kind, variance.Expected, variance.Actual));
         Assert.Equal(PurchaseIncomingInvoice.VarianceApprovalRequired,
@@ -215,7 +216,7 @@ public sealed class PurchaseServiceProductLineTests
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(["20261209225330_AddPurchaseServiceProductLines", "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-            "20261214125451_AddPurchaseOrderRejection"], db.Database.GetMigrations().TakeLast(3));
+            "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery", "20261222145746_AddSupplierReturnInvoices", "20261223050344_AddPurchaseOrderLineApprovals", "20261223092813_AddPurchaseOrderServiceLineApprovals", "20261223105749_AddPurchaseInvoiceClosure", "20261223182208_AddInvoiceWeightSteps", "20261223200245_AddReceiptAdjustmentWeights", "20261223234821_AddOrderJointClosures", "20261224011232_AddPurchaseInvoiceCorrection", "20261224015842_AddPurchaseCertificateRequests", "20261224041045_AddPurchaseReceiptCostClass", "20261224053406_AddOrderRevisions", "20261224084346_AddSupplierReturnShares"], db.Database.GetMigrations().TakeLast(16));
         var model = db.GetService<IDesignTimeModel>().Model;
         var requestLines = model.FindEntityType(typeof(PurchaseRequestLineRow))!;
         var orderLines = model.FindEntityType(typeof(PurchaseOrderLineRow))!;

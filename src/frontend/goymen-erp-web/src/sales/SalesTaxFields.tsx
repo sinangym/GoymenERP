@@ -23,14 +23,28 @@ export function BuyerTaxFields({
   outcome,
   disabled,
   onChange,
+  onRetry,
+  retrying = false,
 }: {
   readonly idPrefix: string
   readonly value: BuyerTaxInput
   readonly outcome: ViewOutcome<TaxOptions> | undefined
   readonly disabled: boolean
   readonly onChange: (next: BuyerTaxInput) => void
+  /** Reads the Settings lists again; offered while they could not be read. */
+  readonly onRetry?: () => void
+  readonly retrying?: boolean
 }) {
   const { options, notice } = readOptions(outcome)
+  // SAT-D140: without the list the order still opens "Normal", but the screen must not present that as a verified choice.
+  const unverified = outcome !== undefined && outcome.type !== 'ok-single'
+  const kept = situationOf(options, value.situation) === undefined
+    ? [
+        ...(value.exemptionCode.trim() === '' ? [] : [[T.exemptionCodeLabel, value.exemptionCode] as const]),
+        ...(value.documentNo.trim() === '' ? [] : [[T.documentNoLabel, value.documentNo] as const]),
+        ...(value.documentDate.trim() === '' ? [] : [[T.documentDateLabel, value.documentDate] as const]),
+      ]
+    : []
   const situation = situationOf(options, value.situation)
   const listed = options?.buyerSituations ?? []
   // The stored / start value stays selectable even before the list is read (it is the server's to accept or refuse).
@@ -44,7 +58,19 @@ export function BuyerTaxFields({
         <span id={`${idPrefix}-buyer-tax-name`}>{T.buyerTaxLegend}</span>{' '}
         <HelpTip subject={T.buyerTaxLegend} id={`${idPrefix}-buyer-tax-hint`}>{T.buyerSituationHint}</HelpTip>
       </legend>
-      {notice === null ? null : <p className={styles.muted} role="status" data-testid={`${idPrefix}-buyer-tax-notice`}>{notice}</p>}
+      {unverified ? <div className={styles.notice} data-tone="unknown" role="status" data-testid={`${idPrefix}-buyer-tax-unverified`}>
+        <p>{T.situationUnverified}</p>
+        <p>{T.situationUnverifiedEffect}</p>
+        {onRetry === undefined ? null
+          : <button type="button" onClick={onRetry} disabled={retrying}>{retrying ? T.situationRetrying : T.situationRetry}</button>}
+      </div>
+        : notice === null ? null : <p className={styles.muted} role="status" data-testid={`${idPrefix}-buyer-tax-notice`}>{notice}</p>}
+      {kept.length === 0 ? null : <div className={styles.muted} data-testid={`${idPrefix}-buyer-tax-kept`}>
+        <p id={`${idPrefix}-buyer-tax-kept-name`}>{T.keptValuesLabel}</p>
+        <dl aria-labelledby={`${idPrefix}-buyer-tax-kept-name`}>
+          {kept.map(([label, typed]) => <div key={label}><dt>{label}</dt><dd>{typed}</dd></div>)}
+        </dl>
+      </div>}
       <label htmlFor={`${idPrefix}-buyer-situation`}>{T.buyerSituationLabel}</label>
       <select
         id={`${idPrefix}-buyer-situation`}

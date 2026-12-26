@@ -101,7 +101,9 @@ internal sealed class PurchaseInvoiceCostRateReadPort(PurchasingDbContext dbCont
         var undone = await dbContext.ReceiptAdjustments.AsNoTracking()
             .Where(row => row.AcceptanceId == goodsReceiptLineId)
             .SumAsync(row => (decimal?)row.UndoQuantity, cancellationToken) ?? 0m;
-        if (CoverageRefusal(share.Quantity, undone, covered, hasPending) is { } refusal) return Unavailable(refusal);
+        // Returned goods an invoice had billed are among the covered: the goods that stayed still need their own invoice.
+        var billedAndGone = (await PurchaseReturnedGoodsSource.ReadAsync(dbContext, [goodsReceiptLineId], cancellationToken)).Sum(item => item.Invoiced ?? 0m);
+        if (CoverageRefusal(share.Quantity, undone, covered, hasPending, billedAndGone) is { } refusal) return Unavailable(refusal);
         var distinctRates = rates.Distinct().ToArray();
         if (distinctRates.Length != 1) return Unavailable(PurchaseInvoiceCostRateReasonsV1.MultipleOfficialRates);
         var official = distinctRates[0];
@@ -119,14 +121,15 @@ internal sealed class PurchaseInvoiceCostRateReadPort(PurchasingDbContext dbCont
     /// ALS-D127: whether the invoices bound to a receipt fix its cost rate. The remaining quantity is the accepted quantity minus
     /// what was undone or returned; it must be wholly invoiced by finalised invoices. An invoice bound before a later return may
     /// cover more than remains (never more than was accepted). A wholly undone/returned receipt has nothing left to cost: no
-    /// rate coverage (Unavailable, coverage incomplete). Null when the rate is final; an impossible stored state throws.
+    /// rate coverage (Unavailable, coverage incomplete). <paramref name="returnedInvoiced"/> is the part of the returned goods those
+    /// invoices are known to have billed. Null when the rate is final; an impossible stored state throws.
     /// </summary>
-    internal static string? CoverageRefusal(decimal accepted, decimal undone, decimal covered, bool hasPending)
+    internal static string? CoverageRefusal(decimal accepted, decimal undone, decimal covered, bool hasPending, decimal returnedInvoiced = 0m)
     {
         if (accepted <= 0m || undone < 0m || undone > accepted || covered < 0m || covered > accepted) throw Unreadable();
         if (hasPending) return PurchaseInvoiceCostRateReasonsV1.InvoiceNotFinalized;
         var remaining = accepted - undone;
-        return remaining == 0m || covered < remaining ? PurchaseInvoiceCostRateReasonsV1.InvoiceCoverageIncomplete : null;
+        return remaining == 0m || covered < remaining + returnedInvoiced ? PurchaseInvoiceCostRateReasonsV1.InvoiceCoverageIncomplete : null;
     }
 
     private static InvalidOperationException Unreadable() => new InvalidOperationException("Kayıtlı mal kabul satırının alış kuru okunamadı.");

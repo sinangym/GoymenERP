@@ -54,9 +54,11 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(400, "validation_failed", [new("expectedVersion", "validation_failed")]);
         }
 
+        RequireCertificateRequests([.. request.Lines.Select(line => line.CertificateRequest)], "lines");
         const string commandName = SalesDraftCommands.ReviseQuantityV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -73,7 +75,7 @@ public sealed partial class SalesDraftService
         for (var index = 0; index < request.Lines.Count; index++)
         {
             var line = request.Lines[index];
-            inputs[index] = new LineQuantityInput(line.LineId, line.Quantity, LineQuantity(line.Quantity, index));
+            inputs[index] = new LineQuantityInput(line.LineId, line.Quantity, LineQuantity(line.Quantity, index), line.CertificateRequest);
         }
 
         var audit = new SalesDraftStateAudit("sales.order-draft.quantity-revised.v1", "ReviseQuantity",

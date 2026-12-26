@@ -28,6 +28,8 @@ export interface RequestCustomerReturnV1 {
   quantity: string;
   reason: string;
   occurredAtUtc: string;
+  /** KIM-D66: required on a kg line whose shipment carried pieces, refused otherwise. */
+  pieceCount?: number;
 }
 
 export interface ApproveCustomerReturnV1 {
@@ -39,9 +41,15 @@ export interface ApproveCustomerReturnV1 {
 export interface RejectCustomerReturnV1 {
   expectedVersion: string;
   note?: string | null;
+  /** SAT-D545: where the refused goods are kept and who answers for them. */
+  heldLocation?: string | null;
+  heldResponsible?: string | null;
 }
 
 export interface CustomerReturnViewV1 {
+  readonly pieceCount?: number;
+  readonly heldLocation?: string;
+  readonly heldResponsible?: string;
   customerReturnId: string;
   companyId: string;
   loadingInstructionId: string;
@@ -219,7 +227,8 @@ export function decodeCustomerReturnViewV1(
   input: unknown,
   expected: CustomerReturnDecodeExpectation = {},
 ): CustomerReturnDecodeResult<CustomerReturnViewV1> {
-  if (!isObject(input) || !hasExactKeys(input, Object.hasOwn(input, 'weighing') ? [...returnKeys, 'weighing'] : returnKeys)) {
+  if (!isObject(input) || !hasExactKeys(input, [...returnKeys,
+    ...['weighing', 'pieceCount', 'heldLocation', 'heldResponsible'].filter((key) => Object.hasOwn(input, key))])) {
     return { ok: false, error: "customer-return-shape" };
   }
 
@@ -256,6 +265,14 @@ export function decodeCustomerReturnViewV1(
   ) {
     return { ok: false, error: "customer-return-member" };
   }
+
+  if (['heldLocation', 'heldResponsible'].some((key) => Object.hasOwn(input, key)
+    && (status !== "Rejected" || typeof (input as Record<string, unknown>)[key] !== "string"))) {
+    return { ok: false, error: "customer-return-member" };
+  }
+
+  if (Object.hasOwn(input, 'pieceCount') && (!Number.isInteger(input.pieceCount) || (input.pieceCount as number) <= 0
+    || expected.quantityUnit === 'Piece')) return { ok: false, error: "customer-return-member" };
 
   if (Object.hasOwn(input, 'weighing') && (decodeCustomerReturnWeighing(input.weighing) === null || expected.quantityUnit === 'Kilogram'))
     return { ok: false, error: "customer-return-weighing" };

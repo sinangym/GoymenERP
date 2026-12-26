@@ -41,7 +41,7 @@ const summary = (over: Wire = {}): Wire => ({
   createdAtUtc: '2026-11-01T08:00:00Z',
   ...over,
 })
-const page = (items: Wire[], nextCursor: string | null = null) => ({ items, nextCursor })
+const page = (items: Wire[], nextCursor: string | null = null) => ({ items, nextCursor, parties: null })
 const notFound = (call: PoolCall): Response => {
   throw new Error(`unexpected ${call.method} ${call.url}`)
 }
@@ -102,6 +102,19 @@ describe('UI-63 S-09 Satış faturaları', () => {
     expect(fetch.calls).toHaveLength(1)
     expect(fetch.calls[0].companyId).toBe(COMPANY_A)
     expect(fetch.calls[0].url).toBe('/api/v1/sales/invoices?pageSize=50')
+  })
+
+  it('names each row\'s document currency: its code with the currency read, its identity without it (D list finding)', async () => {
+    installPoolFetch((call) => (isList(call) ? json(page([summary()])) : notFound(call)), [...GRANTED, SALES_CAPABILITY.draftsCreate])
+    renderPool(ROUTE)
+    const table = await screen.findByRole('table', { name: T.caption })
+    expect(within(table).getByRole('columnheader', { name: T.currency })).toBeTruthy()
+    await waitFor(() => expect(screen.getByTestId(`sales-invoices-currency-${INVOICE_ID}`).textContent).toBe('TRY'))
+    cleanup()
+    installPoolFetch((call) => (isList(call) ? json(page([summary()])) : notFound(call)), GRANTED)
+    renderPool(ROUTE)
+    await screen.findByRole('table', { name: T.caption })
+    expect(screen.getByTestId(`sales-invoices-currency-${INVOICE_ID}`).textContent).toBe(CURRENCY)
   })
 
   it('shows the amounts the server withheld (SAT-D238) as "Gizli", never as 0 or "—"', async () => {

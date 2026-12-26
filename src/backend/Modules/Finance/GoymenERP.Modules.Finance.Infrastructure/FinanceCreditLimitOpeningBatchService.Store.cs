@@ -105,6 +105,16 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             }
             else
             {
+                // Peşin müşteri kuralı: the approval writes every line's working terms ("Vadeli" → Credit,
+                // "Pesin" → Cash) in this transaction, re-checked here; any stale line refuses the whole approval.
+                if (request.Approve)
+                {
+                    var blocks = await ApplyWorkingTermsAsync(scope, context, metadata, row, lines, cancellationToken);
+                    if (blocks.Count > 0)
+                        throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.Stale,
+                            [.. blocks.Select(block => new FinanceCreditLimitOpeningBatchIssueV1(block.LineNumber, block.Field, block.Code))]);
+                }
+
                 row.Status = request.Approve ? BatchApproved : BatchRejected;
                 row.DecidedBy = scope.ActorId;
                 row.DecidedAtUtc = timeProvider.GetUtcNow();
@@ -252,6 +262,14 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
                 {
                     await transaction.RollbackAsync(CancellationToken.None);
                     return otherParty ? FinanceCreditLimitOpeningBatchCodesV1.PartyUnknown : FinanceCreditLimitOpeningBatchCodesV1.LimitChanged;
+                }
+
+                // Peşin müşteri kuralı: a limit line is applied only while the account is Credit (the
+                // approval wrote it); the working terms fence moves in this save. Nothing refuses after this.
+                if (await FinancePartyWorkingTermsStore.RequireCreditAndFenceAsync(dbContext, line.CompanyAccountId, cancellationToken) is not null)
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                    return FinanceCreditLimitOpeningBatchCodesV1.WorkingTermsNotCredit;
                 }
 
                 var now = timeProvider.GetUtcNow();
@@ -478,6 +496,93 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
             revisions.GetValueOrDefault(account)));
     }
 
+    /// <summary>
+    /// Peşin müşteri kuralı: the approval's working terms checks over stored lines, every line
+    /// (a 0 line too): the account's working terms revision is the one stored at submission; a "Pesin" line carries no limit
+    /// above 0, and its account has no live (approved, set) limit and no pending limit proposal.
+    /// </summary>
+    private async Task<IReadOnlyList<LineBlock>> InspectTermsAsync(IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines,
+        CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0) return [];
+        var accounts = lines.Select(line => line.CompanyAccountId).Distinct().ToArray();
+        var terms = await FinancePartyWorkingTermsStore.StatesAsync(dbContext, accounts, cancellationToken);
+        var limits = await AccountStatesAsync(accounts, cancellationToken);
+        return [.. lines.SelectMany(line => TermsBlocks(line, terms[line.CompanyAccountId].Revision, limits[line.CompanyAccountId]))];
+    }
+
+    private static IEnumerable<LineBlock> TermsBlocks(FinanceCreditLimitOpeningBatchLineRow line, long revision, AccountLimitState limit)
+    {
+        if (revision != line.WorkingTermsBaseRevision)
+            yield return new LineBlock(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.WorkingTermsChanged);
+        if (line.WorkingTerms != FinanceCreditLimitOpeningBatchFormatV1.WorkingTermsCash) yield break;
+        if (!line.IsZero)
+            yield return new LineBlock(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerHasLimit);
+        if (limit.Effective is { Kind: FinancePartyCreditLimitService.SetKind })
+            yield return new LineBlock(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerLiveLimit);
+        if (limit.HasPending)
+            yield return new LineBlock(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerLimitProposalPending);
+    }
+
+    /// <summary>
+    /// The approval's working terms: in the decision's transaction, every line is checked again (<see cref="InspectTermsAsync"/>)
+    /// and, when its terms differ from the account's effective ones (or none was approved), one approved record with the source
+    /// "opening file" (batch and line) and the line's derived id supersedes the account's effective record and pending
+    /// proposal, with its own audit event naming the file. An unchanged account writes nothing. A concurrent limit write on a
+    /// Credit account moves that record's fence, so this save then fails as a version conflict instead of leaving a cash
+    /// account with a limit. Answers the blocks; nothing is written when any remains (the caller throws).
+    /// </summary>
+    private async Task<IReadOnlyList<LineBlock>> ApplyWorkingTermsAsync(Scope scope, FinanceContext context, CommandMetadata metadata,
+        FinanceCreditLimitOpeningBatchRow batch, IReadOnlyList<FinanceCreditLimitOpeningBatchLineRow> lines,
+        CancellationToken cancellationToken)
+    {
+        var blocks = await InspectTermsAsync(lines, cancellationToken);
+        if (blocks.Count > 0) return blocks;
+        var accounts = lines.Select(line => line.CompanyAccountId).Distinct().ToArray();
+        var live = new List<PartyWorkingTermsRow>();
+        foreach (var chunk in accounts.Chunk(1000))
+            live.AddRange(await dbContext.PartyWorkingTerms
+                .Where(row => chunk.Contains(row.CompanyAccountId)
+                    && (row.Status == FinancePartyWorkingTermsStore.Proposed || row.Status == FinancePartyWorkingTermsStore.Approved))
+                .ToListAsync(cancellationToken));
+        var revisions = await FinancePartyWorkingTermsStore.StatesAsync(dbContext, accounts, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        foreach (var line in lines)
+        {
+            var terms = FinancePartyWorkingTermsStore.FromOpeningFile(line.WorkingTerms);
+            var effective = live.SingleOrDefault(row => row.CompanyAccountId == line.CompanyAccountId
+                && row.Status == FinancePartyWorkingTermsStore.Approved);
+            if (effective?.Terms == terms) continue;
+            var pending = live.SingleOrDefault(row => row.CompanyAccountId == line.CompanyAccountId
+                && row.Status == FinancePartyWorkingTermsStore.Proposed);
+            var before = FinancePartyCreditLimitService.TermsAccountAudit(effective, pending);
+            if (pending is not null) FinancePartyCreditLimitService.SupersedeTerms(pending, now);
+            if (effective is not null) FinancePartyCreditLimitService.SupersedeTerms(effective, now);
+            var reference = string.Create(CultureInfo.InvariantCulture, $"{batch.Id:D}#{line.LineNumber}");
+            var reason = Truncate($"Açılış kredi limiti dosyası {batch.FileName}, satır {line.LineNumber}"
+                + (line.Note is { } note ? ": " + note : ""), 500);
+            var record = FinancePartyCreditLimitService.NewApprovedTerms(context, line.PartyId, line.CompanyAccountId, terms,
+                FinancePartyWorkingTermsStore.SourceOpeningBatch, reference, reason, revisions[line.CompanyAccountId].Revision, now,
+                Derive(batch.Id, "working-terms", line.LineNumber));
+            dbContext.PartyWorkingTerms.Add(record);
+            live.Remove(effective!);
+            live.Remove(pending!);
+            live.Add(record);
+            var approval = JsonSerializer.Serialize(new
+            {
+                rule = "YOL-D76", decision = "Sinan 22.12.2026", approvedBy = context.ActorId, preparedBy = batch.SubmittedBy,
+                batchId = batch.Id, lineNumber = line.LineNumber, partyCodeAsWritten = line.PartyCodeAsWritten,
+                workingTerms = line.WorkingTerms, determinedBy = line.DeterminedBy, note = line.Note,
+                contentSha256 = batch.ContentSha256, fileName = batch.FileName,
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Audit(scope, context, metadata, "Finance.PartyWorkingTerms", record.Id, "finance.working-terms.opening-batch-applied.v1",
+                "Set", null, record.Version, before, FinancePartyCreditLimitService.TermsRecordAudit(record), approval,
+                Truncate($"Çalışma şekli ({line.WorkingTerms}) — {reason}", 1000));
+        }
+
+        return [];
+    }
+
     /// <summary>The batch's progress, derived and never stored: recorded lines and, for an approved batch, excluded lines.</summary>
     private async Task<(int Applied, int Excluded)> ProgressAsync(FinanceCreditLimitOpeningBatchRow row, CancellationToken cancellationToken)
     {
@@ -574,8 +679,14 @@ public sealed partial class FinanceCreditLimitOpeningBatchService
 /// <summary>RFC 4180 CSV in UTF-8 (BOM allowed) for the Finance opening templates; null when the bytes are not such a file.</summary>
 internal static class FinanceOpeningCsv
 {
-    public static IReadOnlyList<IReadOnlyList<string>>? Parse(byte[] content)
+    public static IReadOnlyList<IReadOnlyList<string>>? Parse(byte[] content) => Parse(content, out _);
+
+    /// <param name="content">The file's bytes.</param>
+    /// <param name="lineNumbers">The line of the file each row starts on; an empty line is no row but is counted.</param>
+    public static IReadOnlyList<IReadOnlyList<string>>? Parse(byte[] content, out IReadOnlyList<int> lineNumbers)
     {
+        var numbers = new List<int>();
+        lineNumbers = numbers;
         string text;
         try
         {
@@ -591,9 +702,12 @@ internal static class FinanceOpeningCsv
         var cells = new List<string>();
         var cell = new StringBuilder();
         var quoted = false;
+        var line = 1;
+        var rowLine = 1;
         for (var index = 0; index < text.Length; index++)
         {
             var character = text[index];
+            if (character == '\n' || (character == '\r' && !(index + 1 < text.Length && text[index + 1] == '\n'))) line++;
             if (quoted)
             {
                 if (character == '"' && index + 1 < text.Length && text[index + 1] == '"') { cell.Append('"'); index++; }
@@ -614,8 +728,9 @@ internal static class FinanceOpeningCsv
                     break;
                 case '\r' or '\n':
                     cells.Add(cell.ToString()); cell.Clear();
-                    if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
+                    AddRow();
                     cells = [];
+                    rowLine = line;
                     break;
                 default:
                     cell.Append(character);
@@ -627,9 +742,16 @@ internal static class FinanceOpeningCsv
         if (cell.Length > 0 || cells.Count > 0)
         {
             cells.Add(cell.ToString());
-            if (!(cells.Count == 1 && cells[0].Length == 0)) rows.Add(cells);
+            AddRow();
         }
 
         return rows;
+
+        void AddRow()
+        {
+            if (cells.Count == 1 && cells[0].Length == 0) return;
+            rows.Add(cells);
+            numbers.Add(rowLine);
+        }
     }
 }

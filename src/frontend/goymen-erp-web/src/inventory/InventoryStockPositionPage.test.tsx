@@ -10,7 +10,7 @@ import { shellRoutes } from '../shell/router'
 import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { STOCK_DISPLAY_HEADER } from './stockDisplayApi'
 import type { StockPositionFilters } from './stockDisplayApi'
-import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from './capabilities'
+import { INVENTORY_STOCK_COUNT_APPROVE_CAPABILITY, INVENTORY_STOCK_POSITIONS_CAPABILITY } from './capabilities'
 import tableStyles from '../ui/dataTable.module.css'
 
 const COMPANY = '22222222-2222-4222-8222-222222222222'
@@ -53,6 +53,7 @@ vi.mock('./stockDisplayApi', async (importOriginal) => {
   }
 })
 // The previously published read must never be used by this screen, not even as a fallback.
+vi.mock('./WeightResidueSection', () => ({ WeightResidueSection: () => <p>SENTETIK artık kilolar</p> })) // Has its own tests.
 vi.mock('./api', async (importOriginal) => ({
   ...await importOriginal<typeof import('./api')>(),
   fetchStockPositions: api.legacy,
@@ -195,6 +196,18 @@ beforeEach(() => {
   api.families.mockReset().mockResolvedValue(familiesReady())
 })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('the kilograms left after a shipment (SAT-D532)', () => {
+  it('stand under the list for who approves counts, and for nobody else', async () => {
+    const first = mount()
+    await screen.findByRole('table')
+    expect(screen.queryByText('SENTETIK artık kilolar')).toBeNull()
+    first.unmount()
+    shell.capabilities = [INVENTORY_STOCK_COUNT_APPROVE_CAPABILITY]
+    mount()
+    expect(await screen.findByText('SENTETIK artık kilolar')).toBeTruthy()
+  })
+})
 
 describe('ST-01 on the #597 opt-in contract', () => {
   it('draws the producer row under the kept heading: label, Product, size, location code and name, owner, four quantities', async () => {

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { recordLabelTransformation } from './labelTransformationApi'
 import {
-  DEFINITE_UNAVAILABLE_CODES,
   decodeLabelTransformationView,
   describesTransformation,
   gramsToKilograms,
@@ -101,8 +100,8 @@ describe('label transformation response', () => {
   })
   it('explains the writer refusals in Turkish and keeps unknown codes visible', () => {
     expect(transformationRefusalText(409, 'inventory_label_active_allocation_conflict')).toMatch(/aktif tahsis/)
-    expect(transformationRefusalText(503, 'inventory_permission_unregistered')).toMatch(/hiçbir şey kaydedilmedi/)
-    expect(transformationRefusalText(503, 'settings_provider_unavailable')).toMatch(/settings_provider_unavailable.*hiçbir şey kaydedilmedi/)
+    expect(transformationRefusalText(503, 'inventory_permission_unregistered')).toBe('Etiket bölme/birleştirme bu sunucuda henüz yayımlanmadı.')
+    expect(transformationRefusalText(503, 'settings_provider_unavailable')).toBe('Etiket dönüşümü şu an kullanılamıyor (settings_provider_unavailable).')
     expect(transformationRefusalText(403, null)).toMatch(/yetkiniz yok/)
     expect(transformationRefusalText(422, 'new_code')).toContain('new_code')
   })
@@ -143,17 +142,17 @@ describe('recordLabelTransformation', () => {
       .toEqual({ type: 'unknown', reason: 'service-unavailable' })
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'something_else' }), { status: 503 })))
     expect(await recordLabelTransformation(split, { companyId: COMPANY, idempotencyKey: KEY }))
-      .toEqual({ type: 'unknown', reason: 'service-unavailable' })
+      .toEqual({ type: 'unknown', reason: 'service-unavailable', code: 'something_else' })
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
     expect((await recordLabelTransformation(split, { companyId: COMPANY, idempotencyKey: KEY })).type).toBe('unknown')
   })
 })
 
-describe('definite pre-write 503s and case rules', () => {
-  it.each([...DEFINITE_UNAVAILABLE_CODES])('reports a coded 503 %s as a definite failure, nothing recorded', async (code) => {
+describe('coded 503s and case rules', () => {
+  it.each(['inventory_permission_unregistered', 'inventory_label_genealogy_unavailable', 'settings_provider_unavailable'])('keeps a coded 503 %s unknown: an earlier send of the key may be saved', async (code) => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code }), { status: 503 })))
     expect(await recordLabelTransformation(split, { companyId: COMPANY, idempotencyKey: KEY }))
-      .toEqual({ type: 'failed', status: 503, code })
+      .toEqual({ type: 'unknown', reason: 'service-unavailable', code })
   })
   it('never treats a coded 500 or 502 as definite', async () => {
     for (const status of [500, 502]) {
@@ -170,8 +169,8 @@ describe('definite pre-write 503s and case rules', () => {
 
 describe('pending transformation store', () => {
   it('remembers one attempt per session, actor, company and origin label and releases only its own key', () => {
-    const key = pendingTransformationKey(1, 'actor-a', COMPANY, SOURCE)
-    expect(pendingTransformationKey(1, null, COMPANY, SOURCE)).toBeNull()
+    const key = pendingTransformationKey('actor-a', COMPANY, SOURCE)
+    expect(pendingTransformationKey(null, COMPANY, SOURCE)).toBeNull()
     const pending = { actorId: 'actor-a', companyId: COMPANY, originLabelId: SOURCE, idempotencyKey: KEY, payload: split }
     reservePendingTransformation(key, pending)
     expect(recallPendingTransformation(key)).toEqual(pending)
@@ -181,12 +180,12 @@ describe('pending transformation store', () => {
     expect(recallPendingTransformation(key)).toBeNull()
   })
   it('refuses a remembered attempt that is not about its origin label', () => {
-    const key = pendingTransformationKey(1, 'actor-a', COMPANY, OUT_A)
+    const key = pendingTransformationKey('actor-a', COMPANY, OUT_A)
     sessionStorage.setItem(key!, JSON.stringify({ actorId: 'actor-a', companyId: COMPANY, originLabelId: OUT_A, idempotencyKey: KEY, payload: split }))
     expect(recallPendingTransformation(key)).toBeNull()
   })
   it('recalls only a stored attempt with exactly its own members', () => {
-    const key = pendingTransformationKey(1, 'actor-a', COMPANY, SOURCE)
+    const key = pendingTransformationKey('actor-a', COMPANY, SOURCE)
     const pending = { actorId: 'actor-a', companyId: COMPANY, originLabelId: SOURCE, idempotencyKey: KEY, payload: split }
     sessionStorage.setItem(key!, JSON.stringify(pending))
     expect(recallPendingTransformation(key)).toEqual(pending)

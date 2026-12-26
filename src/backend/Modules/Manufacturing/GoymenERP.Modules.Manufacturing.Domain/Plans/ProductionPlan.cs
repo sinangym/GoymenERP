@@ -137,8 +137,8 @@ public sealed class ProductionPlan
 
     /// <summary>
     /// MFG-6: what the plan cuts, or null for a plan that claims no engine computation (the MFG-5 plan:
-    /// inputs and target only). Part of the plan's content: set at creation, never changed. A plan that
-    /// carries one is approved only through <see cref="SlittingApprovalGate"/>.
+    /// inputs and target only). Part of the plan's content: set at creation, never changed. A slitting plan is
+    /// approved only with one, through <see cref="SlittingApprovalGate"/>; an older approval without one stands.
     /// </summary>
     public SlittingSpec? Spec { get; }
 
@@ -539,6 +539,7 @@ public sealed class ProductionPlan
         }
 
         SlittingApprovalGate.Require(this, parameters);
+        CutToLengthApprovalGate.Require(this, parameterSnapshot);
         // URT-D66 (2): a plan without a termin is not approved — the last refusal, so every earlier rule keeps its answer.
         if (RequestedDueDate is null)
         {
@@ -693,7 +694,7 @@ public sealed class ProductionPlan
     /// <item>URT-D39: the current Settings profile must be the one the first approval captured — same profile, version,
     /// scope and validity, same non-plan values; anything else (or no snapshot on either side) is
     /// <see cref="ManufacturingRuleCodes.PlanReapprovalSettingsChanged"/>: the plan is revised through a new plan;</item>
-    /// <item>the MFG-6 slitting approval gate on <paramref name="parameters"/>.</item>
+    /// <item>the MFG-6 slitting approval gate on <paramref name="parameters"/>, then <see cref="CutToLengthApprovalGate"/>.</item>
     /// </list>
     /// </summary>
     public void Reapprove(long expectedVersion, Guid reapprovedByUserId, DateTimeOffset reapprovedAtUtc,
@@ -710,6 +711,8 @@ public sealed class ProductionPlan
         }
 
         SlittingApprovalGate.Require(this, parameters);
+        // AG-180: on the first approval's capture, its plan-entered values included; a revised input counts as it is now.
+        CutToLengthApprovalGate.Require(this, ParameterSnapshot);
         ApplyReapproval(reapprovedByUserId, reapprovedAtUtc);
     }
 

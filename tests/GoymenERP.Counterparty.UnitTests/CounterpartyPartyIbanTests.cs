@@ -16,9 +16,10 @@ namespace GoymenERP.Counterparty.UnitTests;
 
 /// <summary>
 /// FNS-D121 SENTETIK / NOT_ENV service evidence (in-memory provider): the filtered unique index, checks and audit
-/// atomicity are proven by the real SQL facts.
+/// atomicity are proven by the real SQL facts. KIM-D64 / CARI-DEC-004 (AG-034): an add or a deactivation is a request that
+/// another person decides; <see cref="Run.AddApprovedAsync"/> walks both steps with two actors.
 /// </summary>
-public sealed class CounterpartyPartyIbanTests
+public sealed partial class CounterpartyPartyIbanTests
 {
     private const string Iban = "TR130006200000000000000002";
     private const string OtherIban = "TR550011100000000000000003";
@@ -61,7 +62,7 @@ public sealed class CounterpartyPartyIbanTests
     public async Task Fns_d122_a_foreign_iban_is_listed_and_found_and_each_refusal_has_its_own_code()
     {
         await using var run = new Run();
-        var added = await run.AddAsync("SENTETIK-a",
+        var added = await run.AddApprovedAsync("SENTETIK-a",
             new AddCounterpartyPartyIbanV1(Guid.NewGuid(), "de89 3704 0044 0532 0130 00", "SENTETIK Bank", null));
         Assert.Equal((CounterpartyPartyIbanOutcomeV1.Succeeded, "DE89370400440532013000"), (added.Outcome, added.Resource!.Iban));
         Assert.Equal(CounterpartyPartyIbanCodesV1.IbanCountryUnknown,
@@ -83,13 +84,27 @@ public sealed class CounterpartyPartyIbanTests
     {
         await using var run = new Run();
         var request = new AddCounterpartyPartyIbanV1(Guid.NewGuid(), "TR13 0006 2000 0000 0000 0000 02", " SENTETIK Banka ", "Ana hesap");
-        var added = await run.AddAsync("SENTETIK-a", request);
-        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, added.Outcome);
-        Assert.Equal((Iban, "SENTETIK Banka", "Ana hesap", true, "1"),
-            (added.Resource!.Iban, added.Resource.BankName, added.Resource.Description, added.Resource.IsActive, added.Resource.Version));
+        var asked = await run.AddAsync("SENTETIK-a", request);
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, asked.Outcome);
+        Assert.Null(asked.Resource);
+        Assert.Equal((CounterpartyPartyIbanChangeActionV1.Add, CounterpartyPartyIbanChangeStatusV1.Pending, Iban, "SENTETIK Banka",
+                "Ana hesap", "1", request.IbanId),
+            (asked.Request!.Action, asked.Request.Status, asked.Request.Iban, asked.Request.BankName, asked.Request.Description,
+                asked.Request.Version, asked.Request.IbanId));
         Assert.True((await run.AddAsync("SENTETIK-a", request)).Replayed);
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.IdempotencyConflict,
             (await run.AddAsync("SENTETIK-a", request with { BankName = "Baska" })).Outcome);
+        // KIM-D64: a second request for the same IBAN cannot wait beside the first.
+        var pending = await run.AddAsync("SENTETIK-p", request with { IbanId = Guid.NewGuid() });
+        Assert.Equal((CounterpartyPartyIbanOutcomeV1.VersionConflict, CounterpartyPartyIbanCodesV1.RequestPending),
+            (pending.Outcome, pending.Code));
+        Assert.Empty((await run.Service.ListAsync(run.Party, default)).List!.Ibans);
+        var added = await run.DecideAsync("SENTETIK-ok", asked.Request.Id, new("1", true, null));
+        Assert.Equal((Iban, "SENTETIK Banka", "Ana hesap", true, "1", Run.Requester),
+            (added.Resource!.Iban, added.Resource.BankName, added.Resource.Description, added.Resource.IsActive, added.Resource.Version,
+                added.Resource.AddedBy));
+        Assert.Equal((CounterpartyPartyIbanChangeStatusV1.Approved, "2", Run.Approver),
+            (added.Request!.Status, added.Request.Version, added.Request.DecidedBy));
         var copy = await run.AddAsync("SENTETIK-b", request with { IbanId = Guid.NewGuid() });
         Assert.Equal((CounterpartyPartyIbanOutcomeV1.VersionConflict, CounterpartyPartyIbanCodesV1.AlreadyListed), (copy.Outcome, copy.Code));
         Assert.Equal(CounterpartyPartyIbanCodesV1.IbanCheckDigitsInvalid,
@@ -99,28 +114,42 @@ public sealed class CounterpartyPartyIbanTests
 
         var list = (await run.Service.ListAsync(run.Party, default)).List!;
         Assert.Equal([Iban], list.Ibans.Select(x => x.Iban).ToArray());
-        Assert.Single(run.Audit.Events);
-        Assert.Equal(("counterparty.party-iban.added.v1", CounterpartyPartyIbanPermissionsV1.Manage),
-            (run.Audit.Events[0].EventType, run.Audit.Events[0].PermissionCode));
+        Assert.Equal([CounterpartyPartyIbanChangeStatusV1.Approved], list.Requests.Select(x => x.Status).ToArray());
+        Assert.Equal(
+            [
+                ("counterparty.party-iban.add-requested.v1", CounterpartyPartyIbanPermissionsV1.Manage, Run.Requester),
+                ("counterparty.party-iban.change-approved.v1", CounterpartyPartyIbanPermissionsV1.Approve, Run.Approver),
+                ("counterparty.party-iban.added.v1", CounterpartyPartyIbanPermissionsV1.Approve, Run.Approver),
+            ],
+            run.Audit.Events.Select(x => (x.EventType, x.PermissionCode, x.ActorId)).ToArray());
     }
 
     [Fact]
     public async Task Deactivate_needs_the_version_and_a_reason_keeps_the_row_and_frees_the_iban_for_a_new_row()
     {
         await using var run = new Run();
-        var added = (await run.AddAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK Banka", null))).Resource!;
+        var added = (await run.AddApprovedAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK Banka", null))).Resource!;
         Assert.Equal(CounterpartyPartyIbanCodesV1.ReasonRequired,
             (await run.DeactivateAsync("SENTETIK-x", added.Id, new("1", " "))).Code);
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.VersionConflict,
             (await run.DeactivateAsync("SENTETIK-y", added.Id, new("2", "SENTETIK yanlis"))).Outcome);
-        var deactivated = await run.DeactivateAsync("SENTETIK-z", added.Id, new("1", "SENTETIK hesap kapandi"));
-        Assert.Equal((false, "2", "SENTETIK hesap kapandi"),
-            (deactivated.Resource!.IsActive, deactivated.Resource.Version, deactivated.Resource.DeactivationReason));
+        var asked = await run.DeactivateAsync("SENTETIK-z", added.Id, new("1", "SENTETIK hesap kapandi"));
+        Assert.Equal((CounterpartyPartyIbanChangeActionV1.Deactivate, "SENTETIK hesap kapandi", added.Id),
+            (asked.Request!.Action, asked.Request.Reason, asked.Request.IbanId));
+        // KIM-D64: until another person approves, the IBAN stays active and a second deactivation cannot wait beside it.
+        Assert.True((await run.Service.ListAsync(run.Party, default)).List!.Ibans.Single().IsActive);
+        Assert.Equal(CounterpartyPartyIbanCodesV1.RequestPending,
+            (await run.DeactivateAsync("SENTETIK-v", added.Id, new("1", "SENTETIK tekrar"))).Code);
+        var deactivated = await run.DecideAsync("SENTETIK-ok", asked.Request.Id, new("1", true, null));
+        Assert.Equal((false, "2", "SENTETIK hesap kapandi", Run.Approver),
+            (deactivated.Resource!.IsActive, deactivated.Resource.Version, deactivated.Resource.DeactivationReason,
+                deactivated.Resource.DeactivatedBy));
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.VersionConflict,
             (await run.DeactivateAsync("SENTETIK-w", added.Id, new("2", "SENTETIK tekrar"))).Outcome);
-        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, (await run.AddAsync("SENTETIK-b", new(Guid.NewGuid(), Iban, "Yeni", null))).Outcome);
+        Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded,
+            (await run.AddApprovedAsync("SENTETIK-b", new(Guid.NewGuid(), Iban, "Yeni", null))).Outcome);
         Assert.Equal(2, (await run.Service.ListAsync(run.Party, default)).List!.Ibans.Count);
-        Assert.Equal("counterparty.party-iban.deactivated.v1", run.Audit.Events[1].EventType);
+        Assert.Contains(run.Audit.Events, x => x.EventType == "counterparty.party-iban.deactivated.v1" && x.ActorId == Run.Approver);
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.NotFound,
             (await run.DeactivateAsync("SENTETIK-n", Guid.NewGuid(), new("1", "SENTETIK"))).Outcome);
     }
@@ -144,7 +173,8 @@ public sealed class CounterpartyPartyIbanTests
         await using var run = new Run();
         var id = Guid.NewGuid();
         var add = new AddCounterpartyPartyIbanV1(id, Iban, "SENTETIK Banka", "SENTETIK private IBAN");
-        if (deactivate) await run.AddAsync("SENTETIK-seed", add);
+        if (deactivate) await run.AddApprovedAsync("SENTETIK-seed", add);
+        var seededEvents = run.Audit.Events.Count;
         var originalActor = run.Actor.UserId;
         run.AfterSave = () =>
         {
@@ -183,32 +213,34 @@ public sealed class CounterpartyPartyIbanTests
         run.Db.ChangeTracker.Clear();
         // The InMemory save completed before the fault. This proves service disclosure
         // and retained replay behavior, not native SQL atomicity or rollback.
-        var row = Assert.Single(await run.Db.PartyIbans.AsNoTracking().ToArrayAsync());
-        Assert.Equal((id, Iban, !deactivate, deactivate ? 2L : 1L), (row.Id, row.Iban, row.IsActive, row.Version));
+        // KIM-D64: the saved command is a request; the IBAN row is unchanged until another person decides it.
+        Assert.Equal(deactivate ? 1 : 0, await run.Db.PartyIbans.AsNoTracking().CountAsync(x => x.IsActive));
+        var pending = Assert.Single(await run.Db.PartyIbanChangeRequests.AsNoTracking()
+            .Where(x => x.Status == CounterpartyPartyIbanChangeRequestRow.PendingStatus).ToArrayAsync());
+        Assert.Equal((id, Iban, originalActor), (pending.IbanId, pending.Iban, pending.RequestedBy));
         var command = Assert.Single(await run.Db.PartyIbanCommands.AsNoTracking()
             .Where(x => x.CommandName == (deactivate ? CounterpartyPartyIbanService.DeactivateCommand : CounterpartyPartyIbanService.AddCommand))
             .ToArrayAsync());
         var retained = System.Text.Json.JsonSerializer.Deserialize<CounterpartyPartyIbanCommandResultV1>(command.ResultJson,
             new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, retained.Outcome);
-        Assert.Equal(Iban, retained.Resource!.Iban);
-        Assert.Equal(originalActor, retained.Resource.AddedBy);
+        Assert.Equal(Iban, retained.Request!.Iban);
+        Assert.Equal(originalActor, retained.Request.RequestedBy);
         var replay = deactivate
             ? await run.DeactivateAsync("SENTETIK-late", id, deactivation)
             : await run.AddAsync("SENTETIK-late", add);
         Assert.Equal(CounterpartyPartyIbanOutcomeV1.Succeeded, replay.Outcome);
         Assert.True(replay.Replayed);
-        Assert.Equal(retained.Resource, replay.Resource);
-        Assert.Single(await run.Db.PartyIbans.ToArrayAsync());
-        Assert.Equal(deactivate ? 2 : 1, await run.Db.PartyIbanCommands.CountAsync());
-        Assert.Equal(deactivate ? 2 : 1, run.Audit.Events.Count);
+        Assert.Equal(retained.Request, replay.Request);
+        Assert.Equal(deactivate ? 2 : 1, await run.Db.PartyIbanChangeRequests.CountAsync());
+        Assert.Equal(seededEvents + 1, run.Audit.Events.Count);
     }
 
     [Fact]
     public async Task A_row_is_never_deleted_or_edited_in_place()
     {
         await using var run = new Run();
-        var added = (await run.AddAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK Banka", null))).Resource!;
+        var added = (await run.AddApprovedAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK Banka", null))).Resource!;
         var row = await run.Db.PartyIbans.SingleAsync(x => x.Id == added.Id);
         row.BankName = "Degisti";
         Assert.Throws<InvalidOperationException>(() => run.Db.SaveChanges());
@@ -236,9 +268,10 @@ public sealed class CounterpartyPartyIbanTests
     public async Task The_owner_source_answers_only_active_rows_of_the_context_company()
     {
         await using var run = new Run();
-        var first = (await run.AddAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK", null))).Resource!;
-        await run.AddAsync("SENTETIK-b", new(Guid.NewGuid(), OtherIban, "SENTETIK", null));
-        await run.DeactivateAsync("SENTETIK-c", first.Id, new("1", "SENTETIK kapandi"));
+        var first = (await run.AddApprovedAsync("SENTETIK-a", new(Guid.NewGuid(), Iban, "SENTETIK", null))).Resource!;
+        await run.AddApprovedAsync("SENTETIK-b", new(Guid.NewGuid(), OtherIban, "SENTETIK", null));
+        var deactivation = await run.DeactivateAsync("SENTETIK-c", first.Id, new("1", "SENTETIK kapandi"));
+        await run.DecideAsync("SENTETIK-c-ok", deactivation.Request!.Id, new("1", true, null));
         var source = new CounterpartyPartyIbanSourceV1(run.Db, run.Company);
         var found = (await source.FindPartiesAsync([Iban, OtherIban, "TR130006200000000000000003"], default))!;
         Assert.Equal([OtherIban], found.Keys.ToArray());
@@ -316,6 +349,33 @@ public sealed class CounterpartyPartyIbanTests
 
         public Task<CounterpartyPartyIbanCommandResultV1> DeactivateAsync(string key, Guid id, DeactivateCounterpartyPartyIbanV1 request) =>
             Service.DeactivateAsync(Party, id, request, key, "SENTETIK-correlation", null, "Web", null, null, default);
+
+        public const string Requester = "SENTETIK-actor";
+        public const string Approver = "SENTETIK-approver";
+
+        /// <summary>KIM-D64: the decision is made by <see cref="Approver"/>, then the actor returns to the requester.</summary>
+        public async Task<CounterpartyPartyIbanCommandResultV1> DecideAsync(string key, Guid requestId,
+            DecideCounterpartyPartyIbanChangeV1 request, string actor = Approver)
+        {
+            var before = Actor.UserId;
+            Actor.UserId = actor;
+            try
+            {
+                return await Service.DecideAsync(Party, requestId, request, key, "SENTETIK-correlation", null, "Web", null, null, default);
+            }
+            finally
+            {
+                Actor.UserId = before;
+            }
+        }
+
+        /// <summary>A request by the requester approved by another person: the IBAN is on the list.</summary>
+        public async Task<CounterpartyPartyIbanCommandResultV1> AddApprovedAsync(string key, AddCounterpartyPartyIbanV1 request)
+        {
+            var asked = await AddAsync(key, request);
+            if (asked.Outcome != CounterpartyPartyIbanOutcomeV1.Succeeded) return asked;
+            return await DecideAsync(key + "-approve", asked.Request!.Id, new("1", true, null));
+        }
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }

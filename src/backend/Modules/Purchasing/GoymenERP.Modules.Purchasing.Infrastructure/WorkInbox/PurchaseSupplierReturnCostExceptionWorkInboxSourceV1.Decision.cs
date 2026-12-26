@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Purchasing.Domain.Returns;
+using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
@@ -12,7 +13,9 @@ internal sealed partial class PurchaseSupplierReturnCostExceptionWorkInboxSource
     {
         ArgumentNullException.ThrowIfNull(context);
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, token) is not null) return null;
-        var row = await dbContext.SupplierReturns.AsNoTracking().SingleOrDefaultAsync(r => r.CompanyId == context.CompanyId && r.ReturnId == itemId, token);
+        if (await fence.RecordVisibilityAsync(context, token) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await dbContext.SupplierReturns.AsNoTracking().VisibleTo(visibility, dbContext).SingleOrDefaultAsync(r => r.CompanyId == context.CompanyId && r.ReturnId == itemId, token);
         if (await fence.CheckAsync(context, ApproverPermission, token) is not null || row is null) return null;
         var order = await dbContext.Orders.AsNoTracking().SingleOrDefaultAsync(r => r.CompanyId == context.CompanyId && r.Id == row.OrderId, token);
         if (await fence.CheckAsync(context, ApproverPermission, token) is not null) return null;

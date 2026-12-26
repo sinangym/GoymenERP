@@ -14,6 +14,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Attribution_Down_is_empty_safe_and_posted_evidence_cannot_be_updated_deleted_or_dropped()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start();
         var guard = Assert.IsType<SqlOperation>(new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddPostedManufacturingCostAttribution().DownOperations[0]).Sql;
         await run.Execute(guard);
@@ -28,6 +30,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Already_posted_manufacturing_money_is_attributed_once_and_only_the_invoice_share_is_corrected()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open();
@@ -72,6 +76,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_delayed_invoice_waits_for_actual_posting_then_retries_without_a_second_money_event()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts);
         await using (var scope = run.Open())
@@ -98,6 +104,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Attribution_and_journal_are_rolled_back_together_when_authority_is_lost_after_the_actual_posting()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical); var store = ManufacturingCosts(scope, ledger);
         await store.AcceptAsync(physical.Envelope, physical.Source);
@@ -128,6 +136,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_zero_rounded_reversal_share_cannot_witness_a_missing_original_recognition()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts, zeroShareRecognition: false);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -143,6 +153,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_real_recognition_is_valid_even_when_its_exact_positive_share_rounds_to_zero()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts, zeroShareRecognition: true);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -156,6 +168,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_legacy_positive_posting_missing_attribution_is_not_hidden_by_a_later_reversal_and_new_recognition()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var basis = new AttributionLineage(run.Source.Facts);
         var legacy = basis.Copy(basis.Source with { ConsumedLineageReference = null });
@@ -181,6 +195,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_proved_partial_return_links_only_the_already_posted_net_share_without_revaluing_the_original_issue()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts).WithReturn(.5m);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -198,6 +214,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_fully_returned_physical_share_retains_proved_zero_inside_the_existing_nonzero_posted_source()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts).WithReturn(1m);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -215,6 +233,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_fully_returned_output_retains_zero_evidence_when_another_output_supplies_the_real_aggregate_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var physical = new AttributionLineage(run.Source.Facts).WithReturn(1m, wholeOutput: true);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
@@ -242,12 +262,12 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     private static ManufacturingPostedCostAttributionStoreV1 AttributionLedger(Scope scope, AttributionLineage physical) => new(scope.Db,
         scope.CompanyContext, physical, new(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)), TimeProvider.System);
     private static ManufacturingCostDifferenceStoreV1 ManufacturingCosts(Scope scope, ManufacturingPostedCostAttributionStoreV1 ledger) => new(scope.Db,
-        scope.Posting, scope.CompanyContext, new Plan(), new CostCurrencies(), scope.Audit, TimeProvider.System, ledger);
+        scope.Posting, scope.CompanyContext, new Plan(), new CostCurrencies(), scope.Audit, TimeProvider.System, ledger, voucherOwners: new SyntheticVoucherOwner());
     private static AccountingInventoryCostStoreV1 AttributedCosts(Scope scope, IAccountingInventoryCostSourceReaderV1 reader, ManufacturingPostedCostAttributionStoreV1 ledger) => new(scope.Db,
         scope.Posting, reader, new CogsMapping(), new Plan(), new CostCurrencies(),
-        new(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)), scope.CompanyContext, scope.Audit, scope.AuditWriter, TimeProvider.System, ledger);
+        new(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)), scope.CompanyContext, scope.Audit, scope.AuditWriter, TimeProvider.System, ledger, voucherOwners: new SyntheticVoucherOwner(), productAccounts: new CounterProductAccounts());
     private static InvoiceLineCogsCorrectionStoreV1 AttributedCorrections(Scope scope, ManufacturingPostedCostAttributionStoreV1 ledger) => new(scope.Db,
-        scope.CompanyContext, new Plan(), scope.Audit, scope.AuditWriter, TimeProvider.System, ledger);
+        scope.CompanyContext, new Plan(), scope.Audit, scope.AuditWriter, TimeProvider.System, ledger, voucherOwners: new SyntheticVoucherOwner());
 
     // Only physical owner answers and commercial identity are synthetic; all money/source/journal/claim writes use real SQL owners.
     private sealed class AttributionLineage : IManufacturingAttributionLineageReaderV1

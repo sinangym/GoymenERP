@@ -127,7 +127,7 @@ describe('çek/senet açılış partisi sözleşmesi', () => {
       'instrument_opening_batch_stale', 'instrument_opening_batch_apply_refused', 'instrument_opening_batch_not_incomplete',
       'instrument_opening_batch_lines_required', 'instrument_opening_batch_lines_invalid',
       'instrument_opening_batch_period_not_open', 'instrument_opening_batch_owner_unavailable',
-      'instrument_opening_batch_permission_unregistered', 'required', 'too_long', 'value_invalid', 'duplicate_in_file',
+      'instrument_opening_batch_permission_unregistered', 'required', 'too_long', 'source_system_not_ascii', 'value_invalid', 'duplicate_in_file',
       'source_already_loaded', 'date_invalid', 'amount_invalid', 'lira_value_not_allowed', 'status_not_allowed',
       'field_not_allowed', 'date_after_opening', 'party_unknown', 'party_ambiguous', 'party_inactive', 'account_inactive',
       'party_role_missing', 'endorsee_same_account', 'currency_unknown', 'currency_ambiguous', 'money_profile_unavailable',

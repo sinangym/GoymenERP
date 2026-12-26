@@ -214,7 +214,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
     public async Task The_withholding_amounts_of_the_producer_are_used_without_any_threshold_and_the_voucher_balances()
     {
         var harness = new Harness();
-        // Net 1000, VAT 200, withholding 100 (producer-decided): payable 1100; the VAT credit is VAT - withholding = 100.
+        // Net 1000, VAT 200, withholding 100 (producer-decided): payable 1100; the full VAT is credited and the withheld part has its own debit.
         var request = Valid(lines:
         [
             Line(1, "1000", "200", "100", "20"),
@@ -223,13 +223,15 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, answer.Outcome);
         var lines = await harness.LinesAsync();
-        Assert.Equal(1100m, lines.Single(line => line.Side == AccountingSourceDocumentSidesV1.Debit).Amount);
-        Assert.Equal(100m, lines.Single(line => line.AccountId == VatOutput).Amount);
+        Assert.Equal(1100m, lines.Single(line => line.AccountId == Receivable).Amount);
+        Assert.Equal((AccountingSourceDocumentSidesV1.Debit, 100m),
+            lines.Where(line => line.AccountId == WithholdingCounter).Select(line => (line.Side, line.Amount)).Single());
+        Assert.Equal(200m, lines.Single(line => line.AccountId == VatOutput).Amount);
         Assert.Equal(1000m, lines.Single(line => line.AccountId == Revenue).Amount);
     }
 
     [Fact]
-    public async Task A_vat_group_with_the_full_vat_withheld_writes_no_zero_line()
+    public async Task A_fully_withheld_vat_is_still_credited_against_its_counter_account()
     {
         var harness = new Harness();
         var request = Valid(lines: [Line(1, "1000", "200", "200", "20")],
@@ -238,9 +240,9 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, answer.Outcome);
         var lines = await harness.LinesAsync();
-        Assert.Equal(2, lines.Count);
-        Assert.DoesNotContain(lines, line => line.AccountId == VatOutput);
-        Assert.All(lines, line => Assert.True(line.Amount > 0m));
+        Assert.Equal(4, lines.Count);
+        Assert.Equal(200m, lines.Single(line => line.AccountId == VatOutput).Amount);
+        Assert.Equal(200m, lines.Single(line => line.AccountId == WithholdingCounter).Amount);
     }
 
     [Fact]
@@ -457,6 +459,8 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
         public AccountingFiscalClassificationAdmissionV1? FiscalClassifications { get; set; }
 
+        public IAccountingVoucherOwnerReadPortV1? Owners { get; set; } = new SyntheticVoucherOwner();
+
         public Harness ForCompany(Guid companyId) => new(root, database) { company = companyId };
 
         public async Task<AccountingSourceDocumentAdmissionAnswerV1> AdmitAsync(AccountingSourceDocumentAdmissionRequestV1 request)
@@ -469,7 +473,8 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
             await using var db = NewContext(companyContext);
             var store = new AccountingSourceDocumentAdmissionStoreV1(db, companyContext, Audit, new FixedTimeProvider(Now));
-            var service = new AccountingSourceDocumentAdmissionServiceV1(store, Mappings, Authority, companyContext, new FixedCorrelation(ResolveCorrelation), FiscalClassifications);
+            var service = new AccountingSourceDocumentAdmissionServiceV1(store, Mappings, Authority, companyContext, new FixedCorrelation(ResolveCorrelation), FiscalClassifications,
+                voucherOwners: Owners);
             return await service.AdmitAsync(request);
         }
 
@@ -540,6 +545,8 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
                 .Options, companyContext);
     }
 
+    private static readonly Guid WithholdingCounter = Guid.Parse("a0670000-0000-4000-8000-0000000000d1");
+
     private sealed class SyntheticMappings : IAccountingPostingAccountMappingResolverV1
     {
         private const long Version = 7;
@@ -586,6 +593,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
                 AccountingPostingAccountMappingKeysV1.Receivable => Receivable,
                 AccountingPostingAccountMappingKeysV1.Revenue => Revenue,
                 AccountingPostingAccountMappingKeysV1.VatOutput => VatOutput,
+                AccountingPostingAccountMappingKeysV1.WithholdingReceivable => WithholdingCounter,
                 AccountingPostingAccountMappingKeysV1.Payable => Receivable,
                 AccountingPostingAccountMappingKeysV1.Inventory or AccountingPostingAccountMappingKeysV1.Expense => Revenue,
                 AccountingPostingAccountMappingKeysV1.VatInput or AccountingPostingAccountMappingKeysV1.WithholdingPayable => VatOutput,
@@ -596,6 +604,10 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
                 : AccountingPostingAccountMappingResolutionV1.Mapped(
                     account, SplitVersions && mappingKey == VatOutputKey ? Version + 1 : Version));
         }
+
+        public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(Guid companyId, string purpose, DateOnly businessDate,
+            string mappingKey, string linePurpose, string? itemType, bool? isExport, string? vatRateCode,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException("Only a customer return asks this question.");
     }
 
     private sealed class SyntheticAuthority : IAccountingSourceDocumentAdmissionAuthorityV1

@@ -18,6 +18,14 @@ export const FINANCE_CAPABILITY = {
   bankStatementsImport: 'finance.bank-statements.import',
   bankStatementsMatch: 'finance.bank-statements.match',
   partyBalanceTransfers: 'finance.party-balance-transfers.record',
+  /** İP-15 (FNS-D142): the caller's own expense claims. */
+  expenseClaimsOwn: 'finance.expense-claims.submit-own',
+  /** İP-15 (FNS-D142): finance's view of every claim; enters for any active employee. */
+  expenseClaims: 'finance.expense-claims.manage',
+  /** İP-15 3b-2 (decision (a)): the work advance page; one page on three routes (manage / approve / payment approve). */
+  employeeAdvances: 'finance.employee-advances.manage',
+  employeeAdvanceApproval: 'finance.employee-advances.approve',
+  employeeAdvancePaymentApproval: 'finance.employee-advances.payment-approve',
   officialInvoicesRecord: 'finance.official-sales-invoices.record',
   officialInvoicesApprove: 'finance.official-sales-invoices.approve',
   officialInvoicesWithdraw: 'finance.official-sales-invoices.withdraw',
@@ -111,6 +119,19 @@ export const FINANCE_CAPABILITY = {
   cashAccountsReactivationPropose: 'finance.cash-accounts.reactivation.propose',
   /** H-2 (FNS-D204) Hazine masası — each treasury account's ledger balance as of a date, under `finance.treasury-balance.read`. */
   treasuryDesk: 'finance.treasury-desk.view',
+  /** DBS-2 (FNS-D201): the DBS workspace under `finance.dbs.read`; propose and approve are its controls. */
+  dbsWorkspace: 'finance.dbs.workspace',
+  dbsPropose: 'finance.dbs.propose',
+  dbsApprove: 'finance.dbs.approve',
+  /** KK-2 (FNS-D201): the company card workspace under `finance.company-cards.read`; propose, approve and record are its controls. */
+  companyCardsWorkspace: 'finance.company-cards.workspace',
+  companyCardsPropose: 'finance.company-cards.propose',
+  companyCardsApprove: 'finance.company-cards.approve',
+  companyCardsRecord: 'finance.company-cards.record',
+  /** AG-043 (FNS-D144): the supplier advance workspace; linking an advance and deciding its offset are its controls. */
+  supplierAdvancesWorkspace: 'finance.supplier-advances.workspace',
+  supplierAdvancesLink: 'finance.supplier-advances.link',
+  supplierAdvanceOffsetsApprove: 'finance.supplier-advance-offsets.approve',
 } as const
 
 export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINANCE_CAPABILITY]
@@ -118,6 +139,11 @@ export type FinanceCapabilityId = (typeof FINANCE_CAPABILITY)[keyof typeof FINAN
 export const FINANCE_ROUTE = {
   bankStatements: '/finans/banka-ekstresi',
   partyBalanceTransfers: '/finans/cari-bakiye-devri',
+  expenseClaimsOwn: '/finans/masraf-beyanlarim',
+  expenseClaims: '/finans/masraf-beyanlari',
+  employeeAdvances: '/finans/is-avanslari',
+  employeeAdvanceApproval: '/finans/is-avanslari/onay',
+  employeeAdvancePaymentApproval: '/finans/is-avanslari/odeme-onayi',
   officialInvoicesRecord: '/finans/resmi-satis-faturalari',
   officialInvoicesApprove: '/finans/resmi-satis-faturasi-onaylari',
   creditsWorkspace: '/finans/krediler',
@@ -149,7 +175,23 @@ export const FINANCE_ROUTE = {
   openingBalancesList: '/finans/acilis-bakiyeleri',
   cashAccountsList: '/finans/kasa-hesaplari',
   treasuryDesk: '/finans/hazine-masasi',
+  dbsWorkspace: '/finans/dbs',
+  companyCardsWorkspace: '/finans/sirket-kartlari',
+  supplierAdvancesWorkspace: '/finans/tedarikci-avanslari',
 } as const
+
+/**
+ * Peşin müşteri kuralı: the Finance target of the "Çalışma şeklini seç" shortcut — the
+ * credit limit screen with the account's working terms panel open. The Sales approval screen's shortcut (Sales lane) links
+ * here too; the screen validates both identities server-side.
+ */
+export const WORKING_TERMS_QUERY = { party: 'calismaSekliCari', account: 'calismaSekliHesap' } as const
+
+export const workingTermsPath = (partyId: string, companyAccountId: string) =>
+  `${FINANCE_ROUTE.creditLimitsList}?${new URLSearchParams({
+    [WORKING_TERMS_QUERY.party]: partyId,
+    [WORKING_TERMS_QUERY.account]: companyAccountId,
+  }).toString()}`
 
 export const receiptDetailPath = (sourceId: string) => `/finans/tahsilatlar/${encodeURIComponent(sourceId)}`
 
@@ -244,7 +286,9 @@ export const FINANCE_WORK_DECISION_CAPABILITIES = [
   ['finance.manual-bank-payment-reversal.work-decision', '/onaylarim/finance.manual-bank-payment-reversal.v1/:approvalId'],
   ['finance.manual-receipt-reversal.work-decision', '/onaylarim/finance.manual-receipt-reversal.v1/:approvalId'],
   ['finance.cash-receipt.work-decision', '/onaylarim/finance.cash-receipt.v1/:approvalId'],
+  ['finance.expense-claim.work-decision', '/onaylarim/finance.expense-claim.v1/:approvalId'],
   ['finance.recorded-expense-payment.work-decision', '/onaylarim/finance.recorded-expense-payment.v1/:approvalId'],
+  ['finance.cash-transfer.work-decision', '/onaylarim/finance.cash-transfer.v1/:approvalId'],
   ['finance.official-sales-invoice.work-decision', '/onaylarim/finance.official-sales-invoice.v1/:approvalId'],
   ['finance.official-invoice-import.work-decision', '/onaylarim/finance.official-invoice-import.v1/:approvalId'],
   ['finance.party-credit-limit.work-decision', '/onaylarim/finance.party-credit-limit.v1/:approvalId'],

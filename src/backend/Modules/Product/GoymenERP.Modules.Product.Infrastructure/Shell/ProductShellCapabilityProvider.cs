@@ -25,7 +25,7 @@ namespace GoymenERP.Modules.Product.Infrastructure.Shell;
 public sealed class ProductShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "PRODUCT";
-    public const string OwnerContractVersion = "1.3";
+    public const string OwnerContractVersion = "1.4";
 
     public const string ListCapabilityId = "product.items.list";
     public const string DetailCapabilityId = "product.items.detail";
@@ -35,6 +35,8 @@ public sealed class ProductShellCapabilityProvider : IShellCapabilityProvider
     public const string DeactivateCapabilityId = "product.items.deactivate";
     public const string ReactivateCapabilityId = "product.items.reactivate";
     public const string SetCogsClassificationCapabilityId = "product.items.set-cogs-classification";
+    public const string ProposePurposeProfileCapabilityId = "product.items.propose-purpose-profile";
+    public const string DecidePurposeProfileCapabilityId = "product.items.decide-purpose-profile";
 
     public string Owner => OwnerId;
 
@@ -77,6 +79,18 @@ public sealed class ProductShellCapabilityProvider : IShellCapabilityProvider
                 CapabilityId = SetCogsClassificationCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 GlobalProductOperation = GroupSharedMasterOperation.SetCogsClassification,
+            },
+            detail with
+            {
+                CapabilityId = ProposePurposeProfileCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                GlobalProductOperation = GroupSharedMasterOperation.ProposePurposeProfile,
+            },
+            detail with
+            {
+                CapabilityId = DecidePurposeProfileCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                GlobalProductOperation = GroupSharedMasterOperation.DecidePurposeProfile,
             },
         ];
     }

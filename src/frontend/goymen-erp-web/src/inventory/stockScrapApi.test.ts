@@ -36,6 +36,11 @@ describe('Stock scrap physical refusal HTTP contract, synthetic NOT_ENV', () => 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ status: 503, detail: 'Sistemde 1 kg var, 2 kg istendi.' }, 503)))
     expect(await send()).toEqual({ type: 'unknown', reason: 'service-unavailable' })
   })
+  it.each(['inventory_permission_unregistered', 'inventory_stock_scrap_unavailable', 'settings_provider_unavailable'])
+  ('keeps a coded 503 %s unknown: an earlier send of the key may be saved', async (code) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ status: 503, code }, 503)))
+    expect(await send()).toEqual({ type: 'unknown', reason: 'service-unavailable', code })
+  })
   it('ignores detail when the problem status disagrees with HTTP', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(answer({ status: 503, detail: 'Sistemde 1 kg var, 2 kg istendi.' }, 409)))
     expect(await send()).not.toHaveProperty('detail')

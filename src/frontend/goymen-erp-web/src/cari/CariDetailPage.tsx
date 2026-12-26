@@ -42,10 +42,13 @@ import { CariLegalNamePanel } from './CariLegalNamePanel'
 import { CariMergePanel } from './CariMergePanel'
 import { CariIdentityHistoryPanel, IDENTITY_HISTORY_QUERY_KIND } from './CariIdentityHistoryPanel'
 import { CariCustomerGroupPanel } from './CariCustomerGroupPanel'
+import { CariResponsiblePanel } from './CariResponsiblePanel'
 import { CariEDocumentPanel } from './CariEDocumentPanel'
 import { CariPartyIbanPanel } from './CariPartyIbanPanel'
 import { PARTY_IBAN_CAPABILITY } from './partyIban'
 import { CariIntegrationCodeEditor } from './CariIntegrationCodeEditor'
+import { CariDraftActivationPanel } from './CariDraftActivationPanel'
+import { DRAFT_ACTIVATE_CAPABILITY } from './draftActivation'
 import { INTEGRATION_CODE_CAPABILITY } from './integrationCode'
 import {
   armTaxIdentityDiscard,
@@ -55,7 +58,7 @@ import {
 } from './pendingTaxIdentityAttempt'
 import { DocumentsPanel } from '../documents/DocumentsPanel'
 import { OWNER_KIND } from '../documents/contract'
-import { FINANCE_ROUTE, partyLedgerPath } from '../finance/capabilities'
+import { FINANCE_CAPABILITY, FINANCE_ROUTE, partyLedgerPath } from '../finance/capabilities'
 import { CreditPanel } from '../finance/CreditPanel'
 import { PartyFinanceActions } from '../finance/PartyFinanceActions'
 import { Cari360Tabs } from './Cari360Tabs'
@@ -532,6 +535,11 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             data-purchase-integration-code={account.externalPurchaseIntegrationCode === null ? 'absent' : 'present'}
           />
         </dl>
+        {/* KIM-D63: draft state, the official-document gaps and, under the closed control, the activation. */}
+        {activeCompanyId !== null && account.companyId === activeCompanyId ? (
+          <CariDraftActivationPanel partyId={detail.id} companyId={activeCompanyId}
+            canActivate={hasCapability(shell, DRAFT_ACTIVATE_CAPABILITY)} contractContext={contractContext} />
+        ) : null}
         {/* KIM-D72: set, change or clear that code — only under its own control capability, for the selected company's
             own account. */}
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
@@ -574,6 +582,15 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             canOpenGroupList={hasCapability(shell, CAPABILITY.cariPartiesList)}
           />
         ) : null}
+        {/* AG-046: the account's responsible person in the selected company. Its own side read. */}
+        {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId ? (
+          <CariResponsiblePanel
+            partyId={detail.id}
+            companyId={activeCompanyId}
+            namespace={namespace}
+            contractContext={contractContext}
+          />
+        ) : null}
         {/* SAT-D102: the account's e-belge status and e-Fatura scenario in the selected company. Its own side read. */}
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId ? (
           <CariEDocumentPanel
@@ -587,7 +604,9 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
         hasCapability(shell, PARTY_IBAN_CAPABILITY.read) ? (
           <CariPartyIbanPanel partyId={detail.id} companyId={activeCompanyId} namespace={namespace}
-            canManage={hasCapability(shell, PARTY_IBAN_CAPABILITY.manage)} />
+            canManage={hasCapability(shell, PARTY_IBAN_CAPABILITY.manage)}
+            canApprove={hasCapability(shell, PARTY_IBAN_CAPABILITY.approve)}
+            canSeePayments={hasCapability(shell, CAPABILITY.financeManualBankPaymentsList)} />
         ) : null}
         {/* F018 §L3: Finance's credit limit and collateral figures of this account. Read only; Finance owns them. */}
         {namespace !== null && activeCompanyId !== null && account.companyId === activeCompanyId &&
@@ -599,6 +618,9 @@ function CariDetail({ namespace }: { readonly namespace: string | null }) {
             namespace={namespace}
             canOpenCreditLimits={hasCapability(shell, CAPABILITY.financeCreditLimitsList)}
             canOpenCollaterals={hasCapability(shell, CAPABILITY.financeCollateralsList)}
+            canChooseWorkingTerms={hasCapability(shell, CAPABILITY.financeCreditLimitsList)
+              && (hasCapability(shell, FINANCE_CAPABILITY.creditLimitsPropose)
+                || hasCapability(shell, FINANCE_CAPABILITY.creditLimitsApprove))}
           />
         ) : null}
         {canEditContact ? (

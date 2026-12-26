@@ -8,7 +8,17 @@ public enum PurchaseServiceOrderStatus { Draft = 1, Approved = 2, Cancelled = 3 
 public sealed record PurchaseServiceLine(Guid LineId, Guid ServiceTypeId, long ServiceTypeVersion, string ServiceName,
     Guid UnitId, string UnitCode, Guid UnitProfileId, long UnitProfileVersion, int UnitScale,
     decimal Quantity, decimal? UnitPrice, decimal AcceptedQuantity,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTax? Tax = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTax? Tax = null,
+    // AG-031 (ALS-D140): refused in the parent order's line approval. It stays as history and is never accepted or invoiced.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Rejected = false,
+    // ALS-D165: who entered this price in a supplier revision; a later price revision names its person as the document's preparer.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? PricedBy = null,
+    // ALS-D167: the part of the line that is never delivered, closed together with the order's goods; what was accepted stays invoiceable.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] decimal ClosedQuantity = 0m)
+{
+    /// <summary>What may still be accepted on the line; a refused line has nothing left.</summary>
+    [JsonIgnore] public decimal Remaining => Rejected ? 0m : Quantity - AcceptedQuantity - ClosedQuantity;
+}
 public sealed record PurchaseServiceTax(bool VatApplies, decimal? VatPercent, string? ExemptionCode,
     bool WithholdingApplies, decimal? WithholdingPercent, string? WithholdingCode, long SettingsVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTaxChange? Change = null);
@@ -30,7 +40,9 @@ public sealed record PurchaseServiceOrderState(Guid CompanyId, Guid OrderId, lon
     int PriceRevision = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceSupplierRevisionOrigin? SupplierRevisionOrigin = null)
 {
-    public bool IsOpen => Status == PurchaseServiceOrderStatus.Approved && Lines.Any(x => x.AcceptedQuantity < x.Quantity);
+    /// <summary>AG-031: every line was refused. The document keeps its place in its order, but nothing can be bought or sent with it.</summary>
+    [JsonIgnore] public bool IsDropped => Lines.All(x => x.Rejected);
+    public bool IsOpen => Status == PurchaseServiceOrderStatus.Approved && Lines.Any(x => x.Remaining > 0m);
 }
 
 /// <summary>ALS-D29/D40, API70–72. Commercial service facts only; neither stock nor ownership is mutated here.</summary>
@@ -45,9 +57,14 @@ public static partial class PurchaseServiceOrder
     {
         Validate(value);
         if (value.Version != 1 || value.PriceRevision != 0 || value.Status != PurchaseServiceOrderStatus.Draft || value.ApprovedBy is not null
-            || value.Acceptances.Count != 0 || value.Lines.Any(x => x.AcceptedQuantity != 0)) throw new ArgumentException("Yeni hizmet siparişi taslak olmalıdır.");
+            || value.Acceptances.Count != 0 || value.Lines.Any(x => x.AcceptedQuantity != 0 || x.ClosedQuantity != 0)) throw new ArgumentException("Yeni hizmet siparişi taslak olmalıdır.");
         return value;
     }
+
+    /// <summary>ASSUMPTION-ALSD165-1: everybody who prepared, taxed or priced any recorded version of a service order; none of them approves it.</summary>
+    public static IReadOnlyList<string> AuthorsOf(IEnumerable<PurchaseServiceOrderState> versions) => [.. versions
+        .SelectMany(item => item.Lines.SelectMany(line => new[] { line.PricedBy, line.Tax?.Change?.ChangedBy }).Append(item.PreparedBy))
+        .OfType<string>().Distinct(StringComparer.Ordinal)];
 
     public static PurchaseServiceOrderState Approve(PurchaseServiceOrderState value, long expected, string actor, DateTimeOffset now)
     {
@@ -59,6 +76,31 @@ public static partial class PurchaseServiceOrder
         return value with { Version = checked(value.Version + 1), Status = PurchaseServiceOrderStatus.Approved, ApprovedBy = actor, UpdatedAtUtc = now };
     }
 
+    /// <summary>
+    /// AG-031 (ALS-D140): the parent order's approval with the lines its approvers refused. A refused line stays as history, as a
+    /// goods line does; a service order with no line left is <see cref="PurchaseServiceOrderState.IsDropped"/>. ALS-D158: materials and outputs belong to the document and not to a line, so
+    /// one refused line of an own-material subcontract drops the whole document.
+    /// </summary>
+    public static PurchaseServiceOrderState ApproveWithRejectedLines(PurchaseServiceOrderState value, long expected, string actor,
+        DateTimeOffset now, IReadOnlyCollection<Guid> rejectedLineIds)
+    {
+        ArgumentNullException.ThrowIfNull(rejectedLineIds);
+        if (rejectedLineIds.Count == 0) return Approve(value, expected, actor, now);
+        RequireVersion(value, expected); RequireActor(actor, now);
+        if (value.Status != PurchaseServiceOrderStatus.Draft) throw new PurchaseServiceOrderException(StateConflict);
+        if (value.PreparedBy == actor) throw new PurchaseServiceOrderException(SameActor);
+        if (rejectedLineIds.Any(id => value.Lines.All(line => line.LineId != id))
+            || value.Lines.Any(line => rejectedLineIds.Contains(line.LineId) && line.AcceptedQuantity != 0)
+            || value.Kind == PurchaseServiceOrderKind.OwnMaterialSubcontract && value.Lines.Any(line => !rejectedLineIds.Contains(line.LineId)))
+            throw new ArgumentException("Reddedilen hizmet satırları belgeyle uyuşmuyor.");
+        var marked = value with { Lines = value.Lines.Select(line => rejectedLineIds.Contains(line.LineId) ? line with { Rejected = true } : line).ToArray() };
+        return Approve(marked, expected, actor, now);
+    }
+
+    /// <summary>The lines <paramref name="after"/> refuses and <paramref name="before"/> did not.</summary>
+    public static IReadOnlyList<Guid> NewlyRejected(PurchaseServiceOrderState before, PurchaseServiceOrderState after) =>
+        [.. after.Lines.Where(line => line.Rejected && before.Lines.Any(old => old.LineId == line.LineId && !old.Rejected)).Select(line => line.LineId)];
+
     public static PurchaseServiceOrderState Accept(PurchaseServiceOrderState value, long expected, Guid acceptanceId, Guid lineId,
         decimal quantity, DateOnly acceptedOn, string actor, string reason, DateTimeOffset now)
     {
@@ -67,11 +109,30 @@ public static partial class PurchaseServiceOrder
             throw new PurchaseServiceOrderException(StateConflict);
         if (value.Acceptances.Any(x => x.AcceptanceId == acceptanceId)) throw new PurchaseServiceOrderException(StateConflict);
         var line = value.Lines.SingleOrDefault(x => x.LineId == lineId) ?? throw new ArgumentException("Hizmet satırı bulunamadı.");
+        if (line.Rejected) throw new PurchaseServiceOrderException(StateConflict);
         if (decimal.Round(quantity, line.UnitScale) != quantity) throw new ArgumentException("Kabul miktarı birim ölçeğine uymuyor.");
-        if (quantity > line.Quantity - line.AcceptedQuantity) throw new PurchaseServiceOrderException(AcceptanceExceeded);
+        if (quantity > line.Remaining) throw new PurchaseServiceOrderException(AcceptanceExceeded);
         var result = value with { Version = checked(value.Version + 1), UpdatedAtUtc = now,
             Lines = value.Lines.Select(x => x.LineId == lineId ? x with { AcceptedQuantity = x.AcceptedQuantity + quantity } : x).ToArray(),
             Acceptances = [.. value.Acceptances, new(acceptanceId, lineId, quantity, acceptedOn, actor, reason.Trim(), now, checked(value.Version + 1))] };
+        Validate(result); return result;
+    }
+
+    /// <summary>
+    /// ALS-D167: closes what is left of the named lines. The document stays approved: what was accepted is still invoiced and paid, and
+    /// nothing physical is recorded.
+    /// </summary>
+    public static PurchaseServiceOrderState CloseRemainder(PurchaseServiceOrderState value, long expected, IReadOnlyCollection<Guid> lineIds,
+        string actor, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(lineIds);
+        RequireVersion(value, expected); RequireActor(actor, now);
+        if (value.Status != PurchaseServiceOrderStatus.Approved) throw new PurchaseServiceOrderException(StateConflict);
+        if (lineIds.Count == 0 || lineIds.Distinct().Count() != lineIds.Count || lineIds.Any(id => value.Lines.All(line => line.LineId != id)))
+            throw new ArgumentException("Kapatılacak hizmet satırı geçersiz.");
+        if (value.Lines.Any(line => lineIds.Contains(line.LineId) && line.Remaining <= 0m)) throw new PurchaseServiceOrderException(StateConflict);
+        var result = value with { Version = checked(value.Version + 1), UpdatedAtUtc = now,
+            Lines = value.Lines.Select(line => lineIds.Contains(line.LineId) ? line with { ClosedQuantity = line.ClosedQuantity + line.Remaining } : line).ToArray() };
         Validate(result); return result;
     }
 
@@ -82,7 +143,7 @@ public static partial class PurchaseServiceOrder
         RequireVersion(value, expected); RequireActor(actor, now); RequireReason(reason);
         ArgumentNullException.ThrowIfNull(prices);
         if (value.Status != PurchaseServiceOrderStatus.Approved) throw new PurchaseServiceOrderException(StateConflict);
-        if (prices.Count == 0 || prices.Any(x => value.Lines.All(line => line.LineId != x.Key))) throw new ArgumentException("Fiyat satırı geçersiz.");
+        if (prices.Count == 0 || prices.Any(x => value.Lines.All(line => line.LineId != x.Key || line.Rejected))) throw new ArgumentException("Fiyat satırı geçersiz.");
         if (prices.All(x => value.Lines.Single(line => line.LineId == x.Key).UnitPrice == x.Value)) throw new PurchaseServiceOrderException(StateConflict);
         var result = value with { Version = checked(value.Version + 1), PriceRevision = checked(value.PriceRevision + 1),
             Status = PurchaseServiceOrderStatus.Draft, PreparedBy = actor, ApprovedBy = null, UpdatedAtUtc = now,
@@ -124,6 +185,9 @@ public static partial class PurchaseServiceOrder
                 || string.IsNullOrWhiteSpace(line.UnitCode) || string.IsNullOrWhiteSpace(line.ServiceName)) throw new ArgumentException("Hizmet satırı kaynağı geçersiz.");
             RequireQuantity(line.Quantity);
             if (decimal.Round(line.Quantity, line.UnitScale) != line.Quantity || line.AcceptedQuantity < 0 || line.AcceptedQuantity > line.Quantity
+                || line.ClosedQuantity < 0 || line.AcceptedQuantity + line.ClosedQuantity > line.Quantity
+                || decimal.Round(line.ClosedQuantity, line.UnitScale) != line.ClosedQuantity
+                || line.Rejected && (line.AcceptedQuantity != 0 || line.ClosedQuantity != 0)
                 || line.UnitPrice is { } p && (p < 0 || p >= 1_000_000_000_000_000_000m || decimal.Round(p, money.PriceScale) != p))
                 throw new ArgumentException("Hizmet miktarı veya fiyatı geçersiz.");
             if (line.UnitPrice is { } price) _ = new PurchaseOrderLinePrice(price, line.UnitId).LineAmount(line.Quantity, money);

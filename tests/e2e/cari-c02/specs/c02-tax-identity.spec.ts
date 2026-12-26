@@ -71,7 +71,7 @@ async function createCard(page: Page, legalName: string): Promise<string> {
     (response) =>
       response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/counterparties',
   )
-  await page.getByRole('button', { name: SUBMIT_LABEL }).click()
+  await page.getByRole('button', { name: SUBMIT_LABEL, exact: true }).click()
   const response = await created
   expect(response.status()).toBe(201)
   const body = (await response.json()) as { id?: unknown; code?: unknown }

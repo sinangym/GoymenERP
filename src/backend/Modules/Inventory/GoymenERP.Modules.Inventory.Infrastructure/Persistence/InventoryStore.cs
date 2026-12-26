@@ -59,7 +59,8 @@ public sealed partial class InventoryStore(
     IInventorySubstituteProductVerifierV1? substituteVerifier = null,
     IInventoryNegativeStockAttemptRecorderV1? negativeStockAttempts = null,
     IAuditTransactionWriterV1? lossDecisionAuditWriter = null,
-    IInventoryBaseUnitProductSourceV1? baseUnitProducts = null) : IInventoryLotStore, IInventoryLabelStore, IInventoryMovementStore, IInventoryOpeningStore,
+    IInventoryBaseUnitProductSourceV1? baseUnitProducts = null,
+    IInventoryLoadedProductDocumentV1? loadedProductDocument = null) : IInventoryLotStore, IInventoryLabelStore, IInventoryMovementStore, IInventoryOpeningStore,
     IInventoryPhysicalAllocationWriterV1, IInventoryLabelGenealogyWriterV1, IInventoryLabelGenealogyReaderV1,
     IInventoryLabelClassificationWriterV1
 {
@@ -208,6 +209,7 @@ public sealed partial class InventoryStore(
                 Classification = label.Classification is { } classification ? (int)classification : null,
                 // STK-S9 (BS-5): only a Manufacturing usable-remnant output label is born with a production status.
                 ProductionStatus = label.ProductionStatus is { } productionStatus ? (int)productionStatus : null,
+                CostClass = costClasses.GetValueOrDefault(label.Id),
                 Version = 1,
                 CreatedAtUtc = now,
                 UpdatedAtUtc = now,
@@ -336,6 +338,8 @@ public sealed partial class InventoryStore(
             .DistinctBy(position => (position.ProductId, position.LocationId)))
             await ObservePhysicalCountBoundaryAsync(position.ProductId, position.LocationId, cancellationToken);
 
+        await RequireNoHeldReturnTakenAsync(movement, cancellationToken);
+        await RequireNoWaitingLotTakenAsync(movement, cancellationToken);
         var labelIds = movement.Lines.Select(line => line.Position.LabelId).Distinct().ToArray();
         var labels = await dbContext.Labels.Where(row => labelIds.Contains(row.Id)).ToListAsync(cancellationToken);
         foreach (var line in movement.Lines)
@@ -368,7 +372,13 @@ public sealed partial class InventoryStore(
         }
 
         if (hasBaseUnits) await StageBaseUnitMovementCostsAsync(movement, metadata, cancellationToken);
-        else await StageMovementCostsAsync(movement, metadata, cancellationToken);
+        else
+        {
+            // Goods sent back leave with the cost they came back with; the stock gives up their part of a later price first.
+            await TakeLateDifferencesBackAsync(movement, metadata, cancellationToken);
+            await StageMovementCostsAsync(movement, metadata, cancellationToken);
+            await MoveLateDifferencesAsync(movement, metadata, cancellationToken);
+        }
 
         foreach (var position in movement.Lines.Select(line => line.Position).Distinct())
         {
@@ -607,6 +617,7 @@ public sealed partial class InventoryStore(
                 ProductVersion = label.ProductVersion,
                 LotId = label.LotId,
                 HeatNumber = label.HeatNumber,
+                CostClass = InventoryCostClasses.Of(line.AccountClass),
                 CoilNumber = label.CoilNumber,
                 RequiredDocumentsJson = JsonSerializer.Serialize(label.RequiredDocuments.Order(StringComparer.Ordinal), Json),
                 Version = 1,
@@ -1232,10 +1243,18 @@ public sealed partial class InventoryStore(
                 content = OpeningHashWithoutPieces(count),
                 pieces = count.Lines.Select(line => new { id = line.Id, pieces = line.Pieces?.Value }),
             }, Json);
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pieces))).ToLowerInvariant();
+            return WithClasses(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(pieces))).ToLowerInvariant());
         }
 
-        return OpeningHashWithoutPieces(count);
+        return WithClasses(OpeningHashWithoutPieces(count));
+
+        // URT-D128: the same for the accounting classes.
+        string WithClasses(string content) => count.Lines.All(line => line.AccountClass is null) ? content
+            : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+            {
+                content,
+                classes = count.Lines.Select(line => new { id = line.Id, accountClass = line.AccountClass }),
+            }, Json)))).ToLowerInvariant();
     }
 
     private static string OpeningHashWithoutPieces(OpeningCount count)

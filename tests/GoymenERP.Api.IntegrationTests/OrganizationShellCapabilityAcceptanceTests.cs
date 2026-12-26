@@ -34,14 +34,14 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         var providers = container.GetServices<IShellCapabilityProvider>().ToArray();
         var registry = new ShellCapabilityRegistry(providers, new ShellCapabilityAuthorityCatalog([authority]));
         Assert.Equal(authority, registry.Revision);
-        // Counterparty has twelve declarations: list/create/detail, the staged company-link route,
-        // merge, both IBAN controls, both native WP8 decisions, the two P2-c opening batch screens and the KIM-D72
-        // integration code control. Organization has fourteen:
-        // its existing master/calendar controls, native tax-id route and its WP8 decision.
+        // Counterparty has fifteen declarations: list/create/detail, the staged company-link route,
+        // merge, the KLN-D158 list export, both IBAN controls, both native WP8 decisions, the two P2-c opening batch screens and the KIM-D72
+        // integration code control. Organization has fifteen:
+        // its existing master/calendar controls, native tax-id route, its WP8 decision and the İP-15 fixed asset screen.
         // These exact owner counts include unavailable declarations; none is an authorization grant.
-        Assert.Equal(12, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
-        Assert.Equal(14, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
-        Assert.Equal(26, registry.Registrations.Count);
+        Assert.Equal(15, registry.Registrations.Count(item => item.Owner == CounterpartyShellCapabilityProvider.OwnerId));
+        Assert.Equal(16, registry.Registrations.Count(item => item.Owner == OrganizationShellCapabilityProvider.OwnerId));
+        Assert.Equal(31, registry.Registrations.Count); // AG-034 + KLN-D158: fifteen Counterparty + sixteen Organization (İP-15).
         Assert.Throws<InvalidOperationException>(() => new ShellCapabilityRegistry(
             providers, new ShellCapabilityAuthorityCatalog(
                 [ShellCapabilityRegistryAuthorities.CounterpartyV15PublishedListCreateAndDetail])));
@@ -85,6 +85,8 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
         OrganizationPermissionManifestV1.WorkCenterCalendarsWrite,
         ErpPermissions.OrganizationContextRead,
         OrganizationCompanyTaxIdPermissionsV1.Approve,
+        OrganizationFixedAssetPermissionManifestV1.Manage,
+        OrganizationEmployeePermissionManifestV1.Manage,
     ];
 
     /// <summary>
@@ -258,6 +260,12 @@ public sealed class OrganizationShellCapabilityAcceptanceTests(
             expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdCapabilityId);
         if ((permissions & Bit(OrganizationCompanyTaxIdPermissionsV1.Approve)) != 0 && scope == 0)
             expected.Add(OrganizationShellCapabilityProvider.CompanyTaxIdWorkDecisionCapabilityId);
+        // İP-15: the fixed asset card screen stands on its own name alone, company-wide only.
+        if ((permissions & Bit(OrganizationFixedAssetPermissionManifestV1.Manage)) != 0 && scope == 0)
+            expected.Add(OrganizationShellCapabilityProvider.FixedAssetsCapabilityId);
+        // İP-15 / FNS-D142: the employee list screen stands on its own name alone, company-wide only.
+        if ((permissions & Bit(OrganizationEmployeePermissionManifestV1.Manage)) != 0 && scope == 0)
+            expected.Add(OrganizationShellCapabilityProvider.EmployeesCapabilityId);
 
         Assert.Equal(expected.Order(StringComparer.Ordinal), snapshot.Capabilities);
     }

@@ -240,16 +240,18 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     private static async Task<AcceptanceSeed> SeedApprovedAcceptanceOrderAsync(
         Run run,
         QuantityUnit unit = QuantityUnit.Kilogram,
-        Guid? selectedUnitId = null)
+        Guid? selectedUnitId = null,
+        Guid? companyId = null)
     {
+        var company = companyId ?? CompanyA;
         var orderId = Guid.NewGuid();
         var lineId = Guid.NewGuid();
         var unitId = selectedUnitId ?? AcceptanceUnit;
         var createKey = $"acceptance-seed-create-{orderId:N}";
         var approveKey = $"acceptance-seed-approve-{orderId:N}";
-        await using StoreScope scope = run.Store(CompanyA);
+        await using StoreScope scope = run.Store(company);
         var store = scope.Store;
-        var order = PurchaseOrder.Create(orderId, CompanyA, AcceptanceSupplier, AcceptanceTime);
+        var order = PurchaseOrder.Create(orderId, company, AcceptanceSupplier, AcceptanceTime);
         order.AddLine(
             order.Version,
             lineId,

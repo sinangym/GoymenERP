@@ -148,8 +148,8 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             final.FinalizedVersion.ToString(CultureInfo.InvariantCulture), invoice.Header.PartyId, invoice.Header.CompanyAccountId,
             invoice.Header.CurrencyId, null, final.Plan.Select(x => new FinanceInvoiceInstallmentV1(x.OpenItemId, x.InstallmentId,
                 x.SequenceNo, x.DueDate, x.Amount.ToString(CultureInfo.InvariantCulture), null)).ToArray());
-        var admission = new FinanceInvoiceOpenItemAdmissionService(db, company, user, new ClosureParty(invoice), new ClosureAdmissionAuthority(),
-            collector, new("SENTETIK-finalize", ["SENTETIK"], "Web"), TimeProvider.System);
+        var admission = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, user, new ClosureParty(invoice), new ClosureAdmissionAuthority(),
+            collector, new("SENTETIK-finalize", ["SENTETIK"], "Web"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
         Assert.Equal(CommandOutcome.Succeeded, (await admission.AdmitAsync(context, new("axes-finance-admit"), request, default)).Outcome);
         db.ChangeTracker.Clear();
         // Explicit recorded-receipt SEED, not evidence of the receipt workflow/provider/bank acceptance.

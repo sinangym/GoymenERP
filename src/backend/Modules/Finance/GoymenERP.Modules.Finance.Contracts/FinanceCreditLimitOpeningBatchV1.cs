@@ -119,8 +119,32 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     /// <summary>The amount is not an exact decimal text ≥ 0 with at most two decimals (no sign, exponent or separator).</summary>
     public const string AmountInvalid = "amount_invalid";
 
+    /// <summary>
+    /// YOL-D268: an amount text of the shape "12.500" (twelve thousand five hundred or twelve and a half?) is refused,
+    /// never read; the screen shows the one direction sentence (BuildingBlocks DecimalEntryText.AmbiguousHint).
+    /// </summary>
+    public const string AmountAmbiguous = "amount_ambiguous";
+
     /// <summary>The account's limit revision moved after the file was stored (another limit change); the line is not recorded.</summary>
     public const string LimitChanged = "limit_changed";
+
+    /// <summary>
+    /// Peşin müşteri kuralı: a cash-in-advance (Pesin) customer is given a limit above 0. An ERROR since
+    /// 22 December 2026 (it was a warning): a cash customer gets no limit.
+    /// </summary>
+    public const string CashCustomerHasLimit = "cash_customer_has_limit";
+
+    /// <summary>A "Pesin, 0" line on an account that has a live (approved, set) limit: remove the limit first (0 removes nothing).</summary>
+    public const string CashCustomerLiveLimit = "cash_customer_live_limit";
+
+    /// <summary>A "Pesin" line on an account with a pending limit proposal: decide the proposal first.</summary>
+    public const string CashCustomerLimitProposalPending = "cash_customer_limit_proposal_pending";
+
+    /// <summary>The account's working terms changed after the file was stored; the line is stale.</summary>
+    public const string WorkingTermsChanged = "working_terms_changed";
+
+    /// <summary>A limit line is applied only while the account is Credit (Vadeli); the account is not Credit now.</summary>
+    public const string WorkingTermsNotCredit = "working_terms_not_credit";
 
     public const string LineNotPending = "line_not_pending";
     public const string LineNotBlocked = "line_not_blocked";
@@ -139,9 +163,6 @@ public static class FinanceCreditLimitOpeningBatchCodesV1
     /// CreditLimitNotSet).
     /// </summary>
     public const string LimitZeroNotRecorded = "limit_zero_not_recorded";
-
-    /// <summary>A cash-in-advance (Pesin) customer is given a limit above 0.</summary>
-    public const string CashCustomerHasLimit = "cash_customer_has_limit";
 
     /// <summary>The name written in cariUnvan differs from the Cari card's legal name (the card is not changed).</summary>
     public const string LegalNameDiffers = "legal_name_differs";

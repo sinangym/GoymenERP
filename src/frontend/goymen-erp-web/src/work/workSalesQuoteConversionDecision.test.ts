@@ -9,9 +9,9 @@ const decode=(v:unknown)=>decodeWorkSalesQuoteConversionPreview(v,COMPANY_A,id,i
 function put(root:object,path:readonly string[],value:unknown){let o=root as Record<string,unknown>;for(const k of path.slice(0,-1)){const n=o[k];if(n===null||typeof n!=='object')throw Error('fixture');o=n as Record<string,unknown>}o[path.at(-1)!]=value}
 afterEach(()=>vi.unstubAllGlobals())
 describe('selected quote owner contract and exact frozen target',()=>{
- it.each(['Pending','Approved','Rejected','Stale'] as const)('preserves complete native5/18/13/14/15 shape %s',status=>{
+ it.each(['Pending','Approved','Rejected','Stale'] as const)('preserves complete native5/18/13/14/17 shape %s',status=>{
   const h=human(COMPANY_A,status),before=JSON.stringify(h);expect(decode(h)).toEqual(h);expect(JSON.stringify(h)).toBe(before)
-  expect(Object.keys(h)).toHaveLength(5);expect(Object.keys(h.request)).toHaveLength(18);expect(Object.keys(h.quote)).toHaveLength(13);expect(Object.keys(h.quote.quote)).toHaveLength(14);expect(Object.keys(h.quote.lines[0]!)).toHaveLength(15)
+  expect(Object.keys(h)).toHaveLength(5);expect(Object.keys(h.request)).toHaveLength(18);expect(Object.keys(h.quote)).toHaveLength(13);expect(Object.keys(h.quote.quote)).toHaveLength(14);expect(Object.keys(h.quote.lines[0]!)).toHaveLength(17)
   expect(decodeQuoteDetail(h.quote,null)).toEqual(h.quote);expect(decodeWorkDecisionPreview(fixture(COMPANY_A,status),COMPANY_A,kind,id)).not.toBeNull()
   expect(h.quote.lines[0]!.quantity).toBe('0001.2500');expect(h.request.requestedAtUtc).toBe('2026-11-28T09:00:00.0000001Z')
  })

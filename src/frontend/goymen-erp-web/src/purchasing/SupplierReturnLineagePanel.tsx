@@ -1,8 +1,11 @@
+import { DecimalInputNote } from '../ui/DecimalInputNote'
+import { returnSourceKgInput as kgInput } from './purchasingNumberInput'
 import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { PurchaseOrderDetail } from './contract'
 import { isPurchasingGuid } from './contract'
 import { receiptQuantityInput, type GoodsReceipt } from './goodsReceiptContract'
+import { unitCostInput } from './unitCostInput'
 import { receiptIdentity } from './goodsReceiptAttempt'
 import type { SupplierReturnResponse } from './receiptAdjustmentContract'
 import { createLineageSupplierReturn, fetchSupplierReturnLineagePreview, type SupplierReturnLineagePreviewQuery } from './supplierReturnLineageApi'
@@ -34,20 +37,6 @@ export interface SupplierReturnLineagePanelProps {
 interface Asked extends SupplierReturnLineagePreviewQuery { readonly block: 'Free' | 'Blocked'; readonly reason: string }
 type Choice = { readonly pending: string; readonly invoiced: Readonly<Record<string, string>>; readonly manual: string }
 const EMPTY_CHOICE: Choice = { pending: '', invoiced: {}, manual: '' }
-
-/** A canonical non-negative kg (three decimals at most) from what the preparer typed; '' is not a number. */
-function kgInput(value: string): string | null {
-  const raw = value.trim().replace(',', '.')
-  return /^0+(\.0{1,3})?$/.test(raw) ? '0' : receiptQuantityInput(raw)
-}
-
-function costInput(value: string): string | null {
-  const raw = value.trim().replace(',', '.')
-  if (!/^[0-9]+(\.[0-9]{1,4})?$/.test(raw)) return null
-  const [whole, fraction = ''] = raw.split('.'), integer = whole.replace(/^0+(?=\d)/, ''), decimal = fraction.replace(/0+$/, '')
-  const canonical = integer + (decimal === '' ? '' : `.${decimal}`)
-  return /^(0|[1-9]\d{0,13})(\.[0-9]{0,3}[1-9])?$/.test(canonical) && canonical !== '0' ? canonical : null
-}
 
 function problemCode(outcome: ViewOutcome<unknown>): string | null {
   if (outcome.type !== 'http' || outcome.status !== 409 && outcome.status !== 422) return null
@@ -139,7 +128,7 @@ function Body({ detail, receipt, binding, attemptBinding, onSettled }: SupplierR
       }
       let manual: string | undefined
       if (part.costSource === 'ManualCostException') {
-        const cost = costInput(choice.manual)
+        const cost = unitCostInput(choice.manual)
         if (cost === null) { setInvalidChoice(true); return }
         // A quantity return carries its manual cost on the document; a lineage return on the receipt whose cost is unreadable.
         if (quantityReturn) documentCost = cost
@@ -196,7 +185,7 @@ function Body({ detail, receipt, binding, attemptBinding, onSettled }: SupplierR
           <option value="Free">{T.free}</option><option value="Blocked">{T.blocked}</option></select>
         <label htmlFor={`${id}-reason`}>{T.reason}</label><textarea id={`${id}-reason`} maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} />
       </div>
-      {invalid ? <p role="alert">{T.invalid}</p> : null}
+      {invalid ? <p role="alert">{T.invalid}</p> : null}<DecimalInputNote values={[kg]} />
       <Button type="submit" variant="secondary">{T.preview}</Button>
     </fieldset></form>
     {asked === null ? <p data-state="empty-no-data">{T.noPreview}</p>
@@ -206,7 +195,7 @@ function Body({ detail, receipt, binding, attemptBinding, onSettled }: SupplierR
             : classifyOutcome(preview.data)} onRetry={() => void preview.refetch()} />}
     {plan !== null ? <>
       {stale ? <p role="alert">{T.previewStale}</p> : null}
-      {invalidChoice ? <p role="alert">{T.invalidSelection}</p> : null}
+      {invalidChoice ? <p role="alert">{T.invalidSelection}</p> : null}<DecimalInputNote values={Object.values(choices).flatMap((choice) => [choice.pending, choice.manual, ...Object.values(choice.invoiced)])} />
       {plan.lineageMode === 'Quantity' ? <div className={styles.formGrid}>
         <label htmlFor={`${id}-document-pieces`}>{T.supplierPieceQuantity}</label>
         <input id={`${id}-document-pieces`} inputMode="numeric" value={documentPieces} disabled={attempt.locked}

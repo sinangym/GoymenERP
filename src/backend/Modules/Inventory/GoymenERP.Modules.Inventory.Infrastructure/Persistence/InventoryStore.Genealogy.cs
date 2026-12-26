@@ -68,6 +68,13 @@ public sealed partial class InventoryStore
             }
         }
 
+        if (await HoldsReturnAsync(sourceIds, cancellationToken))
+        {
+            throw GenealogyError(409, InventoryCustomerReturnStockCodesV1.Held);
+        }
+
+        if (await WaitsForTraceAsync(sourceIds, cancellationToken)) throw GenealogyError(409, InventoryLotTraceCodesV1.Hold);
+
         var balances = await dbContext.Balances
             .Where(row => sourceIds.Contains(row.LabelId) && row.QuantityKg > 0m)
             .ToListAsync(cancellationToken);
@@ -81,6 +88,12 @@ public sealed partial class InventoryStore
         {
             throw GenealogyError(409, InventoryLabelGenealogyCodesV1.ActiveAllocationConflict);
         }
+
+        var classes = new List<string>();
+        if (sourceIds.Length > 1)
+            foreach (var id in sourceIds) classes.Add(await InventoryLabelAccountClasses.OfAsync(dbContext, id, cancellationToken));
+        // Goods of two cost pools cannot share a label (URT-D128).
+        if (InventoryAccountClassV1.Conflict(classes) || sourceRows.Select(row => row.CostClass).Distinct().Skip(1).Any()) throw GenealogyError(409, InventoryLabelGenealogyCodesV1.AccountClassConflict);
 
         var outputIds = parsed.Outputs.Select(output => output.LabelId).ToArray();
         var outputCodes = parsed.Outputs.Select(output => output.Code).ToArray();
@@ -207,6 +220,7 @@ public sealed partial class InventoryStore
                 LotId = output.Label.LotId,
                 HeatNumber = output.Label.HeatNumber,
                 CoilNumber = output.Label.CoilNumber,
+                CostClass = baseline.CostClass,
                 RequiredDocumentsJson = JsonSerializer.Serialize(output.Label.RequiredDocuments.Order(StringComparer.Ordinal), Json),
                 ProductionStatus = output.Label.ProductionStatus is { } productionStatus ? (int)productionStatus : null,
                 Version = 1,

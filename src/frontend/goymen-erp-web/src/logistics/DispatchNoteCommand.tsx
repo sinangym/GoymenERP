@@ -24,6 +24,7 @@ import { useLocation } from 'react-router'
 import { approveDispatchNote, cancelDispatchNote, createDispatchNote, setEDispatchNumber } from './api'
 import { DispatchKilogramsPanel } from './DispatchKilogramsPanel'
 import { DispatchNotePdfButton } from './DispatchNotePdfButton'
+import { DispatchTransportPanel } from './DispatchTransportPanel'
 import {
   CANCEL_REASON_MAX,
   DISPATCH_NOTE_STATUS,
@@ -162,6 +163,8 @@ function DispatchNoteBlock({ note, lineNo, instructionId, companyId }: { readonl
       </dl>
       {note.status === DISPATCH_NOTE_STATUS.approved
         ? <DispatchNotePdfButton instructionId={instructionId} dispatchNoteId={note.dispatchNoteId} companyId={companyId} /> : null}
+      <DispatchTransportPanel key={`${companyId}-${note.status}`} companyId={companyId} dispatchNoteId={note.dispatchNoteId}
+        draft={note.status === DISPATCH_NOTE_STATUS.draft} />
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.muted}>{T.caption}</caption>
@@ -181,7 +184,7 @@ function DispatchNoteBlock({ note, lineNo, instructionId, companyId }: { readonl
                 <td>{lineNo(line.instructionLineId)}</td>
                 <td className={styles.identifier}>{line.sourceOrderId} / {line.sourceOrderLineId}</td>
                 <td className={styles.identifier}>{line.shipmentId}</td>
-                <td className={styles.numeric} data-testid={`logistics-dispatch-note-line-${line.lineNo}-quantity`}>{line.quantity}</td>
+                <td className={styles.numeric} data-testid={`logistics-dispatch-note-line-${line.lineNo}-quantity`}>{line.quantity}{line.pieceCount === undefined ? null : INSTRUCTION_DETAIL_TEXT.pieces(line.pieceCount)}</td>
               </tr>
             ))}
           </tbody>

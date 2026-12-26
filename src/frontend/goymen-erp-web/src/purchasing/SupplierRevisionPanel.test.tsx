@@ -118,6 +118,17 @@ describe('Supplier revision screen states and replay', () => {
     await userEvent.click(screen.getByRole('button', { name: T.retry }))
     await waitFor(() => expect(sessionStorage.getItem(storageKey)).toBeNull())
   })
+  it('names the receipt that waits for an approval and what to do about it', async () => {
+    const storageKey = supplierRevisionAttemptKey(1, actor, company, orderId)
+    sessionStorage.setItem(storageKey, JSON.stringify({ actorId: actor, companyId: company, orderId, idempotencyKey: '99999999-9999-4999-8999-999999999999',
+      command: { kind: 'supplier', expectedVersion: '3', supplierPartyId: next, companyAccountId: account, reason: 'SENTETIK correction' } }))
+    vi.mocked(sendSupplierRevision).mockResolvedValue({ type: 'failed', status: 409, code: 'purchasing_supplier_revision_receipt_pending',
+      detail: 'Onay bekleyen mal kabul: SENTETIK-1 etiketli, 9.5 kg.' })
+    mount(); await userEvent.click(screen.getByRole('button', { name: T.open }))
+    await userEvent.click(await screen.findByRole('button', { name: T.retry }))
+    expect(await screen.findByText(`${T.receiptPending} Onay bekleyen mal kabul: SENTETIK-1 etiketli, 9.5 kg.`)).toBeTruthy()
+    expect(sessionStorage.getItem(storageKey)).toBeNull()
+  })
   it('ALS-D126: a 409 for active allocations shows the affected allocations and the confirmation resends exactly that set with a new key', async () => {
     const allocation = '99999999-9999-4999-8999-999999999999'
     vi.mocked(fetchPurchaseOrderFutureAllocations).mockResolvedValue({ type: 'ok-single', data: { orderId, orderVersion: '3', links: [{

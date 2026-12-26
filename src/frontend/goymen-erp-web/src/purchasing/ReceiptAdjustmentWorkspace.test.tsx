@@ -1,3 +1,4 @@
+import { RECEIPT_COST_CLASS_CORRECTION } from './receiptCostClass'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -95,11 +96,13 @@ describe('Receipt undo, correction and supplier return workflow, synthetic NOT_E
   it('sends a correction receipt with new identities and server-owned original location without recomputing quantities', async () => {
     vi.mocked(reverseReceipt).mockResolvedValue({ type: 'unknown', reason: 'network-error' })
     mount(); await openAndFill(); await userEvent.selectOptions(screen.getByLabelText(T.mode), 'correction')
+    screen.getByText(RECEIPT_COST_CLASS_CORRECTION)
     await userEvent.type(screen.getByLabelText(T.newQuantity), '2.5'); await userEvent.type(screen.getByLabelText(T.newKg), '2.4')
     await userEvent.type(screen.getByLabelText(T.newLabel), 'SENTETIK-NEW-LABEL'); await userEvent.click(screen.getByRole('button', { name: T.save }))
     await waitFor(() => expect(reverseReceipt).toHaveBeenCalledOnce())
     const request = vi.mocked(reverseReceipt).mock.calls[0][3]
     expect(request.replacementReceipt).toMatchObject({ acceptedQuantity: '2.5', measuredQuantityKg: '2.4', expectedProductVersion: '7', locationId: receipt.locationId })
+    expect(request.replacementReceipt).not.toHaveProperty('costClass')
     expect(request.replacementReceipt?.acceptanceId).not.toBe(receipt.acceptanceId)
     expect(request.replacementReceipt?.movementId).not.toBe(request.inventoryMovementId)
   })

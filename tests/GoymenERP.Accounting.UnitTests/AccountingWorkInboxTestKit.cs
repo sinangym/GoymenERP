@@ -38,7 +38,7 @@ internal sealed class AccountingWorkInboxTestKit : IAsyncDisposable
     }
 
     /// <summary>A fresh read context for <paramref name="company"/> and the fence the source applies.</summary>
-    public AccountingWorkInboxFence Fence(Guid? company = null, FixedAuthority? authority = null)
+    public AccountingWorkInboxFence Fence(Guid? company = null, IErpAuthorityRevalidationService? authority = null)
     {
         var context = new CompanyContext();
         context.Set(company ?? Company);

@@ -109,6 +109,7 @@ public static partial class AccountingInventoryCostSourceValidationV1
             catch (JsonException) { throw Invalid("inventory_cost_proof_invalid"); }
             if (expectedKind == AccountingInventoryCostKindV1.SalesInvoicedShipment)
             {
+                if (component.CostClass is not null) throw Invalid("inventory_cost_component_invalid");
                 if (component.RecordedRounding is not null) throw Invalid("inventory_cost_rounding_invalid");
                 if (component.InvoiceLineId is null || component.InvoiceLineId == Guid.Empty) throw Invalid("inventory_cost_line_missing");
                 if (component.InvoiceLineNumber is null or < 1 || !lineNumbers.Add(component.InvoiceLineNumber.Value)
@@ -122,10 +123,11 @@ public static partial class AccountingInventoryCostSourceValidationV1
             {
                 var aggregate = AccountingInventoryCostTraceV1.IsPurchaseFirstLineComponent(component.ComponentKey);
                 var first = aggregate || AccountingInventoryCostTraceV1.IsPurchaseFirstComponent(component.ComponentKey);
+                if (component.CostClass is { } costClass && !AccountingInventoryCostClassV1.IsWellFormed(costClass)) throw Invalid("inventory_cost_component_invalid");
                 if (component.InvoiceLineId is not null || component.InvoiceLineNumber is not null
                     || (aggregate ? component.LocationId is not null : component.LocationId is null || component.LocationId == Guid.Empty)
                     || !first && (amount == 0
-                        || component.ComponentKey != AccountingInventoryCostTraceV1.PurchaseComponent(component.ProductId, component.LocationId!.Value)))
+                        || component.ComponentKey != AccountingInventoryCostTraceV1.PurchaseComponent(component.ProductId, component.LocationId!.Value, component.CostClass)))
                     throw Invalid("inventory_cost_position_invalid");
                 if (first)
                 {

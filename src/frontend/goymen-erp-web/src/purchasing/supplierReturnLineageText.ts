@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * AK-8b (SAT-D433, SAT-D440–SAT-D445, K3-B2): Turkish texts of the "return from another label" section. The screen shows the
  * server's distribution, limits and cost source as received; it never computes a share, a limit or a cost.
@@ -19,8 +20,8 @@ export const SUPPLIER_RETURN_LINEAGE_TEXT = {
   reason: 'Başka etiketten iade gerekçesi',
   preview: 'Dağıtımı önizle',
   noPreview: 'Henüz önizleme yok. Etiketi ve miktarı girip dağıtımı önizleyin.',
-  invalid: 'Geçerli bir etiket kimliği, pozitif kg (en çok üç ondalık), varsa tam sayı adet ve bir gerekçe girin.',
-  invalidSelection: 'Seçilen paylar ve elle maliyet sayı olmalıdır (kg en çok üç, maliyet en çok dört ondalık).',
+  invalid: `Geçerli bir etiket kimliği, pozitif kg (en çok üç ondalık), varsa tam sayı adet ve bir gerekçe girin. ${AMBIGUOUS_NUMBER_HINT}`,
+  invalidSelection: `Seçilen paylar ve elle maliyet sayı olmalıdır (kg en çok üç, maliyet en çok dört ondalık). ${AMBIGUOUS_NUMBER_HINT}`,
   previewStale: 'Etiket, miktar veya adet değişti. Kaydetmeden önce dağıtımı yeniden önizleyin.',
   modeLabel: 'İade türü',
   mode: { Lineage: 'Soy payına göre dağıtım (yalnız bu tedarikçinin kabulleri)', Quantity: 'Miktar iadesi (bu karttaki kabulden düşülür)' } as Readonly<Record<string, string>>,

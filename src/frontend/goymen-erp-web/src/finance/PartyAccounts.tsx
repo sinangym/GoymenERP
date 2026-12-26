@@ -20,6 +20,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { partyLedgerPath } from './capabilities'
 import type { MoneyText } from './contract'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
+import { PartyAccountPendingReceipts } from './PartyAccountPendingReceipts'
 import { fetchPartyAccount, fetchPartyAccounts } from './partyAccountsHttp'
 import type { PartyAccountAnswer, PartyAccountListAnswer, PartyTryEquivalent } from './partyAccountsContract'
 import {
@@ -57,6 +58,7 @@ import {
   ITEMS_TOO_MANY_FACTS,
   ITEMS_TOO_MANY_OPEN,
   ITEMS_WITHHELD,
+  PENDING_CASH_NOTE,
   TRY_TOTAL_LABEL,
   TRY_TOTAL_UNAVAILABLE,
   TRY_TOTAL_WITHHELD,
@@ -190,6 +192,7 @@ export function OpenPartyAccounts({
     <section aria-labelledby="finance-party-accounts-title" className={styles.ledger}>
       <h2 id="finance-party-accounts-title">{ACCOUNTS_TITLE}</h2>
       <p className={styles.hint}>{ACCOUNTS_NOTICE}</p>
+      <p className={styles.hint} data-testid="finance-pending-cash-note">{PENDING_CASH_NOTE}</p>
       {body}
     </section>
   )
@@ -224,12 +227,27 @@ export function PartyAccountOpenItems({
     body = <p role="alert">{state.data.refusal === 'TooManyFacts' ? ITEMS_TOO_MANY_FACTS : ITEMS_TOO_MANY_OPEN}</p>
   } else if (state.data.account.openItemsDisclosure === 'Redacted') body = <p role="status">{ITEMS_REDACTED}</p>
   else if (state.data.account.openItemsDisclosure === 'Unavailable') body = <p role="status">{ITEMS_WITHHELD}</p>
-  else if (state.data.account.openItems.length === 0) body = <p role="status">{ITEMS_EMPTY}</p>
+  else if (state.data.account.openItems.length === 0) {
+    const pending = state.data.account.pendingApprovalReceipts
+    const truncated = state.data.account.pendingApprovalReceiptsTruncated
+    body = (
+      <>
+        <WithCurrencyCodes>
+          {(codes) => <PartyAccountPendingReceipts receipts={pending} truncated={truncated} codes={codes} noteClassName={styles.hint} />}
+        </WithCurrencyCodes>
+        <p role="status">{ITEMS_EMPTY}</p>
+      </>
+    )
+  }
   else {
     const items = state.data.account.openItems
+    const pending = state.data.account.pendingApprovalReceipts
+    const truncated = state.data.account.pendingApprovalReceiptsTruncated
     body = (
       <WithCurrencyCodes>
         {(codes) => (
+          <>
+          <PartyAccountPendingReceipts receipts={pending} truncated={truncated} codes={codes} noteClassName={styles.hint} />
           <table data-party-account-open-items>
             <caption>{ITEMS_TITLE}</caption>
             <thead>
@@ -255,6 +273,7 @@ export function PartyAccountOpenItems({
               ))}
             </tbody>
           </table>
+          </>
         )}
       </WithCurrencyCodes>
     )
@@ -265,6 +284,7 @@ export function PartyAccountOpenItems({
       <h2 id="finance-party-account-items-title">{ITEMS_TITLE}</h2>
       {tryTotal}
       <p className={styles.hint}>{ITEMS_NOTICE}</p>
+      <p className={styles.hint} data-testid="finance-pending-cash-note">{PENDING_CASH_NOTE}</p>
       {body}
     </section>
   )

@@ -31,6 +31,9 @@ public sealed record GroupSharedCommandKey
             GroupSharedMasterOperation.Deactivate => "product.card.deactivate.v1",
             GroupSharedMasterOperation.Reactivate => "product.card.reactivate.v1",
             GroupSharedMasterOperation.SetCogsClassification => "product.card.cogs-classification.set.v1",
+            // Z-01: one command name per operation; proposal and decision never share a replay namespace.
+            GroupSharedMasterOperation.ProposePurposeProfile => "product.card.purpose-profile.propose.v1",
+            GroupSharedMasterOperation.DecidePurposeProfile => "product.card.purpose-profile.decide.v1",
             _ => throw new ArgumentException("Unsupported shared command operation.", nameof(context)),
         };
         return new(commandName, keyHash);
@@ -50,7 +53,8 @@ public sealed record GroupSharedCommandKey
         if (subject != "Product" || commandName is not
             ("product.draft.create.v1" or "product.draft.basic-edit.v1" or "product.card.activate.v1"
                 or "product.card.deactivate.v1" or "product.card.reactivate.v1"
-                or "product.card.cogs-classification.set.v1"))
+                or "product.card.cogs-classification.set.v1" or "product.card.purpose-profile.propose.v1"
+                or "product.card.purpose-profile.decide.v1"))
             throw new ArgumentException("The stored shared command identity is not supported.");
         return new(commandName, keyHash);
     }

@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /** BS-9: the texts of the product card's "Ebat/kalınlık" panel (localizable; never inline). */
 
 import type { DimensionMeasure, DimensionTextField, ProductSectionKind } from './dimensionApi'
@@ -56,6 +57,7 @@ export const DIMENSION_TEXT = {
   kgPerMetreMissing: 'Şirketin güncel metre ağırlığı tablosunda bu ölçü yok ("kaynak yok").',
   kgPerMetreTubeMissing: 'Tabloda bu boru yok; birim çevrimi formülle hesaplar.',
   kgPerMetreStandardMissing: 'Şirketin tablosunda bu standart profil yok ("kaynak yok"); metre ağırlığı elle girilmez.',
+  kgPerMetrePieceMissing: 'Şirketin metre ağırlığı tablosunda bu ölçü yok. Ürün kilogramla satılır; tabloya değer girilmeden adetle satılamaz.',
   structuralWeightNote: 'Yapısal profilin metre ağırlığı elle girilmez; şirketin tablosundaki standart seri satırından okunur. Tabloda yoksa birim çevriminde tahmin yapılmaz.',
   chooseSeries: 'Seri seçin',
   textFormat: 'Profil ölçü adı büyük harf, rakam ve noktadan oluşur (en fazla 16 karakter); yüzey metni boşlukla başlayıp bitemez (en fazla 200 karakter).',
@@ -64,6 +66,9 @@ export const DIMENSION_TEXT = {
   tubeKgNote: 'Yuvarlak borunun metre ağırlığı tabloda varsa formülün önüne geçer; yoksa formülle hesaplanır.',
   weightSourceMissing: 'Şirketin güncel metre ağırlığı tablosunda bu en, yükseklik ve et kalınlığı yok; önce tabloyu içe aktarın.',
   weightSourceConflict: 'Şirketin güncel metre ağırlığı tablosunda bu ölçünün iki yönü (en ve yükseklik yer değiştirmiş) farklı metre ağırlığıyla duruyor; önce tabloyu düzeltip yeniden içe aktarın.',
+  otherSection: 'Ölçü kaydı başka bir kesit için girilmiş. Bu ürünün metre ağırlığı ve adet ağırlığı hesaplanmaz; kesit türünü ürün kartına göre düzeltin.',
+  otherMeasures: 'Ölçü kaydı ürün kartındaki ölçülerle aynı değil. Bu ürünün metre ağırlığı ve adet ağırlığı hesaplanmaz; ölçüleri ürün kartına göre düzeltin.',
+  sectionMismatch: 'Ölçü kaydı başka bir kesit için girilmiş; ürün kartının ailesine uyan kesit türünü ve seriyi seçin.',
   shared: 'Ebat/kalınlık ortak ürün kartındadır: üç şirkette de aynıdır; burada yapılan değişiklik hepsini etkiler.',
   changedElsewhere: 'Son değişiklik başka bir şirkette yapıldı.',
   loading: 'Ebat/kalınlık yükleniyor…',
@@ -85,7 +90,7 @@ export const DIMENSION_TEXT = {
   conflict: 'Ebat/kalınlık siz açtıktan sonra değişti; güncel hâli yüklendi.',
   reasonRequired: 'Gerekçe zorunludur.',
   measureInvalid: 'Ölçüler kesit türüne uymuyor veya izin verilen ondalık sayısını aşıyor.',
-  measureFormat: 'Sıfırdan büyük bir sayı girin; milimetrede en fazla 3 ondalık.',
+  measureFormat: `Sıfırdan büyük bir sayı girin; milimetrede en fazla 3 ondalık. ${AMBIGUOUS_NUMBER_HINT}`,
   measureMissing: 'Bu kesit türü için zorunlu ölçüler eksik.',
   wallTooThick: 'Et kalınlığının iki katı dış ölçüden büyük olamaz.',
   wireTooThick: 'Tel çapı göz aralığından küçük olmalıdır.',

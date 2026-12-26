@@ -28,6 +28,8 @@ public static class FinanceInvoiceAcceptanceHostExtensions
             provider.GetRequiredService<FinanceInvoiceAcceptanceAuthority>());
         services.AddScoped<IFinanceInvoiceAcceptancePortV2>(CreateAcceptanceService);
         services.AddScoped<IFinanceCustomerReturnInstallmentReadPortV2>(CreateAcceptanceService);
+        services.AddScoped<IFinanceCustomerReturnStandingReadPortV1, FinanceCustomerReturnStandingReadPortV1>();
+        services.AddScoped<ISalesCustomerReturnFinanceRefusalSourceV1, SalesCustomerReturnFinanceRefusalSourceV1>();
         services.AddScoped<ISalesCustomerReturnFinancePortV1, SalesCustomerReturnFinanceAdapterV1>();
         return services;
     }
@@ -78,6 +80,18 @@ public sealed class SalesCustomerReturnFinanceAdapterV1(
                 query.CustomerReturnId, query.OriginalInvoiceId, query.OriginalInvoiceVersion, query.Amount),
             cancellationToken);
         return Map(prefill);
+    }
+
+    public async Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var accepted = await installments.ReadAcceptedAsync(
+            new FinanceContext(query.CompanyId, query.ActorId, query.CorrelationId, query.CausationId), query.CustomerReturnId,
+            cancellationToken);
+        var (outcome, reason) = Map(accepted.Outcome, null);
+        return new SalesCustomerReturnFinanceAcceptedV1(outcome, reason,
+            outcome == SalesCustomerReturnFinanceOutcomeV1.Admitted ? accepted.BusinessDate : null);
     }
 
     internal static FinanceInvoiceAcceptanceV2 ToAcceptance(SalesCustomerReturnFinanceOfferV1 offer)
@@ -157,8 +171,9 @@ public sealed class SalesCustomerReturnFinanceAdapterV1(
 }
 
 /// <summary>
-/// Fresh company-wide measurement of <c>sales.returns.finalize</c> for Finance's customer return acceptance; fails closed.
-/// Only a Sales customer return is mapped; any other producer or kind is unavailable.
+/// Fresh company-wide measurement of <c>sales.returns.finalize</c> for Finance's customer return acceptance and (AG-080) of
+/// <c>purchasing.supplier-return-invoices.finalize</c> for our return invoice to a supplier; fails closed. Any other producer
+/// or kind is unavailable.
 /// </summary>
 public sealed class FinanceInvoiceAcceptanceAuthority(
     IErpAuthorityRevalidationService authority,
@@ -175,14 +190,21 @@ public sealed class FinanceInvoiceAcceptanceAuthority(
         ArgumentNullException.ThrowIfNull(context);
         cancellationToken.ThrowIfCancellationRequested();
         if (documentId == Guid.Empty || !SameContext(context)) return PermissionDecision.Denied;
-        if (producer != FinanceInvoiceProducerV1.Sales || kind != FinanceInvoiceAcceptanceKindV2.CustomerReturn
-            || !ErpPermissions.IsKnown(ErpPermissions.SalesReturnsFinalize))
+        // AG-080 bridge: our return invoice to a supplier is accepted under Purchasing's existing finalize permission (no new
+        // name, no role assignment); every other producer/kind pair stays unavailable.
+        var permission = (producer, kind) switch
+        {
+            (FinanceInvoiceProducerV1.Sales, FinanceInvoiceAcceptanceKindV2.CustomerReturn) => ErpPermissions.SalesReturnsFinalize,
+            (FinanceInvoiceProducerV1.Purchasing, FinanceInvoiceAcceptanceKindV2.SupplierReturn) =>
+                ErpPermissions.PurchasingSupplierReturnInvoicesFinalize,
+            _ => null,
+        };
+        if (permission is null || !ErpPermissions.IsKnown(permission))
         {
             return PermissionDecision.Unavailable;
         }
 
-        var scope = await authority.RevalidatePermissionScopeAsync(ErpPermissions.SalesReturnsFinalize, context.CompanyId,
-            cancellationToken);
+        var scope = await authority.RevalidatePermissionScopeAsync(permission, context.CompanyId, cancellationToken);
         if (!scope.IsGranted || !scope.IsCompanyWide || !SameContext(context)) return PermissionDecision.Denied;
         roleCodes = [.. scope.RoleCodes.Order(StringComparer.Ordinal)];
         return PermissionDecision.Allowed;

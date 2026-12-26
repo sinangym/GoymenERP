@@ -12,8 +12,22 @@
 import { PRODUCT_SECTION_KINDS, isTextValue, type ProductSectionKind } from './dimensionApi'
 
 /** The kinds the table serves (`ProductProfileWeightRowV1.SectionKind`; the ERW kinds read the profile / round tube rows). */
-export const TABLE_SECTION_KINDS = ['Profile', 'RoundTube', 'StructuralProfile'] as const satisfies readonly ProductSectionKind[]
+export const TABLE_SECTION_KINDS = ['Profile', 'RoundTube', 'StructuralProfile', 'FlatBar', 'SquareBar', 'EqualAngle', 'UnequalAngle', 'Rebar'] as const satisfies readonly ProductSectionKind[]
 export type TableSectionKind = (typeof TABLE_SECTION_KINDS)[number]
+
+type RowMeasure = 'widthMm' | 'heightMm' | 'outerDiameterMm' | 'wallThicknessMm'
+
+/** The measures each kind's row holds; the others are null. The thickness of a flat bar and an angle is `wallThicknessMm`. */
+const ROW_MEASURES: Record<TableSectionKind, readonly RowMeasure[]> = {
+  Profile: ['widthMm', 'heightMm', 'wallThicknessMm'],
+  RoundTube: ['outerDiameterMm', 'wallThicknessMm'],
+  StructuralProfile: [],
+  FlatBar: ['widthMm', 'wallThicknessMm'],
+  SquareBar: ['widthMm'],
+  EqualAngle: ['widthMm', 'wallThicknessMm'],
+  UnequalAngle: ['widthMm', 'heightMm', 'wallThicknessMm'],
+  Rebar: ['outerDiameterMm'],
+}
 
 /**
  * `ProductProfileWeightInputLimitsV1` / `ProductProfileWeightFileFormatV1` (reversible details, KLN-D54). The size is the
@@ -52,7 +66,7 @@ export interface ProfileWeightRow {
   readonly widthMm: number | null
   readonly heightMm: number | null
   readonly outerDiameterMm: number | null
-  /** Null exactly on a structural profile row. */
+  /** The wall, or the thickness of a flat bar and an angle; null on the kinds without one. */
   readonly wallThicknessMm: number | null
   readonly kgPerMetre: number
   /** KLN-D87: set exactly on a structural profile row. */
@@ -149,11 +163,9 @@ function decodeRow(raw: unknown): ProfileWeightRow | null {
     ? typeof profileSeries === 'string' && isTextValue('profileSeries', profileSeries)
       && typeof profileSize === 'string' && isTextValue('profileSize', profileSize)
     : profileSeries === null && profileSize === null
-  const shapeFits = structural
-    ? widthMm === null && heightMm === null && outerDiameterMm === null && wallThicknessMm === null
-    : isPositiveNumber(wallThicknessMm) && (kind === 'Profile'
-      ? isPositiveNumber(widthMm) && isPositiveNumber(heightMm) && outerDiameterMm === null
-      : isPositiveNumber(outerDiameterMm) && widthMm === null && heightMm === null)
+  const held = ROW_MEASURES[kind as TableSectionKind]
+  const shapeFits = Object.entries({ widthMm, heightMm, outerDiameterMm, wallThicknessMm })
+    .every(([measure, value]) => held.includes(measure as RowMeasure) ? isPositiveNumber(value) : value === null)
   if (!shapeFits || !textsFit) return null
   return {
     sectionKind: kind as TableSectionKind,

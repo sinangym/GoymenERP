@@ -104,7 +104,8 @@ public static partial class SalesEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(SalesRiskExceptionProblemCodesV1.Duplicate, SalesRiskExceptionProblemCodesV1.OrderNotEligible,
-                SalesRiskExceptionProblemCodesV1.WithinLimit, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
+                SalesRiskExceptionProblemCodesV1.WithinLimit, SalesRiskExceptionProblemCodesV1.CashCustomer,
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
                 SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed", SalesRuleCodes.RiskExceptionReasonTooLong)
             .ProducesErpServiceUnavailable()

@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
@@ -45,8 +45,13 @@ vi.mock('../shell/useAuthBoundary', () => ({
 }))
 vi.mock('./api', () => ({ fetchPurchaseOrder: vi.fn(), fetchPurchaseRequest: vi.fn() }))
 vi.mock('./AllocationLinkPanel', () => ({ AllocationLinkPanel: () => null }))
+vi.mock('./JointClosurePanel', () => ({ JointClosurePanel: () => null }))
+vi.mock('./OrderRevisionPanel', () => ({ OrderRevisionPanel: () => null }))
+vi.mock('./ReturnSharePanel', () => ({ ReturnSharePanel: () => null }))
 vi.mock('./approvalApi', () => ({ approvePurchaseOrder: vi.fn() }))
 vi.mock('./requestSubmissionApi', () => ({ submitPurchaseRequest: vi.fn() }))
+// AG-010: the sourcing panel of an approved request has its own tests (PurchaseRequestSourcingPanel.test.tsx).
+vi.mock('./PurchaseRequestSourcingPanel', () => ({ PurchaseRequestSourcingPanel: () => null }))
 
 function requestDetail(companyId = COMPANY, id = REQUEST): PurchaseRequestDetail {
   return {
@@ -105,6 +110,16 @@ describe('PurchaseRequestDetailPage context-bound order return', () => {
     await screen.findByText(ORDER, { exact: true })
     expect(screen.getByText('Onaylandı')).toBeTruthy()
     expect(fetchPurchaseOrder).toHaveBeenCalledWith(COMPANY, ORDER, expect.any(AbortSignal))
+  })
+
+  it.each([['Type32', '3.2'], [undefined, '—']] as const)('ALS-D169: shows the asked certificate %s of a line as %s', async (code, shown) => {
+    const detail = requestDetail()
+    vi.mocked(fetchPurchaseRequest).mockResolvedValue({ type: 'ok-single', data: { ...detail, request: { ...detail.request, lineCount: 1 },
+      lines: [{ lineId: ORDER, lineNo: 1, productId: ORDER, productVersion: '1', unitId: ORDER, quantity: '6', ...(code === undefined ? {} : { certificateRequest: code }) }] } })
+    mount(); await ready()
+    const cells = within(within(screen.getByRole('table')).getAllByRole('row')[1]).getAllByRole('cell')
+    expect(screen.getAllByRole('columnheader').at(-1)?.textContent).toBe('İstenen sertifika')
+    expect(cells.at(-1)?.textContent).toBe(shown)
   })
 
   it('makes the complete real-component order/request/order round trip without storing a return URL', async () => {

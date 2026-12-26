@@ -5,21 +5,23 @@ namespace GoymenERP.Accounting.UnitTests;
 
 public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 {
-    [Fact]
-    public async Task Typed_purchase_expense_uses_expense_mapping_and_missing_mapping_never_defaults_to_inventory()
+    /// <summary>1,200 net with 200 of transport: the department is unknown, so neither 730, 760 nor 770 is chosen and the steel waits too.</summary>
+    [Theory]
+    [InlineData("service", "production-input")]
+    [InlineData("expense", "production-input")]
+    [InlineData("expense", "expense")]
+    public async Task A_purchase_invoice_with_a_service_or_expense_line_waits_whole_for_its_department(string purpose, string other)
     {
-        var harness = new Harness { Mappings = { ExpectedPurpose = AccountingPostingAccountMappingPurposesV1.PurchaseInvoice, Missing = "expense" } };
+        var harness = new Harness { Mappings = { ExpectedPurpose = AccountingPostingAccountMappingPurposesV1.PurchaseInvoice } };
         var source = Purchase();
-        source = source with { Lines = [source.Lines[0] with { ItemType = "Expense", LinePurpose = "expense" },
-            source.Lines[1] with { ItemType = "Expense", LinePurpose = "expense" }] };
-        var waiting = await harness.AdmitAsync(source);
-        Assert.Equal(AccountingSourceDocumentAdmissionReasonsV1.MappingPending, waiting.Reason);
+        source = source with { Lines = [source.Lines[0] with { LinePurpose = other }, source.Lines[1] with { LinePurpose = purpose }] };
+
+        foreach (var answer in new[] { await harness.AdmitAsync(source), await harness.AdmitAsync(source) })
+        {
+            Assert.Equal((AccountingSourceDocumentAdmissionReasonsV1.PurchaseExpenseDepartmentPending, true), (answer.Reason, answer.Retryable));
+        }
+
         Assert.Empty(await harness.DraftsAsync());
-        harness.Mappings.Missing = null;
-        Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, (await harness.AdmitAsync(source)).Outcome);
-        var lines = await harness.LinesAsync();
-        Assert.DoesNotContain(lines, line => line.MappingKey == "inventory");
-        Assert.Equal(1200m, lines.Where(line => line.MappingKey == "expense").Sum(line => line.Amount));
     }
 
     [Fact]
@@ -33,8 +35,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
         Assert.Equal(1380m, Assert.Single(lines, x => x.MappingKey == "payable").Amount);
         Assert.Equal(240m, Assert.Single(lines, x => x.MappingKey == "vat-input").Amount);
         Assert.Equal(60m, Assert.Single(lines, x => x.MappingKey == "withholding-payable").Amount);
-        Assert.Equal(1000m, Assert.Single(lines, x => x.MappingKey == "inventory").Amount);
-        Assert.Equal(200m, Assert.Single(lines, x => x.MappingKey == "expense").Amount);
+        Assert.Equal([1000m, 200m], lines.Where(x => x.MappingKey == "inventory").Select(x => x.Amount));
         Assert.Equal(0m, lines.Sum(x => x.Side == AccountingSourceDocumentSidesV1.Debit ? x.Amount : -x.Amount));
         var replay = await harness.AdmitAsync(request);
         Assert.True(replay.IsReplay);
@@ -70,7 +71,7 @@ public sealed partial class AccountingSourceDocumentAdmissionV1Tests
 
     private static AccountingSourceDocumentAdmissionRequestV1 Purchase() => Valid(
         lines: [Line(1, "1000", "200", "60", "20") with { LinePurpose = "production-input" },
-            Line(2, "200", "40", "0", "20") with { LinePurpose = "service" }],
+            Line(2, "200", "40", "0", "20") with { LinePurpose = "resale" }],
         withholding: "60", payable: "1380") with
     {
         DocumentKind = AccountingSourceDocumentKindsV1.PurchaseInvoice,

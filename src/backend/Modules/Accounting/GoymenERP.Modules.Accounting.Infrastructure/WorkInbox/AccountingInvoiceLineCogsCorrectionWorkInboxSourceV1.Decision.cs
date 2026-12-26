@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 
 namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 
@@ -21,7 +22,10 @@ internal sealed partial class AccountingInvoiceLineCogsCorrectionWorkInboxSource
             throw new InvalidOperationException("Invoice line COGS decision facts unavailable.");
         if (item.Excludes(context.UserId)) throw new UnauthorizedAccessException();
         var p = detail.Proposal;
-        return new(context.CompanyId, item, p.Version.ToString(CultureInfo.InvariantCulture), p.Status == "Prepared" && detail.CurrentLineVersion == p.ExpectedLineVersion)
+        // YOL-D258: nobody is asked while the ERP is not the owner, whether or not a cost is posted.
+        var held = await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, context.CompanyId, AccountingVoucherOwnerRulesV1.CostOfGoodsSold, p.AccountingDate, token) is not null;
+        await Fence(token);
+        return new(context.CompanyId, item, p.Version.ToString(CultureInfo.InvariantCulture), !held && p.Status == "Prepared" && detail.CurrentLineVersion == p.ExpectedLineVersion)
         { InvoiceLineCogsProof = new(context.CompanyId, itemId, p.InvoiceId, p.InvoiceLineId, p.FinalizedVersion, p.ExpectedLineVersion,
             p.PreparedBy, p.PreparedAtUtc, p.Status, detail.SourceFactsDigest, detail.PreviewDigest) };
         async Task Fence(CancellationToken ct)

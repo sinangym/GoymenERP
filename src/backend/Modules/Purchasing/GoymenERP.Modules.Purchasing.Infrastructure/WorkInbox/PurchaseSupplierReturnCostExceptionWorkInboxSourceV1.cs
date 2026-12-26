@@ -58,13 +58,15 @@ internal sealed partial class PurchaseSupplierReturnCostExceptionWorkInboxSource
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility) return WorkInboxSourceResultV1.Unavailable();
+
         List<PurchaseSupplierReturnRow> rows;
         Dictionary<Guid, string?> orders;
         int total;
         try
         {
             var pendingStatus = (int)PurchaseSupplierReturnStatus.PendingCostException;
-            var pending = dbContext.SupplierReturns.AsNoTracking()
+            var pending = dbContext.SupplierReturns.AsNoTracking().VisibleTo(visibility, dbContext)
                 .Where(row => row.CompanyId == context.CompanyId && row.Status == pendingStatus);
             total = await pending.CountAsync(cancellationToken);
             rows = await pending.OrderBy(row => row.RequestedAtUtc).ThenBy(row => row.ReturnId)
@@ -85,6 +87,8 @@ internal sealed partial class PurchaseSupplierReturnCostExceptionWorkInboxSource
         {
             return afterRead;
         }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility) return WorkInboxSourceResultV1.Unavailable();
 
         var disclosed = await fence.PricesDisclosedAsync(context, cancellationToken);
         var items = new List<WorkInboxItemV1>(rows.Count);

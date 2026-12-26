@@ -51,7 +51,7 @@ internal sealed partial class CounterpartyCommandService(
     {
         ArgumentNullException.ThrowIfNull(command);
         ValidateCommandMetadata(metadata);
-        if (command.TaxIdentityNumber is not null)
+        if (command.HasIdentity)
             return await CreateWithTaxIdentityAsync(command, metadata, cancellationToken);
 
         var scope = await RequireCompanyWidePermissionAsync(
@@ -80,6 +80,9 @@ internal sealed partial class CounterpartyCommandService(
             normalized.Kind,
             normalized.LegalName,
             normalized.TradeName);
+        // KIM-D63 / YOL-D178: every manually created cari is born a draft. A new card cannot carry an address yet, so it is
+        // never complete at creation; only the separate activation (counterparty.parties.activate, complete card) ends it.
+        party.MarkAsNewDraft();
         var account = new CompanyPartyAccount(
             Guid.NewGuid(),
             metadata.CompanyId,

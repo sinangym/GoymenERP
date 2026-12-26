@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OfficialInvoiceImportUploadBoundForm, OfficialInvoiceImportUploadForm } from './OfficialInvoiceImportUploadPage'
+import { OFFICIAL_INVOICE_IMPORT_TEXT } from './officialInvoiceImportText'
 import type { OfficialInvoiceUploadAttemptContext, OfficialInvoiceUploadClient } from './officialInvoiceImportUploadClient'
 
 const companyId = '10000000-0000-0000-0000-000000000001'
@@ -78,6 +79,20 @@ describe('OfficialInvoiceImportUploadForm', () => {
     const note = screen.getByRole('note')
     expect(note.textContent).toContain('Belge: 44444444-4444-4444-8444-444444444444')
     expect(note.textContent).toContain('Fark (TL): 0.01')
+  })
+
+  it('says at the preview that a dateless v1 or v2 file can never be applied, and says nothing for v3', async () => {
+    for (const [version, warned] of [['v1', true], ['v2', true], ['v3', false]] as const) {
+      const api = client(vi.fn())
+      api.preview = vi.fn().mockResolvedValue({ kind: 'ready', preview: {
+        ...preview, templateVersion: `finance-official-invoice-installment-csv.${version}` } })
+      vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValueOnce(batchId).mockReturnValueOnce(idempotencyKey)
+      const view = render(<OfficialInvoiceImportUploadForm context={context} client={api} />)
+      chooseFileAndVersion()
+      await previewSelectedFile()
+      expect(screen.queryByText(OFFICIAL_INVOICE_IMPORT_TEXT.dateMissing) !== null).toBe(warned)
+      view.unmount()
+    }
   })
 
   it('freezes the selected file and version while an asynchronous preview is in flight', async () => {

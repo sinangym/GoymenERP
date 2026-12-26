@@ -334,6 +334,8 @@ public sealed class InventoryPhysicalAllocationReadTests
             Guid salesOrderId,
             Guid salesOrderLineId,
             int limit,
+            bool activeOnly,
+            Guid? afterAllocationId,
             CancellationToken cancellationToken)
         {
             Reads++;
@@ -346,6 +348,19 @@ public sealed class InventoryPhysicalAllocationReadTests
             }
 
             return new InventoryPhysicalAllocationReadWindow([Record], HasMore);
+        }
+
+        public Task<InventoryPhysicalAllocationReadRecord?> FindAsync(
+            Guid companyId,
+            Guid salesOrderId,
+            Guid salesOrderLineId,
+            Guid allocationId,
+            CancellationToken cancellationToken)
+        {
+            Reads++;
+            During?.Invoke();
+            return Task.FromResult<InventoryPhysicalAllocationReadRecord?>(
+                Record.Allocation.AllocationId == allocationId ? Record : null);
         }
 
         public InventoryLabelPhysicalAllocationsV1? LabelAnswer { get; set; }

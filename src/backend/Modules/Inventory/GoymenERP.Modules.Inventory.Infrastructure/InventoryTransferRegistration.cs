@@ -25,6 +25,24 @@ public static class InventoryTransferRegistration
         services.AddScoped<IInventoryTransferPhysicalReferenceReaderV2>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryTransferCommandV1, InventoryTransferCommandService>();
         services.AddScoped<IInventoryTransferCommandV2>(provider => (InventoryTransferCommandService)provider.GetRequiredService<IInventoryTransferCommandV1>());
+        services.AddScoped<IInventorySubcontractShipmentQueryV1>(provider => (InventoryTransferCommandService)provider.GetRequiredService<IInventoryTransferCommandV1>());
+        services.AddScoped<ISubcontractCoilExcessReadPortV1>(provider => new SubcontractCoilExcessReader(
+            provider.GetRequiredService<InventoryDbContext>(), provider.GetRequiredService<ICompanyContext>()));
+        services.AddScoped<IUnreturnedSubcontractMaterialReadPortV1>(provider => new SubcontractCoilExcessReader(
+            provider.GetRequiredService<InventoryDbContext>(), provider.GetRequiredService<ICompanyContext>()));
+        services.AddScoped<IInventoryOutputAccountClassStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryOutputAccountClassServiceV1, InventoryOutputAccountClassService>();
+        services.AddScoped<IInventoryStockCostClassChangeStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryStockCostClassChangeServiceV1, InventoryStockCostClassChangeService>();
+        services.AddScoped<IInventorySubcontractReturnStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventorySubcontractReturnServiceV1, InventorySubcontractReturnService>();
+        services.AddScoped<IInventorySubcontractOwnerPermissionStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventorySubcontractOwnerPermissionServiceV1, InventorySubcontractOwnerPermissionService>();
+        services.AddScoped<IInventorySubcontractProcessingStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventorySubcontractProcessingServiceV1, InventorySubcontractProcessingService>();
+        services.AddScoped<IInventorySubcontractOrderRemainingReadPortV1>(provider => new InventorySubcontractOrderRemainingReadPort(
+            provider.GetRequiredService<InventoryStore>(), provider.GetRequiredService<ICompanyContext>(),
+            provider.GetService<IInventorySubcontractOrderReadPortV1>()));
         services.AddScoped<IInventoryTransferQueryV1, InventoryTransferQueryService>();
         services.AddScoped<IInventoryTransferPlanCandidatesV1>(CreateTransferPlanCandidates);
         services.AddScoped<IInventoryTransferPlanCandidatesV2>(provider =>

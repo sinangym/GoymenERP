@@ -20,6 +20,11 @@ namespace GoymenERP.Modules.Finance.Contracts;
 //   currency is zero cover (never converted at a rate), so a currency with receivables and no collateral of its own
 //   contributes nothing — a recorded zero, still Available, not Unavailable.
 // - DocumentaryRisk ("evraklı risk", FNS-D58): uncollected customer cheques/notes; a breakdown, never added to a risk.
+// - PendingCashReceipts ("onay bekleyen tahsilat", 2A — SENTETIK onay kaydı 2A, 22 Aralık 2026, Kaynak: FNS-D241,
+//   SINAN_KARARLARI_2026-12-23_PESIN_KANTAR_BANKA.md): what the account's cash receipts still waiting for their second person (FNS-D207 Pending) would have given
+//   — their unallocated share plus what they allocated to the account's items. The limit does NOT count it (not in
+//   OpenReceivables' deduction, and an item such a receipt closed stays open there); the balance already moved (FNS-D207).
+//   Information only, under the open receivables' authority.
 //
 // The gross risk ("riskteki tutar") and the limit headroom are NOT here: they are the Sales risk calculator's answer
 // (F018 §L3). A figure the caller may not read is Withheld (no amount disclosed); one Finance cannot read exactly is
@@ -46,7 +51,18 @@ public sealed record PartyCreditPanelView(
     PartyCreditPanelFigureView HeldCollateral,
     PartyCreditPanelFigureView WeightedCollateral,
     PartyCreditPanelFigureView CollateralUtilization,
-    PartyCreditPanelFigureView DocumentaryRisk);
+    PartyCreditPanelFigureView DocumentaryRisk,
+    PartyCreditPanelWorkingTermsView WorkingTerms,
+    PartyCreditPanelFigureView PendingCashReceipts);
+
+// Peşin müşteri kuralı: the account's working terms beside its limit, under the credit
+// limit read (Withheld otherwise, no value disclosed). Available: Terms is NotSelected, Credit or Cash and Revision is the
+// account's working terms revision ("0" for NotSelected without a record). Withheld: Terms and Revision are null.
+public sealed record PartyCreditPanelWorkingTermsView(
+    PartyCreditPanelFigureState State,
+    PartyWorkingTerms? Terms,
+    string? Revision,
+    string? ReasonCode);
 
 // Under the credit limit read or the collateral read authority (either opens the panel; a figure under the other one
 // is Withheld). The party must be an account of the server-resolved company the caller can see.

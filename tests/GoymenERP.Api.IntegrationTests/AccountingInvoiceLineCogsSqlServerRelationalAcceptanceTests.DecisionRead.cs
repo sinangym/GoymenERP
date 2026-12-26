@@ -19,10 +19,13 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             await seed.Store.PrepareAsync(run.Source.Facts, Request(run.Source.Facts, prepared.PeriodId), Maker, Fence, Metadata(Maker));
         }
         var before = await CogsCountsOf(run); var probe = new CogsDecisionQueryProbe(); await using var scope = new CogsApprovalScope(run, extra: probe);
-        var source = new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(scope.Db, new(scope.Company, scope.User, scope.Authority), scope.Service);
+        var source = new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(scope.Db, new(scope.Company, scope.User, scope.Authority), scope.Service, new SyntheticVoucherOwner());
         var page = await source.ListPendingAsync(CogsDecisionContext(scope), 1, default);
         Assert.Equal(NativeApprovalQueueOutcomeV1.Found, page.Outcome); Assert.True(page.HasMore); var item = Assert.Single(page.Items!);
-        var sql = Assert.Single(probe.Queries); Assert.Contains("[CompanyId]", sql); Assert.DoesNotContain("[SourceJson]", sql); Assert.DoesNotContain("[ViewJson]", sql);
+        var sql = Assert.Single(probe.Queries); Assert.Contains("[CompanyId]", sql); Assert.DoesNotContain("[SourceJson]", sql);
+        // YOL-D258: the owner question needs the accounting date; the list asks the server for that one value, never for the view.
+        const string date = "JSON_VALUE([i].[ViewJson], N'$.accountingDate')";
+        Assert.Contains(date, sql); Assert.DoesNotContain("[ViewJson]", sql.Replace(date, "", StringComparison.Ordinal));
         var reads = run.Source.Calls; run.Source.Unavailable = true;
         var snapshot = (await source.ReadDecisionAsync(CogsDecisionContext(scope), item.ItemId, default))!;
         Assert.Equal(JsonSerializer.Serialize(item, Json), JsonSerializer.Serialize(snapshot.Item, Json)); Assert.True(snapshot.Pending); Assert.Equal("1", snapshot.SourceVersion);
@@ -34,6 +37,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_original_proposal_receipt_survives_a_real_later_line_revision_and_unavailable_live_source()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); await using var scope = new CogsApprovalScope(run);
         var pending = (await scope.Service.ReadDecisionAsync(id, _ => Task.CompletedTask)).Resource!;
         var first = await scope.Approve(id, "first-proposal"); var receipt = Assert.IsType<InvoiceLineCogsApprovalReceiptV1>(first.Resource?.ApprovalReceipt);
@@ -69,6 +74,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_each_saved_receipt_read_fence_aborts_command_revision_journals_and_allows_original_key_once()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         // owned Save1/service2/receipt-before3/Commands4/source-before5/source-after6/receipt-final7/runner8/precommit9.
         foreach (var phase in new[] { 3, 4, 5, 6, 7 })
         {

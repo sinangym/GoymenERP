@@ -19,7 +19,6 @@ public sealed class FinanceShellCapabilityRegistryTests
     internal static readonly string[] TrainStagedCapabilities =
     [
         "finance.cash-exchange-book-values.approve", "finance.cash-exchange-book-values.prepare",
-        "finance.credits.approve", "finance.credits.propose", "finance.credits.workspace",
         "finance.official-sales-invoices.approve", "finance.official-sales-invoices.record", "finance.official-sales-invoices.withdraw",
         "finance.party-balance-transfers.record",
     ];
@@ -112,12 +111,19 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.cash-exchange-book-values.prepare", "F-32-EXCHANGE-BOOK-PREPARE", null),
                 // E-35 (Finance 1.35, FNS-D207/D210): the recorded cash receipt's Onaylarım decision.
                 ("finance.cash-receipt.work-decision", "F-CASH-RECEIPT-WORK-DECISION", null),
+                // FNS-D208/D210 (Finance 1.39): the recorded virman's Onaylarım decision.
+                ("finance.cash-transfer.work-decision", "F-CASH-TRANSFER-WORK-DECISION", null),
                 // FNS-D24 (Finance 1.11): one transfer is one transaction; the commit is a control of the workspace.
                 ("finance.cash-transfers.commit", "F-32-CASH-TRANSFERS", "finance.cash-transfers.workspace"),
                 ("finance.cash-transfers.workspace", "F-32-CASH-TRANSFERS", null),
                 // F-018 L2 (Finance 1.12, FNS-D57): the one-step collateral record is a control of the list.
                 ("finance.collaterals.list", "F-18-COLLATERALS", null),
                 ("finance.collaterals.record", "F-18-COLLATERALS", "finance.collaterals.list"),
+                // KK-2 (Finance 1.40, FNS-D201): propose, approve and record are controls of the company card workspace.
+                ("finance.company-cards.approve", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.propose", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.record", "F-42-COMPANY-CARDS", "finance.company-cards.workspace"),
+                ("finance.company-cards.workspace", "F-42-COMPANY-CARDS", null),
                 // F-018 L1 (Finance 1.10, FNS-D27 / FNS-D27a; one step, FNS-D57(3)): propose and approve are controls.
                 ("finance.credit-account.work-decision", "W-FIN-CREDIT-ACCOUNT-01", null),
                 ("finance.credit-limits.approve", "F-18-CREDIT-LIMITS", "finance.credit-limits.list"),
@@ -128,6 +134,18 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.credits.propose", "F-47-CREDITS", "finance.credits.workspace"),
                 ("finance.credits.workspace", "F-47-CREDITS", null),
                 ("finance.customer-instruments.list", "F-02-INSTRUMENTS", null),
+                ("finance.dbs.approve", "F-41-DBS", "finance.dbs.workspace"),
+                ("finance.dbs.propose", "F-41-DBS", "finance.dbs.workspace"),
+                ("finance.dbs.workspace", "F-41-DBS", null),
+                // İP-15 3b-2 (Finance 1.41): the work advance page on three routes (one per required name set).
+                ("finance.employee-advances.approve", "F-IP15-EMPLOYEE-ADVANCES-APPROVAL", null),
+                ("finance.employee-advances.manage", "F-IP15-EMPLOYEE-ADVANCES", null),
+                ("finance.employee-advances.payment-approve", "F-IP15-EMPLOYEE-ADVANCES-PAYMENT-APPROVAL", null),
+                // İP-15 (Finance 1.39, FNS-D142): own expense claims and finance's view of every claim.
+                // İP-15 3a-2 (Finance 1.40): the expense claim's Onaylarım decision.
+                ("finance.expense-claim.work-decision", "F-EXPENSE-CLAIM-WORK-DECISION", null),
+                ("finance.expense-claims.manage", "F-IP15-EXPENSE-CLAIMS", null),
+                ("finance.expense-claims.submit-own", "F-IP15-EXPENSE-CLAIMS-OWN", null),
                 ("finance.expense-payment.work-decision", "F-EXPENSE-PAYMENT-WORK-DECISION", null),
                 // FNS-D25 (Finance 1.9): the payment not tied to a party; its commands are controls of the workspace.
                 ("finance.expense-payments.approve", "F-25-EXPENSE-PAYMENTS", "finance.expense-payments.workspace"),
@@ -173,6 +191,9 @@ public sealed class FinanceShellCapabilityRegistryTests
                 ("finance.receipts.reverse.propose", "F-02-DETAIL", "finance.receipts.detail"),
                 // FNS-D208/D210 (Finance 1.38): the record-first expense payment's Onaylarım decision.
                 ("finance.recorded-expense-payment.work-decision", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", null),
+                ("finance.supplier-advance-offsets.approve", "F-43-SUPPLIER-ADVANCES", "finance.supplier-advances.workspace"),
+                ("finance.supplier-advances.link", "F-43-SUPPLIER-ADVANCES", "finance.supplier-advances.workspace"),
+                ("finance.supplier-advances.workspace", "F-43-SUPPLIER-ADVANCES", null),
                 // H-2 (Finance 1.36, FNS-D204): the treasury desk under the existing treasury ledger balance read.
                 ("finance.treasury-desk.view", "F-05-TREASURY-DESK", null),
             ],
@@ -198,7 +219,7 @@ public sealed class FinanceShellCapabilityRegistryTests
         var registry = new ShellCapabilityRegistry(providers,
             new ShellCapabilityAuthorityCatalog([ShellCapabilityRegistry.ComputeCandidateRevision(providers)]));
 
-        Assert.Equal(77, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
+        Assert.Equal(94, registry.Registrations.Count(registration => registration.Owner == FinanceShellCapabilityProvider.OwnerId));
     }
 
     [Fact]

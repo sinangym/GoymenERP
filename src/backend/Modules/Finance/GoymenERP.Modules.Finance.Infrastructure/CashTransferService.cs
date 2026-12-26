@@ -59,6 +59,9 @@ public sealed class CashTransferService(
     private const int PageSize = 50;
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
+    /// <summary>S02 (A): the chosen virman id is empty or already used.</summary>
+    public const string TransferIdUsedCode = "cash_transfer_id_used";
+
     public async Task<CashTransferPreviewResult> PreviewAsync(
         FinanceContext context,
         CashTransferPreparation preparation,
@@ -147,7 +150,11 @@ public sealed class CashTransferService(
 
         var now = timeProvider.GetUtcNow();
         var prepared = exchange is null ? request.Preparation : request.Preparation with { Rate = exchange.TransactionRate };
-        var row = NewRow(context, prepared, now);
+        // S02 (A): a virman id chosen before the commit (its bank numbers were confirmed against it) is used once.
+        if (request.TransferId is { } chosen && (chosen == Guid.Empty
+                || await dbContext.CashTransfers.AsNoTracking().AnyAsync(x => x.Id == chosen, cancellationToken)))
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("transferId", TransferIdUsedCode));
+        var row = NewRow(context, prepared, now, request.TransferId);
         var bankLegs = new List<FinanceBankTransactionRequestV1>();
         if (prepared.SourceKind == CashTransferAccountKind.Bank)
             bankLegs.Add(new(context.CompanyId, prepared.SourceAccountId, prepared.SourceMoney.CurrencyId,
@@ -161,9 +168,8 @@ public sealed class CashTransferService(
                 async () => await FenceAsync(context, action, cancellationToken) is null, cancellationToken);
             if (await FenceAsync(context, action, cancellationToken) is { } afterBankProof) return Refused(context, afterBankProof);
             if (claim != FinanceBankClaimOutcomeV1.Staged)
-                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                return Refused(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                    Issue("treasuryAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
         }
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
             envelopes.Commit, SettingsFinanceDocumentPurposeV1.CashTransferCommit, row.Id, row.OccurredOn, cancellationToken);
@@ -180,7 +186,9 @@ public sealed class CashTransferService(
             context.CorrelationId, []);
         AddCommand(context, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row);
-        // One actual fact. The exchange event retains both legs; no carrying value, P&L or journal is inferred.
+        // One actual fact. The exchange event retains both legs; no carrying value, P&L or journal is inferred. FNS-D220: the
+        // event is published when the virman is recorded, although it then waits for another person's decision; a rejection
+        // publishes its own counter event (CashTransferApprovalService).
         if (request.Preparation.Kind == CashTransferKind.SameCurrency)
             FinanceFinancialMovementOutboxV1.Transfer(dbContext, context, View(row));
         else
@@ -210,15 +218,18 @@ public sealed class CashTransferService(
 
         var rows = await query.OrderByDescending(row => row.RecordedAtUtc).ThenByDescending(row => row.Id)
             .Take(PageSize + 1).ToListAsync(cancellationToken);
+        var page = rows.Take(PageSize).ToArray();
+        var decisions = await DecisionsAsync(dbContext, page.Where(row => row.RequiresApproval).Select(row => row.Id).ToArray(),
+            cancellationToken);
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCashTransfers, null, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<CashTransferPage>(again);
-        var page = rows.Take(PageSize).ToArray();
         var next = rows.Count > PageSize
             ? DraftListCursor.Encode(context.CompanyId, page[^1].RecordedAtUtc, page[^1].Id, ListOrdering)
             : null;
         return new ReadResult<CashTransferPage>(
             ReadOutcome.Found,
-            new CashTransferPage(context.CompanyId, page.Select(View).ToArray(), next));
+            new CashTransferPage(context.CompanyId,
+                page.Select(row => View(row, decisions.GetValueOrDefault(row.Id))).ToArray(), next));
     }
 
     public async Task<ReadResult<CashTransferView>> DetailAuthorizedAsync(
@@ -235,12 +246,16 @@ public sealed class CashTransferService(
             ? null
             : await dbContext.CashTransfers.AsNoTracking()
                 .SingleOrDefaultAsync(candidate => candidate.Id == transferId, cancellationToken);
+        var approvalDecision = row is { RequiresApproval: true }
+            ? await dbContext.CashTransferDecisions.AsNoTracking()
+                .SingleOrDefaultAsync(candidate => candidate.TransferId == row.Id, cancellationToken)
+            : null;
         var again = await permissions.CheckAsync(context, FinanceAction.ReadCashTransfers, transferId,
             cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<CashTransferView>(again);
         return row is null
             ? new ReadResult<CashTransferView>(ReadOutcome.NotFound, null)
-            : new ReadResult<CashTransferView>(ReadOutcome.Found, View(row));
+            : new ReadResult<CashTransferView>(ReadOutcome.Found, View(row, approvalDecision));
     }
 
     public async Task<ReadResult<CashTransferAccountContextView>> AccountContextAuthorizedAsync(
@@ -597,9 +612,10 @@ public sealed class CashTransferService(
     private static CashTransferRow NewRow(
         FinanceContext context,
         CashTransferPreparation preparation,
-        DateTimeOffset now) => new CashTransferRow
+        DateTimeOffset now,
+        Guid? transferId = null) => new CashTransferRow
         {
-            Id = Guid.NewGuid(),
+            Id = transferId ?? Guid.NewGuid(),
             CompanyId = context.CompanyId,
             Version = 1,
             Kind = FromKind(preparation.Kind),
@@ -623,6 +639,9 @@ public sealed class CashTransferService(
             TransferConfirmed = true,
             RecordedBy = context.ActorId,
             RecordedAtUtc = now,
+            // FNS-D208/D221/D222: every new virman (same currency or currency exchange) is recorded first and then waits for
+            // another person's decision; rows recorded before the rule keep false and count as approved.
+            RequiresApproval = true,
         };
 
     private static ExpensePaymentSourceKind ToSourceKind(CashTransferAccountKind kind) => kind switch
@@ -670,9 +689,46 @@ public sealed class CashTransferService(
         new ProfileReference(row.TargetProfileId, row.TargetProfileVersion),
         row.RateText, row.OccurredOn, row.ValueOn, row.Reference, row.Description);
 
-    internal static CashTransferView View(CashTransferRow row) => new CashTransferView(
-        row.Id, row.CompanyId, Preparation(row), row.RecordedBy, row.RecordedAtUtc, row.TransferConfirmed,
-        VersionText(row.Version), ReadExchange(row), FinanceDocumentNumbering.View(row));
+    /// <summary>
+    /// The transfer's view. FNS-D208: a virman that requires approval carries its approval — Pending without a decision, or
+    /// the decision. The version stays the recorded one (FNS-D220: the recorded event, the journal source binding and an
+    /// exchange's book value all name it); the decision is append-only and at most one exists. Any other transfer omits the
+    /// approval. The one-argument form is the record-time view (Pending), as the recorded event and a book value bind it.
+    /// </summary>
+    internal static CashTransferView View(CashTransferRow row) => View(row, null);
+
+    internal static CashTransferView View(CashTransferRow row, CashTransferDecisionRow? decision)
+    {
+        if (!row.RequiresApproval)
+        {
+            if (decision is not null) throw new InvalidOperationException("Onay gerektirmeyen virmanın kararı olamaz.");
+            return new CashTransferView(row.Id, row.CompanyId, Preparation(row), row.RecordedBy, row.RecordedAtUtc,
+                row.TransferConfirmed, VersionText(row.Version), ReadExchange(row), FinanceDocumentNumbering.View(row));
+        }
+
+        if (decision is not null && (decision.TransferId != row.Id || decision.CompanyId != row.CompanyId
+            || decision.RecordedBy != row.RecordedBy
+            || decision.Decision is not (CashTransferDecisions.Approved or CashTransferDecisions.Rejected)))
+            throw new InvalidOperationException("Virman kararı aynı şirketin aynı virmanına ait olmalıdır.");
+        var approval = decision is null
+            ? new CashTransferApprovalView(CashTransferApprovalStatusV1.Pending, null, null, null, null)
+            : new CashTransferApprovalView(
+                decision.Decision == CashTransferDecisions.Approved
+                    ? CashTransferApprovalStatusV1.Approved : CashTransferApprovalStatusV1.Rejected,
+                decision.DecidedBy, decision.DecidedAtUtc, decision.Reason, decision.ReversalOccurredOn);
+        return new CashTransferView(row.Id, row.CompanyId, Preparation(row), row.RecordedBy, row.RecordedAtUtc,
+            row.TransferConfirmed, VersionText(row.Version), ReadExchange(row),
+            FinanceDocumentNumbering.View(row), approval);
+    }
+
+    /// <summary>The decisions of the named virmans (company filter applies), keyed by transfer.</summary>
+    internal static async Task<IReadOnlyDictionary<Guid, CashTransferDecisionRow>> DecisionsAsync(
+        FinanceDbContext dbContext, Guid[] transferIds, CancellationToken cancellationToken) =>
+        transferIds.Length == 0
+            ? new Dictionary<Guid, CashTransferDecisionRow>()
+            : await dbContext.CashTransferDecisions.AsNoTracking()
+                .Where(candidate => transferIds.Contains(candidate.TransferId))
+                .ToDictionaryAsync(candidate => candidate.TransferId, cancellationToken);
 
     private static CashTransferExchangeSnapshotV1? ReadExchange(CashTransferRow row)
     {

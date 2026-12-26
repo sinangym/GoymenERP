@@ -47,7 +47,13 @@ internal sealed class LogisticsOrderLineProgressReader(LogisticsDbContext dbCont
                 join instruction in dbContext.Instructions.AsNoTracking()
                     on new { line.CompanyId, line.InstructionId } equals new { instruction.CompanyId, InstructionId = instruction.Id }
                 where ids.Contains(line.SourceOrderLineId) && instruction.Status != (int)LoadingInstructionStatus.Cancelled
-                select line)
+                // SAT-D539: a closed remainder counts only what was shipped.
+                select new
+                {
+                    line.SourceOrderLineId, line.UnitId, line.Shipped, line.Delivered, line.ApprovedPlanExcess, line.ToleratedWeighingExcess,
+                    Instructed = instruction.ClosedAtUtc == null ? line.Instructed : line.Shipped,
+                    Loaded = instruction.ClosedAtUtc == null ? line.Loaded : line.Shipped,
+                })
             .GroupBy(line => new { line.SourceOrderLineId, line.UnitId })
             .Select(group => new
             {
@@ -57,12 +63,15 @@ internal sealed class LogisticsOrderLineProgressReader(LogisticsDbContext dbCont
                 Loaded = group.Sum(line => line.Loaded),
                 Shipped = group.Sum(line => line.Shipped),
                 Delivered = group.Sum(line => line.Delivered),
-                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess),
+                // Consumers check loaded ≤ instructed + permitted excess: the tolerated weighing excess is permitted too.
+                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess + line.ToleratedWeighingExcess),
+                Tolerated = group.Sum(line => line.ToleratedWeighingExcess),
             })
             .ToListAsync(cancellationToken);
 
         return [.. totals.OrderBy(total => total.SourceOrderLineId).ThenBy(total => total.UnitId)
             .Select(total => new LogisticsOrderLineProgress(total.SourceOrderLineId, total.UnitId, total.Instructed, total.Loaded,
-                total.Shipped, total.Delivered, total.ApprovedPlanExcess == 0m ? null : total.ApprovedPlanExcess))];
+                total.Shipped, total.Delivered, total.ApprovedPlanExcess == 0m ? null : total.ApprovedPlanExcess,
+                total.Tolerated == 0m ? null : total.Tolerated))];
     }
 }

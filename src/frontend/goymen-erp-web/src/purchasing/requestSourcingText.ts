@@ -1,0 +1,32 @@
+/** AG-010 "Siparişe bağlanma" — Turkish user texts. */
+export const REQUEST_SOURCING_TEXT = {
+  heading: 'Siparişe bağlanma',
+  caption: 'Talep satırlarının siparişe bağlanan ve kalan miktarı',
+  subject: 'siparişe bağlanma',
+  note: 'Her talep satırının ne kadarının siparişe bağlandığı ve ne kadarının kaldığı. Taslak siparişler bilgi içindir, miktar ayırmaz; iptal edilen siparişin payı talebe geri dönmez.',
+  lineNo: 'Satır',
+  product: 'Ürün',
+  requested: 'Talep',
+  ordered: 'Siparişe bağlanan',
+  draft: 'Taslak siparişte',
+  remaining: 'Kalan',
+  orders: 'Bağlı siparişler',
+  noOrders: 'Henüz bağlı sipariş yok.',
+  orderWithoutNumber: 'Numarasız sipariş',
+  closed: 'Kalan yok',
+  overSourced: 'Talepten fazlası bağlandı',
+  // K-46: the product's own name and whether it can be ordered now; nothing on this screen moves it into an order line.
+  productUnreadable: 'Ürün adı okunamadı',
+  notPurchasable: (why: string) => `Satın alınamaz: ${why}`,
+  unavailableReason: {
+    product_display_unavailable: 'ürün bilgisi şu an okunamıyor',
+    product_display_forbidden: 'bu ürünü görme yetkiniz yok',
+    product_not_found: 'ürün artık kayıtlı değil',
+    product_eligibility_unavailable: 'satın alma uygunluğu şu an okunamıyor',
+    product_selection_denied: 'ürün seçme yetkiniz yok',
+    not_purchasable: 'ürün satın almaya kapalı',
+    lifecycle_conflict: 'ürün kartı bu tarihte geçerli değil',
+    unsupported_purchase_unit: 'bu birimle satın alınamıyor',
+  } as Readonly<Record<string, string>>,
+  unavailableOther: 'ürün kartındaki kural izin vermiyor',
+} as const

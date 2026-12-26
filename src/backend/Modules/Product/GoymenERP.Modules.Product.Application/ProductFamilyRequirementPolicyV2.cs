@@ -16,7 +16,9 @@ namespace GoymenERP.Modules.Product.Application;
 /// field that does not apply (a colour without the painted coating), names another parent, or is not
 /// a template field;</item>
 /// <item>the sales unit is the stock unit: the first path is kg→kg with no conversion (whether the
-/// stock unit is kilogram is Settings' answer, checked by the eligibility read).</item>
+/// stock unit is kilogram is Settings' answer, checked by the eligibility read). A cut sheet or long
+/// product card may instead name the standard piece unit for sales (KIM-D94, KIM-D128): the card keeps its
+/// kilogram stock, and an ORDER in pieces still needs an approved kg per piece, which the sales read asks.</item>
 /// </list>
 /// Lifecycle, the sellable role, the Settings profiles and the authority fences are the eligibility
 /// read's; a positive result needs all of them together.
@@ -28,13 +30,13 @@ namespace GoymenERP.Modules.Product.Application;
 /// <c>product_family_policy_unavailable</c>; a malformed release is 503 <c>product_family_policy_invalid</c>.
 /// </para>
 /// </summary>
-public sealed class ProductFamilyRequirementPolicyV2(IProductFamilyDefinitionSourceV2 source)
+public sealed class ProductFamilyRequirementPolicyV2(IProductFamilyDefinitionSourceV2 source, Guid? pieceUnitId = null)
     : IProductFamilyRequirementPolicyV1
 {
     public async Task<IReadOnlyList<ProductFieldError>> ValidateAsync(ProductCardView card,
         CancellationToken cancellationToken)
     {
-        var errors = await ProductFamilyRequiredReferencesV2.ValidateAsync(source, card, cancellationToken);
+        var (errors, ruleSet) = await ProductFamilyRequiredReferencesV2.ReadAsync(source, card, cancellationToken);
         var references = card.References;
 
         // kg→kg needs both bindings: a missing one is not a pass (SİPARİŞ #300 P3-1).
@@ -50,11 +52,14 @@ public sealed class ProductFamilyRequirementPolicyV2(IProductFamilyDefinitionSou
         {
             errors.Add(new("references.units.sales", ProductFamilyPolicyCodesV1.Required));
         }
-        else if (stock is not null && stock != sales)
+        else if (stock is not null && stock != sales && !(sales == pieceUnitId && SoldByThePiece(ruleSet)))
         {
             errors.Add(new("references.units.sales", ProductFamilyPolicyCodesV1.UnitPathMismatch));
         }
 
         return errors;
     }
+
+    private static bool SoldByThePiece(string? ruleSet) =>
+        ruleSet is not null && (ruleSet == ProductFamilyRuleSetsV2.GdcCutSheetPlate || ProductFamilyShapesV2.Of(ruleSet) is not null);
 }

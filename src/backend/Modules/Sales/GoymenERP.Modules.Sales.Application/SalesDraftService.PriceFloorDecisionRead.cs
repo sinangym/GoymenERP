@@ -23,6 +23,7 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
             var source = await reader.ReadPriceFloorDecisionSourceAsync(draftId, Fence, cancellationToken);
             await Fence(cancellationToken);
             if (source is null) return new(SalesPriceFloorDecisionReadStateV1.NotFound, null);
+            if (await HidesDraftAsync(scope, permission, draftId, cancellationToken)) return new(SalesPriceFloorDecisionReadStateV1.NotFound, null);
             if (source.Lines is null) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);
             source = source with { Lines = Array.AsReadOnly(source.Lines.ToArray()) };
             if (!ValidPriceFloorSource(source, scope.CompanyId, draftId)) return new(SalesPriceFloorDecisionReadStateV1.Unavailable, null);
@@ -79,7 +80,9 @@ public sealed partial class SalesDraftService : ISalesPriceFloorDecisionReadV1
     /// <summary>The existing selected-owner projection, also used for exact source/receipt binding; no IO or grant.</summary>
     public static SalesPriceFloorDecisionDetailV1 ProjectPriceFloorDecision(SalesPriceFloorDecisionSourceV1 source, SalesPriceDisclosure disclosure)
     {
-        var below = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)).ToArray();
+        // SAT-D553: only the lines still waiting are asked (an approved line that was not raised is not).
+        var below = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)
+            && x.Commercial.FloorException?.IsApproved != true).ToArray();
         var detail = new SalesPriceFloorDecisionDetailV1(source.CompanyId, source.DraftId, source.DocumentNo,
             source.Version.ToString(CultureInfo.InvariantCulture), source.Revision, source.State, source.ApprovalState,
             source.PartyId, source.CompanyAccountId, source.CurrencyId, source.BusinessDate,

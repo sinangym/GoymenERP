@@ -37,7 +37,7 @@ import {
   type CustomerReturnState,
   type CustomerReturnView,
 } from './customerReturnContract'
-import {
+import { CUSTOMER_RETURN_PROBLEM_CODE,
   CUSTOMER_RETURN_STATE_TEXT,
   CUSTOMER_RETURN_SUBJECT,
   CUSTOMER_RETURN_TEXT,
@@ -53,6 +53,8 @@ import {
   SALES_ROUTE,
 } from './capabilities'
 import { usePoolAttempt } from './poolAttempt'
+import { FINANCE_CLOSURE_QUERY } from './customerReturnApi'
+import { SalesCustomerReturnFinanceClosure } from './SalesCustomerReturnFinanceClosure'
 import { PoolAttemptNotice, PoolPartyCell } from './SalesPoolShared'
 import { formatBusinessDate, formatInstant } from './format'
 import { decodeProblem } from './contract'
@@ -65,6 +67,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
 import { StatusIndicator } from '../ui/StatusIndicator'
 import styles from './SalesPool.module.css'
+import { CustomerReturnStockStatusSection } from './CustomerReturnStockStatus'
 
 const T = CUSTOMER_RETURN_TEXT.detail
 const C = CUSTOMER_RETURN_TEXT.common
@@ -127,6 +130,7 @@ export function SalesCustomerReturnDetailPage() {
     <ReturnView
       key={`${namespace ?? ''}:${outcome.data.id}`}
       view={outcome.data}
+      companyId={companyId}
       backLink={backLink}
       onReread={() => void queryClient.invalidateQueries({ queryKey })}
     />
@@ -135,10 +139,12 @@ export function SalesCustomerReturnDetailPage() {
 
 function ReturnView({
   view,
+  companyId,
   backLink,
   onReread,
 }: {
   readonly view: CustomerReturnView
+  readonly companyId: string
   readonly backLink: React.ReactNode
   readonly onReread: () => void
 }) {
@@ -177,6 +183,8 @@ function ReturnView({
         </dl>
       </section>
 
+      <CustomerReturnStockStatusSection returnId={view.id} companyId={companyId} />
+
       <section className={styles.section} aria-labelledby="customer-return-decisions-heading">
         <h2 id="customer-return-decisions-heading" className={styles.subtitle}>
           {T.decisions}
@@ -212,6 +220,8 @@ function ReturnView({
           )}
         </dl>
         <ReturnCommands view={view} onReread={onReread} />
+        {/* KT-16: an approved return Finance refused for good — its closure, Finance's reading and the arrival. */}
+        <SalesCustomerReturnFinanceClosure view={view} onReread={onReread} />
       </section>
 
       <Totals id="customer-return-totals" heading={T.totals} amounts={view.totals} currencyId={view.currencyId} />
@@ -400,6 +410,11 @@ const actionFor = (state: CustomerReturnState): ReturnAction =>
           ? 'cancellation'
           : 'submission'
 
+/** KT-16 v2: Finance refused the installment read (a 422 in Finance's name); an unreadable answer is not a refusal. */
+const isFinanceRefusal = (outcome: ViewOutcome<CustomerReturnInstallments> | undefined): boolean =>
+  outcome?.type === 'http' && outcome.status === 422
+  && decodeProblem(outcome.body, outcome.status)?.code === CUSTOMER_RETURN_PROBLEM_CODE.financeRefused
+
 function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView; readonly onReread: () => void }) {
   const shell = useShellState()
   const reasonId = useId()
@@ -415,6 +430,7 @@ function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView;
   const [edited, setEdited] = useState<{ readonly version: string; readonly values: InstallmentValues } | null>(null)
   const [selectionError, setSelectionError] = useState<string | null>(null)
   const boundary = useAuthBoundary()
+  const queryClient = useQueryClient()
   const key = contextKey(shell)
   const namespace = key === null ? null : contextKeyString(key)
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
@@ -442,6 +458,7 @@ function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView;
   const driftVersion = installmentsOutcome?.type === 'ok-single' && installmentsOutcome.data.version !== view.version
     ? installmentsOutcome.data.version
     : null
+  const refusedByFinance = isFinanceRefusal(installmentsOutcome)
   const rereadRef = useRef(onReread)
   useEffect(() => {
     rereadRef.current = onReread
@@ -480,6 +497,10 @@ function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView;
         setReasons(NO_REASONS)
       }
       if (next.phase === 'completed' || (next.phase === 'failed' && next.failure === 'conflict')) onReread()
+      if (next.phase === 'failed' && next.problem?.code === CUSTOMER_RETURN_PROBLEM_CODE.financeRefused) {
+        // Finance recorded its refusal now: the closure section reads it again.
+        void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[2] === FINANCE_CLOSURE_QUERY && query.queryKey[3] === view.id })
+      }
     },
   )
 
@@ -518,6 +539,10 @@ function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView;
       return
     }
     // The finalization waits for the installment read; a whole return needs no selection (the member is not sent).
+    if (refusedByFinance) {
+      send(command, null, null)
+      return
+    }
     if (installments === null) return
     if (!installments.selectionAllowed) {
       send(command, null, null)
@@ -580,7 +605,7 @@ function ReturnCommands({ view, onReread }: { readonly view: CustomerReturnView;
               key={command}
               type="button"
               variant="primary"
-              disabled={attempt.frozen || (command === 'finalization' && installments === null)}
+              disabled={attempt.frozen || (command === 'finalization' && installments === null && !refusedByFinance)}
               onClick={() => startStep(command)}
             >
               {COMMAND_LABEL[command]}
@@ -666,6 +691,14 @@ function InstallmentSelection({
   if (installments === null) {
     if (outcome.type === 'ok-single') {
       return <p role="status" data-testid="customer-return-installments-reread">{I.versionChanged}</p>
+    }
+    if (isFinanceRefusal(outcome)) {
+      return (
+        <div className={styles.actions}>
+          <p role="note" className={styles.notice} data-testid="customer-return-installments-refused">{I.refused}</p>
+          <Button type="button" variant="secondary" onClick={onRetry}>{I.retry}</Button>
+        </div>
+      )
     }
     // A coded refusal (the Finance port missing, Finance refusing the return) is said in its own words; the rest is the shell's.
     const ownText = outcome.type === 'http' ? customerReturnOwnProblemText(decodeProblem(outcome.body, outcome.status)?.code ?? null) : null

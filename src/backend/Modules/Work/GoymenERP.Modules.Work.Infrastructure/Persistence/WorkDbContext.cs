@@ -167,6 +167,9 @@ public sealed partial class WorkDbContext(
         + "OR ([Status] = 2 AND [DeliveredAtUtc] IS NULL AND [NextAttemptAtUtc] IS NOT NULL AND [LastErrorCode] IS NOT NULL) "
         + "OR ([Status] = 3 AND [DeliveredAtUtc] IS NULL AND [NextAttemptAtUtc] IS NULL AND [LastErrorCode] IS NOT NULL))";
 
+    internal const string OutboxDeliveryRequeueCheck =
+        "([PreviousPosition] IS NULL OR LEN([PreviousPosition]) > 0) AND ([RequeuedAtUtc] IS NULL OR [Status] = 2)";
+
     internal const string ConsumerMessageIndexName = "UX_WorkOutboxDeliveries_ConsumerMessage";
 
     private void ConfigureOutboxDispatch(ModelBuilder modelBuilder)
@@ -190,6 +193,7 @@ public sealed partial class WorkDbContext(
         {
             table.HasCheckConstraint("CK_WorkOutboxDeliveries_Company", "[CompanyId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_WorkOutboxDeliveries_State", OutboxDeliveryStateCheck);
+            table.HasCheckConstraint("CK_WorkOutboxDeliveries_Requeue", OutboxDeliveryRequeueCheck);
         });
         delivery.HasKey(x => new { x.CompanyId, x.SourceName, x.ConsumerName, x.MessageId });
         delivery.Property(x => x.SourceName).HasMaxLength(128).IsUnicode(false).UseCollation(OutboxCollation).IsRequired();
@@ -197,6 +201,7 @@ public sealed partial class WorkDbContext(
         delivery.Property(x => x.EventType).HasMaxLength(160).IsUnicode(false).IsRequired();
         delivery.Property(x => x.PayloadSha256).HasColumnType("char(64)").IsUnicode(false).IsFixedLength().IsRequired();
         delivery.Property(x => x.LastErrorCode).HasMaxLength(64).IsUnicode(false);
+        delivery.Property(x => x.PreviousPosition).HasMaxLength(256).IsUnicode(false).UseCollation(OutboxCollation);
         delivery.Property(x => x.RowVersion).IsRowVersion();
         delivery.HasIndex(x => new { x.CompanyId, x.Status, x.LastAttemptAtUtc })
             .HasFilter("[Status] <> 1")
@@ -277,14 +282,22 @@ public sealed partial class WorkDbContext(
                 var originalStatus = entry.Property(nameof(outboxDelivery.Status)).OriginalValue;
                 var originalAttempts = entry.Property(nameof(outboxDelivery.AttemptCount)).OriginalValue;
                 var originalDigest = entry.Property(nameof(outboxDelivery.PayloadSha256)).OriginalValue;
-                if (originalStatus is not int status
-                    || status != (int)WorkOutboxDeliveryStatus.Failing
-                    || originalAttempts is not int attempts
-                    || outboxDelivery.AttemptCount <= attempts
+                // AG-064: the only way out of poison is an authorized requeue, saved together with its command receipt; it
+                // is not an attempt, so the count stays and the next change must again be an attempt.
+                var requeue = originalStatus is (int)WorkOutboxDeliveryStatus.Poisoned
+                    && outboxDelivery is { Status: (int)WorkOutboxDeliveryStatus.Failing, RequeuedAtUtc: not null }
+                    && originalAttempts is int kept && kept == outboxDelivery.AttemptCount
+                    && ChangeTracker.Entries<WorkCollaborationAttemptRow>().Any(attempt => attempt.State == EntityState.Added
+                        && attempt.Entity.Command == Outbox.WorkOutboxRequeueServiceV1.RequeueCommand);
+                var attempted = originalStatus is (int)WorkOutboxDeliveryStatus.Failing
+                    && originalAttempts is int attempts && outboxDelivery.AttemptCount > attempts
+                    && outboxDelivery.RequeuedAtUtc is null;
+                if (!(requeue || attempted)
                     || originalDigest is not string digest
-                    || digest != outboxDelivery.PayloadSha256)
+                    || digest != outboxDelivery.PayloadSha256
+                    || !Equals(entry.Property(nameof(outboxDelivery.PreviousPosition)).OriginalValue, outboxDelivery.PreviousPosition))
                 {
-                    throw new InvalidOperationException("Work outbox delivery is terminal once delivered or poisoned and attempts only grow.");
+                    throw new InvalidOperationException("Work outbox delivery is terminal once delivered, leaves poison only by an authorized requeue, and attempts only grow.");
                 }
             }
 

@@ -82,7 +82,22 @@ public enum AccountingApiStatus
 public sealed record AccountingApiResult<T>(
     AccountingApiStatus Status, T? Resource, bool IsReplay, string? Code, string? Field = null,
     long? ExpectedVersion = null, long? CurrentVersion = null, string? OriginalCorrelationId = null)
-    where T : class;
+    where T : class
+{
+    /// <summary>
+    /// Q-19 v2: what stopped an opening approval (its 409 only). Never serialized into the command log: a refusal is not
+    /// recorded or replayed, and a stored answer's canonical form does not change.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AccountingOpeningJournalRefusalV1? OpeningRefusal { get; init; }
+
+    /// <summary>
+    /// Q-19 küçük paket (a): the Finance invoices that stop a change of the approved opening cutoff date (its 409 only).
+    /// Never serialized into the command log: that refusal is not recorded or replayed.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AccountingOpeningCutoffDependenceV1? OpeningCutoffDependence { get; init; }
+}
 
 /// <summary>Codes the Accounting surface adds; everything else is the domain's, the store's or Settings'.</summary>
 public static class AccountingApiCodes

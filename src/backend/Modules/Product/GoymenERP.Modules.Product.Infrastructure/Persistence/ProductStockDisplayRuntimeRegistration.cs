@@ -36,6 +36,10 @@ public static class ProductStockDisplayRuntimeRegistration
             runtimeEnabled(provider) && provider.GetService<IProductFamilyDefinitionSourceV2>() is not null
                 ? provider.GetRequiredService<ProductStockDisplayReferenceService>()
                 : new UnavailableProductStockDisplayReferences());
+        // The marks need no released family definition, only the cards.
+        services.AddScoped<ProductStockRolesReadPort>();
+        services.AddScoped<IProductStockRolesReadPortV1>(provider => runtimeEnabled(provider)
+            ? provider.GetRequiredService<ProductStockRolesReadPort>() : new UnavailableProductStockRolesReadPort());
         return services;
     }
 }

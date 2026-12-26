@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
@@ -185,7 +186,9 @@ public sealed partial class AccountingInventoryCostServiceV1(IAccountingInventor
                 "inventory_cost_source_unavailable" or "inventory_cost_tl_currency_unavailable" => AccountingApiStatus.Unavailable,
                 _ => AccountingApiStatus.Unprocessable,
             }, null, false, exception.Code);
-            return refused.Status is AccountingApiStatus.Unprocessable or AccountingApiStatus.Conflict ? await Terminal(refused) : refused;
+            // The owner may be recorded later, so this refusal is not kept as the command's answer.
+            return exception.Code != AccountingVoucherOwnerRulesV1.CostApprovalRefused
+                && refused.Status is AccountingApiStatus.Unprocessable or AccountingApiStatus.Conflict ? await Terminal(refused) : refused;
         }
         catch (AccountingAmountScaleException exception)
         {
@@ -193,6 +196,12 @@ public sealed partial class AccountingInventoryCostServiceV1(IAccountingInventor
                 return await Terminal(new(AccountingApiStatus.Unprocessable, null, false, "inventory_cost_amount_unaccepted"));
             return await AllowedRun(cancellationToken)
                 ? new(AccountingApiStatus.Unavailable, null, false, "inventory_cost_money_profile_unavailable") : Denied<AccountingInventoryCostProposalV1>();
+        }
+        catch (AccountingDomainException exception) when (exception.Code == AccountingErrorCodes.CostCorrectionGeneralManagerPending)
+        {
+            // FNS-D265 GM hold: nothing was written and the proposal stays Prepared; not terminal, so the same key retries.
+            return await AllowedRun(cancellationToken)
+                ? new(AccountingApiStatus.Unprocessable, null, false, exception.Code) : Denied<AccountingInventoryCostProposalV1>();
         }
         catch (AccountingDomainException) { return await Terminal(new(AccountingApiStatus.Unprocessable, null, false, "inventory_cost_posting_refused")); }
         catch (SettingsPrerequisiteException)

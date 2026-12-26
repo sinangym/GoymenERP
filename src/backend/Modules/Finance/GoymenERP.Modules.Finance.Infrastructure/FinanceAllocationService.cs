@@ -35,7 +35,33 @@ public sealed class FinanceAllocationService(
         CreateFinanceAllocationRequest request,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(request);
+        // FNS-D263: on an account with a supplier advance, or for a marked refund, what the receipt may still give is measured
+        // under the account's lock, so two allocations never use the money under review between them. Every other receipt
+        // keeps its one optimistic save.
+        if (dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null && SameContext(context)
+            && await dbContext.ReceiptDrafts.AsNoTracking().SingleOrDefaultAsync(row => row.Id == request.SourceId,
+                cancellationToken) is { } receipt
+            && await FinanceAdvanceRefundsV1.NeedsMeasureAsync(dbContext, receipt, cancellationToken))
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+            if (!await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId, receipt.CompanyAccountId,
+                    receipt.CurrencyId, cancellationToken))
+                return Refused(context, CommandOutcome.Unavailable, Issue("sourceId", FinancePassivePartyGate.UnavailableCode));
+            var result = await CreateCoreAsync(context, metadata, request, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        return await CreateCoreAsync(context, metadata, request, cancellationToken);
+    }
+
+    private async Task<FinanceAllocationCommandResult> CreateCoreAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        CreateFinanceAllocationRequest request,
+        CancellationToken cancellationToken)
+    {
         if (await StartAsync(context, metadata, request.AllocationId, cancellationToken) is { } refused)
         {
             return refused;
@@ -114,6 +140,10 @@ public sealed class FinanceAllocationService(
             var itemAmount = crossCurrency?.ItemAmount ?? normalizedRequest.Amount;
             FinanceAllocationPositions.RequireAvailable(sourceOwner, sourceAmount);
             FinanceAllocationPositions.RequireAvailable(itemOwner, itemAmount);
+            // FNS-D263: a marked advance refund closes no customer invoice; money that may be one waits for review.
+            if (await FinanceAdvanceRefundsV1.NeedsMeasureAsync(dbContext, source, cancellationToken))
+                await FinanceAdvanceRefundsV1.RequireFreeAsync(dbContext, source,
+                    sourceState?.UnallocatedAmountText ?? source.AmountText, sourceAmount, cancellationToken);
             sourcePositions.Spend(sourceOwner, sourceAmount);
             itemPositions.Spend(itemOwner, itemAmount);
         }
@@ -174,6 +204,17 @@ public sealed class FinanceAllocationService(
             EconomicDate = request.EconomicDate,
         };
         dbContext.Allocations.Add(allocation);
+        // FNS-D150: the receipt's customer advance bound to this invoice item — its part leaves the advance (applied event).
+        try
+        {
+            await FinanceAdvanceAllocationOutboxV1.ReceiptAppliedAsync(dbContext, context, source, allocation, openItem, now,
+                cancellationToken);
+        }
+        catch (FinanceAdvanceAmountUnreadableException)
+        {
+            dbContext.ChangeTracker.Clear();
+            return Refused(context, CommandOutcome.Unavailable, Issue("sourceId", FinanceAdvanceAmountUnreadableException.Code));
+        }
         // FX-C (FNS-D158): the TL measurement of a foreign settlement rides the same SaveChanges; no money moves.
         if (await FinanceRealizedExchangeDifferences.RecordAsync(tryRates,
                 FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, context.CompanyId, allocation.Id, openItem,
@@ -244,8 +285,10 @@ public sealed class FinanceAllocationService(
                 null, allocation.Id, allocation.Id, PolicyRefusal(context, exception), cancellationToken);
         }
 
-        var originalAccount = await dbContext.ReceiptDrafts.AsNoTracking()
-            .Where(x => x.Id == allocation.SourceId).Select(x => x.CompanyAccountId).SingleAsync(cancellationToken);
+        var original = await dbContext.ReceiptDrafts.AsNoTracking()
+            .Where(x => x.Id == allocation.SourceId).Select(x => new { x.CompanyAccountId, x.Version, x.Purpose })
+            .SingleAsync(cancellationToken);
+        var originalAccount = original.CompanyAccountId;
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt,
             allocation.SourceId, originalAccount, allocation.AllocationAccountId, allocation.AmountText, cancellationToken);
         await FinancePartyBalanceAssignment.RestoreAsync(dbContext, FinanceBalanceAssignmentKinds.OpenItem,
@@ -269,6 +312,9 @@ public sealed class FinanceAllocationService(
         openItem.Version = checked(openItem.Version + 1);
         openItem.UpdatedBy = context.ActorId;
         openItem.UpdatedAtUtc = now;
+        // FNS-D150: the advance part this allocation took goes back to the receipt's customer advance (released event).
+        FinanceAdvanceAllocationOutboxV1.ReceiptReleased(dbContext, context, allocation.SourceId, original.Version, original.Purpose,
+            allocation, openItem, now);
 
         if (await FinanceRealizedExchangeDifferences.ReverseAsync(dbContext,
                 FinanceRealizedExchangeDifferenceSources.ReceiptAllocation, allocation.Id, request.EconomicDate,

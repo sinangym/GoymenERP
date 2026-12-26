@@ -57,7 +57,8 @@ public sealed partial class ProductPriceListDbContext(DbContextOptions<ProductPr
 
     /// <summary>
     /// URN-D16 / KLN-D87: a kg/m table row is a profile (width, height, wall) or a round tube (diameter, wall), hollow and positive,
-    /// or a structural profile (series and size designation, no measure).
+    /// or a structural profile (series and size designation, no measure). AG-020: or a bar, an angle or a rebar with exactly its own
+    /// measures; <c>WallThicknessMm</c> holds the thickness of a flat bar and an angle.
     /// </summary>
     internal const string ProfileWeightLineShapeCheck =
         "([SectionKind] = 'Profile' AND [WidthMm] IS NOT NULL AND [HeightMm] IS NOT NULL AND [OuterDiameterMm] IS NULL "
@@ -68,7 +69,19 @@ public sealed partial class ProductPriceListDbContext(DbContextOptions<ProductPr
         + "AND [OuterDiameterMm] > 0 AND 2 * [WallThicknessMm] <= [OuterDiameterMm]) "
         + "OR ([SectionKind] = 'StructuralProfile' AND [WidthMm] IS NULL AND [HeightMm] IS NULL AND [OuterDiameterMm] IS NULL "
         + "AND [WallThicknessMm] IS NULL AND [ProfileSeries] IN ('UPN', 'NPI', 'IPE', 'HEA', 'HEB', 'HEM') "
-        + "AND LEN([ProfileSize]) > 0 AND [ProfileSize] NOT LIKE '%[^A-Z0-9.]%')";
+        + "AND LEN([ProfileSize]) > 0 AND [ProfileSize] NOT LIKE '%[^A-Z0-9.]%') "
+        + "OR ([ProfileSeries] IS NULL AND [ProfileSize] IS NULL AND ("
+        + "([SectionKind] = 'FlatBar' AND [WidthMm] > 0 AND [HeightMm] IS NULL AND [OuterDiameterMm] IS NULL "
+        + "AND [WidthMm] IS NOT NULL AND [WallThicknessMm] IS NOT NULL AND [WallThicknessMm] <= [WidthMm]) "
+        + "OR ([SectionKind] = 'EqualAngle' AND [WidthMm] > 0 AND [HeightMm] IS NULL AND [OuterDiameterMm] IS NULL "
+        + "AND [WidthMm] IS NOT NULL AND [WallThicknessMm] IS NOT NULL AND [WallThicknessMm] < [WidthMm]) "
+        + "OR ([SectionKind] = 'UnequalAngle' AND [WidthMm] IS NOT NULL AND [HeightMm] IS NOT NULL AND [OuterDiameterMm] IS NULL "
+        + "AND [WallThicknessMm] IS NOT NULL AND [WallThicknessMm] < [WidthMm] AND [WallThicknessMm] < [HeightMm] "
+        + "AND [WidthMm] <> [HeightMm]) "
+        + "OR ([SectionKind] = 'SquareBar' AND [WidthMm] IS NOT NULL AND [WidthMm] > 0 AND [HeightMm] IS NULL "
+        + "AND [OuterDiameterMm] IS NULL AND [WallThicknessMm] IS NULL) "
+        + "OR ([SectionKind] = 'Rebar' AND [OuterDiameterMm] IS NOT NULL AND [OuterDiameterMm] > 0 AND [WidthMm] IS NULL "
+        + "AND [HeightMm] IS NULL AND [WallThicknessMm] IS NULL)))";
 
     internal DbSet<PriceListRow> PriceLists => Set<PriceListRow>();
 

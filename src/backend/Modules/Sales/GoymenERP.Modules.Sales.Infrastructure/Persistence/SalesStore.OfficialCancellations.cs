@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.Invoices;
@@ -13,13 +14,13 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV1
 {
     public async Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 kind, Guid? after,
-        Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default)
+        RecordVisibilityV1 visibility, Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany(); await OfficialFence(companyId, freshFence, cancellationToken);
         const int pageSize = 50;
         if (kind == SalesOfficialInvoiceKindV1.Normal)
         {
-            var query = dbContext.Invoices.AsNoTracking().Where(x => x.State == 6 || x.State == 7);
+            var query = dbContext.Invoices.AsNoTracking().VisibleTo(dbContext, visibility).Where(x => x.State == 6 || x.State == 7);
             if (after is { } cursor) query = query.Where(x => x.Id.CompareTo(cursor) > 0);
             var rows = await query.OrderBy(x => x.Id).Take(pageSize + 1).Select(x => new { x.Id, x.DocumentNo, x.Version, x.State }).ToArrayAsync(cancellationToken);
             await OfficialFence(companyId, freshFence, cancellationToken);
@@ -31,7 +32,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             return new(items, rows.Length > pageSize ? items[^1].InvoiceId.ToString("D") : null);
         }
         if (kind != SalesOfficialInvoiceKindV1.Subcontract) throw InvalidOfficial();
-        var serviceQuery = dbContext.SubcontractServiceInvoices.AsNoTracking().Where(x => x.State == 6 || x.State == 7);
+        var serviceQuery = dbContext.SubcontractServiceInvoices.AsNoTracking().VisibleTo(dbContext, visibility).Where(x => x.State == 6 || x.State == 7);
         if (after is { } last) serviceQuery = serviceQuery.Where(x => x.Id.CompareTo(last) > 0);
         var services = await serviceQuery.OrderBy(x => x.Id).Take(pageSize + 1).ToArrayAsync(cancellationToken);
         await OfficialFence(companyId, freshFence, cancellationToken);
@@ -282,7 +283,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             return new(new(companyId, id, kind, row.Version, match.OfficialInvoiceNo, match.Ettn,
                 Admission(invoice.Id, invoice.Header.PartyId, invoice.Header.CompanyAccountId, invoice.Header.CurrencyId,
                     invoice.Header.Rate?.Rate, invoice.Finalization!, match.OfficialInvoiceNo, match.Ettn,
-                    invoice.Match is { } matched && matched.HasCompleteSourceProof(companyId) ? matched.InvoiceDate : null)), invoice, null);
+                    invoice.Match is { } matched && matched.HasCompleteSourceProof(companyId) ? matched.InvoiceDate : null, invoice.Match?.InvoiceDate)), invoice, null);
         }
         if (kind != SalesOfficialInvoiceKindV1.Subcontract) throw InvalidOfficial();
         var serviceRow = await dbContext.SubcontractServiceInvoices.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
@@ -294,13 +295,13 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
             GoymenERP.Modules.Sales.Domain.SalesRuleCodes.StateConflict, "Fason fatura kesinleşmiş değil.");
         return new(new(companyId, id, kind, service.Version, source.OfficialNo, source.Ettn,
             Admission(service.Id, service.Header.PartyId, service.Header.CompanyAccountId, service.Header.CurrencyId, service.Rate?.Rate, finalization, source.OfficialNo, source.Ettn,
-                source.HasCompleteSourceProof(companyId) ? source.InvoiceDate : null)), null, service);
+                source.HasCompleteSourceProof(companyId) ? source.InvoiceDate : null, source.InvoiceDate)), null, service);
     }
     private static SalesOfficialCancellationAdmissionV1 Admission(Guid invoiceId, Guid partyId, Guid accountId, Guid currencyId,
-        decimal? rate, SalesInvoiceFinalization final, string officialNo, string ettn, DateOnly? economicDate) => new(final.AdmissionId, invoiceId, Number(final.FinalizedVersion), partyId,
+        decimal? rate, SalesInvoiceFinalization final, string officialNo, string ettn, DateOnly? economicDate, DateOnly? documentDate) => new(final.AdmissionId, invoiceId, Number(final.FinalizedVersion), partyId,
         accountId, currencyId, rate, final.Plan.Select(x => new SalesFinanceInstalmentV1(x.OpenItemId, x.InstallmentId,
             x.SequenceNo, x.DueDate, Decimal(x.Amount), x.FunctionalAmount is { } amount ? Decimal(amount) : null)).ToArray(),
-        final.FinanceStatus == SalesInvoiceFinanceStatus.Admitted, officialNo, ettn, economicDate);
+        final.FinanceStatus == SalesInvoiceFinanceStatus.Admitted, officialNo, ettn, economicDate, documentDate);
 
     internal static bool MatchesRetainedOfficialAdmission(SalesOfficialCancellationAdmissionV1 current,
         SalesOfficialCancellationAdmissionV1 retained, string retainedJson)
@@ -309,6 +310,7 @@ public sealed partial class SalesStore : ISalesOfficialInvoiceCancellationStoreV
         // An old retained offer did not carry this fact. Do not backfill its date or alter its replay payload.
         // Every pre-existing identity, amount and source field is still compared byte-for-byte as before.
         var comparable = retained.EconomicDate is null ? current with { EconomicDate = null } : current;
+        if (retained.DocumentDate is null) comparable = comparable with { DocumentDate = null };
         return JsonSerializer.Serialize(comparable, Json) == retainedJson;
     }
     private async Task<T> OfficialTransaction<T>(Func<Task<T>> action, Func<CancellationToken, Task> fence, CancellationToken ct)

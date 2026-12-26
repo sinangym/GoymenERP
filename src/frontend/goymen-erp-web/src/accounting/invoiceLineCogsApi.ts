@@ -244,10 +244,12 @@ export const fetchCogsOptions = (company: string, signal?: AbortSignal) => read(
 export const findCogsSource = (company: string, officialInvoiceNumber: string, signal?: AbortSignal) =>
   read(`${base}/source?${new URLSearchParams({ officialInvoiceNumber }).toString()}`, company, body => decodeCogsSourceSelection(body, company), signal)
 const refusalCodes = new Set(['idempotency_conflict', 'accounting_version_conflict', 'accounting_concurrent_change',
+  'accounting_cost_voucher_owner_not_erp', 'accounting_journal_tl_equivalent_missing',
   'accounting_invoice_line_cogs_correction_source_changed', 'accounting_invoice_line_cogs_correction_version_conflict',
   'accounting_invoice_line_cogs_correction_not_prepared', 'accounting_invoice_line_cogs_correction_request_invalid',
   'accounting_invoice_line_cogs_correction_open_period_required', 'accounting_invoice_line_cogs_correction_account_not_in_active_plan',
-  'accounting_invoice_line_cogs_correction_posting_evidence_invalid'])
+  'accounting_invoice_line_cogs_correction_account_closed',
+  'accounting_invoice_line_cogs_correction_posting_evidence_invalid', 'accounting_cost_correction_general_manager_pending'])
 export async function sendCogsCorrection(company: string, attempt: CogsAttempt): Promise<CogsCommandOutcome> {
   try {
     const path = attempt.operation === 'prepare' ? '/preparation' : `/proposals/${encodeURIComponent(attempt.proposalId)}/approval`

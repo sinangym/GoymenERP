@@ -25,7 +25,7 @@ public static class PurchaseInvoiceKilograms
 {
     /// <summary>
     /// ALS-D121 (golden A09, A13): the weighed kilograms that fall to the invoiced pieces — kilograms weighed at receipt × invoiced
-    /// pieces ÷ accepted pieces, exact. A kilogram line's share is its matched quantity. Null when the share has no kg facts or
+    /// pieces ÷ accepted pieces, exact, once the pieces were declared equal in weight (ALS-D162); none before that. A kilogram line's share is its matched quantity. Null when the share has no kg facts or
     /// the acceptance was not weighed (K14) — never the theoretical kg.
     /// </summary>
     /// <remarks>
@@ -40,7 +40,12 @@ public static class PurchaseInvoiceKilograms
         if (kilograms.UnitIsKilogram) return PurchaseExactRatio.Of(match.Quantity);
         if ((remainingShareAccepted ?? PurchasePieceKilograms.RemainingShareGoldenAccepted) && match.ReceiptAdjustments is { Count: > 0 }) return null;
         if (kilograms.AcceptanceMeasuredKg is not { } measured || match.AcceptedQuantity is not { } accepted || accepted <= 0m) return null;
-        return PurchaseExactRatio.Of(measured).Multiply(match.Quantity).Divide(accepted);
+        if (match.Quantity == accepted) return PurchaseExactRatio.Of(measured);
+        // ALS-D162: the piece ratio speaks only for pieces declared equal; a documented or remaining share is the resolved figure.
+        if (match.Weight is not { } weight) return null;
+        if (weight.Basis == PurchaseInvoiceWeightBasis.EqualWeight && weight.ShareKg is null)
+            return PurchaseExactRatio.Of(measured).Multiply(match.Quantity).Divide(accepted);
+        return (weight.ShareKg?.Round(PurchaseInvoiceWeightLedger.WeightScale) ?? weight.DocumentedKg) is { } share ? PurchaseExactRatio.Of(share) : null;
     }
 
     /// <summary>

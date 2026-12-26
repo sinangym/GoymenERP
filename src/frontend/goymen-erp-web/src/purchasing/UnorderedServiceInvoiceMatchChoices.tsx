@@ -40,7 +40,7 @@ export function UnorderedServiceInvoiceMatchChoices({ company, namespace, entry,
               : selected.filter(x => x.controlId !== item.controlId || x.invoiceLineId !== lineId))} />{T.serviceSelect}</label>
             {choice === undefined ? null : <Field label={T.serviceQuantity}>{props => <input {...props} inputMode="decimal" value={choice.quantity}
               onChange={event => onSelected(selected.map(x => x.controlId === item.controlId && x.invoiceLineId === lineId
-                ? { ...x, quantity: event.target.value.replace(',', '.') } : x))} />}</Field>}
+                ? { ...x, quantity: event.target.value } : x))} />}</Field>}
           </div>
         }))}</fieldset>{data.hasMore ? <p>{T.more}</p> : null}
         <Button type="button" disabled={locked || page === 0} onClick={() => setPage(page - 1)}>{T.previous}</Button>

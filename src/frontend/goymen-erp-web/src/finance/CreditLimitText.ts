@@ -136,6 +136,10 @@ export const CREDIT_LIMIT_ISSUE: Readonly<Record<string, string>> = {
   credit_limit_proposal_not_found: 'Öneri bulunamadı.',
   credit_limit_not_proposed: 'Bu öneriye artık karar verilemez.',
   credit_limit_revision_stale: 'Öneriden sonra hesabın limiti değişti; öneri onaylanamaz.',
+  // Peşin müşteri kuralı.
+  credit_limit_working_terms_not_selected:
+    'Hesabın çalışma şekli seçilmemiş; limit yalnız Vadeli hesaba yazılır. Önce çalışma şeklini seçin.',
+  credit_limit_working_terms_cash: 'Peşin müşteriye limit yazılamaz.',
   party_account_ineligible: 'Bu cari hesap kredi limiti için uygun değil veya cariye ait değil.',
   party_account_unavailable: 'Cari hesap bilgisi şu anda doğrulanamıyor.',
   currency_not_a_candidate: 'Seçilen para birimi bu şirketin para birimi adayları arasında değil.',

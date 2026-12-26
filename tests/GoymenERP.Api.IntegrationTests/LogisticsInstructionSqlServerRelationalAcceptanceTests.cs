@@ -13,6 +13,7 @@ using GoymenERP.Modules.Identity.Domain.Assignments;
 using GoymenERP.Modules.Identity.Domain.Roles;
 using GoymenERP.Modules.Identity.Domain.Users;
 using GoymenERP.Modules.Identity.Infrastructure.Persistence;
+using GoymenERP.Modules.Finance.Infrastructure.Persistence;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Allocations;
 using GoymenERP.Modules.Inventory.Domain.Stock;
@@ -395,11 +396,13 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     {
         await using var run = await Run.StartAsync();
         var owners = Owners.For(CompanyA);
-        Guid id;
+        LoadingInstruction instruction;
         await using (var a = run.Store(CompanyA))
         {
-            id = (await a.Store.StoreInstructionAsync(run.Envelope("k-create"), Hash("create-1"), Day, () => Instruction(owners))).Instruction.Instruction.Id;
+            instruction = (await a.Store.StoreInstructionAsync(run.Envelope("k-create"), Hash("create-1"), Day, () => Instruction(owners))).Instruction.Instruction;
         }
+
+        var id = instruction.Id;
 
         // No grant: the fence refuses before the store (code-less 403); the instruction stays as it is.
         using (var ungranted = run.Factory.CreateClientFor(TestUsers.CompanyA, CompanyA))
@@ -411,10 +414,23 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         }
 
         var reader = await run.GrantAsync(TestUsers.CompanyA, CompanyA, LogisticsPermissionManifestV1.InstructionsRead, LogisticsPermissionManifestV1.InstructionsCreate);
-        using (var granted = run.Factory.CreateClientFor(reader, CompanyA))
+        // SAT-D547: the real Sales owner does not know this synthetic order, so the issue is refused and nothing is recorded.
+        using (var granted = HostedClientFor(run.Factory, reader, CompanyA))
         {
-            granted.DefaultRequestHeaders.Remove("Idempotency-Key");
-            granted.DefaultRequestHeaders.Remove("X-Correlation-Id");
+            using var unknown = await granted.SendAsync(Command($"{id:D}/issue", "SENTETIK-issue", "{\"expectedVersion\":\"2\"}"));
+            Assert.Equal(HttpStatusCode.Conflict, unknown.StatusCode);
+            Assert.Contains(LogisticsProblemCodesV1.OrderLineState, await unknown.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.Equal(2L, await run.ScalarAsync<long>("SELECT Version FROM logistics.LoadingInstructions WHERE Id = @id", ("@id", id)));
+        }
+
+        var sales = new IssuableSalesLines(owners, instruction.Lines.ToDictionary(line => line.Source.LineId, line => line.ProductId));
+        await using var knownOrder = run.Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<ISalesOrderLineReferencePortV1>();
+            services.AddSingleton<ISalesOrderLineReferencePortV1>(sales);
+        }));
+        using (var granted = HostedClientFor(knownOrder, reader, CompanyA))
+        {
             using var detail = await granted.GetAsync($"{LogisticsEndpoints.InstructionsPath}/{id:D}");
             Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
             Assert.Contains("\"status\":\"Draft\"", await detail.Content.ReadAsStringAsync(), StringComparison.Ordinal);
@@ -641,7 +657,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode)
+    private static async Task<HostedShipmentFixture> SeedHostedShipmentAsync(Run run, string labelCode, int? pieces = null,
+        decimal instructed = 6m, decimal loaded = 5m, decimal balance = 10m, decimal allocated = 5m,
+        int? pieceLine = null)
     {
         var owners = Owners.For(CompanyA);
         var orderLineId = Guid.NewGuid();
@@ -654,18 +672,21 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             ("@company", CompanyA));
         var instruction = LoadingInstruction.Create(Guid.NewGuid(), CompanyA, owners.Party, owners.Account, T0);
         instruction.AddLine(instruction.Version, Guid.NewGuid(), new SourceOrderLineRef(owners.Order, orderLineId, 1),
-            productId, KgUnit, allocationId, Kg(6m), T0);
+            productId, pieceLine is null ? KgUnit : PieceUnit, allocationId, pieceLine is { } ordered ? PieceCountOf(ordered) : Kg(instructed), T0);
         StoredLoadingInstruction stored;
         await using (var logistics = run.Store(CompanyA))
         {
-            stored = (await logistics.Store.StoreInstructionAsync(run.Envelope($"seed-{labelCode}"), Hash(labelCode), Day,
+            stored = (await logistics.Store.StoreInstructionAsync(run.Envelope($"seed-{labelCode}"), Hash(labelCode),
+                // The approved piece unit profile starts on 2026-11-21.
+                pieceLine is null ? Day : new DateOnly(2026, 11, 21),
                 () => instruction)).Instruction;
             stored = (await logistics.Store.MutateInstructionAsync(run.Envelope($"issue-{labelCode}"), Hash($"issue-{labelCode}"),
                 LogisticsCommands.IssueV1, instruction.Id, (value, now) => value.Issue(stored.Instruction.Version, now), Issued))!.Instruction;
             var lineId = Assert.Single(stored.Instruction.Lines).Id;
             stored = (await logistics.Store.MutateInstructionAsync(run.Envelope($"load-{labelCode}"), Hash($"load-{labelCode}"),
                 LogisticsCommands.RecordLoadV1, instruction.Id,
-                (value, now) => value.RecordLoad(stored.Instruction.Version, Guid.NewGuid(), lineId, Kg(5m), MeasurementKind.Measured, now),
+                (value, now) => value.RecordLoad(stored.Instruction.Version, Guid.NewGuid(), lineId,
+                    pieceLine is { } count ? PieceCountOf(count) : Kg(loaded), MeasurementKind.Measured, now, pieceLine is null ? null : Kg(loaded)),
                 Loaded))!.Instruction;
         }
 
@@ -690,7 +711,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 Id = Guid.NewGuid(), CompanyId = CompanyA, OwnerKind = (int)StockPartyKind.Company, OwnerId = CompanyA,
                 CustodianKind = (int)StockPartyKind.Company, CustodianId = CompanyA, LocationId = locationId,
-                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = 10m,
+                LabelId = labelId, ProductId = productId, Block = (int)BlockState.Free, QuantityKg = balance, PieceCount = pieces * 2,
             });
             inventory.Allocations.Add(new AllocationRow
             {
@@ -699,15 +720,23 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
                 LabelId = labelId, Block = (int)BlockState.Free,
                 DemandKind = InventoryAllocationDemandKindsV1.SalesOrderLine, DemandId = owners.Order,
                 DemandLineId = orderLineId, DemandProductId = productId, DemandProductVersion = "7",
-                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = 5m, RemainingKg = 5m,
+                Reason = "Hosted Logistics authority rollback acceptance.", AllocatedKg = allocated, RemainingKg = allocated, AllocatedPieces = pieces, RemainingPieces = pieces,
                 Status = (int)StockAllocationStatus.Active, Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0,
             });
             await inventory.SaveChangesAsync();
         }
 
+        // The shipment payment gate reads the customer's working terms; the hosted SENTETIK customer is on credit.
+        await using (var finance = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
+            .UseSqlServer(run.Factory.DatabaseConnectionString,
+                sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema)).Options, company))
+        {
+            await FinanceWorkingTermsTestSeed.CreditAsync(finance, CompanyA, owners.Party, owners.Account);
+        }
+
         var line = Assert.Single(stored.Instruction.Lines);
         return new(stored.Instruction.Id, line.Id, stored.Instruction.Version, owners, orderLineId, productId,
-            allocationId, labelId, locationId);
+            allocationId, labelId, locationId, pieces, pieceLine is null ? null : PieceUnit);
     }
 
     private static async Task<RealizationGrant> GrantRealizationAsync(Run run, string subject)
@@ -734,7 +763,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
     private static Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> HostedShipmentHost(
         Run run,
         HostedShipmentFixture fixture,
-        HostedAllocationReads reads,
+        HostedAllocationReads? reads,
         string bootstrapSubject,
         ILogisticsRealizationStageObserver? observer = null,
         Action<IServiceCollection>? configure = null,
@@ -747,8 +776,12 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             {
                 services.RemoveAll<ISalesOrderLineReferencePortV1>();
                 services.AddSingleton<ISalesOrderLineReferencePortV1>(new HostedSalesLine(fixture));
-                services.RemoveAll<IInventoryPhysicalAllocationReadsV1>();
-                services.AddSingleton<IInventoryPhysicalAllocationReadsV1>(reads);
+                // Null keeps the real Inventory owner read (AG-178).
+                if (reads is not null)
+                {
+                    services.RemoveAll<IInventoryPhysicalAllocationReadsV1>();
+                    services.AddSingleton<IInventoryPhysicalAllocationReadsV1>(reads);
+                }
                 if (observer is not null)
                 {
                     services.AddSingleton(observer);
@@ -791,7 +824,11 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Guid? shipmentId = null,
         Guid? movementId = null,
         string quantity = "2",
-        string? correlationId = null)
+        string? correlationId = null,
+        int? pieceCount = null,
+        IReadOnlyList<LogisticsPlanExcessUseV1>? planExcess = null,
+        string labelVersion = "1",
+        string? quantityKg = null)
     {
         var shipment = shipmentId ?? Guid.NewGuid();
         var movement = movementId ?? Guid.NewGuid();
@@ -801,7 +838,7 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         {
             Content = JsonContent.Create(new RecordShipmentRequest(
                 fixture.InstructionVersion.ToString(), shipment, fixture.AllocationId, expectedAllocationVersion,
-                "1", movement, quantity, T0.AddMinutes(10))),
+                labelVersion, movement, quantity, T0.AddMinutes(10), PieceCount: pieceCount, PlanExcessUses: planExcess, QuantityKg: quantityKg)),
         };
         message.Headers.Add("Idempotency-Key", $"SYN-LOG5-{suffix}");
         message.Headers.Add("X-Correlation-Id", correlation);
@@ -875,11 +912,18 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             Guid labelId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public async Task<InventoryPhysicalAllocationReadsV1> SearchAsync(
+        public Task<InventoryPhysicalAllocationReadsV1> SearchAsync(
             InventoryPhysicalAllocationReadQueryV1 query,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public async Task<InventoryPhysicalAllocationReadItemV1?> FindAsync(
+            Guid salesOrderId,
+            Guid salesOrderLineId,
+            Guid allocationId,
             CancellationToken cancellationToken = default)
         {
-            Assert.Equal((fixture.Owners.Order, fixture.OrderLineId), (query.SalesOrderId, query.SalesOrderLineId));
+            Assert.Equal((fixture.Owners.Order, fixture.OrderLineId, fixture.AllocationId),
+                (salesOrderId, salesOrderLineId, allocationId));
             if (afterRead is not null && Interlocked.Exchange(ref read, 1) == 0)
             {
                 await afterRead();
@@ -888,8 +932,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             var allocation = new InventoryPhysicalAllocationViewV1(
                 fixture.AllocationId, CompanyA, "1", "Active", fixture.LabelId, fixture.ProductId,
                 InventoryAllocationDemandKindsV1.SalesOrderLine, fixture.Owners.Order, fixture.OrderLineId,
-                "7", "5", "5", "Hosted Logistics authority rollback acceptance.", null, T0, T0);
-            return new([new InventoryPhysicalAllocationReadItemV1(allocation, "1")], false);
+                "7", "5", "5", "Hosted Logistics authority rollback acceptance.", null, T0, T0,
+                AllocatedPieces: fixture.Pieces, RemainingPieces: fixture.Pieces);
+            return new InventoryPhysicalAllocationReadItemV1(allocation, "1");
         }
     }
 
@@ -983,7 +1028,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             CancellationToken cancellationToken = default) => Task.FromResult(
                 new SalesOrderLineReferenceAnswerV1(SalesOrderLineReferenceOutcomeV1.Approved,
                     new SalesOrderLineReferenceV1(CompanyA, fixture.Owners.Order, fixture.OrderLineId, 1,
-                        fixture.Owners.Party, fixture.Owners.Account, fixture.ProductId, "7", KgUnit, "6", 1, 4), null));
+                        fixture.Owners.Party, fixture.Owners.Account, fixture.ProductId, "7", fixture.LineUnitId ?? KgUnit,
+                        fixture.LineUnitId is null ? "6" : "10", 1, 4), null));
 
         public Task<SalesApprovedLinePageV1> ListApprovedLinesAsync(
             int pageSize,
@@ -1001,7 +1047,9 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         Guid ProductId,
         Guid AllocationId,
         Guid LabelId,
-        Guid LocationId);
+        Guid LocationId,
+        int? Pieces = null,
+        Guid? LineUnitId = null);
     private sealed record HostedShipmentRequest(
         HttpRequestMessage Message,
         Guid ShipmentId,
@@ -1109,6 +1157,11 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 
         public ILogisticsSalesOrderPlannedQuantityReadPortV1 PlannedQuantity { get; } =
             new LogisticsSalesOrderPlannedQuantityReadPort(dbContext, company);
+
+        /// <summary>The scope's company-filtered context and its company (YOL-D143: the dispatch period read is built over them).</summary>
+        public LogisticsDbContext DbContext => dbContext;
+
+        public CompanyContext Company => company;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }

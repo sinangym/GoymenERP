@@ -249,7 +249,7 @@ describe('Sales client ↔ canonical OpenAPI', () => {
       lines: [{
         lineId: example.lineId, productId: example.productId, quantityText: example.quantity, orderUnitId: example.orderUnitId,
         requestedDeliveryDate: '', note: '', slices: null,
-        unitPriceText: '1250,5', priceUnitId: example.orderUnitId, discountPercentText: '12,5',
+        unitPriceText: '1250,5', priceUnitId: example.orderUnitId, discountPercentText: '12,5', certificateRequest: 'NotSpecified',
       }],
     }
     const built = validateOrderDraft(values, options, null, true)

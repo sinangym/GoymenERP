@@ -191,6 +191,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var read = await CompanyWideReadAsync(run, CompanyA, product);
         Assert.Equal((InventoryAverageCostReadStatusV1.Value, 13.5m, 40m), (read.Status, read.AverageCostPerKg, read.OnHandKg));
 
+        // The ledger writer itself works on goods nobody chose a class for.
+        await SetCostClassAsync(run, product, InventoryCostClasses.NotChosen);
         // A production receipt makes the position unreadable (SAT-D258); a later receipt leaves it as it is, unrewritten.
         await using (var context = run.Context(CompanyA))
         {
@@ -230,11 +232,25 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static async Task<InventoryCompanyWideAverageCostReadAnswerV1> CompanyWideReadAsync(Run run, Guid company, Guid product)
     {
+        await SetCostClassAsync(run, product, InventoryCostClasses.Trade);
         var companyContext = new CompanyContext();
         companyContext.Set(company);
         await using var context = run.Context(company);
         return await new InventoryCompanyWideAverageCostReadPort(context, companyContext).ReadCompanyWideAsync(product);
     }
+
+    /// <summary>
+    /// Synthetic: the goods of the card and their averages are all of one class. An average is published only for goods whose class somebody
+    /// chose (URT-D128), and these tests are about the figure.
+    /// </summary>
+    private static Task SetCostClassAsync(Run run, Guid product, int costClass) => run.ExecuteAsync("""
+        UPDATE inventory.Labels SET CostClass = @class WHERE ProductId = @product AND StockQuantityKind = 1 AND CostClass <> @class;
+        UPDATE inventory.AverageCostLedger SET CostClass = @class WHERE ProductId = @product AND CostClass <> @class;
+        UPDATE inventory.CurrencyAverageCostLedger SET CostClass = @class WHERE ProductId = @product AND CostClass <> @class;
+        UPDATE inventory.ExactCostPools SET CostClass = @class WHERE ProductId = @product AND CostClass <> @class;
+        UPDATE inventory.MovementCostStamps SET CostClass = @class WHERE CostClass <> @class
+            AND EXISTS (SELECT 1 FROM inventory.MovementLines line WHERE line.MovementId = inventory.MovementCostStamps.MovementId AND line.ProductId = @product);
+        """, ("@product", product), ("@class", costClass));
 
     private static async Task<Guid> CompanyWideLocationAsync(Run run, Guid company, int offset) =>
         await run.ScalarAsync<Guid>(

@@ -51,6 +51,32 @@ public sealed class InventoryCostLineageReaderModelTests
     }
 
     [Fact]
+    public void What_production_orders_still_hold_is_told_apart_from_what_was_sold()
+    {
+        var world = new World();
+        var (order, second) = (Id(900), Id(901));
+        world.Receipt(Root, 60m);
+        world.Repack(InventoryLabelTransformationKind.Split, [(Root, 60m)], [(Left, 40m), (Right, 20m)]);
+        var first = world.Move(Left, StockMovementKind.Issue, StockDirection.Out, 10m, InventoryManufacturingRealizationContractV1.InputIssueSourceKind, order);
+        world.Move(Left, StockMovementKind.Return, StockDirection.In, 4m, InventoryManufacturingRealizationContractV1.InputReturnSourceKind, order);
+        var other = world.Move(Right, StockMovementKind.Issue, StockDirection.Out, 5m, InventoryManufacturingRealizationContractV1.InputIssueSourceKind, second);
+        world.Shipment(Right, 15m);
+
+        var snapshot = Value(world);
+
+        Ratio(snapshot.RemainingKg, "34", "1");
+        Ratio(snapshot.NetShippedKg, "15", "1");
+        Ratio(snapshot.NetProductionKg, "11", "1");
+        Assert.Equal([(first, order, Left, 6m), (other, second, Right, 5m)], snapshot.ProductionIssues!.Select(issue =>
+            (issue.IssueMovementId, issue.ManufacturingOrderId, issue.LabelId, issue.NetQuantityKg)));
+
+        // More came back than the order had taken: nobody can say what production holds.
+        world.Move(Right, StockMovementKind.Return, StockDirection.In, 6m, InventoryManufacturingRealizationContractV1.InputReturnSourceKind, second);
+        Assert.Null(Value(world).ProductionIssues);
+        Assert.Null(Value(world).NetProductionKg);
+    }
+
+    [Fact]
     public void Split_balances_reconcile_with_repack_mass_without_fabricated_movement_receipts()
     {
         var world = new World();
@@ -367,6 +393,33 @@ public sealed class InventoryCostLineageReaderModelTests
         Assert.Equal(cancellation.Token, exception.CancellationToken);
     }
 
+    // SAT-D530: 500 kg in the book left at 505 kg on the scale. The 5 kg were never bought: the source of the shipment stays 500 kg.
+    [Theory]
+    [InlineData(0, 500, 500, 5)]
+    [InlineData(100, 400, 500, 5)]
+    [InlineData(503, 0, 503, 2)]
+    [InlineData(505, 0, 505, null)]
+    public void Kilograms_that_entered_as_a_weighing_difference_are_named_apart_from_what_the_label_gave(int returnedKg, int netKg,
+        int sourceKg, int? enteredKg)
+    {
+        var world = new World();
+        world.Receipt(Root, 500m);
+        var entry = world.Move(Root, StockMovementKind.WeighingDifferenceEntry, StockDirection.In, 5m, StockMovementSourceKinds.WeighingDifference);
+        var shipment = world.Shipment(Root, 505m);
+        var index = world.Movements.FindIndex(row => row.MovementId == entry);
+        var issue = world.Movements.Single(row => row.MovementId == shipment);
+        world.Movements[index] = world.Movements[index] with { SourceId = issue.SourceId, SourceLineId = issue.SourceLineId };
+        if (returnedKg > 0) world.CustomerReturn(Root, returnedKg, shipment);
+
+        var snapshot = Value(world);
+
+        var captured = Assert.Single(snapshot.Shipments);
+        Assert.Equal((sourceKg, enteredKg), (captured.QuantityKg, captured.WeighingEntryKg));
+        Assert.Equal(0, ExactCostRatio.Of(netKg).CompareTo(captured.NetRootQuantityKg));
+        Assert.Equal(0, ExactCostRatio.Of(netKg).CompareTo(snapshot.NetShippedKg!));
+        Assert.Equal(505m, captured.QuantityKg + (captured.WeighingEntryKg ?? 0m));
+    }
+
     private static InventoryCostLineageSnapshot Value(World world)
     {
         var snapshot = world.Read();
@@ -408,7 +461,7 @@ public sealed class InventoryCostLineageReaderModelTests
         public List<InventoryCostLineageBalanceFact> Balances { get; } = [];
 
         public InventoryCostLineageSnapshot Read(CancellationToken token = default) => InventoryCostLineageReader.Compute(
-            Company, Product, Root, Labels, Headers, Inputs, Outputs, Movements, Lines, Balances, token);
+            Company, Product, Root, Labels, Headers, Inputs, Outputs, Movements, Lines, Balances, cancellationToken: token);
 
         public Guid Receipt(Guid label, decimal kg, string source = ReceiptSource) => Move(label, StockMovementKind.Receipt, StockDirection.In, kg, source);
         public Guid Shipment(Guid label, decimal kg) => Move(label, StockMovementKind.Issue, StockDirection.Out, kg,

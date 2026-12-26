@@ -82,7 +82,10 @@ public static class ProductProfileWeightInputLimitsV1
 /// A <c>Profile</c> row fills width, height, wall and kg/m and leaves the diameter empty; a <c>RoundTube</c> row fills diameter,
 /// wall and kg/m and leaves width and height empty. KLN-D87: under <see cref="ExtendedHeader"/> a <c>StructuralProfile</c> row
 /// fills kg/m, the series (<see cref="ProductProfileSeriesV1"/>) and the size designation and leaves every measure empty; the
-/// other kinds leave the two trailing fields empty. Millimetres at most three decimals, kg/m at most six; no thousands
+/// other kinds leave the two trailing fields empty. AG-020, under either header: a <c>FlatBar</c> and an <c>EqualAngle</c> row fill
+/// width (the leg), thickness and kg/m, an <c>UnequalAngle</c> row both legs (width, height), thickness and kg/m, a <c>SquareBar</c>
+/// row the side (width) and kg/m, a <c>Rebar</c> row the diameter and kg/m; a thickness stands in the wall thickness field and the
+/// fields a kind does not name stay empty. Millimetres at most three decimals, kg/m at most six; no thousands
 /// separator, no sign, no exponent. A measure pair (or series and size) appears once per file. Empty lines are ignored.
 /// </summary>
 public static class ProductProfileWeightFileFormatV1
@@ -128,7 +131,8 @@ public sealed record ImportProductProfileWeightTableRequestV1(
 
 /// <summary>
 /// One kg/m row of a table: a profile (width, height, wall) or a round tube (outer diameter, wall); KLN-D87: a structural profile
-/// (series and size designation; no measure, so <c>WallThicknessMm</c> is null).
+/// (series and size designation; no measure, so <c>WallThicknessMm</c> is null). AG-020: a bar, an angle or a rebar as
+/// <see cref="ProductProfileWeightFileFormatV1"/> names its measures; <c>WallThicknessMm</c> then holds the thickness.
 /// </summary>
 public sealed record ProductProfileWeightRowV1(
     string SectionKind,

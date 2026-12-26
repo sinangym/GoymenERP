@@ -27,7 +27,9 @@ internal sealed partial class FinanceManualBankPaymentWorkInboxSourceV1
         var revisers = await FinanceDraftRevisers.ManualBankPaymentsAsync(dbContext, context.CompanyId, [itemId], token);
         if (await fence.CheckAsync(context, ApproverPermission, token) is not null) return null;
         if (row.Version < 1 || row.Version == long.MaxValue
-            || row.Status is not (ManualBankPaymentStatuses.Draft or ManualBankPaymentStatuses.Approved or ManualBankPaymentStatuses.Recorded)
+            // Para iadesi iptal / ret: a cancelled or rejected request is decided (no longer pending), like an approved one.
+            || row.Status is not (ManualBankPaymentStatuses.Draft or ManualBankPaymentStatuses.Approved or ManualBankPaymentStatuses.Recorded
+                or ManualBankPaymentStatuses.Cancelled or ManualBankPaymentStatuses.Rejected)
             || row.PreparedAtUtc == default || revisers is null || !TryItem(row, banks, revisers, out var item))
             throw new InvalidOperationException("Manual bank payment approval source is unavailable.");
         return new(context.CompanyId, item, row.Version.ToString(CultureInfo.InvariantCulture), row.Status == ManualBankPaymentStatuses.Draft);

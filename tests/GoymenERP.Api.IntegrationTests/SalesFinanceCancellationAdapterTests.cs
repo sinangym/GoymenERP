@@ -70,13 +70,51 @@ public sealed class SalesFinanceCancellationAdapterTests
         Assert.Empty(f.Calls);
     }
 
+    [Fact]
+    public async Task The_first_admission_from_cancellation_carries_the_invoices_own_date_and_never_guesses_one()
+    {
+        var f = new Fixture();
+        // Issued on 3 January, cancelled on 5 January.
+        var original = f.Source.Admission with { EconomicDate = new(2027, 1, 3), DocumentDate = new(2027, 1, 3) };
+        var source = f.Source with { Admission = original, Cancellation = f.Source.Cancellation with { EconomicDate = new(2027, 1, 5) } };
+        Assert.Equal("Cancelled", (await Adapter(f, source).CancelAsync(
+            f.Request with { Admission = original, EconomicDate = new(2027, 1, 5) })).Status);
+        Assert.Equal(new DateOnly(2027, 1, 3), f.Admission.Request!.DocumentDate);
+        Assert.Equal(new DateOnly(2027, 1, 5), f.Cancel.Request!.EconomicDate);
+
+        f.Calls.Clear();
+        var undated = f.Source.Admission with { DocumentDate = null };
+        var answer = await Adapter(f, f.Source with { Admission = undated }).CancelAsync(f.Request with { Admission = undated });
+        Assert.Equal(("Pending", "official_invoice_date_unavailable"), (answer.Status, answer.Reason));
+        Assert.Empty(f.Calls);
+    }
+
+    [Theory]
+    [InlineData("finance_allocation_cash_use_exceeds", "finance_cancellation_cash_use_exceeds")]
+    [InlineData("SENTETIK_other_refusal", "finance_cancellation_pending")]
+    public async Task A_finance_refusal_keeps_the_cancellation_pending_and_only_the_cash_use_reason_is_told_apart(string issue, string reason)
+    {
+        var f = new Fixture();
+        f.Cancel.Issue = issue;
+        var answer = await f.Adapter.CancelAsync(f.Request);
+        Assert.Equal(("Pending", reason), (answer.Status, answer.Reason));
+    }
+
+    private static SalesFinanceCancellationAdapterV1 Adapter(Fixture f, SalesOfficialCancellationDeliveryV1 source)
+    {
+        var store = new SourceStore(source);
+        var company = new CompanyContext();
+        company.Set(f.Company);
+        return new(f.Admission, f.Cancel, store, new(f.Authority, company, new User(f.Actor, f.Company), store));
+    }
+
     private sealed class Fixture
     {
         public Guid Company{get;}=Guid.NewGuid();public string Actor{get;}=Guid.NewGuid().ToString("D");public List<string> Calls{get;}=[];
         public Authority Authority{get;}=new();public Admission Admission{get;}public Cancel Cancel{get;}public SourceStore Store{get;}
         public SalesOfficialCancellationDeliveryV1 Source{get;}public SalesFinanceCancellationRequestV1 Request{get;}public SalesFinanceCancellationAdapterV1 Adapter{get;}
         public Fixture(){var invoice=Guid.NewGuid();var ettn=Guid.NewGuid().ToString("D");var id=Guid.NewGuid();var now=DateTimeOffset.UtcNow;
-            var admission=new SalesOfficialCancellationAdmissionV1(Guid.NewGuid(),invoice,"4",Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),40.25m,[new(Guid.NewGuid(),Guid.NewGuid(),1,new(2026,12,1),"10.01","402.9")],false,"SENTETIK",ettn);
+            var admission=new SalesOfficialCancellationAdmissionV1(Guid.NewGuid(),invoice,"4",Guid.NewGuid(),Guid.NewGuid(),Guid.NewGuid(),40.25m,[new(Guid.NewGuid(),Guid.NewGuid(),1,new(2026,12,1),"10.01","402.9")],false,"SENTETIK",ettn,DocumentDate:new(2026,10,20));
             var view=new SalesOfficialInvoiceCancellationViewV1(Company,id,invoice,SalesOfficialInvoiceKindV1.Normal,"5","4",admission.AdmissionId,"SENTETIK",ettn,Actor,now,"SENTETIK",new(Company,invoice,"SENTETIK",ettn,"SENTETIK-status","record","1",new string('a',64),now.AddMinutes(-1)));
             Source=new(view,admission);Request=new(Company,Actor,"SENTETIK-correlation",null,"SENTETIK-key",id,"SENTETIK",admission,false);Store=new(Source);Admission=new(Calls);Cancel=new(Calls);
             var company=new CompanyContext();company.Set(Company);Adapter=new(Admission,Cancel,Store,new(Authority,company,new User(Actor,Company),Store));}
@@ -88,12 +126,12 @@ public sealed class SalesFinanceCancellationAdapterTests
     private sealed class Admission(List<string> calls):ISalesFinanceAdmissionPortV1
     {public SalesFinanceAdmissionRequestV1? Request{get;private set;}public SalesFinanceAdmissionAnswerV1 Answer{get;set;}=new(SalesFinanceAdmissionOutcomeV1.Admitted,"admitted");public Task<SalesFinanceAdmissionAnswerV1> AdmitAsync(SalesFinanceAdmissionRequestV1 request,CancellationToken ct){calls.Add("admit");Request=request;return Task.FromResult(Answer);}}
     private sealed class Cancel(List<string> calls):IFinanceInvoiceOpenItemCancellationPortV1
-    {public FinanceInvoiceOpenItemCancellationV1? Request{get;private set;}public CommandMetadata? Metadata{get;private set;}public Task<FinanceInvoiceOpenItemCancellationResultV1> CancelAsync(FinanceContext c,CommandMetadata m,FinanceInvoiceOpenItemCancellationV1 request,CancellationToken ct){calls.Add("cancel");Request=request;Metadata=m;return Task.FromResult(new FinanceInvoiceOpenItemCancellationResultV1(CommandOutcome.Succeeded,[],false,c.CorrelationId,[]));}}
+    {public string? Issue{get;set;}public FinanceInvoiceOpenItemCancellationV1? Request{get;private set;}public CommandMetadata? Metadata{get;private set;}public Task<FinanceInvoiceOpenItemCancellationResultV1> CancelAsync(FinanceContext c,CommandMetadata m,FinanceInvoiceOpenItemCancellationV1 request,CancellationToken ct){calls.Add("cancel");Request=request;Metadata=m;return Task.FromResult(Issue is null?new FinanceInvoiceOpenItemCancellationResultV1(CommandOutcome.Succeeded,[],false,c.CorrelationId,[]):new(CommandOutcome.ValidationFailed,[],false,c.CorrelationId,[new("allocationId",Issue)]));}}
     private sealed class SourceStore(SalesOfficialCancellationDeliveryV1 source):ISalesOfficialInvoiceCancellationStoreV1
     {
         public async Task<SalesOfficialCancellationDeliveryV1?> ReadDeliveryAsync(Guid id,Func<CancellationToken,Task> fence,CancellationToken ct=default){await fence(ct);return id==source.Cancellation.CancellationId?source:null;}
         public Task<SalesOfficialCancellationDeliveryV1?> ReadForInvoiceAsync(SalesOfficialInvoiceKindV1 kind,Guid id,Func<CancellationToken,Task> fence,CancellationToken ct=default)=>Task.FromResult<SalesOfficialCancellationDeliveryV1?>(id==source.Cancellation.InvoiceId&&kind==source.Cancellation.Kind?source:null);
-        public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 kind,Guid? after,Func<CancellationToken,Task> fence,CancellationToken ct=default)=>throw new NotSupportedException();
+        public Task<SalesOfficialCancellationCandidatesV1> ListCandidatesAsync(SalesOfficialInvoiceKindV1 kind,Guid? after, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility,Func<CancellationToken,Task> fence,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1?> FindReplayAsync(SalesDraftWriteEnvelope e,string h,string c,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialCancellationTargetV1?> ReadTargetAsync(SalesOfficialInvoiceKindV1 k,Guid id,Func<CancellationToken,Task> f,CancellationToken ct=default)=>throw new NotSupportedException();
         public Task<SalesOfficialInvoiceCancellationResultV1> RecordAsync(SalesDraftWriteEnvelope e,string h,SalesOfficialInvoiceKindV1 k,Guid id,long v,string r,SalesOfficialInvoiceCancellationEvidenceV1 proof,Func<CancellationToken,Task> f,CancellationToken ct=default,DateOnly? economicDate=null)=>throw new NotSupportedException();

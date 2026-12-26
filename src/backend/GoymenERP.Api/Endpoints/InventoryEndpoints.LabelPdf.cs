@@ -9,6 +9,7 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.DocumentGeneration.Pdf;
 using GoymenERP.Modules.Documents.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Stock;
 using Microsoft.Extensions.Localization;
 
 namespace GoymenERP.Api.Endpoints;
@@ -48,7 +49,7 @@ public static partial class InventoryEndpoints
         endpoints.MapPost(InventoryLabelPdfApiV1.Path, async (Guid labelId, HttpContext context,
             IInventoryLabelDetailsV1 labels, ICompanyContext company, ICurrentUser user, ICorrelationContext correlation,
             IGeneratedDocumentStorePortV1 documents, IStringLocalizer<InventoryLabelPdfComposer> texts,
-            PublishedDocumentBrandingReader templates,
+            PublishedDocumentBrandingReader templates, IInventoryStockOwnerDisplaySourceV1 owners,
             CancellationToken cancellationToken) =>
         {
             SetPrivateNoStore(context.Response);
@@ -95,11 +96,32 @@ public static partial class InventoryEndpoints
             catch (InventoryLabelDetailException error) { return Results.Problem(statusCode: error.StatusCode is 401 or 403 or 404 ? error.StatusCode : 503); }
             if (detail.Identity.CompanyId != frame.CompanyId || detail.Identity.LabelId != labelId)
                 return Results.Problem(statusCode: 503);
+            // URT-D38 (AG-042): goods another party owns carry that owner on the label. A company label is unchanged.
+            string? ownerName = null;
+            var ownerIds = detail.Balances.Positions.Where(position => position.OwnerKind == nameof(StockPartyKind.Counterparty))
+                .Select(position => position.OwnerId).Distinct().ToArray();
+            if (ownerIds.Length > 1) return Results.Problem(statusCode: 503);
+            if (ownerIds is [var ownerId])
+            {
+                InventoryStockOwnerDisplayBatchAnswerV1 answer;
+                try
+                {
+                    answer = await owners.GetAuthorizedBatchAsync(new(frame.CompanyId, user.UserId!, [ownerId]), cancellationToken);
+                    frame.Require();
+                }
+                catch (DocumentBrandingServiceException error) { return Results.Problem(statusCode: error.Status); }
+                catch (Exception exception) when (exception is not OperationCanceledException) { return Results.Problem(statusCode: 503); }
+                // An unnamed customer label is never printed as if it were the company's.
+                if (answer.Outcome == InventoryStockOwnerDisplayBatchOutcomeV1.Denied) return Results.Problem(statusCode: 403);
+                ownerName = answer.Outcome == InventoryStockOwnerDisplayBatchOutcomeV1.Found
+                    ? answer.Items.SingleOrDefault(item => item.PartyId == ownerId)?.LegalName : null;
+                if (string.IsNullOrWhiteSpace(ownerName)) return Results.Problem(statusCode: 503);
+            }
             GeneratedPdf pdf;
             try
             {
                 pdf = new BarcodeLabelPdfGenerator().Generate(new InventoryLabelPdfComposer(texts)
-                    .Compose(detail.Identity, request.RequestedAtUtc, selected.Render));
+                    .Compose(detail.Identity, request.RequestedAtUtc, selected.Render, ownerName));
             }
             catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException)
             { return Results.Problem(statusCode: 503); }

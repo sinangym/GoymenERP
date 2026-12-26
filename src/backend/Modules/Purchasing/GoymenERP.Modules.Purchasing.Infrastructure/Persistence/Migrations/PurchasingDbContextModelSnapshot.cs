@@ -217,12 +217,22 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<long?>("DeliveryScheduleVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DeliverySliceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("IdempotencyKeyHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .IsUnicode(false)
                         .HasColumnType("varchar(64)")
                         .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<decimal?>("LineExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
@@ -236,6 +246,24 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("OrderVersionAfter")
                         .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryApprovalPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<decimal?>("OverdeliveryExpectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("OverdeliveryOutcome")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OverdeliveryPolicyVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryWarningPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
@@ -271,7 +299,11 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_MeasuredKg", "[MeasuredQuantityKg] IS NULL OR [MeasuredQuantityKg] > 0");
 
+                            t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Overdelivery", "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [LineExcessQuantity] IS NULL AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL AND [OverdeliveryExpectedQuantity] >= 0 AND [LineExcessQuantity] IS NOT NULL AND [LineExcessQuantity] >= 0 AND [LineExcessQuantity] <= [Quantity] AND ([OverdeliveryOutcome] <> 1 OR [LineExcessQuantity] = 0) AND (([OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryWarningPercent] IS NOT NULL AND [OverdeliveryApprovalPercent] IS NOT NULL AND [OverdeliveryPolicyVersion] IS NOT NULL AND [OverdeliveryWarningPercent] >= 0 AND [OverdeliveryWarningPercent] <= [OverdeliveryApprovalPercent] AND [OverdeliveryApprovalPercent] <= 100 AND [OverdeliveryPolicyVersion] >= 1)) AND ([OverdeliveryOutcome] IN (1, 4) OR [OverdeliveryPolicyVersion] IS NOT NULL))");
+
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Quantity", "[Quantity] > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseAcceptanceShares_SliceLink", "([DeliverySliceId] IS NULL AND [DeliveryScheduleVersion] IS NULL) OR ([DeliverySliceId] IS NOT NULL AND [DeliverySliceId] <> '00000000-0000-0000-0000-000000000000' AND [DeliveryScheduleVersion] IS NOT NULL AND [DeliveryScheduleVersion] >= 2)");
 
                             t.HasCheckConstraint("CK_PurchaseAcceptanceShares_Text", "LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND ISJSON([ResultJson]) = 1");
 
@@ -568,6 +600,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("CostClass")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<long?>("GeneratedNumber")
                         .HasColumnType("bigint");
 
@@ -630,6 +666,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatchLabels_Code", "LEN([LabelCode]) > 0 AND (([CodeSource] = 3 AND [GeneratedNumber] IS NOT NULL AND [GeneratedNumber] >= 1) OR ([CodeSource] = 2 AND [GeneratedNumber] IS NULL) OR ([CodeSource] = 1 AND [GeneratedNumber] IS NULL AND [SupplierLabelNumber] IS NOT NULL AND [SupplierLabelNumber] COLLATE Latin1_General_100_BIN2 = [LabelCode] COLLATE Latin1_General_100_BIN2))");
 
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatchLabels_CostClass", "[CostClass] IS NULL OR [CostClass] COLLATE Latin1_General_100_BIN2 IN (N'Trade', N'Production')");
+
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatchLabels_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [BatchId] <> '00000000-0000-0000-0000-000000000000' AND [AcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [LotId] <> '00000000-0000-0000-0000-000000000000' AND [LabelId] <> '00000000-0000-0000-0000-000000000000' AND [MovementId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatchLabels_LineNo", "[LineNo] >= 1");
@@ -664,6 +702,12 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<long?>("DeliveryScheduleVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("DeliverySliceId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ExpectedQuantityKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -671,6 +715,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("KilogramsPerUnit")
                         .HasPrecision(18, 6)
                         .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal?>("LineExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
@@ -683,6 +731,39 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("OrderId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("OverdeliveryApprovalPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
+
+                    b.Property<DateTimeOffset?>("OverdeliveryDecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OverdeliveryDecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("OverdeliveryDecisionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal?>("OverdeliveryExcessQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("OverdeliveryExpectedQuantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("OverdeliveryOutcome")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("OverdeliveryPolicyVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("OverdeliveryWarningPercent")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)");
 
                     b.Property<DateTimeOffset>("PreparedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -742,15 +823,19 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PurchaseGoodsReceiptBatches", "purchasing", t =>
                         {
-                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Decision", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([Status] = 2 AND [DecisionReason] IS NULL AND (([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL) OR ([DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2))) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)");
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Decision", "(([DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND (([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryDecidedAtUtc] IS NULL AND [OverdeliveryDecisionReason] IS NULL) OR ([OverdeliveryDecidedBy] IS NOT NULL AND LEN([OverdeliveryDecidedBy]) > 0 AND [OverdeliveryDecidedAtUtc] IS NOT NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4 AND [OverdeliveryDecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND (([Status] = 1 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL AND (([DecidedBy] IS NULL AND [KilogramsPerUnit] IS NULL AND [VarianceOutcome] IN (3, 4)) OR ([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))) OR ([Status] = 2 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL AND ([OverdeliveryOutcome] IS NULL OR [OverdeliveryOutcome] <> 4 OR [OverdeliveryDecidedBy] IS NOT NULL)) OR ([Status] = 3 AND (([DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [OverdeliveryDecisionReason] IS NULL) OR ([DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NOT NULL AND LEN([OverdeliveryDecisionReason]) > 0))))");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Identity", "[BatchId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [OrderId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ProductVersion]) > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Overdelivery", "([OverdeliveryOutcome] IS NULL AND [OverdeliveryExpectedQuantity] IS NULL AND [OverdeliveryExcessQuantity] IS NULL AND [LineExcessQuantity] IS NULL AND [OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] IN (1, 2, 3, 4) AND [OverdeliveryExpectedQuantity] IS NOT NULL AND [OverdeliveryExpectedQuantity] >= 0 AND [OverdeliveryExcessQuantity] IS NOT NULL AND [LineExcessQuantity] IS NOT NULL AND [LineExcessQuantity] >= 0 AND [LineExcessQuantity] <= [OverdeliveryExcessQuantity] AND (([OverdeliveryOutcome] = 1 AND [OverdeliveryExcessQuantity] = 0) OR ([OverdeliveryOutcome] <> 1 AND [OverdeliveryExcessQuantity] > 0)) AND (([OverdeliveryWarningPercent] IS NULL AND [OverdeliveryApprovalPercent] IS NULL AND [OverdeliveryPolicyVersion] IS NULL) OR ([OverdeliveryWarningPercent] IS NOT NULL AND [OverdeliveryApprovalPercent] IS NOT NULL AND [OverdeliveryPolicyVersion] IS NOT NULL AND [OverdeliveryWarningPercent] >= 0 AND [OverdeliveryWarningPercent] <= [OverdeliveryApprovalPercent] AND [OverdeliveryApprovalPercent] <= 100 AND [OverdeliveryPolicyVersion] >= 1)) AND ([OverdeliveryOutcome] IN (1, 4) OR [OverdeliveryPolicyVersion] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_SliceLink", "([DeliverySliceId] IS NULL AND [DeliveryScheduleVersion] IS NULL) OR ([DeliverySliceId] IS NOT NULL AND [DeliverySliceId] <> '00000000-0000-0000-0000-000000000000' AND [DeliveryScheduleVersion] IS NOT NULL AND [DeliveryScheduleVersion] >= 2)");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Status", "[Status] IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Text", "LEN([PreparedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
-                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Variance", "[VarianceOutcome] IN (1, 2, 3, 4) AND [ExpectedQuantityKg] > 0 AND [ReceivedQuantityKg] > 0 AND ([TolerancePercent] IS NULL OR ([TolerancePercent] >= 0 AND [TolerancePercent] <= 100)) AND (([VarianceOutcome] = 4 AND [TolerancePercent] IS NULL) OR ([VarianceOutcome] IN (2, 3) AND [TolerancePercent] IS NOT NULL) OR [VarianceOutcome] = 1) AND (([KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)) OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [Status] = 2 AND [DecidedBy] IS NULL))");
+                            t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Variance", "[VarianceOutcome] IN (1, 2, 3, 4) AND [ReceivedQuantityKg] > 0 AND ([ExpectedQuantityKg] > 0 OR ([ExpectedQuantityKg] = 0 AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4)) AND ([TolerancePercent] IS NULL OR ([TolerancePercent] >= 0 AND [TolerancePercent] <= 100)) AND (([VarianceOutcome] = 4 AND [TolerancePercent] IS NULL) OR ([VarianceOutcome] IN (2, 3) AND [TolerancePercent] IS NOT NULL) OR [VarianceOutcome] = 1) AND (([KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)) OR ([KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [DecidedBy] IS NULL AND ([Status] = 2 OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))))");
 
                             t.HasCheckConstraint("CK_PurchaseGoodsReceiptBatches_Version", "[Version] >= 1");
                         });
@@ -832,7 +917,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.ToTable("IncomingInvoiceRevisions", "purchasing", t =>
                         {
-                            t.HasCheckConstraint("CK_IncomingInvoiceRevisions_Snapshot", "[Version] > 0 AND [Status] IN (1,2,3,4) AND ISJSON([SnapshotJson]) = 1");
+                            t.HasCheckConstraint("CK_IncomingInvoiceRevisions_Snapshot", "[Version] > 0 AND [Status] IN (1,2,3,4,5,6) AND ISJSON([SnapshotJson]) = 1");
                         });
                 });
 
@@ -1209,6 +1294,157 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceUnorderedWeightStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("DecisionNo")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("DocumentKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("HasDifference")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LabelKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool?>("SameWeight")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("ScaleKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("Source")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId", "AcceptanceLineId", "StepNo");
+
+                    b.ToTable("InvoiceUnorderedWeightSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceUnorderedWeightSteps_Step", "[StepNo] >= 1 AND [DecisionNo] >= 1 AND LEN([ActorId]) > 0 AND (([Kind] = 1 AND [SameWeight] IS NOT NULL AND ([DocumentKg] IS NULL OR [DocumentKg] > 0) AND ([ScaleKg] IS NULL OR [ScaleKg] > 0) AND ([LabelKg] IS NULL OR [LabelKg] > 0) AND (([SameWeight] = 1 AND [Source] IS NULL) OR ([SameWeight] = 0 AND [Source] IS NULL AND [NeedsApproval] = 0 AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL) OR ([SameWeight] = 0 AND [NeedsApproval] = 1 AND [Source] IS NOT NULL AND (([Source] = 1 AND [DocumentKg] IS NOT NULL) OR ([Source] = 2 AND [ScaleKg] IS NOT NULL) OR ([Source] = 3 AND [LabelKg] IS NOT NULL))))) OR ([Kind] IN (2,3) AND [SameWeight] IS NULL AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL AND [Source] IS NULL AND [NeedsApproval] = 0 AND [HasDifference] = 0)) AND (([Kind] <> 3 AND [NeedsApproval] = 0) OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceWeightStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("DecisionNo")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("DocumentKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("HasDifference")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LabelKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool?>("SameWeight")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("ScaleKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("Source")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId", "StepNo");
+
+                    b.ToTable("InvoiceWeightSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceWeightSteps_Step", "[StepNo] >= 1 AND [DecisionNo] >= 1 AND LEN([ActorId]) > 0 AND (([Kind] = 1 AND [SameWeight] IS NOT NULL AND ([DocumentKg] IS NULL OR [DocumentKg] > 0) AND ([ScaleKg] IS NULL OR [ScaleKg] > 0) AND ([LabelKg] IS NULL OR [LabelKg] > 0) AND (([SameWeight] = 1 AND [Source] IS NULL) OR ([SameWeight] = 0 AND [Source] IS NULL AND [NeedsApproval] = 0 AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL) OR ([SameWeight] = 0 AND [NeedsApproval] = 1 AND [Source] IS NOT NULL AND (([Source] = 1 AND [DocumentKg] IS NOT NULL) OR ([Source] = 2 AND [ScaleKg] IS NOT NULL) OR ([Source] = 3 AND [LabelKg] IS NOT NULL))))) OR ([Kind] IN (2,3) AND [SameWeight] IS NULL AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL AND [Source] IS NULL AND [NeedsApproval] = 0 AND [HasDifference] = 0)) AND (([Kind] <> 3 AND [NeedsApproval] = 0) OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderCancellationHistoryRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -1308,6 +1544,147 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PurchaseOrderExchangeRateChanges_Text", "([Reason] IS NULL OR LEN([Reason]) > 0) AND LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
                             t.HasCheckConstraint("CK_PurchaseOrderExchangeRateChanges_Version", "[OrderVersionAfter] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderJointClosureStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClosureId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PlanJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("CompanyId", "ClosureId", "StepNo");
+
+                    b.HasIndex("CompanyId", "IdempotencyKeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "OrderId");
+
+                    b.ToTable("OrderJointClosureSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderJointClosureSteps_Identity", "[ClosureId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND LEN([IdempotencyKeyHash]) = 64 AND LEN([RequestHash]) = 64");
+
+                            t.HasCheckConstraint("CK_OrderJointClosureSteps_Step", "([StepNo] = 1 AND [Kind] = 1 AND [PlanJson] IS NOT NULL AND ISJSON([PlanJson]) = 1 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0 AND [RequestedBy] IS NULL) OR ([StepNo] = 2 AND [Kind] IN (2, 3) AND [PlanJson] IS NULL AND [RequestedBy] IS NOT NULL AND LEN([RequestedBy]) > 0 AND ([Kind] = 3 OR [ActorId] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2) AND ([Kind] = 2 OR [Reason] IS NOT NULL) AND ([Reason] IS NULL OR LEN([Reason]) > 0))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderLineApprovalEventRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("OrderVersionAfter")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("Approved")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("Decision")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PreparedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "OrderId", "OrderVersionAfter");
+
+                    b.HasIndex("CompanyId", "OrderId", "LineId");
+
+                    b.ToTable("PurchaseOrderLineApprovalEvents", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseOrderLineApprovalEvents_Department", "([Kind] = 2 AND [DepartmentId] IS NOT NULL AND [DepartmentId] <> '00000000-0000-0000-0000-000000000000') OR ([Kind] IN (1, 3) AND [DepartmentId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLineApprovalEvents_Event", "([Decision] = 0 AND [Kind] IN (2, 3) AND [Step] IS NULL AND [Approved] IS NULL AND [Outcome] IS NULL AND [Reason] IS NULL AND [RecordedBy] COLLATE Latin1_General_100_BIN2 = [PreparedBy] COLLATE Latin1_General_100_BIN2) OR ([Decision] = 1 AND [Step] IS NOT NULL AND (([Kind] = 1 AND [Step] = 1) OR ([Kind] = 2 AND [Step] IN (1, 2)) OR ([Kind] = 3 AND [Step] IN (2, 3))) AND [Approved] IS NOT NULL AND [Outcome] IS NOT NULL AND [Outcome] IN (1, 2, 3) AND ([Outcome] <> 3 OR [Approved] = 0) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)) AND [RecordedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLineApprovalEvents_Identity", "[OrderVersionAfter] >= 2 AND LEN([RecordedBy]) > 0 AND LEN([PreparedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });
                 });
 
@@ -1445,9 +1822,23 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal>("AcceptedExcess")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<decimal>("Cancelled")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("CertificateFromRequest")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CertificateRequest")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("NotSpecified");
 
                     b.Property<decimal>("Closed")
                         .HasPrecision(18, 3)
@@ -1545,6 +1936,10 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PurchaseOrderLines", "purchasing", t =>
                         {
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_CertificateFromRequest", "[CertificateFromRequest] = 0 OR ([SourceRequestLineId] IS NOT NULL AND [CertificateRequest] <> N'NotSpecified')");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_CertificateRequest", "[CertificateRequest] COLLATE Latin1_General_100_BIN2 IN (N'NotSpecified', N'NotRequired', N'Type31', N'Type32')");
+
                             t.HasCheckConstraint("CK_PurchaseOrderLines_ClosedOrCancelled", "[Closed] >= 0 AND [Cancelled] >= 0");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Deferral", "([DeferralPercent] IS NULL AND [DeferralAmount] IS NULL) OR ([UnitPrice] IS NOT NULL AND [UnitPrice] > 0 AND ([DeferralPercent] IS NULL OR [DeferralAmount] IS NULL) AND ([DeferralPercent] IS NULL OR ([DeferralPercent] >= 0 AND [DeferralPercent] <= 100)) AND ([DeferralAmount] IS NULL OR [DeferralAmount] >= 0))");
@@ -1559,11 +1954,84 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_Service", "[IsService] = 0 OR ([Kind] = 1 AND [Accepted] = 0 AND [DefinitiveReturned] = 0 AND [TheoreticalKilogramsPerUnit] IS NULL)");
 
-                            t.HasCheckConstraint("CK_PurchaseOrderLines_Shares", "[Ordered] > 0 AND [Technical] >= 0 AND [Accepted] >= 0 AND [Cancelled] >= 0 AND [Closed] >= 0 AND [DefinitiveReturned] >= 0 AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered]");
+                            t.HasCheckConstraint("CK_PurchaseOrderLines_Shares", "[Ordered] > 0 AND [Technical] >= 0 AND [Accepted] >= 0 AND [Cancelled] >= 0 AND [Closed] >= 0 AND [DefinitiveReturned] >= 0 AND [AcceptedExcess] >= 0 AND [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] <= [Ordered] + [AcceptedExcess] AND ([AcceptedExcess] = 0 OR [Technical] + [Accepted] + [Cancelled] + [Closed] + [DefinitiveReturned] = [Ordered] + [AcceptedExcess])");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_TheoreticalKilograms", "([TheoreticalKilogramsPerUnit] IS NULL AND [TheoreticalKilogramsSourceVersion] IS NULL) OR ([TheoreticalKilogramsPerUnit] IS NOT NULL AND [TheoreticalKilogramsPerUnit] > 0 AND [TheoreticalKilogramsSourceVersion] IS NOT NULL AND LEN([TheoreticalKilogramsSourceVersion]) > 0 AND [UnitIsKilogram] = 0 AND [Kind] = 1)");
 
                             t.HasCheckConstraint("CK_PurchaseOrderLines_UnitKind", "([UnitIsKilogram] = 0 OR [UnitIsMeasure] = 0) AND ([UnitIsMeasure] = 0 OR [IsService] = 1)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRevisionStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PlanJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.HasKey("CompanyId", "RevisionId", "StepNo");
+
+                    b.HasIndex("CompanyId", "IdempotencyKeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "OrderId");
+
+                    b.ToTable("OrderRevisionSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderRevisionSteps_Identity", "[RevisionId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND LEN([IdempotencyKeyHash]) = 64 AND LEN([RequestHash]) = 64");
+
+                            t.HasCheckConstraint("CK_OrderRevisionSteps_Step", "([StepNo] = 1 AND [Kind] = 1 AND [PlanJson] IS NOT NULL AND ISJSON([PlanJson]) = 1 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0 AND [RequestedBy] IS NULL) OR ([StepNo] = 2 AND [Kind] IN (2, 3) AND [PlanJson] IS NULL AND [RequestedBy] IS NOT NULL AND LEN([RequestedBy]) > 0 AND ([Kind] = 3 OR [ActorId] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2) AND ([Kind] = 2 OR [Reason] IS NOT NULL) AND ([Reason] IS NULL OR LEN([Reason]) > 0))");
                         });
                 });
 
@@ -1661,6 +2129,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
 
+                    b.Property<string>("RevisionHistoryJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -1720,6 +2191,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseOrders_Rejection", "([RejectedBy] IS NULL AND [RejectedAtUtc] IS NULL AND [RejectionReason] IS NULL) OR ([RejectedBy] IS NOT NULL AND LEN([RejectedBy]) > 0 AND [RejectedAtUtc] IS NOT NULL AND [RejectionReason] IS NOT NULL AND LEN([RejectionReason]) > 0 AND [Status] = 1 AND [ApprovalReturnHistoryJson] IS NOT NULL AND [RejectedBy] COLLATE Latin1_General_100_BIN2 <> COALESCE([CurrentPreparedBy], [CreatedBy]) COLLATE Latin1_General_100_BIN2)");
 
+                            t.HasCheckConstraint("CK_PurchaseOrders_RevisionHistory", "[RevisionHistoryJson] IS NULL OR ISJSON([RevisionHistoryJson]) = 1");
+
                             t.HasCheckConstraint("CK_PurchaseOrders_Status", "[Status] IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_PurchaseOrders_SupplierRevisionHistory", "([SupplierRevisionHistoryJson] IS NULL AND [CurrentPreparedBy] IS NULL) OR ([SupplierRevisionHistoryJson] IS NOT NULL AND ISJSON([SupplierRevisionHistoryJson]) = 1 AND [CurrentPreparedBy] IS NOT NULL AND LEN([CurrentPreparedBy]) > 0)");
@@ -1729,6 +2202,90 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PurchaseOrders_UnitPriceScale", "[UnitPriceScale] IS NULL OR ([CurrencyId] IS NOT NULL AND [UnitPriceScale] >= 0 AND [UnitPriceScale] <= 28)");
 
                             t.HasCheckConstraint("CK_PurchaseOrders_Version", "[Version] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderServiceLineApprovalEventRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("OrderVersionAfter")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("Approved")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<bool>("Decision")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("LineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PreparedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("ServiceOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ServiceOrderVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ServicePreparedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("Step")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("WholeDocument")
+                        .HasColumnType("bit");
+
+                    b.HasKey("CompanyId", "OrderId", "OrderVersionAfter");
+
+                    b.HasIndex("CompanyId", "ServiceOrderId", "ServiceOrderVersion");
+
+                    b.ToTable("PurchaseOrderServiceLineApprovalEvents", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PurchaseOrderServiceLineApprovalEvents_Department", "([Kind] = 2 AND [DepartmentId] IS NOT NULL AND [DepartmentId] <> '00000000-0000-0000-0000-000000000000') OR ([Kind] IN (1, 3) AND [DepartmentId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderServiceLineApprovalEvents_Event", "([Decision] = 0 AND [Kind] IN (2, 3) AND [Step] IS NULL AND [Approved] IS NULL AND [Outcome] IS NULL AND [Reason] IS NULL AND [RecordedBy] COLLATE Latin1_General_100_BIN2 = [PreparedBy] COLLATE Latin1_General_100_BIN2) OR ([Decision] = 1 AND [Step] IS NOT NULL AND (([Kind] = 1 AND [Step] = 1) OR ([Kind] = 2 AND [Step] IN (1, 2)) OR ([Kind] = 3 AND [Step] IN (2, 3))) AND [Approved] IS NOT NULL AND [Outcome] IS NOT NULL AND [Outcome] IN (1, 2, 3) AND ([Outcome] <> 3 OR [Approved] = 0) AND (([Approved] = 1 AND [Reason] IS NULL) OR ([Approved] = 0 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0)) AND [RecordedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderServiceLineApprovalEvents_Identity", "[OrderVersionAfter] >= 2 AND LEN([RecordedBy]) > 0 AND LEN([PreparedBy]) > 0 AND LEN([CorrelationId]) > 0");
+
+                            t.HasCheckConstraint("CK_PurchaseOrderServiceLineApprovalEvents_Service", "[ServiceOrderId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND [ServiceOrderVersion] >= 1 AND [Kind] IN (2, 3) AND ([Outcome] IS NULL OR [Outcome] <> 2) AND ([WholeDocument] = 0 OR ([Approved] IS NOT NULL AND [Approved] = 0)) AND LEN([ServicePreparedBy]) > 0 AND ([Decision] = 0 OR [RecordedBy] COLLATE Latin1_General_100_BIN2 <> [ServicePreparedBy] COLLATE Latin1_General_100_BIN2)");
                         });
                 });
 
@@ -1940,6 +2497,87 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseReceiptAdjustmentWeightStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AdjustmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("DecisionNo")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("DocumentKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("HasDifference")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("InvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("LabelKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("NeedsApproval")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool?>("SameWeight")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("ScaleKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("Source")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "AcceptanceId", "AdjustmentId", "StepNo");
+
+                    b.HasIndex("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId");
+
+                    b.ToTable("ReceiptAdjustmentWeightSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_ReceiptAdjustmentWeightSteps_Figure", "[SameWeight] IS NULL OR ([SameWeight] = 0 AND [Source] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ReceiptAdjustmentWeightSteps_Step", "[StepNo] >= 1 AND [DecisionNo] >= 1 AND LEN([ActorId]) > 0 AND (([Kind] = 1 AND [SameWeight] IS NOT NULL AND ([DocumentKg] IS NULL OR [DocumentKg] > 0) AND ([ScaleKg] IS NULL OR [ScaleKg] > 0) AND ([LabelKg] IS NULL OR [LabelKg] > 0) AND (([SameWeight] = 1 AND [Source] IS NULL) OR ([SameWeight] = 0 AND [Source] IS NULL AND [NeedsApproval] = 0 AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL) OR ([SameWeight] = 0 AND [NeedsApproval] = 1 AND [Source] IS NOT NULL AND (([Source] = 1 AND [DocumentKg] IS NOT NULL) OR ([Source] = 2 AND [ScaleKg] IS NOT NULL) OR ([Source] = 3 AND [LabelKg] IS NOT NULL))))) OR ([Kind] IN (2,3) AND [SameWeight] IS NULL AND [DocumentKg] IS NULL AND [ScaleKg] IS NULL AND [LabelKg] IS NULL AND [Source] IS NULL AND [NeedsApproval] = 0 AND [HasDifference] = 0)) AND (([Kind] <> 3 AND [NeedsApproval] = 0) OR ([Reason] IS NOT NULL AND LEN([Reason]) > 0))");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseRequestLineRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -1950,6 +2588,13 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("LineNo")
                         .HasColumnType("int");
+
+                    b.Property<string>("CertificateRequest")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)")
+                        .HasDefaultValue("NotSpecified");
 
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
@@ -1996,6 +2641,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                     b.ToTable("PurchaseRequestLines", "purchasing", t =>
                         {
+                            t.HasCheckConstraint("CK_PurchaseRequestLines_CertificateRequest", "[CertificateRequest] COLLATE Latin1_General_100_BIN2 IN (N'NotSpecified', N'NotRequired', N'Type31', N'Type32')");
+
                             t.HasCheckConstraint("CK_PurchaseRequestLines_Identity", "[LineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ProductVersion]) > 0");
 
                             t.HasCheckConstraint("CK_PurchaseRequestLines_LineNo", "[LineNo] >= 1");
@@ -2107,6 +2754,84 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_PurchaseRequests_Version", "[Version] >= 1 AND [SourcingVersion] >= 0");
 
                             t.HasCheckConstraint("CK_PurchaseRequests_Withdrawal", "([Status] = 5 AND [WithdrawnBy] IS NOT NULL AND LEN([WithdrawnBy]) > 0 AND [WithdrawnAtUtc] IS NOT NULL AND [WithdrawalReason] IS NOT NULL AND LEN([WithdrawalReason]) > 0 AND ([WithdrawnBy] COLLATE Latin1_General_100_BIN2 = [CreatedBy] COLLATE Latin1_General_100_BIN2 OR ([SubmittedBy] IS NOT NULL AND [WithdrawnBy] COLLATE Latin1_General_100_BIN2 = [SubmittedBy] COLLATE Latin1_General_100_BIN2))) OR ([Status] <> 5 AND [WithdrawnBy] IS NULL AND [WithdrawnAtUtc] IS NULL AND [WithdrawalReason] IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseReturnShareStepRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StepNo")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ClaimJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("SupplierReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "ClaimId", "StepNo");
+
+                    b.HasIndex("CompanyId", "IdempotencyKeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "OrderId");
+
+                    b.HasIndex("CompanyId", "SupplierReturnId");
+
+                    b.ToTable("SupplierReturnShareSteps", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnShareSteps_Identity", "[ClaimId] <> '00000000-0000-0000-0000-000000000000' AND [SupplierReturnId] <> '00000000-0000-0000-0000-000000000000' AND LEN([ActorId]) > 0 AND LEN([CorrelationId]) > 0 AND LEN([IdempotencyKeyHash]) = 64 AND LEN([RequestHash]) = 64");
+
+                            t.HasCheckConstraint("CK_SupplierReturnShareSteps_Step", "([StepNo] = 1 AND [Kind] = 1 AND [ClaimJson] IS NOT NULL AND ISJSON([ClaimJson]) = 1 AND [Reason] IS NOT NULL AND LEN([Reason]) > 0 AND [RequestedBy] IS NULL) OR ([StepNo] = 2 AND [Kind] IN (2, 3) AND [ClaimJson] IS NULL AND [RequestedBy] IS NOT NULL AND LEN([RequestedBy]) > 0 AND ([Kind] = 3 OR [ActorId] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2) AND ([Kind] = 2 OR [Reason] IS NOT NULL) AND ([Reason] IS NULL OR LEN([Reason]) > 0))");
                         });
                 });
 
@@ -2413,6 +3138,184 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceAttemptRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CommandName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("IdempotencyKeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RefusalJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("SnapshotJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("CompanyId", "CommandName", "IdempotencyKeyHash");
+
+                    b.ToTable("SupplierReturnInvoiceAttempts", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoiceAttempts_Result", "([SnapshotJson] IS NOT NULL AND ISJSON([SnapshotJson]) = 1 AND [RefusalJson] IS NULL) OR ([SnapshotJson] IS NULL AND [RefusalJson] IS NOT NULL AND ISJSON([RefusalJson]) = 1)");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReturnInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<Guid>("CurrencyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("Ettn")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("OfficialDocumentNo")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<Guid>("OriginalInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("PayableAmount")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("decimal(24,6)");
+
+                    b.Property<string>("PreparedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SupplierPartyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "ReturnInvoiceId");
+
+                    b.HasIndex("CompanyId", "Ettn")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoices_Ettn")
+                        .HasFilter("[Ettn] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "OfficialDocumentNo")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoices_OfficialDocumentNo")
+                        .HasFilter("[OfficialDocumentNo] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "OriginalInvoiceId")
+                        .HasDatabaseName("IX_SupplierReturnInvoices_OriginalInvoice");
+
+                    b.ToTable("SupplierReturnInvoices", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoices_Identity", "[CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ReturnInvoiceId] <> '00000000-0000-0000-0000-000000000000' AND [SupplierPartyId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' AND [Version] > 0 AND LEN([PreparedBy]) > 0 AND ISJSON([SnapshotJson]) = 1");
+
+                            t.HasCheckConstraint("CK_SupplierReturnInvoices_State", "[Status] IN (1,2,3,4,5) AND ([PayableAmount] IS NULL OR [PayableAmount] > 0) AND ([ApprovedBy] IS NULL OR (LEN([ApprovedBy]) > 0 AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2)) AND ([Status] <> 1 OR [ApprovedBy] IS NULL) AND ([Status] NOT IN (2,3,4) OR ([ApprovedBy] IS NOT NULL AND [PayableAmount] IS NOT NULL)) AND (([Status] IN (3,4) AND [OfficialDocumentNo] IS NOT NULL AND LEN([OfficialDocumentNo]) > 0) OR ([Status] NOT IN (3,4) AND [OfficialDocumentNo] IS NULL AND [Ettn] IS NULL)) AND ([Ettn] IS NULL OR [Ettn] <> '00000000-0000-0000-0000-000000000000')");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceShareRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReturnInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SupplierReturnLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalInvoiceLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("GoodsAcceptanceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OriginalInvoiceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(24, 6)
+                        .HasColumnType("decimal(24,6)");
+
+                    b.Property<decimal>("QuantityKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("Released")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("SupplierReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "ReturnInvoiceId", "SupplierReturnLineId", "OriginalInvoiceLineId");
+
+                    b.HasIndex("CompanyId", "GoodsAcceptanceId")
+                        .HasDatabaseName("IX_SupplierReturnInvoiceShares_GoodsAcceptance");
+
+                    b.HasIndex("CompanyId", "OriginalInvoiceId");
+
+                    b.HasIndex("CompanyId", "SupplierReturnId", "SupplierReturnLineId", "OriginalInvoiceLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SupplierReturnInvoiceShares_LivingShare")
+                        .HasFilter("[Released] = 0");
+
+                    b.ToTable("SupplierReturnInvoiceShares", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierReturnInvoiceShares_Share", "[SupplierReturnLineId] <> '00000000-0000-0000-0000-000000000000' AND [OriginalInvoiceLineId] <> '00000000-0000-0000-0000-000000000000' AND [GoodsAcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [Quantity] > 0 AND [QuantityKg] > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", b =>
                 {
                     b.Property<Guid>("ReturnId")
@@ -2547,7 +3450,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseSupplierReturns_CostAllocationJson", "[CostAllocationJson] IS NULL OR ISJSON([CostAllocationJson]) = 1");
 
-                            t.HasCheckConstraint("CK_PurchaseSupplierReturns_Decision", "([CostBasis] = 1 AND [Status] = 2 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 2 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 3 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)");
+                            t.HasCheckConstraint("CK_PurchaseSupplierReturns_Decision", "([CostBasis] IN (1,3) AND [Status] = 2 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 2 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NULL) OR ([CostBasis] = 2 AND [Status] = 3 AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0 AND [DecidedAtUtc] IS NOT NULL AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0)");
 
                             t.HasCheckConstraint("CK_PurchaseSupplierReturns_Identity", "[ReturnId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [ReturnLineId] <> '00000000-0000-0000-0000-000000000000' AND [OrderId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000' AND [GoodsAcceptanceId] <> '00000000-0000-0000-0000-000000000000' AND [MovementId] <> '00000000-0000-0000-0000-000000000000'");
 
@@ -2555,7 +3458,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_PurchaseSupplierReturns_LineageParts", "([LineagePartsJson] IS NULL OR ([SourceLabelId] IS NOT NULL AND ISJSON([LineagePartsJson]) = 1)) AND ([PieceCount] IS NULL OR ([SourceLabelId] IS NOT NULL AND [PieceCount] >= 1))");
 
-                            t.HasCheckConstraint("CK_PurchaseSupplierReturns_Status", "[Status] IN (1, 2, 3) AND [CostBasis] IN (1, 2)");
+                            t.HasCheckConstraint("CK_PurchaseSupplierReturns_Status", "[Status] IN (1, 2, 3) AND [CostBasis] IN (1, 2, 3)");
 
                             t.HasCheckConstraint("CK_PurchaseSupplierReturns_Text", "LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND LEN([CorrelationId]) > 0");
 
@@ -2967,7 +3870,7 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_OutboxMessages_Envelope", "LEN([EventType]) > 0 AND [SchemaVersion] >= 1 AND LEN([SourceOperation]) > 0 AND LEN([AggregateType]) > 0 AND [AggregateVersion] >= 1 AND [Sequence] >= 1 AND LEN([CorrelationId]) > 0 AND ISJSON([PayloadJson]) = 1");
 
-                            t.HasCheckConstraint("CK_OutboxMessages_EventType", "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')");
+                            t.HasCheckConstraint("CK_OutboxMessages_EventType", "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1', 'purchasing.invoice.weight-share.decided.v1', 'purchasing.supplier-return-invoice.finalized.v1')");
 
                             t.HasCheckConstraint("CK_OutboxMessages_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [AggregateId] <> '00000000-0000-0000-0000-000000000000'");
                         });
@@ -3273,6 +4176,25 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceUnorderedWeightStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceUnorderedMaterialShareBindingRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId", "AcceptanceLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_InvoiceUnorderedWeightSteps_ShareBindings");
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceWeightStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceReceiptBindingRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderCancellationHistoryRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", null)
@@ -3289,6 +4211,26 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "OrderId")
                         .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderJointClosureStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderLineApprovalEventRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderLineRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OrderId", "LineId")
+                        .HasPrincipalKey("CompanyId", "OrderId", "LineId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3337,6 +4279,16 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRevisionStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.OrganizationCompanyReference", null)
@@ -3350,6 +4302,28 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "SourceRequestId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderServiceLineApprovalEventRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderServiceMembershipRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ServiceOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseServiceOrderRevisionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ServiceOrderId", "ServiceOrderVersion")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderServiceMembershipRow", b =>
@@ -3400,6 +4374,16 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseReceiptAdjustmentWeightStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseInvoiceReceiptBindingRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InvoiceId", "InvoiceLineId", "AcceptanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_ReceiptAdjustmentWeightSteps_Bindings");
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseRequestLineRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseRequestRow", null)
@@ -3415,6 +4399,16 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseReturnShareStepRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseOrderRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OrderId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3487,6 +4481,46 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "ReturnId")
                         .HasPrincipalKey("CompanyId", "ReturnId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceAttemptRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.OrganizationCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceShareRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseIncomingInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "OriginalInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnInvoiceRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReturnInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SupplierReturnId")
+                        .HasPrincipalKey("CompanyId", "ReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Purchasing.Infrastructure.Persistence.PurchaseSupplierReturnRow", b =>

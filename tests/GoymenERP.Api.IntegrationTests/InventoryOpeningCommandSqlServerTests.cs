@@ -118,6 +118,37 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
+    /// AG-020 (KIM-D66, KIM-D128): a new label of a family counted in pieces is refused without its count, naming the line, and
+    /// nothing is written; with the count it is recorded. A product of another family is still recorded in kilograms only.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Opening_count_asks_for_the_pieces_of_a_family_counted_in_pieces()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locations = new Locations((location, InventoryLocationStatus.Active));
+        var request = OpeningRequest(location, ("SYN-SAC-1", OtherProduct, "20"), ("SYN-BORU-1", Product, "100"));
+        await using (var a = Command(run, CompanyA, new Authority(), locations, new Products { Counted = Product }))
+        {
+            var refused = await Assert.ThrowsAsync<InventoryOpeningServiceException>(
+                () => a.Service.RecordAsync(request, Metadata(run, "pieces-missing", "corr-pieces-missing"), default));
+            Assert.Equal((400, InventoryOpeningCodesV1.ValidationFailed), Refusal(refused));
+            Assert.Equal([new InventoryFieldIssueV1("lines[1].pieceCount", InventoryOpeningCodesV1.PieceCountRequired)], refused.Issues);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningCounts"));
+        await using (var a = Command(run, CompanyA, new Authority(), locations, new Products { Counted = Product }))
+        {
+            await a.Service.RecordAsync(request with { Lines = [request.Lines[0], request.Lines[1] with { PieceCount = 10 }] },
+                Metadata(run, "pieces-given", "corr-pieces-given"), default);
+        }
+
+        const string balance = "FROM inventory.Balances b JOIN inventory.Labels l ON l.CompanyId = b.CompanyId AND l.Id = b.LabelId ";
+        Assert.Equal((10, 1), (await run.ScalarAsync<int>($"SELECT b.PieceCount {balance}WHERE l.Code = N'SYN-BORU-1'"),
+            await run.ScalarAsync<int>($"SELECT COUNT(*) {balance}WHERE l.Code = N'SYN-SAC-1' AND b.PieceCount IS NULL")));
+    }
+
+    /// <summary>
     /// Decision A: no grant (or a grant revoked while the command reads its owners), a location that is not
     /// active, or any counted product Product does not allow to be stocked refuses the whole count before any
     /// write, with per-line reasons for the products. A location the company does not have is a terminal answer
@@ -554,6 +585,19 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
     private static CommandScope Command(Run run, Guid company, Authority authority, Locations locations, Products products,
         Guid? actor = null, OwnerAccounts? ownerAccounts = null, ICompanyContext? companyContextOverride = null,
+        ICurrentUser? currentUserOverride = null, params IInterceptor[] interceptors) =>
+        Command(run, company, authority, locations, products, Microsoft.Extensions.Options.Options.Create(
+            new InventoryOpeningCountOptions { SingleEntryEnabled = true }), actor, ownerAccounts, companyContextOverride,
+            currentUserOverride, interceptors);
+
+    /// <summary>
+    /// The command with the server setting of the single route as the test says: these suites prove the route's behaviour
+    /// with the setting on (<see cref="InventoryOpeningCountOptions.SingleEntryEnabled"/> = true); <c>null</c> is a host
+    /// that never configured it (closed by default).
+    /// </summary>
+    private static CommandScope Command(Run run, Guid company, Authority authority, Locations locations, Products products,
+        Microsoft.Extensions.Options.IOptions<InventoryOpeningCountOptions>? singleEntry, Guid? actor = null,
+        OwnerAccounts? ownerAccounts = null, ICompanyContext? companyContextOverride = null,
         ICurrentUser? currentUserOverride = null, params IInterceptor[] interceptors)
     {
         var store = run.Store(company, interceptors);
@@ -564,7 +608,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         }
         var service = new InventoryOpeningCommandService(store.DbContext, store.Store, locations, products, companyContext,
             currentUserOverride ?? new FixedCurrentUser(actor ?? run.Actor, company), authority, TimeProvider.System,
-            ownerAccounts ?? new OwnerAccounts());
+            ownerAccounts ?? new OwnerAccounts(), singleEntry, new OpeningPeriod());
         return new CommandScope(store, service);
     }
 
@@ -618,6 +662,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             this.unavailable = unavailable;
         }
 
+        /// <summary>AG-020: the product whose family is counted in pieces; none by default.</summary>
+        public Guid? Counted { get; init; }
+
         public Task<InventoryProductStockAnswer> EvaluateAsync(Guid productId, string productVersion, DateOnly effectiveOn,
             CancellationToken cancellationToken)
         {
@@ -629,7 +676,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal(("1", CountedOn), (productVersion, effectiveOn));
             return Task.FromResult(refused.Contains(productId)
                 ? new InventoryProductStockAnswer(false, [new InventoryFieldIssueV1("productId", "product_not_stockable")])
-                : new InventoryProductStockAnswer(true, []));
+                : new InventoryProductStockAnswer(true, [], TracksPieces: productId == Counted));
         }
     }
 
@@ -639,7 +686,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         bool customer = true,
         InventoryOpeningServiceException? failure = null,
         Action? afterRead = null,
-        bool supplier = false) : IInventoryOpeningOwnerAccountPortV1
+        bool supplier = false,
+        Guid? company = null) : IInventoryOpeningOwnerAccountPortV1
     {
         public async Task<InventoryOpeningOwnerAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyPartyAccountId,
             CancellationToken cancellationToken)
@@ -654,7 +702,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
 
             return new InventoryOpeningOwnerAccountAnswerV1(outcome,
                 outcome == InventoryOpeningOwnerAccountOutcomeV1.Found
-                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, CompanyA, active, active, customer, "3", "4",
+                    ? new InventoryOpeningOwnerAccountV1(partyId, companyPartyAccountId, company ?? CompanyA, active, active, customer, "3", "4",
                         supplier)
                     : null);
         }

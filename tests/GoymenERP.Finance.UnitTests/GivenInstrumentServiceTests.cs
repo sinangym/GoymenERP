@@ -383,7 +383,7 @@ public sealed partial class GivenInstrumentServiceTests
 
     private static GivenInstrumentIssueRequest Issue() => new(
         GivenInstrumentKind.Cheque, Party, Account, Bank, "SENTETIK-VCEK-0001", new DateOnly(2026, 11, 30),
-        new DateOnly(2026, 10, 1), new MoneyText("1500.00", Currency), "SENTETIK tedarikçiye verilen çek");
+        new DateOnly(2026, 10, 1), new MoneyText("1500.00", Currency), "SENTETIK tedarikçiye verilen çek", Purpose: FinanceOutgoingPurposeV1.SupplierPayment);
 
     private static GivenInstrumentPayRequest Pay(Guid id, string version) =>
         new(id, version, new DateOnly(2026, 11, 30), new DateOnly(2026, 11, 30));

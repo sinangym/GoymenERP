@@ -1,4 +1,5 @@
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 
 namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
@@ -10,7 +11,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed class AccountingPurchaseCostDifferenceWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IAccountingInventoryCostDecisionReadV1? decisionReader = null) : AccountingInventoryCostWorkInboxSourceBaseV1(dbContext, fence, decisionReader)
+    IAccountingInventoryCostDecisionReadV1? decisionReader = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null) : AccountingInventoryCostWorkInboxSourceBaseV1(dbContext, fence, decisionReader, voucherOwners)
 {
     public const string KindName = "accounting.purchase-cost-difference.v1";
     public const string PurposePath = "/onaylarim/accounting.purchase-cost-difference.v1";

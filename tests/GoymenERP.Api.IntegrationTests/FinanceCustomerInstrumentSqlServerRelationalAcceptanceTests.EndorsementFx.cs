@@ -185,7 +185,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         var instrument = await run.ReceiveAsync(owners, Receive(owners) with { SerialNumber = serial });
         await using var scope = run.Instruments(CompanyA, owners);
         var endorsed = await scope.Service.EndorseAsync(scope.Context, Key($"endorse-{instrument.Id:N}"),
-            new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), EndorsementDay, null),
+            new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), EndorsementDay, null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment),
             CancellationToken.None);
         Assert.Equal(CommandOutcome.Succeeded, endorsed.Outcome);
         return endorsed.Resource!;

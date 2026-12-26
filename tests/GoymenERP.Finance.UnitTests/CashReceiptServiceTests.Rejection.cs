@@ -256,7 +256,16 @@ public sealed partial class CashReceiptServiceTests
             new PartyBalanceRequest(Party, Account), CancellationToken.None)).Balance!.Currencies);
         Assert.Equal((PartyLedgerBalanceSide.Credit, "500.00"), (balance.Balance.Side!.Value, balance.Balance.Amount.Money!.Amount));
 
-        // Sales risk port: a rejected receipt is not a payment and its reversal event is never one.
+        // Sales risk port: a rejected receipt is not a payment and its reversal event is never one. 2A (SENTETIK onay kaydı 2A,
+        // 22 Aralık 2026): the kept receipt is still Pending, so it is not one yet either; once approved it is the only one.
+        var pendingRisk = await readers.Risk.ReadPartyRiskAsync(Party, Account);
+        Assert.Empty(pendingRisk.BalanceDeductions!.Amounts);
+        await using (var checker = run.Approvals(Checker))
+        {
+            Assert.Equal(CommandOutcome.Succeeded, (await checker.Service.ApproveAsync(checker.Context, Key("readers-approve-kept"),
+                new ApproveCashReceiptRequest(kept.Source.Id, kept.Source.Version), CancellationToken.None)).Outcome);
+        }
+
         var risk = await readers.Risk.ReadPartyRiskAsync(Party, Account);
         Assert.Equal([new GoymenERP.Modules.Sales.Application.Contracts.SalesPartyRiskAmountV1(Currency, 500m)],
             risk.BalanceDeductions!.Amounts);
@@ -375,6 +384,9 @@ public sealed partial class CashReceiptServiceTests
 
         public PermissionDecision Decision { get; set; } = PermissionDecision.Allowed;
 
+        /// <summary>One action this person does not have (FNS-D263).</summary>
+        public FinanceAction? Missing { get; set; }
+
         public void LoseAfterAmountRead(int allowedDecisionChecks)
         {
             allowedAfterAmount = allowedDecisionChecks;
@@ -384,6 +396,7 @@ public sealed partial class CashReceiptServiceTests
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceAction action, Guid? sourceId,
             CancellationToken cancellationToken)
         {
+            if (action == Missing) return Task.FromResult(PermissionDecision.Denied);
             if (action == FinanceAction.ReadAmount)
             {
                 if (allowedAfterAmount is not null && afterAmount < 0) afterAmount = 0;

@@ -22,7 +22,7 @@ public static class LogisticsDispatchPdfEndpoints
         endpoints.MapGet("/api/v1/logistics/loading-instructions/{instructionId:guid}/dispatch-notes/{dispatchNoteId:guid}/pdf",
             async (Guid instructionId, Guid dispatchNoteId, HttpContext context, ILogisticsInstructionService instructions,
                 ILogisticsPartyAccountPortV1 parties, IProductLogisticsDocumentDisplayV1 products, ISettingsUnitIdentityCatalogV1 units,
-                ILogisticsWeighingDifferenceServiceV1 weighings, PublishedDocumentBrandingReader templates, ICompanyContext company, ICurrentUser user,
+                ILogisticsWeighingDifferenceServiceV1 weighings, ILogisticsDispatchTransportServiceV1 transports, PublishedDocumentBrandingReader templates, ICompanyContext company, ICurrentUser user,
                 IStringLocalizer<LogisticsDispatchPdfComposer> texts, CancellationToken cancellationToken) =>
             {
                 context.Response.Headers.CacheControl = "no-store, private";
@@ -60,6 +60,8 @@ public static class LogisticsDispatchPdfEndpoints
                     // Real record/scope and the independent kilogram version are re-measured after all other owner calls.
                     var fresh = await instructions.GetInstructionDetailAsync(instructionId, cancellationToken);
                     var freshKg = await ReadWeighing();
+                    // LOJ-D31: written on the draft only, so an approved note's record no longer moves.
+                    var transport = await transports.GetAsync(dispatchNoteId, cancellationToken);
                     frame.Require();
                     var freshNote = fresh.DispatchNotes.SingleOrDefault(x => x.DispatchNoteId == dispatchNoteId && x.Status == "Approved");
                     if (freshNote is null) return Results.Problem(statusCode: 404);
@@ -69,7 +71,7 @@ public static class LogisticsDispatchPdfEndpoints
                         || freshKg?.RecordId != kilograms?.RecordId || freshKg?.Version != kilograms?.Version)
                         return Results.Problem(statusCode: 409);
                     var request = new LogisticsDispatchPdfComposer(texts).Compose(fresh.Instruction, freshNote, account.DisplayName,
-                        display, unitNames, freshKg, branding.Render);
+                        display, unitNames, freshKg, branding.Render, transport);
                     var pdf = new DocumentPdfGenerator().Generate(request);
                     context.Response.Headers["X-Content-Type-Options"] = "nosniff";
                     context.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
@@ -84,6 +86,7 @@ public static class LogisticsDispatchPdfEndpoints
                 catch (OperationCanceledException) { throw; }
                 catch (DocumentBrandingServiceException error) { return Results.Problem(statusCode: error.Status is 401 or 403 ? error.Status : 503); }
                 catch (LogisticsInstructionServiceException error) { return Results.Problem(statusCode: error.Status is 401 or 403 or 404 or 409 ? error.Status : 503); }
+                catch (LogisticsCustomerReturnServiceException error) { return Results.Problem(statusCode: error.Status is 401 or 403 or 404 ? error.Status : 503); }
                 catch (LogisticsWeighingDifferenceServiceException error) { return Results.Problem(statusCode: error.Status is 401 or 403 or 404 or 409 ? error.Status : 503); }
                 catch (DocumentPdfPageLimitException) { return Results.Problem(statusCode: 422, extensions: new Dictionary<string, object?> { ["code"] = "logistics_dispatch_pdf_too_large" }); }
                 catch { return Results.Problem(statusCode: 503); }

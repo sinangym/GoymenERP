@@ -66,6 +66,7 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { ProductListExport } from './ProductListExport'
 import styles from './ProductListPage.module.css'
 
 const LIFECYCLE_FILTER_OPTIONS: readonly LifecycleFilter[] = ['all', ...PRODUCT_LIFECYCLE]
@@ -507,6 +508,7 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
         <StateBlock state={state} subject="ürün" onRetry={() => void query.refetch()} />
       ) : (
         <>
+          {origin === null ? null : <ProductListExport companyId={origin} view={view} />}
           <table className={styles.table}>
             {/* No total: `ProductPage` advertises none, so the caption says what is shown. */}
             <caption className={styles.caption}>{PRODUCT_LIST_TEXT.shown(rows.length)}</caption>
@@ -516,6 +518,7 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.name}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.groupFamily}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.stockUnit}</th>
+                <th scope="col">{PRODUCT_LIST_TEXT.columns.pieceUnit}</th>
                 <th scope="col">{PRODUCT_LIST_TEXT.columns.lifecycle}</th>
               </tr>
             </thead>
@@ -548,6 +551,10 @@ function ProductList({ namespace }: { readonly namespace: string | null }) {
                       : ''}
                   </td>
                   <td>{item.labels.primaryStockUnit ?? UNASSIGNED}</td>
+                  <td data-testid={`product-piece-unit-${item.id}`}>
+                    {item.labels.hasPieceUnit == null ? PRODUCT_LIST_TEXT.pieceUnit.unknown
+                      : item.labels.hasPieceUnit ? PRODUCT_LIST_TEXT.pieceUnit.yes : PRODUCT_LIST_TEXT.pieceUnit.no}
+                  </td>
                   <td>
                     <span
                       className={styles.badge}

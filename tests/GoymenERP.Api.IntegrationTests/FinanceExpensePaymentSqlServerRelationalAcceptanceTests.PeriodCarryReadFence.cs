@@ -36,7 +36,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 // Enlist1, Reverse entry2, exact immutable voucher read3: deny before the duplicate read/stage.
                 if (callbacks == 3) throw new UnauthorizedAccessException("SENTETIK current reopening permission/delegation revoked");
                 return Task.CompletedTask;
-            }, collector, writer, default))
+            }, collector, writer, services, default))
         {
             var metadata = CarryMetadata(CarryChecker, AccountingPermissionManifestV1.PeriodsReopen);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => session.ReverseAsync(

@@ -33,7 +33,9 @@ public sealed partial class FinancePartyOffsetServiceV1(
     IAuditEventCollector audit,
     FinancePartyOffsetEnvelopes envelopes,
     TimeProvider clock,
-    IAuditTransactionWriterV1? auditOwner = null) : IFinancePartyOffsetServiceV1
+    IAuditTransactionWriterV1? auditOwner = null,
+    IFinanceSupplierReturnPendingPortV1? supplierReturns = null,
+    IFinanceCustomerCashUsePortV1? customerCashUses = null) : IFinancePartyOffsetServiceV1
 {
     /// <summary>The composed Settings rate source (review A P1: the host must compose it, or every offset is refused).</summary>
     internal IFinanceTryRateSourceV1? RateSource => rates;
@@ -175,8 +177,16 @@ public sealed partial class FinancePartyOffsetServiceV1(
         var now = clock.GetUtcNow();
         var before = JsonSerializer.Serialize(View(row), Json);
         var versionBefore = row.Version;
+        List<Guid>? approvedFacts = null;
+        string? advanceSide = null;
+        (FinanceOpenItemRow Receivable, FinanceOpenItemRow Payable)? sides = null;
         if (approve)
         {
+            // S10 offset fix: an approved offset frees the shipment cash use of the invoice it closes, so it is measured under
+            // the customer-account lock the refund and the shipment payment gate take (one after the other, never both).
+            if (!await FinanceCustomerRefundCashUseGuard.LockAsync(database, customerCashUses, context.CompanyId, row.CompanyAccountId,
+                    null, cancellationToken))
+                return Refused(context, CommandOutcome.Unavailable, FinancePartyOffsetCodesV1.Unavailable);
             var ids = new[] { row.ReceivableOpenItemId, row.PayableOpenItemId };
             var items = await database.OpenItems.Where(x => ids.Contains(x.Id)).ToListAsync(cancellationToken);
             var receivable = items.Single(x => x.Id == row.ReceivableOpenItemId);
@@ -190,23 +200,38 @@ public sealed partial class FinancePartyOffsetServiceV1(
                 return Refused(context, CommandOutcome.Unavailable, FinancePartyOffsetCodesV1.Unavailable);
             if (await PeriodAsync(context, row.OccurredOn, now, cancellationToken) is { } period) return period;
             // FX-F1b: each leg's realized exchange difference at the offset day's rate (none for a lira item), in this save.
+            var realized = new List<Guid>();
             foreach (var (item, kind) in new[] { (receivable, FinanceRealizedExchangeDifferenceSources.OffsetReceivable),
                 (payable, FinanceRealizedExchangeDifferenceSources.OffsetPayable) })
             {
                 if (await FinanceRealizedExchangeDifferences.RecordAsync(rates, kind, context.CompanyId, row.Id, item,
                         row.PartyId, row.CompanyAccountId, row.AmountText, row.OccurredOn, row.OccurredOn, context.ActorId, now,
                         cancellationToken) is { } fact)
+                {
                     database.RealizedExchangeDifferences.Add(fact);
+                    realized.Add(fact.Id);
+                }
             }
             Reduce(receivable, amount, context.ActorId, now);
             Reduce(payable, amount, context.ActorId, now);
             row.Status = FinancePartyOffsetStatuses.Approved;
+            approvedFacts = realized;
+            // FNS-D150 (schema locked with Accounting): an opening advance on one side is bound by this offset.
+            advanceSide = FinanceAdvanceAllocationOutboxV1.OffsetSide(receivable, payable);
+            sides = (receivable, payable);
         }
         else row.Status = FinancePartyOffsetStatuses.Rejected;
         row.DecidedBy = context.ActorId;
         row.DecidedAtUtc = now;
         row.DecisionReason = request.Reason;
         row.Version = checked(row.Version + 1);
+        // AG-078: an approved offset publishes its event in this same save; a rejection moved nothing and publishes none.
+        if (approvedFacts is not null)
+        {
+            FinancePartyMovementOutboxV1.OffsetApproved(database, context, row, approvedFacts, advanceSide);
+            FinanceAdvanceAllocationOutboxV1.OffsetApplied(database, context, row, sides!.Value.Receivable, sides.Value.Payable,
+                advanceSide, now);
+        }
         var result = Succeeded(context, row);
         AddCommand(context, metadata, command, payload, result);
         var approval = JsonSerializer.Serialize(new
@@ -241,6 +266,17 @@ public sealed partial class FinancePartyOffsetServiceV1(
             return FinancePartyOffsetCodesV1.AmountExceedsOutstanding;
         if (receivable.EconomicDate is not { } receivableDay || payable.EconomicDate is not { } payableDay
             || occurredOn < receivableDay || occurredOn < payableDay) return FinancePartyOffsetCodesV1.BeforeItem;
+        // AG-080 / Q-06: an offset may not close the part of a purchase invoice whose goods were returned and await their
+        // return invoice (the same cap as a payment's allocation), at the proposal and again at the approval.
+        try
+        {
+            await FinanceSupplierReturnPaymentCap.RequireAsync(database, supplierReturns, payable.CompanyId, payable, amount.Text,
+                cancellationToken, accountWide: true);
+        }
+        catch (FinanceAllocationPolicyException exception)
+        {
+            return exception.Code;
+        }
         // A transferred item's amount belongs to an assignment position (KLN-D71); an offset across that is not proven.
         var ids = new[] { receivable.Id, payable.Id };
         return await database.PartyBalanceAssignments.AsNoTracking().AnyAsync(x => x.Kind == FinanceBalanceAssignmentKinds.OpenItem

@@ -22,7 +22,7 @@ public sealed partial class AccountingSourceVoucherTests
     public async Task Work_source_reuses_native_formatter_actual_maker_and_exact_current_period_rule_without_private_wire(bool periodOpen)
     {
         var f=new Fixture();await using var db=VoucherWorkDb(f);var detail=VoucherDetail(periodOpen);var owner=new VoucherWorkOwner(detail);
-        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner);
+        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner, voucherOwners: new SyntheticVoucherOwner());
         var snapshot=Assert.IsType<WorkApprovalDecisionSnapshotV1>(await source.ReadDecisionAsync(VoucherContext(),Invoice,default));
         Assert.True(snapshot.Pending);Assert.Equal("1",snapshot.SourceVersion);Assert.Equal(Maker.ToString("D"),snapshot.Item.PreparedBy);
         Assert.Equal($"/onaylarim/{AccountingSourceVoucherWorkInboxSourceV1.KindName}/{snapshot.Item.ItemId:D}",snapshot.Item.Link);
@@ -41,7 +41,7 @@ public sealed partial class AccountingSourceVoucherTests
     {
         var f=new Fixture();await using var db=VoucherWorkDb(f);var d=VoucherDetail();var v=d.Voucher with{SourceActorId=Actor};
         d=d with{Voucher=v,PreviewDigest=AccountingSourceVoucherServiceV1.SourceVoucherPreviewDigest(v,d.CreatedAtUtc,false,true)};
-        var owner=new VoucherWorkOwner(d);var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner);
+        var owner=new VoucherWorkOwner(d);var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner, voucherOwners: new SyntheticVoucherOwner());
         await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,default));Assert.Equal(1,owner.Reads);Assert.False(db.ChangeTracker.HasChanges());
     }
     [Theory][InlineData("company")][InlineData("id")][InlineData("null-view")][InlineData("preview")][InlineData("digest")][InlineData("status")][InlineData("period")]
@@ -51,7 +51,7 @@ public sealed partial class AccountingSourceVoucherTests
         d=fault switch{"company"=>d with{Voucher=d.Voucher with{CompanyId=Guid.NewGuid()}},"id"=>d with{Voucher=d.Voucher with{Id=Guid.NewGuid()}},
             "null-view"=>d with{Voucher=null!},"preview"=>d with{PreviewDigest=new('B',64)},"digest"=>d with{SourceFactsDigest="absent"},
             "status"=>d with{Voucher=d.Voucher with{Status="unknown"}},_=>d with{PeriodOpen=false}};
-        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),new VoucherWorkOwner(d));
+        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),new VoucherWorkOwner(d), voucherOwners: new SyntheticVoucherOwner());
         await Assert.ThrowsAsync<InvalidOperationException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,default));Assert.False(db.ChangeTracker.HasChanges());
     }
     [Theory][InlineData("permission")][InlineData("company")][InlineData("actor")][InlineData("cancel")]
@@ -59,7 +59,7 @@ public sealed partial class AccountingSourceVoucherTests
     {
         var f=new Fixture();await using var db=VoucherWorkDb(f);using var cancel=new CancellationTokenSource();
         var owner=new VoucherWorkOwner(VoucherDetail()){AfterRead=()=>{if(fault=="permission")f.Authority.Granted=false;if(fault=="company")f.Company.Set(Guid.NewGuid());if(fault=="actor")f.User.UserId=Maker.ToString("D");if(fault=="cancel")cancel.Cancel();}};
-        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner);
+        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,new(f.Company,f.User,f.Authority),owner, voucherOwners: new SyntheticVoucherOwner());
         if(fault=="cancel")await Assert.ThrowsAnyAsync<OperationCanceledException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,cancel.Token));
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,cancel.Token));
         Assert.Equal(1,owner.Reads);Assert.False(db.ChangeTracker.HasChanges());
@@ -68,18 +68,18 @@ public sealed partial class AccountingSourceVoucherTests
     public async Task Work_source_preserves_owner_refusal_and_requires_a_registered_narrow_owner(AccountingApiStatus status)
     {
         var f=new Fixture();await using var db=VoucherWorkDb(f);var fence=new AccountingWorkInboxFence(f.Company,f.User,f.Authority);
-        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,fence,new VoucherWorkOwner(null){Status=status});
+        var source=new AccountingSourceVoucherWorkInboxSourceV1(db,fence,new VoucherWorkOwner(null){Status=status}, voucherOwners: new SyntheticVoucherOwner());
         if(status==AccountingApiStatus.NotFound)Assert.Null(await source.ReadDecisionAsync(VoucherContext(),Invoice,default));
         else if(status==AccountingApiStatus.Denied)await Assert.ThrowsAsync<UnauthorizedAccessException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,default));
         else await Assert.ThrowsAsync<InvalidOperationException>(()=>source.ReadDecisionAsync(VoucherContext(),Invoice,default));
-        await Assert.ThrowsAsync<InvalidOperationException>(()=>new AccountingSourceVoucherWorkInboxSourceV1(db,fence).ReadDecisionAsync(VoucherContext(),Invoice,default));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>new AccountingSourceVoucherWorkInboxSourceV1(db,fence, voucherOwners: new SyntheticVoucherOwner()).ReadDecisionAsync(VoucherContext(),Invoice,default));
     }
     [Theory][InlineData("caption")][InlineData("maker")][InlineData("time")][InlineData("module")][InlineData("kind")][InlineData("link")]
     [InlineData("ref-id")][InlineData("ref-label")][InlineData("ref-role")][InlineData("rule")][InlineData("threshold")][InlineData("unit")][InlineData("deviation")][InlineData("period-rule")]
     public void Work_scalar_binding_refuses_altered_identity_references_and_current_period_rule(string fault)
     {
         var d=VoucherDetail(false);var v=d.Voucher;var item=AccountingSourceVoucherDecisionBindingV1.FromView(v,d.CreatedAtUtc,false)!;
-        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId,v.DocumentCurrencyId,v.Status,false,false,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
+        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId!.Value,v.DocumentCurrencyId,v.Status,false,false,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
         var refs=item.References.ToArray();var rules=item.Rules.ToArray();
         if(fault=="ref-id")refs[0]=refs[0] with{RecordId=Guid.NewGuid()};if(fault=="ref-label")refs[2]=refs[2] with{Label="incorrect"};if(fault=="ref-role")refs[3]=refs[3] with{Role="wrong"};
         if(fault=="rule")rules[0]=rules[0] with{RuleCode="other"};if(fault=="threshold")rules[0]=rules[0] with{Threshold="1"};if(fault=="unit")rules[0]=rules[0] with{Unit="TRY"};if(fault=="deviation")rules[0]=rules[0] with{Deviation="1"};if(fault=="period-rule")rules[1]=rules[1] with{Actual="1"};
@@ -91,7 +91,7 @@ public sealed partial class AccountingSourceVoucherTests
     {
         var d=VoucherDetail();var v=d.Voucher;var item=AccountingSourceVoucherDecisionBindingV1.FromView(v,d.CreatedAtUtc,true)!;
         var altered=item with{Rules=[item.Rules[0] with{Actual="121"}]};
-        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId,v.DocumentCurrencyId,v.Status,false,true,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
+        var proof=new WorkSourceVoucherProofV1(v.CompanyId,v.Id,v.SourceDocumentId,v.InvoiceId,v.SourceActorId,d.CreatedAtUtc,v.DocumentKind,v.FinalizedVersion,v.PartyId!.Value,v.DocumentCurrencyId,v.Status,false,true,d.SourceFactsDigest,d.PreviewDigest,v.OfficialInvoiceNo);
         Assert.True(AccountingSourceVoucherDecisionBindingV1.MatchesDecisionProof(altered,proof)); // Scalar has no payable; not a full certification.
         Assert.False(AccountingSourceVoucherDecisionBindingV1.MatchesDecisionItem(altered,d));
         var source=DecisionSource(true);var original=source.StoredVoucher;var answer=new AccountingApiResult<AccountingSourceVoucherViewV1>(AccountingApiStatus.Ok,original,false,null);

@@ -72,7 +72,7 @@ public sealed partial class ReceiptDraftService(
     IFinanceBankTransactionEvidenceV1? bankEvidence = null,
     FinanceAuditEnvelope? approvalEnvelope = null,
     IFinanceTreasuryBalanceGuard? balanceGuard = null,
-    IFinanceReversalAllocationGate? allocationGate = null) : IManualReceiptService, ICashReceiptApprovalService
+    IFinanceReversalAllocationGate? allocationGate = null) : IManualReceiptService, ICashReceiptApprovalService, IReceiptOpenAdvanceReader
 {
     public const string SaveDraftCommand = "finance.manual-receipt.draft.save";
 
@@ -144,6 +144,11 @@ public sealed partial class ReceiptDraftService(
             return Refused(context, CommandOutcome.ValidationFailed, cashShape);
         }
 
+        if (PurposeShapeIssue(preparation) is { } purposeShape)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, purposeShape);
+        }
+
         // FNS-D216: a cash receipt is not dated after today's business day (not terminal: the key stays free).
         if (IsCash(preparation) && FinanceCashMovementDate.Refusal(preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
         {
@@ -208,11 +213,18 @@ public sealed partial class ReceiptDraftService(
                 return Refused(context, CommandOutcome.Unavailable, Issue("companyAccountId", "party_account_unavailable"));
         }
 
+        var (eligibleParty, passiveRefusal, passiveWarning) = await PassivePartyAsync(context, FinanceAction.SaveDraft, request.DraftId,
+            partyRead.Resource, preparation, cancellationToken);
+        if (passiveRefusal is not null)
+        {
+            return passiveRefusal;
+        }
+
         IReadOnlyList<ValidationIssue> issues;
         try
         {
             issues = await new SettingsReceiptPrerequisites(settings).ValidatePreparationAsync(context,
-                operation, preparation, treasury!, partyRead.Resource, cancellationToken);
+                operation, preparation, treasury!, eligibleParty, cancellationToken);
         }
         catch (SettingsPrerequisiteException exception)
         {
@@ -241,6 +253,28 @@ public sealed partial class ReceiptDraftService(
             return Refused(context, CommandOutcome.ValidationFailed, [.. issues]);
         }
 
+        // FNS-D263: the advance chosen is an open one of this account and currency now; its amount is measured again, under
+        // the account's lock, when the receipt is recorded.
+        if (preparation.RefundsAdvanceId is { } advanceId
+            && (await FinanceAdvanceRefundsV1.RefundPartAsync(dbContext, context.CompanyId, preparation.CompanyAccountId,
+                preparation.Money.CurrencyId, advanceId, preparation.Money.Amount, cancellationToken)).Refusal is { } advanceRefusal)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("refundsAdvanceId", advanceRefusal));
+        }
+        // FNS-D312: the same for the supplier return chosen.
+        if (preparation.RefundsReturnId is { } returnId
+            && (await FinanceSupplierReturnRefunds.PartAsync(dbContext, context.CompanyId, preparation.CompanyAccountId,
+                preparation.Money.CurrencyId, returnId, preparation.Money.Amount, cancellationToken)).Refusal is { } returnRefusal)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("refundsReturnId", returnRefusal));
+        }
+        if (preparation.Purpose == ManualReceiptPurposeV1.CustomerReceipt
+            && await FinanceAdvanceRefundsV1.ConfirmationRefusalAsync(dbContext, context.CompanyId, preparation.CompanyAccountId,
+                preparation.Money.CurrencyId, preparation.ConfirmedOpenAdvance, cancellationToken) is { } confirmation)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("confirmedOpenAdvance", confirmation));
+        }
+
         var now = timeProvider.GetUtcNow();
         long? versionBefore = row?.Version;
         var before = row is null ? "{}" : DraftAudit(row);
@@ -265,7 +299,7 @@ public sealed partial class ReceiptDraftService(
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadAmount, row.Id, cancellationToken);
         var result = new CommandResult(CommandOutcome.Succeeded, Detail(row, AmountDisclosure.Visible), IsReplay: false,
-            context.CorrelationId, []);
+            context.CorrelationId, passiveWarning is null ? [] : [passiveWarning]);
         dbContext.Commands.Add(new FinanceCommandRow
         {
             CompanyId = context.CompanyId,
@@ -313,8 +347,18 @@ public sealed partial class ReceiptDraftService(
         Guid? reversesSourceId = null;
         ReceiptRejectionRow? rejection = null;
         string? unallocatedText = null;
+        FinanceReceiptCollectedInstrumentV1? collectedInstrument = null;
         if (row is not null)
         {
+            // AG-078 (b): a cheque / note collection's receipt source, by its money event or the instrument's own link.
+            var collectedBy = await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(instrument => instrument.CollectionSourceId == row.Id)
+                .Select(instrument => (Guid?)instrument.Id)
+                .SingleOrDefaultAsync(cancellationToken);
+            var collectionEvent = await dbContext.MoneyEvents.AsNoTracking()
+                .AnyAsync(found => found.SourceId == row.Id && found.Kind == MoneyEventKinds.CustomerInstrumentCollected,
+                    cancellationToken);
+            if (collectedBy is not null || collectionEvent) collectedInstrument = new FinanceReceiptCollectedInstrumentV1(collectedBy);
             // F-03: an allocated source's unallocated amount is its allocation state's, not the whole source amount.
             unallocatedText = await dbContext.SourceAllocationStates.AsNoTracking()
                 .Where(state => state.SourceId == row.Id)
@@ -338,6 +382,7 @@ public sealed partial class ReceiptDraftService(
             if (rejection is not null && rejection.ReversalSourceId == row.Id) reversesSourceId ??= rejection.OriginalSourceId;
         }
         IReadOnlyList<FinanceAllocationPositionV1>? positions = null;
+        AmountView? review = null;
         if (row is { Stage: ReceiptStages.Recorded } && reversalSourceId is null && reversesSourceId is null
             && amount == PermissionDecision.Allowed)
         {
@@ -349,6 +394,24 @@ public sealed partial class ReceiptDraftService(
                     x.AvailableAmount, x.AssignmentVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), x.TransferId)).ToArray();
             }
             catch (InvalidOperationException) { return new ReadResult<SourceDetail>(ReadOutcome.Unavailable, null); }
+            // FNS-D263: the part an allocation would be refused for now, said before anybody tries.
+            if (collectedInstrument is null)
+            {
+                if (await FinanceAdvanceRefundsV1.ReviewOfAsync(dbContext, row, unallocatedText ?? row.AmountText, cancellationToken)
+                    is not { } waiting)
+                    return new ReadResult<SourceDetail>(ReadOutcome.Unavailable, null);
+                if (!waiting.IsZero) review = new AmountView(AmountDisclosure.Visible, new MoneyText(waiting.Text, row.CurrencyId));
+            }
+        }
+        AmountView? openAdvance = null;
+        if (row is not null && collectedInstrument is null && reversesSourceId is null && amount == PermissionDecision.Allowed)
+        {
+            // FNS-D263 (b): the person who approves sees the account's open advances beside the chosen purpose.
+            if (await FinanceAdvanceRefundsV1.OpenAdvancesAsync(dbContext, row.CompanyId, row.CompanyAccountId, row.CurrencyId,
+                    cancellationToken) is not { } advances)
+                return new ReadResult<SourceDetail>(ReadOutcome.Unavailable, null);
+            if (FinanceAdvanceRefundsV1.Left(advances) is { IsZero: false } open)
+                openAdvance = new AmountView(AmountDisclosure.Visible, new MoneyText(open.Text, row.CurrencyId));
         }
         // Amount authority is measured after the new ownership read as well; a revoked grant exposes no position amounts.
         amount = await permissions.CheckAsync(context, FinanceAction.ReadAmount, request.SourceId, cancellationToken);
@@ -362,7 +425,59 @@ public sealed partial class ReceiptDraftService(
             ? new ReadResult<SourceDetail>(ReadOutcome.NotFound, null)
             : new ReadResult<SourceDetail>(ReadOutcome.Found,
                 Detail(row, Disclosure(amount), reversalSourceId, reversesSourceId, unallocatedText, rejection) with
-                { AllocationPositions = amount == PermissionDecision.Allowed ? positions : null });
+                {
+                    AllocationPositions = amount == PermissionDecision.Allowed ? positions : null,
+                    CollectedInstrument = collectedInstrument,
+                    UnderAdvanceReview = amount == PermissionDecision.Allowed ? review : null,
+                    OpenAdvance = amount == PermissionDecision.Allowed ? openAdvance : null,
+                });
+    }
+
+    public async Task<ReadResult<ReceiptOpenAdvancesV1>> OpenAdvancesAsync(FinanceContext context, Guid partyId,
+        Guid companyAccountId, Guid currencyId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        static ReadResult<ReceiptOpenAdvancesV1> Closed(PermissionDecision decision) => new(
+            decision == PermissionDecision.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied, null);
+        if (!SameContext(context)) return Closed(PermissionDecision.Denied);
+        var save = await permissions.CheckAsync(context, FinanceAction.SaveDraft, null, cancellationToken);
+        if (save != PermissionDecision.Allowed || !SameContext(context)) return Closed(save);
+
+        var party = await parties.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+        if (party.Outcome is ReadOutcome.Denied or ReadOutcome.NotFound)
+            return new ReadResult<ReceiptOpenAdvancesV1>(party.Outcome, null);
+        if (party.Outcome != ReadOutcome.Found || party.Resource is not { } account || account.PartyId != partyId
+            || account.CompanyAccountId != companyAccountId || account.CompanyId != context.CompanyId)
+            return new ReadResult<ReceiptOpenAdvancesV1>(ReadOutcome.Unavailable, null);
+
+        if (await FinanceAdvanceRefundsV1.OpenAdvancesAsync(dbContext, context.CompanyId, companyAccountId, currencyId,
+                cancellationToken) is not { } advances
+            || await FinanceSupplierReturnRefunds.OpenReturnsAsync(dbContext, context.CompanyId, companyAccountId, currencyId,
+                cancellationToken) is not { } returns)
+            return new ReadResult<ReceiptOpenAdvancesV1>(ReadOutcome.Unavailable, null);
+        var open = advances.Where(x => !x.Left.IsZero).ToList();
+        var ids = open.Select(x => x.PaymentId).ToArray();
+        var payments = await dbContext.ManualBankPayments.AsNoTracking()
+            .Where(x => x.CompanyId == context.CompanyId && ids.Contains(x.Id))
+            .Select(x => new
+            {
+                x.Id, x.OccurredOn, x.BankReference, x.Description, x.AmountText,
+                Linked = dbContext.SupplierAdvanceLinks.Any(l => l.CompanyId == x.CompanyId && l.PaymentId == x.Id),
+            }).ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        var amount = await permissions.CheckAsync(context, FinanceAction.ReadAmount, null, cancellationToken);
+        var again = await permissions.CheckAsync(context, FinanceAction.SaveDraft, null, cancellationToken);
+        if (again != PermissionDecision.Allowed || !SameContext(context)) return Closed(again);
+        AmountView Shown(string text) => new(Disclosure(amount),
+            amount == PermissionDecision.Allowed ? new MoneyText(text, currencyId) : null);
+        return new ReadResult<ReceiptOpenAdvancesV1>(ReadOutcome.Found, new ReceiptOpenAdvancesV1(companyAccountId, currencyId,
+            Shown(FinanceAdvanceRefundsV1.Left(open).Text),
+            open.Select(x => (Advance: x, Payment: payments[x.PaymentId])).Select(x => new ReceiptOpenAdvanceV1(x.Payment.Id,
+                x.Payment.OccurredOn, x.Payment.BankReference, x.Payment.Description, x.Payment.Linked, Shown(x.Payment.AmountText),
+                Shown(x.Advance.Left.Text))).ToArray(),
+            returns.Where(x => !x.Left.IsZero).Select(x => new ReceiptOpenReturnV1(x.Id, x.DocumentId, x.BusinessDate,
+                Shown(x.Due.Text), Shown(x.Left.Text))).ToArray() is { Length: > 0 } unpaid ? unpaid : null));
     }
 
     /// <summary>
@@ -478,9 +593,17 @@ public sealed partial class ReceiptDraftService(
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
         return FinanceTreasuryTransaction.ExecuteAsync(dbContext,
             async () =>
             {
+                // Pasif cari çekirdeği: the party account's lock is the transaction's first step — the draft's own row read
+                // by its key, then the lock — before the command reads any range (its key record, numbers, balances).
+                var scope = await dbContext.ReceiptDrafts.AsNoTracking().Where(row => row.Id == request.DraftId)
+                        .Select(row => new { row.CompanyAccountId, row.CurrencyId }).SingleOrDefaultAsync(cancellationToken);
+                if (scope is not null && !await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId,
+                        scope.CompanyAccountId, scope.CurrencyId, cancellationToken))
+                    return Refused(context, CommandOutcome.Unavailable, Issue("money.amount", FinancePassivePartyGate.UnavailableCode));
                 var result = await RecordCoreAsync(context, metadata, request, cancellationToken);
                 return result.Outcome == CommandOutcome.Succeeded
                     ? await FenceAsync(context, FinanceAction.Record, request.DraftId, cancellationToken) ?? result : result;
@@ -556,7 +679,8 @@ public sealed partial class ReceiptDraftService(
         var preparation = new ReceiptPreparation(row.PartyId, row.CompanyAccountId, row.TreasuryAccountId,
             new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
             row.OccurredOn, row.ValueOn, row.BankReference, row.Description, PosInput(row),
-            row.TreasuryKind == TreasuryKinds.Cash ? FinanceTreasuryAccountKindV1.Cash : null);
+            row.TreasuryKind == TreasuryKinds.Cash ? FinanceTreasuryAccountKindV1.Cash : null,
+            (ManualReceiptPurposeV1?)row.Purpose, row.RefundsAdvanceId, row.ConfirmedOpenAdvanceText, row.RefundsReturnId);
         var cashReceipt = row.TreasuryKind == TreasuryKinds.Cash;
 
         var (treasury, treasuryRefusal) = await ReadTreasuryAsync(context, FinanceAction.Record, row.Id, cashReceipt,
@@ -584,11 +708,19 @@ public sealed partial class ReceiptDraftService(
                 return Refused(context, CommandOutcome.Unavailable, Issue("companyAccountId", "party_account_unavailable"));
         }
 
+        // Pasif cari çekirdeği: the final measurement, under the account lock of this transaction.
+        var (eligibleParty, passiveRefusal, passiveWarning) = await PassivePartyAsync(context, FinanceAction.Record, row.Id,
+            partyRead.Resource, preparation, cancellationToken);
+        if (passiveRefusal is not null)
+        {
+            return passiveRefusal;
+        }
+
         IReadOnlyList<ValidationIssue> issues;
         try
         {
             issues = await new SettingsReceiptPrerequisites(settings).ValidatePreparationAsync(context,
-                operation, preparation, treasury!, partyRead.Resource, cancellationToken);
+                operation, preparation, treasury!, eligibleParty, cancellationToken);
         }
         catch (SettingsPrerequisiteException exception)
         {
@@ -645,6 +777,35 @@ public sealed partial class ReceiptDraftService(
             return Refused(context, cashDate.Outcome, cashDate.Issue);
         }
 
+        // FNS-D263, under the account lock of this transaction: a marked refund takes at most what its advance still has; of
+        // the money nobody marked, only the part that may overlap the open advances is told as under review.
+        if (row.RefundsAdvanceId is { } refundedAdvance)
+        {
+            var (part, refusal) = await FinanceAdvanceRefundsV1.RefundPartAsync(dbContext, context.CompanyId,
+                row.CompanyAccountId, row.CurrencyId, refundedAdvance, row.AmountText, cancellationToken);
+            if (refusal is not null)
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("refundsAdvanceId", refusal));
+            row.AdvanceAmountText = part;
+        }
+        // FNS-D312: a marked return refund takes at most what the return still has to be paid; two at once never pay it twice.
+        if (row.RefundsReturnId is { } refundedReturn)
+        {
+            var (part, refusal) = await FinanceSupplierReturnRefunds.PartAsync(dbContext, context.CompanyId,
+                row.CompanyAccountId, row.CurrencyId, refundedReturn, row.AmountText, cancellationToken);
+            if (refusal is not null)
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("refundsReturnId", refusal));
+            row.AdvanceAmountText = part;
+        }
+        // An advance paid (or used) since the choice was confirmed is looked at again before the money is the customer's.
+        if (row.Purpose == (int)ManualReceiptPurposeV1.CustomerReceipt
+            && await FinanceAdvanceRefundsV1.ConfirmationRefusalAsync(dbContext, context.CompanyId, row.CompanyAccountId,
+                row.CurrencyId, row.ConfirmedOpenAdvanceText, cancellationToken) is { } confirmation)
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("confirmedOpenAdvance", confirmation));
+        var (reviewReadable, reviewAmount) = await FinanceAdvanceRefundsV1.AddedReviewAsync(dbContext, row, cancellationToken);
+        if (!reviewReadable)
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("money.amount", ManualReceiptPurposeCodesV1.AmountUnreadable));
+
         // POS bank evidence binds the retained native NET, while the customer's credit keeps its GROSS.
         // E-35: a cash receipt has no bank transaction to claim.
         var bankAmount = row.PosBankNetAmountText ?? row.AmountText;
@@ -660,9 +821,8 @@ public sealed partial class ReceiptDraftService(
                     async () => await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is null, cancellationToken);
                 if (await FenceAsync(context, FinanceAction.Record, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
                 if (claim != FinanceBankClaimOutcomeV1.Staged)
-                    return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                        Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                            ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                    return Refused(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                        Issue("treasuryAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
             }
         }
         var before = DraftAudit(row);
@@ -685,7 +845,7 @@ public sealed partial class ReceiptDraftService(
         row.Version = checked(row.Version + 1);
         // FNS-D207: a recorded cash receipt waits for another person's approval; the money is already in the book.
         if (cashReceipt) row.ApprovalStatus = ReceiptApprovalStatuses.Pending;
-        dbContext.MoneyEvents.Add(new MoneyEventRow
+        var moneyEvent = new MoneyEventRow
         {
             Id = Guid.NewGuid(),
             CompanyId = context.CompanyId,
@@ -708,11 +868,14 @@ public sealed partial class ReceiptDraftService(
             PosBankNetAmountText = row.PosBankNetAmountText,
             PosCommissionBearer = row.PosCommissionBearer,
             TreasuryKind = row.TreasuryKind,
-        });
+        };
+        dbContext.MoneyEvents.Add(moneyEvent);
+        // AG-078: the receipt's party movement event, in this same save.
+        FinancePartyMovementOutboxV1.ReceiptRecorded(dbContext, context, row, moneyEvent, reviewAmount);
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadAmount, row.Id, cancellationToken);
         var result = new CommandResult(CommandOutcome.Succeeded, Detail(row, AmountDisclosure.Visible), IsReplay: false,
-            context.CorrelationId, []);
+            context.CorrelationId, passiveWarning is null ? [] : [passiveWarning]);
         dbContext.Commands.Add(new FinanceCommandRow
         {
             CompanyId = context.CompanyId,
@@ -904,6 +1067,11 @@ public sealed partial class ReceiptDraftService(
             row.PosCommissionBearer = null;
         }
 
+        row.Purpose = (int?)preparation.Purpose;
+        row.RefundsAdvanceId = preparation.RefundsAdvanceId;
+        row.RefundsReturnId = preparation.RefundsReturnId;
+        row.PurposeChosenBy = preparation.Purpose is null ? null : actor;
+        row.ConfirmedOpenAdvanceText = preparation.ConfirmedOpenAdvance;
         row.UpdatedAtUtc = now;
         row.UpdatedBy = actor;
     }
@@ -964,7 +1132,15 @@ public sealed partial class ReceiptDraftService(
         return new SourceDetail(summary, new ProfileReference(row.ProfileId, row.ProfileVersion), row.BankReference,
             row.Description, RecordedAtUtc: row.RecordedAtUtc, ReversalSourceId: reversalSourceId,
             ReversesSourceId: reversesSourceId, unallocated, pos, DocumentNumber: FinanceDocumentNumbering.View(row),
-            CashApproval: CashApprovalView(row, rejection));
+            CashApproval: CashApprovalView(row, rejection), Purpose: (ManualReceiptPurposeV1?)row.Purpose,
+            RefundsAdvanceId: row.RefundsAdvanceId,
+            AdvanceRefund: recorded && row.RefundsAdvanceId is not null && row.AdvanceAmountText is { } refundPart
+                ? Shown(refundPart) : null,
+            PurposeChosenBy: row.PurposeChosenBy,
+            ConfirmedOpenAdvance: row.ConfirmedOpenAdvanceText is { } confirmedText ? Shown(confirmedText) : null,
+            RefundsReturnId: row.RefundsReturnId,
+            ReturnRefund: recorded && row.RefundsReturnId is not null && row.AdvanceAmountText is { } returnPart
+                ? Shown(returnPart) : null);
     }
 
     /// <summary>E-35 / FNS-D207/D211: the approval of a recorded cash receipt; the rejecter comes from its rejection record.</summary>
@@ -999,6 +1175,10 @@ public sealed partial class ReceiptDraftService(
                     ? detail.Unallocated with { Amount = hidden }
                     : detail.Unallocated,
                 Pos = detail.Pos is { } pos ? pos with { Commission = hidden, BankNet = hidden } : null,
+                AdvanceRefund = detail.AdvanceRefund is null ? null : hidden,
+                UnderAdvanceReview = detail.UnderAdvanceReview is null ? null : hidden,
+                ConfirmedOpenAdvance = detail.ConfirmedOpenAdvance is null ? null : hidden,
+                OpenAdvance = detail.OpenAdvance is null ? null : hidden,
             },
         };
     }
@@ -1062,6 +1242,12 @@ public sealed partial class ReceiptDraftService(
         // DEC-FIN-014: which kind of collection and who bears the commission; the amounts stay out of audit JSON.
         channel = row.PosCommissionBearer is null ? "BankTransfer" : "Pos",
         posCommissionBearer = row.PosCommissionBearer is { } bearer ? ((PosCommissionBearer)bearer).ToString() : null,
+        // FNS-D263: what the money is for, who said so and the open advances they confirmed.
+        purpose = row.Purpose is { } purpose ? ((ManualReceiptPurposeV1)purpose).ToString() : null,
+        row.RefundsAdvanceId,
+        row.RefundsReturnId,
+        row.PurposeChosenBy,
+        confirmedOpenAdvance = row.ConfirmedOpenAdvanceText,
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     private static bool IsCanonical(string? value) =>
@@ -1081,6 +1267,30 @@ public sealed partial class ReceiptDraftService(
         if (!IsCash(preparation)) return null;
         if (preparation.BankReference is not null) return Issue("bankReference", CashBankReferenceNotAllowedCode);
         return preparation.Pos is not null ? Issue("pos", CashPosNotAllowedCode) : null;
+    }
+
+    /// <summary>FNS-D263: an advance is named exactly when the money is marked as its refund; a POS collection never is.</summary>
+    private static ValidationIssue? PurposeShapeIssue(ReceiptPreparation preparation)
+    {
+        if (preparation.ConfirmedOpenAdvance is not null && preparation.Purpose != ManualReceiptPurposeV1.CustomerReceipt)
+            return Issue("confirmedOpenAdvance", ManualReceiptPurposeCodesV1.ConfirmationNotAllowed);
+        // FNS-D312: a return is named exactly when the money is marked as paying it.
+        if (preparation.Purpose != ManualReceiptPurposeV1.SupplierReturnRefund && preparation.RefundsReturnId is not null)
+            return Issue("refundsReturnId", ManualReceiptPurposeCodesV1.ReturnNotAllowed);
+        if (preparation.Purpose == ManualReceiptPurposeV1.SupplierReturnRefund)
+        {
+            if (preparation.RefundsAdvanceId is not null)
+                return Issue("refundsAdvanceId", ManualReceiptPurposeCodesV1.AdvanceNotAllowed);
+            if (preparation.RefundsReturnId is null || preparation.RefundsReturnId == Guid.Empty)
+                return Issue("refundsReturnId", ManualReceiptPurposeCodesV1.ReturnRequired);
+            return preparation.Pos is not null ? Issue("pos", ManualReceiptPurposeCodesV1.PosNotAllowed) : null;
+        }
+        if (preparation.Purpose != ManualReceiptPurposeV1.SupplierAdvanceRefund)
+            return preparation.RefundsAdvanceId is null ? null
+                : Issue("refundsAdvanceId", ManualReceiptPurposeCodesV1.AdvanceNotAllowed);
+        if (preparation.RefundsAdvanceId is null || preparation.RefundsAdvanceId == Guid.Empty)
+            return Issue("refundsAdvanceId", ManualReceiptPurposeCodesV1.AdvanceRequired);
+        return preparation.Pos is not null ? Issue("pos", ManualReceiptPurposeCodesV1.PosNotAllowed) : null;
     }
 
     /// <summary>
@@ -1116,6 +1326,34 @@ public sealed partial class ReceiptDraftService(
             ReadOutcome.Found when bankRead.Resource is not null => (bankRead.Resource, null),
             _ => (null, Refused(context, CommandOutcome.Unavailable, Issue("treasuryAccountId", "bank_account_unavailable"))),
         };
+    }
+
+    /// <summary>
+    /// Pasif cari çekirdeği (<see cref="FinancePassivePartyGate"/>), Soru 9: a passive party account always takes a receipt;
+    /// the part past what it owes comes back as the warning <see cref="FinancePassivePartyGate.IncomingExcessCode"/> on the
+    /// successful answer. An active account, or an answer for another company, party or account (the validator refuses
+    /// that), passes through unchanged; a passive one is handed to the validator as eligible.
+    /// </summary>
+    private async Task<(PartyAccountEligibility Party, CommandResult? Refusal, ValidationIssue? Warning)> PassivePartyAsync(
+        FinanceContext context, FinanceAction action, Guid? sourceId, PartyAccountEligibility party,
+        ReceiptPreparation preparation, CancellationToken cancellationToken)
+    {
+        if (!FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive) || party.CompanyId != context.CompanyId
+            || party.PartyId != preparation.PartyId
+            || party.CompanyAccountId != preparation.CompanyAccountId)
+        {
+            return (party, null, null);
+        }
+
+        var warning = await FinancePassivePartyGate.IncomingWarningAsync(dbContext, context.CompanyId, party.PartyId,
+            party.CompanyAccountId, preparation.Money.CurrencyId, preparation.Money.Amount, "money.amount", sourceId,
+            cancellationToken);
+        if (await FenceAsync(context, action, sourceId, cancellationToken) is { } fenced)
+        {
+            return (party, fenced, null);
+        }
+
+        return (party with { IsActive = true, IsPartyActive = true }, null, warning);
     }
 
     private static ValidationIssue Issue(string field, string code) => new ValidationIssue(field, code);

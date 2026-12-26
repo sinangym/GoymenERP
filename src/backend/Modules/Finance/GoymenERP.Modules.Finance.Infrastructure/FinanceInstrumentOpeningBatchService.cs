@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -45,7 +46,12 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     IErpAuthorityRevalidationService authority,
     IAuditEventCollector auditEvents,
     ICorrelationContext correlation,
-    TimeProvider timeProvider) : IFinanceInstrumentOpeningBatchServiceV1
+    TimeProvider timeProvider,
+    IFinanceOpeningJournalGateReadPortV1 openingGate,
+    IFinanceOpeningLateTransferDeadlineReadPortV1 lateDeadline,
+    IFinanceOpeningCutoffDateReadPortV1? openingCutoff = null,
+    IFinanceOpeningReleaseReadPortV1? openingRelease = null,
+    IFinanceOpeningLedgerPeriodPortV1? recordPeriods = null) : IFinanceInstrumentOpeningBatchServiceV1
 {
     private const int SourceSystemMaximumLength = 32;
     private const int SourceIdMaximumLength = 128;
@@ -71,6 +77,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         CancellationToken cancellationToken)
     {
         var scope = await RequireAsync(ErpPermissions.FinanceOpeningBalancesPropose, cancellationToken);
+        await GateReadableAsync(scope, cancellationToken);
         return (await AnalyzeAsync(scope, fileName ?? "", content, cancellationToken)).Preview;
     }
 
@@ -86,6 +93,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         if (await FindReplayAsync(SubmitCommand, KeyHash(key), payloadHash, scope, cancellationToken) is { } replay)
             return new FinanceInstrumentOpeningSubmitResultV1(replay.View, true, replay.CorrelationId);
         await RequireOpenPeriodAsync(scope, cancellationToken);
+        await GateReadableAsync(scope, cancellationToken);
         var analysis = await AnalyzeAsync(scope, fileName ?? "", content, cancellationToken, batchId);
         if (!string.Equals(analysis.Preview.ContentSha256, expectedContentSha256, StringComparison.Ordinal))
             throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.HashMismatch);
@@ -108,22 +116,38 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var stored = await FindReplayAsync(DecideCommand, keyHash, payloadHash, scope, cancellationToken);
         if (stored is null)
         {
+            var awaitingPeriod = false;
             if (request.Approve)
             {
                 await RequireOpenPeriodAsync(scope, cancellationToken);
-                if (await ReadBatchAsync(batchId, cancellationToken) is { Status: BatchSubmitted } waiting
+                var current = await ReadBatchAsync(batchId, cancellationToken);
+                if (current is { Status: BatchSubmitted or BatchAwaitingPeriod })
+                {
+                    // kural + YOL-D152 + YOL-D264: the same late-transfer rule as the open item batch.
+                    var outcome = (await LateStateAsync(scope, cancellationToken)).At(timeProvider.GetUtcNow());
+                    if (outcome == FinanceOpeningLateTransferOutcomeV1.GateUnavailable)
+                        throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.LateGateUnavailable);
+                    if (FinanceOpeningLateTransferRulesV1.IsLate(outcome) && reason is null)
+                        throw new FinanceInstrumentOpeningBatchException(400, FinanceInstrumentOpeningBatchCodesV1.LateReasonRequired);
+                    if (outcome == FinanceOpeningLateTransferOutcomeV1.LastDayUnavailable)
+                        throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.LateLastDayUnavailable);
+                    awaitingPeriod = outcome == FinanceOpeningLateTransferOutcomeV1.LateAwaitingPeriodDecision;
+                }
+
+                if (current is { Status: BatchSubmitted or BatchAwaitingPeriod } waiting
                     && waiting.Version == request.ExpectedVersion
                     && string.Equals(waiting.ContentSha256, request.ContentSha256, StringComparison.Ordinal)
                     && !string.Equals(waiting.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
                 {
                     var stale = await InspectAsync(scope, await LinesAsync(batchId, cancellationToken), cancellationToken);
-                    if (stale.Count > 0 && (await ReadBatchAsync(batchId, cancellationToken))?.Status == BatchSubmitted)
+                    if (stale.Count > 0 && (await ReadBatchAsync(batchId, cancellationToken))?.Status is BatchSubmitted or BatchAwaitingPeriod)
                         throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.Stale,
                             [.. stale.Select(block => new FinanceInstrumentOpeningIssueV1(block.LineNumber, block.Field, block.Code))]);
                 }
             }
 
-            stored = await StoreDecisionAsync(scope, context, metadata, keyHash, payloadHash, batchId, request, reason, cancellationToken);
+            stored = await StoreDecisionAsync(scope, context, metadata, keyHash, payloadHash, batchId, request, reason, awaitingPeriod,
+                cancellationToken);
         }
 
         if (stored.View.Status != FinanceInstrumentOpeningBatchStatusesV1.Approved)
@@ -167,13 +191,31 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             || view.AppliedLines + view.ExcludedLines + view.ReversedLines >= view.LineCount)
             throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.NotIncomplete);
         var pending = await PendingLinesAsync(batchId, int.MaxValue, cancellationToken);
-        var blocks = await InspectAsync(scope, pending, cancellationToken);
+        var batch = await ReadBatchAsync(batchId, cancellationToken)
+            ?? throw new FinanceInstrumentOpeningBatchException(404, FinanceInstrumentOpeningBatchCodesV1.NotFound);
+        LineBlock[] blocks = [.. await BlocksAsync(scope, batch, pending, cancellationToken),
+            .. await WaitingBlocksAsync(new FinanceContext(scope.CompanyId, scope.ActorId, correlation.CorrelationId, null), batchId,
+                batch.ContentSha256, pending, cancellationToken)];
         await RequireStillAsync(scope, cancellationToken);
         return new FinanceInstrumentOpeningPendingLinesV1(view.BatchId, view.Version, [.. pending.Select(line =>
             new FinanceInstrumentOpeningPendingLineV1(line.LineNumber, line.SourceSystem, line.SourceId, DirectionName(line.Direction),
                 line.StatusText, line.SerialNumber, line.PartyCode, line.LegalName, line.CurrencyCode, line.AmountText,
                 [.. blocks.Where(block => block.LineNumber == line.LineNumber)
                     .Select(block => new FinanceInstrumentOpeningBlockV1(block.Field, block.Code))]))]);
+    }
+
+    /// <summary>
+    /// The pending lines that wait for a ledger day (FNS-D310), as blocks: the approver sees them beside the others and may take
+    /// such a line out with a reason instead of waiting for its late day.
+    /// </summary>
+    private async Task<IReadOnlyList<LineBlock>> WaitingBlocksAsync(FinanceContext context, Guid batchId, string contentSha256,
+        IReadOnlyList<FinanceInstrumentOpeningBatchLineRow> pending, CancellationToken cancellationToken)
+    {
+        var waiting = await FinanceOpeningLedgerDay.ReadWaitingAsync(dbContext, context, FinanceOpeningLateLedgerDecisionRow.InstrumentBatch,
+                batchId, contentSha256, [.. pending.Select(line => (line.LineNumber, line.CurrencyId))], openingCutoff, openingRelease,
+                recordPeriods, timeProvider, cancellationToken)
+            ?? throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable);
+        return [.. waiting.OrderBy(line => line.Key).Select(line => new LineBlock(line.Key, "ledgerOn", line.Value))];
     }
 
     public async Task<FinanceInstrumentOpeningDecisionOutcomeV1> ExcludeLinesAsync(Guid batchId,
@@ -190,11 +232,18 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         {
             await RequireOpenPeriodAsync(scope, cancellationToken);
             var blocked = new HashSet<int>();
-            if (await ReadBatchAsync(batchId, cancellationToken) is { Status: BatchApproved })
-                blocked.UnionWith((await InspectAsync(scope, await PendingLinesAsync(batchId, int.MaxValue, cancellationToken),
-                    cancellationToken)).Select(block => block.LineNumber));
+            var approvedDays = await FinanceOpeningLedgerDay.ApprovedDecisionsAsync(dbContext,
+                FinanceOpeningLateLedgerDecisionRow.InstrumentBatch, batchId, ordered, cancellationToken);
+            if (await ReadBatchAsync(batchId, cancellationToken) is { Status: BatchApproved } found)
+            {
+                var pending = await PendingLinesAsync(batchId, int.MaxValue, cancellationToken);
+                blocked.UnionWith((await BlocksAsync(scope, found, pending, cancellationToken)).Select(block => block.LineNumber));
+                if (ordered.Any(number => !blocked.Contains(number)))
+                    blocked.UnionWith((await WaitingBlocksAsync(context, batchId, found.ContentSha256, pending, cancellationToken))
+                        .Select(block => block.LineNumber));
+            }
             stored = await StoreExclusionAsync(scope, context, metadata, keyHash, payloadHash, batchId, request.ExpectedVersion,
-                request.ContentSha256, ordered, reason, blocked, cancellationToken);
+                request.ContentSha256, ordered, reason, blocked, approvedDays, cancellationToken);
         }
 
         await ContinueAsync(scope, context, metadata, batchId, cancellationToken);
@@ -219,6 +268,40 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         }
 
         return Outcome(Result(await ViewAsync(batchId, cancellationToken)), stored);
+    }
+
+    /// <summary>The approval's re-check and the late-transfer rule for the batch's own approval instant (open item batch alike).</summary>
+    private async Task<IReadOnlyList<LineBlock>> BlocksAsync(Scope scope, FinanceInstrumentOpeningBatchRow batch,
+        IReadOnlyList<FinanceInstrumentOpeningBatchLineRow> lines, CancellationToken cancellationToken)
+    {
+        var blocks = (await InspectAsync(scope, lines, cancellationToken)).ToList();
+        if (lines.Count == 0 || batch.DecidedAtUtc is not { } approvedAtUtc) return blocks;
+        var outcome = (await LateStateAsync(scope, cancellationToken)).At(approvedAtUtc);
+        var decided = outcome == FinanceOpeningLateTransferOutcomeV1.LateAfterLastDay
+            ? await FinanceOpeningLateTransfer.DecidedLinesAsync(dbContext, FinanceOpeningLateLedgerDecisionRow.InstrumentBatch, batch.Id, batch.ContentSha256,
+                lines.Select(line => line.LineNumber), cancellationToken)
+            : new HashSet<int>();
+        foreach (var line in lines)
+            if (FinanceOpeningLateTransfer.LineBlock(outcome, decided.Contains(line.LineNumber),
+                    !string.IsNullOrWhiteSpace(batch.DecisionReason)) is { } code)
+                blocks.Add(new LineBlock(line.LineNumber, "*", code));
+        return [.. blocks.OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal)];
+    }
+
+    private async Task<FinanceOpeningLateTransfer.State> LateStateAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var state = await FinanceOpeningLateTransfer.ReadAsync(openingGate, lateDeadline, scope.CompanyId, cancellationToken);
+        await RequireStillAsync(scope, cancellationToken);
+        return state;
+    }
+
+    /// <summary>kural: an unreadable gate refuses the preview and the submission (503), never assumed normal.</summary>
+    private async Task GateReadableAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var gate = (await LateStateAsync(scope, cancellationToken)).Gate;
+        if (gate.Status == FinanceOpeningJournalGateStatusV1.NotPosted
+            || gate is { Status: FinanceOpeningJournalGateStatusV1.Posted, PostedAtUtc: not null }) return;
+        throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.LateGateUnavailable);
     }
 
     private static (int[] Ordered, string Reason) LinesAndReason(IReadOnlyList<int>? lineNumbers, string? text)
@@ -256,10 +339,10 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     private async Task ApplyAsync(Scope scope, FinanceContext context, CommandMetadata metadata, Guid batchId,
         CancellationToken cancellationToken)
     {
-        _ = await ReadBatchAsync(batchId, cancellationToken)
+        var batch = await ReadBatchAsync(batchId, cancellationToken)
             ?? throw new FinanceInstrumentOpeningBatchException(404, FinanceInstrumentOpeningBatchCodesV1.NotFound);
         var pending = await PendingLinesAsync(batchId, FinanceInstrumentOpeningBatchFormatV1.MaximumLinesPerApply, cancellationToken);
-        var blocks = (await InspectAsync(scope, pending, cancellationToken)).ToList();
+        var blocks = (await BlocksAsync(scope, batch, pending, cancellationToken)).ToList();
         foreach (var line in pending.Where(line => blocks.All(block => block.LineNumber != line.LineNumber)))
         {
             await RequireStillAsync(scope, cancellationToken);
@@ -285,6 +368,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         CancellationToken cancellationToken)
     {
         if (lines.Count == 0) return [];
+        var cutoff = await RequireOpeningCutoffAsync(scope, cancellationToken);
         var codes = lines.Select(line => line.PartyCode).Concat(lines.Where(line => line.EndorseePartyId is not null)
             .Select(line => EndorseeErpCode(line))).Distinct(StringComparer.Ordinal).ToArray();
         var resolved = await ResolvePartiesAsync(scope, codes, cancellationToken);
@@ -296,6 +380,8 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var blocks = new List<LineBlock>();
         foreach (var line in lines)
         {
+            if (line.AsOfDate != cutoff)
+                blocks.Add(new LineBlock(line.LineNumber, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateNotCutoff));
             var account = resolved.SingleOrDefault(answer => answer.Code == line.PartyCode
                 && answer.MatchedBy == FinanceOpeningPartyCodeMatchV1.PartyCode && answer.CompanyAccountId == line.CompanyAccountId);
             var partyCode = PartyBlock(account, line.PartyId, line.Direction == ReceivedDirection);
@@ -352,7 +438,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             throw new FinanceInstrumentOpeningBatchException(400, FinanceInstrumentOpeningBatchCodesV1.TooLarge);
         var sha = Convert.ToHexStringLower(SHA256.HashData(content));
         var id = batchId ?? Derive(scope.CompanyId, "batch", sha);
-        var rows = FinanceOpeningCsv.Parse(content)
+        var rows = FinanceOpeningCsv.Parse(content, out var lineNumbers)
             ?? throw new FinanceInstrumentOpeningBatchException(400, FinanceInstrumentOpeningBatchCodesV1.FileInvalid);
         if (rows.Count == 0 || !rows[0].Select(cell => cell.Trim()).SequenceEqual(FinanceInstrumentOpeningBatchFormatV1.Columns,
                 StringComparer.Ordinal))
@@ -366,7 +452,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var parsed = new List<ParsedLine>();
         for (var index = 1; index < rows.Count; index++)
         {
-            var lineNumber = index + 1;
+            var lineNumber = lineNumbers[index];
             var cells = rows[index];
             if (cells.Count != FinanceInstrumentOpeningBatchFormatV1.Columns.Count)
             {
@@ -390,6 +476,10 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var cutOff = parsed.Select(line => line.AsOfDate).FirstOrDefault(date => date is not null);
         foreach (var line in parsed.Where(line => line.AsOfDate is { } date && date != cutOff))
             Add(issues, line.LineNumber, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateMismatch);
+        // FNS-D310: that one date is the company's approved cut-off; a file of another day is not this opening.
+        if (cutOff is { } fileDate && fileDate != await RequireOpeningCutoffAsync(scope, cancellationToken))
+            foreach (var line in parsed.Where(line => line.AsOfDate == fileDate))
+                Add(issues, line.LineNumber, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateNotCutoff);
 
         var codes = parsed.SelectMany(line => new[] { line.PartyCode, line.EndorseePartyCode })
             .Where(code => code.Length is > 0 and <= CodeMaximumLength && !code.Any(char.IsControl))
@@ -455,6 +545,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
             }
 
             MoneyProfileV1? profile = null;
+            var amountLine = line;
             if (currencyId is { } profileCurrency && line.AsOfDate is { } asOf && line.Direction.Length > 0)
             {
                 var operation = received ? ReceivedOperation : GivenOperation;
@@ -465,14 +556,21 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
                 }
 
                 if (profile is null) Add(issues, line.LineNumber, "currencyCode", FinanceInstrumentOpeningBatchCodesV1.MoneyProfileUnavailable);
-                else if (FinanceExactDecimalText.TryParsePositive(line.Amount, out var face) && face.Scale > profile.Scale)
-                    Add(issues, line.LineNumber, "amount", FinanceInstrumentOpeningBatchCodesV1.AmountScaleInvalid);
+                // YOL-D268: the scale is the value's (843.9960 has 3 decimals); trailing zeros beyond it are dropped, a
+                // text already within the scale is kept as written.
+                else if (FinanceExactDecimalText.TryParsePositive(line.Amount, out _))
+                {
+                    if (AmountAtScale(line.Amount, profile.Scale) is { } fitted)
+                        amountLine = line with { Amount = fitted };
+                    else
+                        Add(issues, line.LineNumber, "amount", FinanceInstrumentOpeningBatchCodesV1.AmountScaleInvalid);
+                }
             }
 
             if (account is not null && currencyId is { } found2 && profile is not null && line.Valid
                 && (bank is not null || received && line.Status != FinanceInstrumentOpeningBatchFormatV1.AtBank)
                 && (endorsee is not null || line.Status != FinanceInstrumentOpeningBatchFormatV1.Endorsed))
-                accepted.Add(new Accepted(line, account, endorsee, found2, profile, bank));
+                accepted.Add(new Accepted(amountLine, account, endorsee, found2, profile, bank));
 
             FinanceOpeningPartyCodeV1? Resolve(string code, bool customer, string field)
             {
@@ -584,6 +682,7 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         var line = new ParsedLine(lineNumber, Cell(0), Cell(1), direction, kind, status, Cell(5), Cell(6), Cell(7), Cell(8), Cell(9),
             issuedOn, asOf, dueOn, Cell(13), Cell(14), Cell(15), Cell(16), Cell(17), Cell(18), Cell(19), true);
         Require(line.SourceSystem, "sourceSystem", SourceSystemMaximumLength);
+        if (!line.SourceSystem.All(char.IsAscii)) Add(issues, lineNumber, "sourceSystem", FinanceInstrumentOpeningBatchCodesV1.SourceSystemNotAscii);
         Require(line.SourceId, "sourceId", SourceIdMaximumLength);
         var directionKnown = Enumerated(direction, "direction", FinanceInstrumentOpeningBatchFormatV1.Directions);
         var kindKnown = Enumerated(kind, "instrumentKind", FinanceInstrumentOpeningBatchFormatV1.Kinds);
@@ -598,15 +697,13 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
         Optional(line.BranchName, "branchName", CustomerInstrumentRules.PartyTextMaximumLength);
         if (line.Amount.Length == 0) Add(issues, lineNumber, "amount", FinanceInstrumentOpeningBatchCodesV1.Required);
-        else if (line.Amount.Length > AmountMaximumLength || !FinancePartyCreditLimitService.IsExactAmount(line.Amount)
-                 || !FinanceExactDecimalText.TryParsePositive(line.Amount, out _))
-            Add(issues, lineNumber, "amount", FinanceInstrumentOpeningBatchCodesV1.AmountInvalid);
+        // YOL-D268: "12.500" in an amount column is refused, never read (the rate column "kur" is not an amount).
+        else if (AmountRefusal(line.Amount) is { } amountRefusal) Add(issues, lineNumber, "amount", amountRefusal);
         if (line.ExchangeRate.Length > 0 && (line.ExchangeRate.Length > FinanceOpenItemExchange.RateMaximumLength
                 || !CashTransferValidator.IsRateText(line.ExchangeRate)))
             Add(issues, lineNumber, "kur", FinanceInstrumentOpeningBatchCodesV1.AmountInvalid);
-        if (line.MikroFunctionalAmount.Length > 0 && (line.MikroFunctionalAmount.Length > AmountMaximumLength
-                || !FinancePartyCreditLimitService.IsExactAmount(line.MikroFunctionalAmount)))
-            Add(issues, lineNumber, "tlKarsiligi", FinanceInstrumentOpeningBatchCodesV1.AmountInvalid);
+        if (line.MikroFunctionalAmount.Length > 0 && AmountRefusal(line.MikroFunctionalAmount) is { } functionalRefusal)
+            Add(issues, lineNumber, "tlKarsiligi", functionalRefusal);
         if (issuedOn is { } issued && asOf is { } opening && issued > opening)
             Add(issues, lineNumber, "issuedOrReceivedOn", FinanceInstrumentOpeningBatchCodesV1.DateAfterOpening);
         if (asOf is { } openingDate && dueOn is { } due && due < openingDate)
@@ -707,6 +804,22 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
     private static void Add(List<FinanceInstrumentOpeningIssueV1> list, int lineNumber, string field, string code) =>
         list.Add(new FinanceInstrumentOpeningIssueV1(lineNumber, field, code));
 
+    /// <summary>
+    /// An amount column's text (amount, tlKarsiligi): null when it is an exact positive amount; "12.500" is ambiguous
+    /// (YOL-D268), never read. The rate column (kur) is not an amount and never comes here.
+    /// </summary>
+    internal static string? AmountRefusal(string value) =>
+        DecimalEntryText.IsAmbiguous(value) ? FinanceInstrumentOpeningBatchCodesV1.AmountAmbiguous
+        : value.Length <= AmountMaximumLength && FinancePartyCreditLimitService.IsExactAmount(value)
+          && FinanceExactDecimalText.TryParsePositive(value, out _) ? null
+        : FinanceInstrumentOpeningBatchCodesV1.AmountInvalid;
+
+    /// <summary>
+    /// The face value at the money profile's scale (YOL-D268: measured on the value, so 1250.500 at 2 is 1250.50 and a
+    /// text already within the scale is kept as written); null when the value needs more decimals (never rounded).
+    /// </summary>
+    internal static string? AmountAtScale(string amount, int scale) => DecimalEntryText.WithinScale(amount, scale);
+
     internal static int DirectionOf(string direction) =>
         direction == FinanceInstrumentOpeningBatchFormatV1.Received ? ReceivedDirection : GivenDirection;
 
@@ -730,21 +843,17 @@ public sealed partial class FinanceInstrumentOpeningBatchService(
         return sum.Text;
     }
 
+    /// <summary>FNS-D310: the approved cut-off; not configured or not readable refuses the batch as unavailable.</summary>
+    private async Task<DateOnly> RequireOpeningCutoffAsync(Scope scope, CancellationToken cancellationToken) =>
+        await FinanceOpeningLedgerDay.CutoffAsync(openingCutoff, scope.CompanyId, cancellationToken)
+            ?? throw new FinanceInstrumentOpeningBatchException(503, FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable);
+
+    /// <summary>The shared opening period gate (<see cref="FinanceOpeningPeriodGate"/>), fenced again after it.</summary>
     private async Task RequireOpenPeriodAsync(Scope scope, CancellationToken cancellationToken)
     {
-        FinanceOpeningPeriodAnswer answer;
-        try
-        {
-            answer = await openingPeriod.ReadAsync(scope.CompanyId, cancellationToken);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            await RequireStillAsync(scope, cancellationToken);
-            throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.PeriodNotOpen, innerException: exception);
-        }
-
+        var answer = await FinanceOpeningPeriodGate.ReadAsync(openingPeriod, scope.CompanyId, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
-        if (answer.State != OpeningPeriodState.Open)
+        if (!FinanceOpeningPeriodGate.IsOpen(answer))
             throw new FinanceInstrumentOpeningBatchException(409, FinanceInstrumentOpeningBatchCodesV1.PeriodNotOpen);
     }
 

@@ -24,7 +24,9 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 /// </summary>
 internal sealed class PurchaseOrderWorkInboxSourceV1(
     PurchasingDbContext dbContext,
-    PurchasingWorkInboxFence fence) : IWorkApprovalDecisionSourceV1
+    PurchasingWorkInboxFence fence,
+    IPurchaseOrderLineApprovalPolicyPortV1? lineApprovals = null,
+    IPurchasingStore? store = null) : IWorkApprovalDecisionSourceV1
 {
     public const string ModuleName = "purchasing";
     public const string KindName = "purchasing.order.v1";
@@ -35,6 +37,15 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
     /// <summary>The order was approved, then reopened as a draft by a supplier revision and waits for approval again (ALS-D115).</summary>
     public const string SupplierRevisedRule = "purchasing.order-supplier-revised";
     public const string ServicePriceRevisedRule = "purchasing.order-service-price-revised";
+
+    /// <summary>AG-031: lines rejected one by one before the company turned that off; this approval drops them. The actual value is their count.</summary>
+    public const string RejectedLinesRule = "purchasing.order-rejected-lines";
+
+    /// <summary>
+    /// AG-031 part 5 (ALS-D164): every line of an order with bound service orders is decided; whoever may approve orders,
+    /// except its preparer, completes it.
+    /// </summary>
+    public const string LinesDecidedRule = "purchasing.order-lines-decided";
 
     public string Module => ModuleName;
 
@@ -47,14 +58,20 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
     {
         ArgumentNullException.ThrowIfNull(context);
         if (itemId == Guid.Empty || await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        var row = await dbContext.Orders.AsNoTracking().SingleOrDefaultAsync(
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+            throw new InvalidOperationException("Kayıt görünürlüğü ölçülemedi.");
+        var row = await dbContext.Orders.AsNoTracking().VisibleTo(visibility).SingleOrDefaultAsync(
             candidate => candidate.CompanyId == context.CompanyId && candidate.Id == itemId, cancellationToken);
+        var policy = await ReadLinePolicyAsync(context, cancellationToken);
+        var complete = policy is not null && row is not null && (await ReadyToCompleteAsync([row], policy, cancellationToken)).Count == 1;
+        var rejected = row is null || (policy is not null && !complete) ? 0 : (await RejectedLinesAsync([row.Id], cancellationToken)).GetValueOrDefault(row.Id);
+        var authors = row is null || policy is not null ? null : (await AuthorsAsync([row], cancellationToken)).GetValueOrDefault(row.Id);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
-        if (row.Version < 1 || !Enum.IsDefined((PurchaseOrderStatus)row.Status) || !TryItem(context, Read(row), out var item))
+        if (row.Version < 1 || !Enum.IsDefined((PurchaseOrderStatus)row.Status) || !TryItem(context, Read(row), rejected, complete, authors, out var item))
             throw new InvalidOperationException("Sipariş karar kaynağı geçersiz.");
         // KLN-D130: a rejected Draft went back to its preparer and waits for no decision until it changes or is resubmitted.
         return new(context.CompanyId, item, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            row.Status == (int)PurchaseOrderStatus.Draft && row.RejectedBy is null);
+            row.Status == (int)PurchaseOrderStatus.Draft && row.RejectedBy is null && (policy is null || complete));
     }
 
     public async Task<WorkInboxSourceResultV1> ListPendingAsync(
@@ -70,16 +87,29 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
             return refused;
         }
 
-        List<Pending> pending;
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
+        List<Pending> ordered;
+        Dictionary<Guid, int> rejected;
+        Dictionary<Guid, string[]> authors;
+        PurchaseOrderLineApprovalPolicyV1? policy;
         try
         {
             var draft = (int)PurchaseOrderStatus.Draft;
-            var drafts = await dbContext.Orders.AsNoTracking()
+            policy = await ReadLinePolicyAsync(context, cancellationToken);
+            var drafts = await dbContext.Orders.AsNoTracking().VisibleTo(visibility)
                 .Where(row => row.CompanyId == context.CompanyId && row.Status == draft && row.RejectedBy == null)
                 .ToListAsync(cancellationToken);
+            // AG-031: the whole order then waits for no one; its lines are listed by their own sources, and the order itself once they are decided.
+            if (policy is not null) drafts = await ReadyToCompleteAsync(drafts, policy, cancellationToken);
 
             // The waiting time of a reopened order lives in its revision history, so the order is taken after it is known.
-            pending = drafts.Select(Read).ToList();
+            ordered = drafts.Select(Read).OrderBy(item => item.WaitingSinceUtc).ThenBy(item => item.Row.Id).ToList();
+            rejected = await RejectedLinesAsync([.. ordered.Take(maxCount).Select(item => item.Row.Id)], cancellationToken);
+            authors = policy is null ? await AuthorsAsync([.. ordered.Take(maxCount).Select(item => item.Row)], cancellationToken) : [];
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -92,11 +122,16 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
             return afterRead;
         }
 
-        var ordered = pending.OrderBy(item => item.WaitingSinceUtc).ThenBy(item => item.Row.Id).ToList();
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var items = new List<WorkInboxItemV1>(Math.Min(ordered.Count, maxCount));
         foreach (var entry in ordered.Take(maxCount))
         {
-            if (!TryItem(context, entry, out var item))
+            if (!TryItem(context, entry, rejected.GetValueOrDefault(entry.Row.Id), policy is not null, authors.GetValueOrDefault(entry.Row.Id), out var item))
             {
                 // A record Purchasing cannot read as its own invariants say: unavailable, never a partial list.
                 return WorkInboxSourceResultV1.Unavailable();
@@ -106,6 +141,63 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         }
 
         return WorkInboxSourceResultV1.Found(context.CompanyId, items, ordered.Count > maxCount);
+    }
+
+    /// <summary>The company's setting while its orders are decided line by line; null while an order has one approval.</summary>
+    private async Task<PurchaseOrderLineApprovalPolicyV1?> ReadLinePolicyAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken) =>
+        lineApprovals is not null && await lineApprovals.ReadAsync(context.CompanyId, cancellationToken) is { Enabled: true } policy ? policy : null;
+
+    private async Task<List<PurchaseOrderRow>> ReadyToCompleteAsync(IReadOnlyCollection<PurchaseOrderRow> rows, PurchaseOrderLineApprovalPolicyV1 policy,
+        CancellationToken cancellationToken)
+    {
+        var ready = new List<PurchaseOrderRow>();
+        if (store is null || rows.Count == 0) return ready;
+        var ids = rows.Select(row => row.Id).ToArray();
+        var mixed = await dbContext.OrderServiceMemberships.AsNoTracking().Where(row => ids.Contains(row.OrderId)).Select(row => row.OrderId)
+            .Distinct().ToListAsync(cancellationToken);
+        foreach (var row in rows.Where(row => mixed.Contains(row.Id)))
+        {
+            if (await store.FindOrderWithServiceLinesAsync(row.Id, cancellationToken) is { } stored
+                && PurchaseOrderLineWorkStepV1.ReadyToComplete(stored.Order, policy)) ready.Add(row);
+        }
+
+        return ready;
+    }
+
+    /// <summary>How many lines the approval of each order would drop. Only an order with a recorded line rejection is read whole.</summary>
+    private async Task<Dictionary<Guid, int>> RejectedLinesAsync(Guid[] orderIds, CancellationToken cancellationToken)
+    {
+        var counts = new Dictionary<Guid, int>();
+        if (store is null) return counts;
+        foreach (var id in await dbContext.LineApprovalEvents.AsNoTracking().Where(row => orderIds.Contains(row.OrderId) && row.Approved == false).Select(row => row.OrderId)
+                     .Union(dbContext.ServiceLineApprovalEvents.AsNoTracking().Where(row => orderIds.Contains(row.OrderId) && row.Approved == false).Select(row => row.OrderId))
+                     .ToListAsync(cancellationToken))
+        {
+            // The lines of a refused subcontract document are counted one by one: that is what the approval drops.
+            if (await store.FindOrderWithServiceLinesAsync(id, cancellationToken) is { } stored
+                && stored.Order.ApprovalLines().Count(stored.Order.IsRejected) is > 0 and var count) counts[id] = count;
+        }
+
+        return counts;
+    }
+
+    /// <summary>ASSUMPTION-ALSD165-1: who besides the preparer may not give an order's one approval. Only an order with a revision or with
+    /// bound service orders can have such a person, so only those are read whole.</summary>
+    private async Task<Dictionary<Guid, string[]>> AuthorsAsync(IReadOnlyCollection<PurchaseOrderRow> rows, CancellationToken cancellationToken)
+    {
+        var people = new Dictionary<Guid, string[]>();
+        if (store is null || rows.Count == 0) return people;
+        var ids = rows.Select(row => row.Id).ToArray();
+        var mixed = await dbContext.OrderServiceMemberships.AsNoTracking().Where(row => ids.Contains(row.OrderId)).Select(row => row.OrderId)
+            .Distinct().ToListAsync(cancellationToken);
+        foreach (var row in rows.Where(row => row.SupplierRevisionHistoryJson is not null || mixed.Contains(row.Id)))
+        {
+            if (await store.FindOrderWithServiceLinesAsync(row.Id, cancellationToken) is { } stored
+                && stored.Order.Authors().Where(person => person != stored.Order.PreparedBy).Take(WorkInboxRulesV1.MaxExcludedDecidersPerItem).ToArray()
+                    is { Length: > 0 } others) people[row.Id] = others;
+        }
+
+        return people;
     }
 
     private static Pending Read(PurchaseOrderRow row)
@@ -118,7 +210,8 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
         return new(row, (latest?.At ?? row.CreatedAtUtc).ToUniversalTime(), row.CurrentPreparedBy ?? row.CreatedBy, latest?.Rule);
     }
 
-    private static bool TryItem(WorkInboxSourceContextV1 context, Pending entry, out WorkInboxItemV1 item)
+    private static bool TryItem(WorkInboxSourceContextV1 context, Pending entry, int rejectedLines, bool linesDecided, string[]? authors,
+        out WorkInboxItemV1 item)
     {
         item = null!;
         var row = entry.Row;
@@ -134,11 +227,13 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
             return false;
         }
 
-        var rules = new List<WorkApprovalRuleResultV1>(2) { new(ApprovalRequiredRule, null, null, null, null) };
+        var rules = new List<WorkApprovalRuleResultV1>(2) { new(linesDecided ? LinesDecidedRule : ApprovalRequiredRule, null, null, null, null) };
         if (entry.RevisionRule is { } revisionRule)
         {
             rules.Add(new(revisionRule, null, null, null, null));
         }
+
+        if (rejectedLines > 0) rules.Add(new(RejectedLinesRule, null, rejectedLines.ToString(System.Globalization.CultureInfo.InvariantCulture), null, null));
 
         var references = new List<WorkApprovalReferenceV1>(2)
         {
@@ -152,7 +247,7 @@ internal sealed class PurchaseOrderWorkInboxSourceV1(
 
         item = new WorkInboxItemV1(ModuleName, KindName, row.Id, label, entry.WaitingSinceUtc,
             $"/onaylarim/{KindName}/{row.Id:D}", entry.PreparedBy,
-            rules, references);
+            rules, references, authors);
         return true;
     }
 

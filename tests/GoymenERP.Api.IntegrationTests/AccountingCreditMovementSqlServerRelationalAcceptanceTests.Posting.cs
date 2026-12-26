@@ -8,6 +8,7 @@ using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Posting;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -36,7 +37,9 @@ public sealed partial class AccountingCreditMovementSqlServerRelationalAcceptanc
         var changed = lines.ToArray(); changed[0] = changed[0] with { Amount = 98m }; changed[1] = changed[1] with { Amount = 2m };
         Assert.False(NormalJournalExactSourceAmountsV1.Matches(exactLines, changed)); // still balanced; source facts differ.
         var store = new AccountingStore(scope.Db, scope.Company, scope.Audit, TimeProvider.System,
-            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)));
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)),
+            generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+            generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies(source.CurrencyId));
         var period = Guid.NewGuid(); var checker = Guid.NewGuid();
         await store.ProposePeriodAsync(period, new(2026, 11, 1), new(2026, 11, 30), user.Actor, CreditMetadata(user.Actor));
         await store.ApprovePeriodAsync(period, 1, checker, CreditMetadata(checker));
@@ -89,7 +92,7 @@ public sealed partial class AccountingCreditMovementSqlServerRelationalAcceptanc
         Assert.Equal(0, await run.Count("accounting.Journals"));
     }
     private static readonly DateTimeOffset At = new(2026, 11, 18, 9, 0, 0, TimeSpan.Zero);
-    private static FinanceCreditMovementRecordedV1 PostedSource() => Source() with { Components = [new("principal", "100", null), new("fee", "1.50", null)] };
+    private static FinanceCreditMovementRecordedV1 PostedSource() => Source() with { CurrencyId = SettingsCurrencyIdentitiesV1.TurkishLira, Components = [new("principal", "100", null), new("fee", "1.50", null)] };
     private static AccountingCommandMetadata CreditMetadata(Guid actor) => new(actor.ToString("D"), "SENTETIK-accounting", [], "SENTETIK-credit", null, Guid.NewGuid().ToString("D"), SourceChannels.Integration);
     private static CreditMovementNormalJournalSourceProviderV1 CreditProvider(Scope scope, CreditUser user, CreditOwner owner,
         ApprovedNormalJournalSourceBindingV1? binding, CreditPermission permission, ICompanyContext? consumerCompany = null)

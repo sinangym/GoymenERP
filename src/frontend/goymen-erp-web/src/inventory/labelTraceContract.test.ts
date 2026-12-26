@@ -44,6 +44,12 @@ function shipment(overrides: Record<string, unknown> = {}) {
   }
 }
 
+function invoice(overrides: Record<string, unknown> = {}) {
+  return {
+    movementId: SHIPMENT, lineNumber: 1, invoiceId: SOURCE, documentNo: 'FTR-1', businessDate: '2026-11-04', isFinal: true, ...overrides,
+  }
+}
+
 function trace(overrides: Record<string, unknown> = {}) {
   return {
     labelId: ROOT, labelCode: 'SYN-ROOT', direction: 'forward',
@@ -55,6 +61,7 @@ function trace(overrides: Record<string, unknown> = {}) {
       { partyId: CUSTOMER, role: 'Customer', code: 'MUS-1', legalName: 'Sentetik Müşteri Ltd.', tradeName: 'Müşteri' },
     ],
     productionStatus: 'Answered', partyStatus: 'Answered', partyNameStatus: 'Answered', windowFull: false,
+    invoices: [invoice()], invoiceStatus: 'Answered',
     ...overrides,
   }
 }
@@ -101,6 +108,10 @@ describe('decodeInventoryLabelTrace', () => {
     ['a repeated event line', trace({ events: [receipt(), receipt()], parties: [] }), ROOT, 'forward'],
     ['a party on a production step', trace({ events: [receipt(), shipment({ step: 'ProductionIssue' })] }), ROOT, 'forward'],
     ['a supplier number on a shipment', trace({ events: [receipt(), shipment({ supplierLabelNumber: 'SUP-1' })] }), ROOT, 'forward'],
+    ['an invoice of a receipt', trace({ invoices: [invoice({ movementId: RECEIPT })] }), ROOT, 'forward'],
+    ['an invoice twice', trace({ invoices: [invoice(), invoice()] }), ROOT, 'forward'],
+    ['an invoice while Sales did not answer', trace({ invoiceStatus: 'Unavailable' }), ROOT, 'forward'],
+    ['an invoice of a day that does not exist', trace({ invoices: [invoice({ businessDate: '2026-02-30' })] }), ROOT, 'forward'],
     ['a party no event names', trace({ events: [receipt(), shipment({ partyId: null })] }), ROOT, 'forward'],
     ['a party under the wrong role', trace({ parties: [{ partyId: SUPPLIER, role: 'Customer', code: 'TED-1', legalName: 'X', tradeName: null }] }), ROOT, 'forward'],
   ] as const)('fails closed on %s', (_name, body, labelId, direction) => {

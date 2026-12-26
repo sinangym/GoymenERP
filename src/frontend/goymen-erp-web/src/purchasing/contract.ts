@@ -1,3 +1,5 @@
+import { isCertificateRequest, type CertificateRequest } from '../ui/certificateRequest'
+
 /** A1-3 (plan API-10; No.161 §2): `Cancelled` is an approved order whose whole unaccepted remainder was cancelled. */
 export type PurchaseOrderStatus = 'Draft' | 'Approved' | 'Cancelled'
 export type PurchaseOrderLineKind = 'General' | 'Technical'
@@ -51,6 +53,13 @@ export interface PurchaseOrderQuantityTotal {
   readonly remaining: string
 }
 
+/** API-11 (`PurchaseOrderLineClosureView`): a general line's current short-delivery closure. */
+export interface PurchaseOrderLineClosure {
+  readonly closedBy: string
+  readonly closedAtUtc: string
+  readonly reason: string
+}
+
 export interface PurchaseOrderLine {
   readonly lineId: string
   readonly lineNo: number
@@ -67,6 +76,14 @@ export interface PurchaseOrderLine {
   readonly remaining: string
   /** A1-3: the unaccepted remainder cancelled with the order ("0" until then); absent in a body from before A1-3. */
   readonly cancelled?: string
+  /** API-11 (ALS-D10): the remainder closed with the line's short-delivery closure ("0" while open); absent in a body from before API-11. */
+  readonly closed?: string
+  /** API-11: who closed the line, when and why; null while it is open. Present exactly with `closed`. */
+  readonly closure?: PurchaseOrderLineClosure | null
+  /** ALS-D169: the certificate asked of the supplier; absent in a body from before it — then unknown ("—"), never read as "Belirtilmedi". */
+  readonly certificateRequest?: CertificateRequest
+  /** ALS-D169: present and true when nobody chose it on the order; it was taken from the bound request line. */
+  readonly certificateFromRequest?: true
   /**
    * A2a-1 (API-20): the line's price as the backend calculator answered it; null when the line has none ("fiyat bekliyor") or
    * when the prices are withheld (PRS-02); absent in a body from before A2a-1.
@@ -249,6 +266,8 @@ export interface PurchaseOrderAcceptanceHistory {
   readonly lineId: string
   readonly quantity: string
   readonly recordedAtUtc: string
+  /** kural: the request these goods came under; present only on a line whose request was revised. */
+  readonly certificateRequest?: CertificateRequest
 }
 
 export interface PurchaseOrderDetail {
@@ -338,6 +357,8 @@ export interface CreatePurchaseOrderLineRequest {
   readonly sourceRequestLineId: string | null
   /** A2a-1: absent = no price ("fiyat bekliyor", ALS-D18). */
   readonly price?: CreatePurchaseOrderLinePriceRequest
+  /** ALS-D169: absent = not chosen ("Belirtilmedi"). */
+  readonly certificateRequest?: CertificateRequest
 }
 
 export interface CreatePurchaseOrderRequest {
@@ -404,6 +425,8 @@ export interface PurchaseRequestLine {
   readonly quantity: string
   /** A1-2: null for a manual line; a body before A1-2 has no field — the source is unknown (shown as "—"), never read as manual. */
   readonly source?: PurchaseRequestLineSource | null
+  /** ALS-D169: the certificate asked for; absent in a body from before it (unknown, never "Belirtilmedi"). */
+  readonly certificateRequest?: CertificateRequest
 }
 
 /** A1-1: one decision on a request — who, when and (a rejection or an A1-1b withdrawal) why. */
@@ -447,6 +470,8 @@ export interface CreatePurchaseRequestLineRequest {
   readonly quantity: string
   /** A1-2: omitted for a manual line (the P-01 form never sends one); a module that opens a request from its need sends it. */
   readonly source?: PurchaseRequestLineSource
+  /** ALS-D169: absent = not chosen ("Belirtilmedi"). */
+  readonly certificateRequest?: CertificateRequest
 }
 
 export interface CreatePurchaseRequestRequest {
@@ -636,7 +661,7 @@ const LINE_FIELDS = [
 const PRICE_FIELDS = ['unitPrice', 'priceUnitId', 'discountPercent', 'discountAmount', 'netUnitPrice', 'lineAmount'] as const
 
 /** A2a-1: exactly a unit price of zero or more (an explicit 0 is a price), a price unit, at most one discount, and the server's net and line amount. */
-function decodeLinePrice(value: unknown): PurchaseOrderLinePrice | null {
+export function decodeLinePrice(value: unknown): PurchaseOrderLinePrice | null {
   const source = record(value)
   if (
     source === null ||
@@ -701,9 +726,18 @@ export const isPurchasingVersion = canonicalVersion
 export const isPurchasingInstant = instant
 export const isPurchaseOrderDeliverySchedule = deliverySchedule
 
+/** API-11: null, or exactly a non-blank closer, an instant and a non-blank reason. */
+function closure(value: unknown): value is PurchaseOrderLineClosure | null {
+  if (value === null) return true
+  const source = record(value)
+  return source !== null && exact(source, ['closedBy', 'closedAtUtc', 'reason']) &&
+    nonBlankText(source.closedBy) && instant(source.closedAtUtc) && nonBlankText(source.reason)
+}
+
 /**
  * A line before A1-3 (no `cancelled`), after it (`cancelled` a canonical decimal), after A2a-1 (`cancelled` and `price`, null or
- * a valid price) or after A3 API-30 (either of the last two plus `deliverySchedule`, a valid slice list); nothing else.
+ * a valid price) or after A3 API-30 (either of the last two plus `deliverySchedule`, a valid slice list),
+ * each of the last three also with API-11's `closed` and `closure` together; nothing else.
  */
 function decodeLine(value: unknown): PurchaseOrderLine | null {
   const source = record(value)
@@ -716,7 +750,20 @@ function decodeLine(value: unknown): PurchaseOrderLine | null {
   // AK-3b: a general line of a priced body may carry its realization; never a technical slice, never an unpriced body.
   const realized = Object.prototype.hasOwnProperty.call(source, 'realization')
   if (realized && (decodePurchaseOrderRealization(source.realization) === null || source.kind !== 'General')) return null
-  const extra = [...(scheduled ? ['deliverySchedule'] : []), ...(kgPriced ? ['kgPrice'] : []), ...(realized ? ['realization'] : [])]
+  // API-11: the closed share and its closure are written together on every line; one without the other is refused by `exact`.
+  const closable = Object.prototype.hasOwnProperty.call(source, 'closed')
+  if (closable && (!text(source.closed) || !DECIMAL.test(source.closed as string) || !closure(source.closure))) return null
+  const extra = [...(closable ? ['closed', 'closure'] : []), ...(scheduled ? ['deliverySchedule'] : []), ...(kgPriced ? ['kgPrice'] : []), ...(realized ? ['realization'] : [])]
+  // ALS-D169: the asked certificate; an unknown code refuses the body.
+  if (Object.prototype.hasOwnProperty.call(source, 'certificateRequest')) {
+    if (!isCertificateRequest(source.certificateRequest)) return null
+    extra.push('certificateRequest')
+    // It is written only when true, and only a choice of the bound request line can come from it.
+    if (Object.prototype.hasOwnProperty.call(source, 'certificateFromRequest')) {
+      if (source.certificateFromRequest !== true || source.sourceRequestLineId === null || source.certificateRequest === 'NotSpecified') return null
+      extra.push('certificateFromRequest')
+    }
+  }
   const priced = exact(source, [...LINE_FIELDS, 'cancelled', 'price', ...extra])
   if ((kgPriced || realized) && !priced) return null
   const current = priced || exact(source, [...LINE_FIELDS, 'cancelled', ...extra])
@@ -738,7 +785,8 @@ function decodeAcceptanceHistory(value: unknown): PurchaseOrderAcceptanceHistory
   const source = record(value)
   if (
     source === null ||
-    !exact(source, ['acceptanceId', 'lineId', 'quantity', 'recordedAtUtc']) ||
+    !(exact(source, ['acceptanceId', 'lineId', 'quantity', 'recordedAtUtc'])
+      || exact(source, ['acceptanceId', 'lineId', 'quantity', 'recordedAtUtc', 'certificateRequest']) && isCertificateRequest(source.certificateRequest)) ||
     !guid(source.acceptanceId) || !guid(source.lineId) ||
     !text(source.quantity) || !DECIMAL.test(source.quantity as string) || !/[1-9]/.test(source.quantity as string) ||
     !instant(source.recordedAtUtc)
@@ -816,11 +864,14 @@ function decodeRequestLine(value: unknown): PurchaseRequestLine | null {
   const source = record(value)
   const fields = ['lineId', 'lineNo', 'productId', 'productVersion', 'unitId', 'quantity'] as const
   // A1-2: the current line adds its source (null = manual); a body before A1-2 lacks the field.
-  const sourced = source !== null && exact(source, [...fields, 'source'])
+  // ALS-D169: the asked certificate came after the source; an unknown code refuses the body.
+  const certified = source !== null && exact(source, [...fields, 'source', 'certificateRequest'])
+  const sourced = certified || (source !== null && exact(source, [...fields, 'source']))
   if (
     source === null ||
     (!exact(source, fields) && !sourced) ||
     (sourced && source.source !== null && decodeRequestLineSource(source.source) === null) ||
+    (certified && !isCertificateRequest(source.certificateRequest)) ||
     !guid(source.lineId) || !Number.isSafeInteger(source.lineNo) || (source.lineNo as number) < 1 ||
     !guid(source.productId) || !canonicalVersion(source.productVersion) || !guid(source.unitId) ||
     !text(source.quantity) || !DECIMAL.test(source.quantity as string) || !/[1-9]/.test(source.quantity as string)

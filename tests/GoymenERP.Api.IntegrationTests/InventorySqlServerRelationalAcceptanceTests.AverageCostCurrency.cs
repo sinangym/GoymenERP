@@ -13,6 +13,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var run = await Run.StartAsync();
         var location = await run.LocationOfAsync(CompanyA);
         await CostedLabelAsync(run, location, 100m, 15m, 2m); // Real receipt/stamp/pool; explicitly synthetic price proof input.
+        await SetCostClassAsync(run, Product, InventoryCostClasses.Trade);
         await using var database = run.Context(CompanyA);
         var company = new CompanyContext(); company.Set(CompanyA);
         var reader = new InventoryCompanyWideAverageCostReadPort(database, company);

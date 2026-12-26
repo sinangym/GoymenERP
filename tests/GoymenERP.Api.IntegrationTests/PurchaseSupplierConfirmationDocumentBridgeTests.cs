@@ -93,6 +93,25 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
         Assert.Equal(503,(await Assert.ThrowsAsync<PurchasingServiceException>(() => h.Bridge().AdmitAsync(Order,draft,metadata,default))).Status);
         Assert.Equal(2,calls); // caller data or an object with a different digest cannot reach the native vault writer
     }
+    /// <summary>ROL-D60: whoever does not see the order gets its 404 before the draft is read; no bytes are read and nothing reaches the vault.</summary>
+    [Fact]
+    public async Task A_draft_for_an_order_its_reader_does_not_see_is_not_found_before_the_draft_is_read_and_uploads_nothing()
+    {
+        var h = new Harness { Upload = (_, _) => throw new InvalidOperationException("Nothing is uploaded to a hidden order.") };
+        var gate = new HiddenOrder();
+        var error = await Assert.ThrowsAsync<PurchasingServiceException>(() => h.Bridge(gate).AdmitAsync(Order,
+            new(Guid.NewGuid(),"{}"),new("SENTETIK-hidden","SENTETIK-hidden",null),default));
+        Assert.Equal(404,error.Status);
+        Assert.Equal((PurchasingRecordKindV1.Order,Company,Order),gate.Asked);
+        Assert.Equal((0,null),(h.Receipts.Reads,h.Store.Key));
+    }
+    private sealed class HiddenOrder : IPurchasingRecordGateV1
+    {
+        public (PurchasingRecordKindV1,Guid,Guid) Asked;
+        public Task<RecordVisibilityV1> MeasureAsync(Guid companyId,string actorId,CancellationToken cancellationToken = default) => Task.FromResult(RecordVisibilityV1.Own(actorId));
+        public Task<IReadOnlySet<Guid>> VisibleAsync(RecordVisibilityV1 visibility,PurchasingRecordKindV1 kind,Guid companyId,IReadOnlyCollection<Guid> recordIds,CancellationToken cancellationToken = default)
+        { Asked = (kind,companyId,Assert.Single(recordIds)); return Task.FromResult<IReadOnlySet<Guid>>(new HashSet<Guid>()); }
+    }
     private static AiDocumentDraftResponseV1 Draft()
     {
         static AiDraftFieldV1 F(string code) => new(code,null,AiDraftFieldStatusesV1.Unverified,"missing",AiDocumentReadingTiersV1.PdfText);
@@ -109,7 +128,7 @@ public sealed class PurchaseSupplierConfirmationDocumentBridgeTests
         public readonly MemoryStore Store = new();
         public Func<UploadDocumentRequest,DocumentCommandMetadata,Task<DocumentUploadResponse>>? Upload;
         public Harness() { Company.Set(PurchaseSupplierConfirmationDocumentBridgeTests.Company); }
-        public PurchaseSupplierConfirmationDocumentBridge Bridge() => new(new Vault(_ => { AfterRead?.Invoke(); return new(Document,[HistoryView ?? View],null); },Upload, (kind, id) => new([View],false,new(1000,[".pdf"],["application/pdf"]),false)),Store,Receipts,User,Company,Authority,TimeProvider.System);
+        public PurchaseSupplierConfirmationDocumentBridge Bridge(IPurchasingRecordGateV1? gate = null) => new(new Vault(_ => { AfterRead?.Invoke(); return new(Document,[HistoryView ?? View],null); },Upload, (kind, id) => new([View],false,new(1000,[".pdf"],["application/pdf"]),false)),Store,Receipts,User,Company,Authority,TimeProvider.System,gate);
     }
     // Test-only drift at an awaited owner boundary; production CompanyContext remains write-once.
     private sealed class MutableCompany : ICompanyContext

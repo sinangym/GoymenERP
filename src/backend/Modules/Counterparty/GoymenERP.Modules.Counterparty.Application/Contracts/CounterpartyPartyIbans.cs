@@ -13,6 +13,12 @@ public static class CounterpartyPartyIbanPermissionsV1
 {
     public const string Read = "counterparty.party-ibans.read";
     public const string Manage = "counterparty.party-ibans.manage";
+
+    /// <summary>
+    /// KIM-D64 / CARI-DEC-004 (AG-034): decides another person's IBAN add or deactivation request. Registered only; no role
+    /// receives it (grant and Critical are human decisions). The requester can never decide their own request.
+    /// </summary>
+    public const string Approve = "counterparty.party-ibans.approve";
 }
 
 /// <summary>Published codes of the IBAN list (422/409 bodies; 401/403/404/503 are code-less).</summary>
@@ -30,6 +36,15 @@ public static class CounterpartyPartyIbanCodesV1
     public const string PartyNotFound = "counterparty_party_iban_party_not_found";
     public const string IbanNotFound = "counterparty_party_iban_not_found";
     public const string Unavailable = "counterparty_party_iban_unavailable";
+    /// <summary>KIM-D64: an add or deactivation of this IBAN already waits for a decision.</summary>
+    public const string RequestPending = "counterparty_party_iban_request_pending";
+    /// <summary>KIM-D64: the requester cannot decide their own request.</summary>
+    public const string OwnRequest = "counterparty_party_iban_own_request";
+    public const string RequestNotFound = "counterparty_party_iban_request_not_found";
+    /// <summary>A rejection needs a note.</summary>
+    public const string DecisionNoteRequired = "counterparty_party_iban_decision_note_required";
+    /// <summary>The IBAN row changed after the deactivation was requested; the request must be rejected and asked again.</summary>
+    public const string TargetChanged = "counterparty_party_iban_target_changed";
 }
 
 public static class CounterpartyPartyIbanLimitsV1
@@ -71,6 +86,43 @@ public sealed record AddCounterpartyPartyIbanV1(
     [property: JsonRequired] string BankName,
     string? Description);
 
+/// <summary>KIM-D64: the kind of an IBAN change request.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CounterpartyPartyIbanChangeActionV1>))]
+public enum CounterpartyPartyIbanChangeActionV1 { Add = 1, Deactivate = 2 }
+
+[JsonConverter(typeof(JsonStringEnumConverter<CounterpartyPartyIbanChangeStatusV1>))]
+public enum CounterpartyPartyIbanChangeStatusV1 { Pending = 1, Approved = 2, Rejected = 3 }
+
+/// <summary>
+/// KIM-D64 / CARI-DEC-004: one request to add or deactivate an IBAN. Until another person with the approve permission
+/// approves it, an add is not on the list (no payment and no statement match uses it) and a deactivation leaves the IBAN
+/// active. Version 1 while pending, 2 once decided.
+/// </summary>
+public sealed record CounterpartyPartyIbanChangeRequestViewV1(
+    Guid Id,
+    Guid CompanyId,
+    Guid PartyId,
+    CounterpartyPartyIbanChangeActionV1 Action,
+    Guid IbanId,
+    string Iban,
+    string BankName,
+    string? Description,
+    string? Reason,
+    CounterpartyPartyIbanChangeStatusV1 Status,
+    string Version,
+    string RequestedBy,
+    DateTimeOffset RequestedAtUtc,
+    string? DecidedBy,
+    DateTimeOffset? DecidedAtUtc,
+    string? DecisionNote);
+
+/// <summary>KIM-D64: approve or reject a pending request (a rejection needs a note).</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record DecideCounterpartyPartyIbanChangeV1(
+    [property: JsonRequired] string ExpectedVersion,
+    [property: JsonRequired] bool Approve,
+    string? Note);
+
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DeactivateCounterpartyPartyIbanV1(
     [property: JsonRequired] string ExpectedVersion,
@@ -91,8 +143,12 @@ public sealed record CounterpartyPartyIbanViewV1(
     DateTimeOffset? DeactivatedAtUtc,
     string? DeactivationReason);
 
-/// <summary>The party's list in the context company, active first then by IBAN (ordinal).</summary>
-public sealed record CounterpartyPartyIbanListV1(Guid CompanyId, Guid PartyId, IReadOnlyList<CounterpartyPartyIbanViewV1> Ibans);
+/// <summary>
+/// The party's list in the context company, active first then by IBAN (ordinal), and its change requests (pending first,
+/// then newest first).
+/// </summary>
+public sealed record CounterpartyPartyIbanListV1(Guid CompanyId, Guid PartyId, IReadOnlyList<CounterpartyPartyIbanViewV1> Ibans,
+    IReadOnlyList<CounterpartyPartyIbanChangeRequestViewV1> Requests);
 
 public enum CounterpartyPartyIbanOutcomeV1 { Unavailable, Denied, NotFound, ValidationFailed, VersionConflict, IdempotencyConflict, Succeeded }
 
@@ -100,16 +156,19 @@ public sealed record CounterpartyPartyIbanCommandResultV1(
     [property: JsonConverter(typeof(JsonStringEnumConverter<CounterpartyPartyIbanOutcomeV1>))] CounterpartyPartyIbanOutcomeV1 Outcome,
     CounterpartyPartyIbanViewV1? Resource,
     string? Code,
-    bool Replayed = false);
+    bool Replayed = false,
+    CounterpartyPartyIbanChangeRequestViewV1? Request = null);
 
 public sealed record CounterpartyPartyIbanListResultV1(
     [property: JsonConverter(typeof(JsonStringEnumConverter<CounterpartyPartyIbanOutcomeV1>))] CounterpartyPartyIbanOutcomeV1 Outcome,
     CounterpartyPartyIbanListV1? List);
 
 /// <summary>
-/// FNS-D121 commands and read. Every call is fenced on the server-resolved company and actor before and after each await;
-/// commands carry an Idempotency-Key (same actor + payload replays), deactivation an expected version and a mandatory
-/// reason; one save writes the row, the command record and one audit event.
+/// FNS-D121 commands and read; KIM-D64 / CARI-DEC-004 (AG-034): add and deactivation are requests that another person with
+/// <see cref="CounterpartyPartyIbanPermissionsV1.Approve"/> decides. Every call is fenced on the server-resolved company and
+/// actor before and after each await; commands carry an Idempotency-Key (same actor + payload replays), deactivation and
+/// decision an expected version, deactivation a mandatory reason; one save writes the rows, the command record and one
+/// audit event.
 /// </summary>
 public interface ICounterpartyPartyIbanService
 {
@@ -122,11 +181,15 @@ public interface ICounterpartyPartyIbanService
     Task<CounterpartyPartyIbanCommandResultV1> DeactivateAsync(Guid partyId, Guid ibanId, DeactivateCounterpartyPartyIbanV1 request,
         string idempotencyKey, string correlationId, string? causationId, string sourceChannel, string? clientIpAddress,
         string? userAgent, CancellationToken cancellationToken);
+
+    Task<CounterpartyPartyIbanCommandResultV1> DecideAsync(Guid partyId, Guid requestId, DecideCounterpartyPartyIbanChangeV1 request,
+        string idempotencyKey, string correlationId, string? causationId, string sourceChannel, string? clientIpAddress,
+        string? userAgent, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// FNS-D121 owner read for other modules (the Finance statement matching): for each asked IBAN, the parties whose ACTIVE list
-/// in the server-resolved company holds it. It carries no authority (the consumer fences its own permission before and
+/// in the server-resolved company holds it. KIM-D64: only approved IBANs are on the active list; a pending add is not. It carries no authority (the consumer fences its own permission before and
 /// after) and creates nothing. Null means the source cannot answer (fail-closed: matching by IBAN stays off).
 /// </summary>
 public interface ICounterpartyPartyIbanSourceV1

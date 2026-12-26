@@ -148,14 +148,33 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         var created = await response.Content.ReadFromJsonAsync<JsonElement>();
         var account = Assert.Single(created.GetProperty("companyAccounts").EnumerateArray());
         Assert.Equal(CompanyA, account.GetProperty("companyId").GetGuid());
-        return (created.GetProperty("id").GetGuid(), account.GetProperty("id").GetGuid());
+        var party = created.GetProperty("id").GetGuid();
+
+        // SAT-D540: an invoice needs the customer's country, which is read from the card's active address.
+        var contact = $"/api/v1/counterparties/{party:D}/contact-information";
+        var version = (await client.GetFromJsonAsync<JsonElement>(contact)).GetProperty("version").GetString();
+        using var addressing = new HttpRequestMessage(HttpMethod.Put, contact)
+        {
+            Content = JsonContent.Create(new { expectedVersion = version, changes = new { addresses = new[]
+            {
+                new { id = Guid.NewGuid(), operation = "upsert", purpose = "delivery", countryCode = "TR", line1 = "SENTETIK Cad. 1" },
+            } } }),
+        };
+        using var editor = run.Client(await run.GrantAsync(TestUsers.CompanyA, CompanyA, ErpPermissions.CounterpartyPartiesRead,
+            ErpPermissions.CounterpartyPartiesUpdateBasic), CompanyA);
+        editor.DefaultRequestHeaders.Remove("Idempotency-Key");
+        addressing.Headers.Add("Idempotency-Key", "SENTETIK-address-" + party.ToString("N"));
+        using var addressed = await editor.SendAsync(addressing);
+        Assert.True(addressed.IsSuccessStatusCode, await addressed.Content.ReadAsStringAsync());
+        return (party, account.GetProperty("id").GetGuid());
     }
 
     private static SalesLineTaxSnapshot PhysicalClosureTax() => new(Product, Day, "Normal", "Steel", "Resolved", null,
         "Record", Guid.NewGuid(), 1, "Resolved", 20m, "NotRequired", null, null, "NotApplied", null,
         "NotRequired", null, null, null, 0, "Normal", false);
 
-    private static async Task<SalesOrderDraft> CreatePhysicalClosureOrder(Run run, Guid party, Guid account)
+    private static async Task<SalesOrderDraft> CreatePhysicalClosureOrder(Run run, Guid party, Guid account,
+        decimal quantity = 6m, string price = "10")
     {
         // Native priced-order pattern from SecondShipmentRiskOwners; retained Settings/Product/tax snapshots are inputs.
         await using var scope = run.SalesStore(CompanyA);
@@ -167,8 +186,8 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             var unit = new UnitProfileSnapshot(CompanyA, KgUnit, "kg", "weight", KgProfile, "4", true, 3, 3, true, From, null);
             var binding = new UnitBindingSnapshot(CompanyA, KgUnit, KgProfile, "4");
             var product = new ProductSnapshot(Product, "7", "GDC-001", "Sentetik bant", Day, binding, binding, binding);
-            order.AddLine(order.Version, new(Guid.NewGuid(), product, unit, "6", 6m, Day.AddDays(3), Commercial:
-                SalesOrderDraft.WithDiscountLimitCheck(new("10", KgUnit, null), SalesDiscountLimit.Undefined, run.Actor, T0),
+            order.AddLine(order.Version, new(Guid.NewGuid(), product, unit, quantity.ToString(CultureInfo.InvariantCulture), quantity, Day.AddDays(3), Commercial:
+                SalesOrderDraft.WithDiscountLimitCheck(new(price, KgUnit, null), SalesDiscountLimit.Undefined, run.Actor, T0),
                 Tax: PhysicalClosureTax()), T0);
             return order;
         });
@@ -185,7 +204,7 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             (value, now) => value.Approve(submitted!.Draft.Version, "SENTETIK-order-checker", now), Approved))!.Draft;
     }
 
-    private static async Task SetPhysicalClosureLimit(Run run, SalesOrderDraft draft)
+    private static async Task SetPhysicalClosureLimit(Run run, SalesOrderDraft draft, string limit = "800.00")
     {
         var company = new CompanyContext(); company.Set(CompanyA); var audit = new AuditEventCollector();
         await using var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
@@ -194,8 +213,9 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         var inputs = new PhysicalClosureLimitInputs(draft, run.Actor);
         var owner = new FinancePartyCreditLimitService(db, company, new ClosureOwnerUser(run.Actor), inputs, inputs, inputs, audit,
             new(new("SENTETIK.limit.propose", [], "Web"), new("SENTETIK.limit.approve", [], "Web")), TimeProvider.System);
+        await FinanceWorkingTermsTestSeed.CreditAsync(db, CompanyA, draft.Header.PartyId, draft.Header.CompanyAccountId);
         Assert.Equal(CommandOutcome.Succeeded, (await owner.SetAsync(new(CompanyA, run.Actor, run.Correlation, null),
-            new("physical-closure-limit"), new(draft.Header.PartyId, draft.Header.CompanyAccountId, Currency, "800.00", "0"), default)).Outcome);
+            new("physical-closure-limit"), new(draft.Header.PartyId, draft.Header.CompanyAccountId, Currency, limit, "0"), default)).Outcome);
     }
 
     private sealed class PhysicalClosureLimitInputs(SalesOrderDraft draft, string actor)
@@ -214,7 +234,8 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
 
     private sealed record PhysicalClosureStock(Guid InstructionId, Guid LineId, long Version, Guid AllocationId, Guid LabelId);
 
-    private static async Task<PhysicalClosureStock> SeedPhysicalClosureStockAndInstruction(Run run, SalesOrderDraft draft)
+    private static async Task<PhysicalClosureStock> SeedPhysicalClosureStockAndInstruction(Run run, SalesOrderDraft draft,
+        decimal quantity = 6m, string tag = "", decimal? onHand = null)
     {
         var line = Assert.Single(draft.Lines); var allocation = Guid.NewGuid(); var label = Guid.NewGuid(); var lot = Guid.NewGuid();
         var location = await run.ScalarAsync<Guid>("SELECT TOP (1) Id FROM organization.Locations WHERE CompanyId=@company ORDER BY Id", ("@company", CompanyA));
@@ -223,47 +244,48 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
             .UseSqlServer(run.Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", InventoryDbContext.Schema)).Options, company))
         {
             db.Lots.Add(new LotRow { Id = lot, CompanyId = CompanyA, ProductId = Product, Version = 1, CreatedAtUtc = T0, CreatedBy = run.Actor });
-            db.Labels.Add(new LabelRow { Id = label, CompanyId = CompanyA, Code = "SENTETIK-PHYSICAL-CLOSURE", ProductId = Product, ProductVersion = "7",
+            db.Labels.Add(new LabelRow { Id = label, CompanyId = CompanyA, Code = "SENTETIK-PHYSICAL-CLOSURE" + tag, ProductId = Product, ProductVersion = "7",
                 LotId = lot, RequiredDocumentsJson = "[]", Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0 });
             db.Balances.Add(new BalanceRow { Id = Guid.NewGuid(), CompanyId = CompanyA, OwnerKind = (int)StockPartyKind.Company,
                 OwnerId = CompanyA, CustodianKind = (int)StockPartyKind.Company, CustodianId = CompanyA, LocationId = location,
-                LabelId = label, ProductId = Product, Block = (int)BlockState.Free, QuantityKg = 10m });
+                LabelId = label, ProductId = Product, Block = (int)BlockState.Free, QuantityKg = onHand ?? quantity + 4m });
             db.Allocations.Add(new AllocationRow { Id = allocation, CompanyId = CompanyA, OwnerKind = (int)StockPartyKind.Company,
                 OwnerId = CompanyA, CustodianKind = (int)StockPartyKind.Company, CustodianId = CompanyA, LocationId = location,
                 LabelId = label, Block = (int)BlockState.Free, DemandKind = InventoryAllocationDemandKindsV1.SalesOrderLine,
                 DemandId = draft.Id, DemandLineId = line.Id, DemandProductId = Product, DemandProductVersion = "7",
-                Reason = "SENTETIK initial stock allocation", AllocatedKg = 6m, RemainingKg = 6m,
+                Reason = "SENTETIK initial stock allocation", AllocatedKg = quantity, RemainingKg = quantity,
                 Status = (int)StockAllocationStatus.Active, Version = 1, CreatedAtUtc = T0, UpdatedAtUtc = T0 });
             await db.SaveChangesAsync();
         }
         await using var scope = run.LogisticsStore(CompanyA); var instructionLine = Guid.NewGuid();
-        var stored = (await scope.Store.StoreInstructionAsync(run.LogisticsEnvelope("physical-instruction"), Hash("physical-instruction"), Day, () =>
+        var stored = (await scope.Store.StoreInstructionAsync(run.LogisticsEnvelope("physical-instruction" + tag), Hash("physical-instruction" + tag), Day, () =>
         {
             var instruction = LoadingInstruction.Create(Guid.NewGuid(), CompanyA, draft.Header.PartyId, draft.Header.CompanyAccountId, T0);
-            instruction.AddLine(instruction.Version, instructionLine, new(draft.Id, line.Id, draft.Revision), Product, KgUnit, allocation, Kg(6m), T0);
+            instruction.AddLine(instruction.Version, instructionLine, new(draft.Id, line.Id, draft.Revision), Product, KgUnit, allocation, Kg(quantity), T0);
             return instruction;
         })).Instruction;
-        var issued = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-issue"), Hash("physical-issue"),
+        var issued = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-issue" + tag), Hash("physical-issue" + tag),
             LogisticsCommands.IssueV1, stored.Instruction.Id, (value, now) => value.Issue(stored.Instruction.Version, now),
             new("logistics.loading-instruction.issued.v1", "Issue", "SENTETIK")))!.Instruction;
-        var loaded = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-load"), Hash("physical-load"),
+        var loaded = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-load" + tag), Hash("physical-load" + tag),
             LogisticsCommands.RecordLoadV1, stored.Instruction.Id,
-            (value, now) => value.RecordLoad(issued.Instruction.Version, Guid.NewGuid(), instructionLine, Kg(6m), MeasurementKind.Measured, now),
+            (value, now) => value.RecordLoad(issued.Instruction.Version, Guid.NewGuid(), instructionLine, Kg(quantity), MeasurementKind.Measured, now),
             new("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "SENTETIK")))!.Instruction;
         return new(stored.Instruction.Id, instructionLine, loaded.Instruction.Version, allocation, label);
     }
 
-    private static async Task<Guid> DeliverAndApprovePhysicalClosureDispatch(Run run, PhysicalClosureStock physical, Guid shipment)
+    private static async Task<Guid> DeliverAndApprovePhysicalClosureDispatch(Run run, PhysicalClosureStock physical, Guid shipment,
+        decimal quantity = 6m, string tag = "")
     {
         var note = Guid.NewGuid(); long version;
         await using (var scope = run.LogisticsStore(CompanyA))
         {
             var current = Assert.IsType<StoredLoadingInstruction>(await scope.Store.FindInstructionAsync(physical.InstructionId));
-            var delivered = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-deliver"), Hash("physical-deliver"),
+            var delivered = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-deliver" + tag), Hash("physical-deliver" + tag),
                 LogisticsCommands.RecordDeliveryV1, physical.InstructionId,
-                (value, now) => value.MarkDelivered(current.Instruction.Version, Guid.NewGuid(), physical.LineId, shipment, Kg(6m), now),
+                (value, now) => value.MarkDelivered(current.Instruction.Version, Guid.NewGuid(), physical.LineId, shipment, Kg(quantity), now),
                 new("logistics.loading-instruction.delivery-recorded.v1", "RecordDelivery", "SENTETIK")))!.Instruction;
-            var drafted = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-note"), Hash("physical-note"),
+            var drafted = (await scope.Store.MutateInstructionAsync(run.LogisticsEnvelope("physical-note" + tag), Hash("physical-note" + tag),
                 LogisticsCommands.CreateDispatchNoteV1, physical.InstructionId,
                 (value, now) => value.CreateDispatchNoteDraft(delivered.Instruction.Version, note, [shipment], run.Actor, now),
                 new("logistics.loading-instruction.dispatch-note-drafted.v1", "CreateDispatchNote", "SENTETIK")))!.Instruction;
@@ -272,13 +294,17 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         await using var ownerScope = run.Factory.Services.CreateAsyncScope();
         ownerScope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
         var owner = (ILogisticsDispatchNoteApprovalStoreV1)ownerScope.ServiceProvider.GetRequiredService<GoymenERP.Modules.Logistics.Infrastructure.Persistence.LogisticsStore>();
-        var envelope = run.LogisticsEnvelope("physical-note-approve") with { ActorId = "SENTETIK-dispatch-checker" };
-        Assert.NotNull(await owner.ApproveDispatchNoteOwnedAsync(envelope, Hash("physical-note-approve"), physical.InstructionId, note, version,
+        var envelope = run.LogisticsEnvelope("physical-note-approve" + tag) with { ActorId = "SENTETIK-dispatch-checker" };
+        Assert.NotNull(await owner.ApproveDispatchNoteOwnedAsync(envelope, Hash("physical-note-approve" + tag), physical.InstructionId, note, version,
             new("logistics.loading-instruction.dispatch-note-approved.v1", "ApproveDispatchNote", "SENTETIK"), _ => Task.CompletedTask));
         return note;
     }
 
-    private static async Task<SalesInvoice> FinalizePhysicalClosureInvoice(Run run, SalesOrderDraft draft, SalesInvoiceableShipmentV1 source)
+    private static Task<SalesInvoice> FinalizePhysicalClosureInvoice(Run run, SalesOrderDraft draft, SalesInvoiceableShipmentV1 source) =>
+        FinalizePhysicalClosureInvoice(run, draft, [source], "10");
+
+    private static async Task<SalesInvoice> FinalizePhysicalClosureInvoice(Run run, SalesOrderDraft draft,
+        IReadOnlyList<SalesInvoiceableShipmentV1> sources, string price)
     {
         await using var db = run.SalesContext(CompanyA);
         var company = new CompanyContext(); company.Set(CompanyA);
@@ -288,11 +314,12 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
         var tax = new SalesLineTaxSnapshot(Product, Day, "Normal", "Steel", "Resolved", null, "Record", Guid.NewGuid(), 1,
             "Resolved", 20m, "NotRequired", null, null, "NotApplied", null, "NotRequired", null, null, null, 0, "Normal", false);
         var terms = SalesDueTerms.Create([new(1, SalesDueBasis.OrderDate, 30, "50"), new(2, SalesDueBasis.OrderDate, 60, "50")]);
-        var share = new SalesInvoiceShareInput(Guid.NewGuid(), source.ShipmentId, source.DispatchNoteId, source.SystemNumber, source.NoteLineNo, Day,
-            draft.Id, line.Id, draft.Revision, Product, KgUnit, 6m, "6", new CommercialDraftFields("10", KgUnit, null), tax);
+        var shares = sources.Select(source => new SalesInvoiceShareInput(Guid.NewGuid(), source.ShipmentId, source.DispatchNoteId, source.SystemNumber, source.NoteLineNo, Day,
+            draft.Id, line.Id, draft.Revision, Product, KgUnit, source.Quantity,
+            source.Quantity.ToString("0.###", CultureInfo.InvariantCulture), new CommercialDraftFields(price, KgUnit, null), tax)).ToArray();
         await invoices.StoreInvoiceAsync(run.SalesEnvelope("axes-invoice-create"), Hash("axes-invoice-create"), number =>
             SalesInvoice.Create(id, CompanyA, number, new(draft.Header.PartyId, draft.Header.CompanyAccountId, Currency,
-                MoneyProfile, "3", 2, Day, null), [share], SalesDueDateCalculator.Compute(terms, Day, Day).DueDates,
+                MoneyProfile, "3", 2, Day, null), shares, SalesDueDateCalculator.Compute(terms, Day, Day).DueDates,
                 terms, run.Actor, T0));
         await invoices.DecideInvoiceAsync(run.SalesEnvelope("axes-invoice-submit"), Hash("axes-invoice-submit"), SalesInvoiceCommands.SubmitV1,
             id, (value, now) => value.Submit(1, run.Actor, now), new("sales.invoice.submitted.v1", "Submit", "SENTETIK"));

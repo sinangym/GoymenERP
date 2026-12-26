@@ -33,8 +33,29 @@ public sealed class SalesDiscountLimitGroupHost(ISettingsSalesDiscountLimitGroup
 /// </summary>
 public sealed class SettingsPersonDirectoryHost(
     IUserDirectoryReadPortV1 directory,
-    IUserCompanyMembershipReadPortV1 memberships) : ISettingsPersonDirectoryV1
+    IUserCompanyMembershipReadPortV1 memberships,
+    IPermissionHolderListPortV1 holders,
+    IUserAccountClosedReadPortV1 accounts) : ISettingsPersonDirectoryV1
 {
+    public async Task<bool?> IsAccountClosedAsync(Guid companyId, string actorId, Guid userId, CancellationToken cancellationToken = default) =>
+        await accounts.IsClosedAsync(new UserAccountClosedRequestV1(companyId, actorId, userId), cancellationToken)
+            is { Outcome: UserDirectoryOutcomeV1.Found, IsClosed: var closed } ? closed : null;
+
+    public async Task<IReadOnlyList<SalesDiscountLimitPersonV1>> NamesAsync(Guid companyId, string actorId, IReadOnlyList<Guid> people,
+        CancellationToken cancellationToken = default) =>
+        await directory.ResolveAsync(new UserDirectoryResolveRequestV1(companyId, actorId, people), cancellationToken)
+            is { Outcome: UserDirectoryOutcomeV1.Found, Items: { } items }
+            ? [.. items.Select(item => new SalesDiscountLimitPersonV1(item.UserId, item.DisplayName))] : [];
+
+    public async Task<IReadOnlyList<Guid>?> WithoutPermissionAsync(Guid companyId, string permission, IReadOnlyList<Guid> people,
+        CancellationToken cancellationToken = default)
+    {
+        var answer = await holders.ListAsync(new PermissionHolderListRequestV1(companyId, permission), cancellationToken);
+        if (answer is not { Outcome: UserDirectoryOutcomeV1.Found, Holders: { } found }) return null;
+        var able = found.Select(holder => holder.UserId).ToHashSet();
+        return [.. people.Where(person => !able.Contains(person))];
+    }
+
     public async Task<SettingsPersonSearchAnswerV1> SearchActiveAsync(Guid companyId, string actorId, string? query, int limit,
         CancellationToken cancellationToken = default)
     {

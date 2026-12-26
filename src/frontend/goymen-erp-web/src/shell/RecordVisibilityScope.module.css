@@ -1,0 +1,9 @@
+.note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border: 1px solid #d5dbe6;
+  border-radius: 6px;
+  background: #fff;
+  color: #55607a;
+  font-size: 0.9rem;
+}

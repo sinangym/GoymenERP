@@ -11,6 +11,7 @@ describe('narrow accounting classification route', () => {
     const view = renderAt(ACCOUNTING_ROUTE.fiscalClassifications)
     expect(await screen.findByRole('heading', { name: 'Mali sınıflandırma', level: 1 })).not.toBeNull()
     expect(await screen.findByText('Sınıflandırılabilir bekleyen alış satırı yok.')).not.toBeNull()
+    expect(screen.getByText(/Fişi Mikro'da oluşan ya da sahibi belirlenmemiş faturalar/)).not.toBeNull()
     expect(requestsFor(recorded, '/accounting/fiscal-classifications/workspace', 'GET')).toHaveLength(1)
     expect(requestsFor(recorded, '/accounting/posting-queues')).toHaveLength(0)
     expect(requestsFor(recorded, '/accounting/posting-account-mappings')).toHaveLength(0)

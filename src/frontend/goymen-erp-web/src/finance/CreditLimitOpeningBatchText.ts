@@ -1,6 +1,7 @@
 /** YOL-D76: Turkish texts of the customer credit limit opening batch panel (the server's codes are mapped here). */
 
 import type { CreditLimitOpeningBatchStatus, CreditLimitOpeningLineState } from './CreditLimitOpeningBatchContract'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
 
 export const CREDIT_LIMIT_OPENING_TEXT = {
   title: 'Açılış kredi limiti dosyası',
@@ -127,13 +128,20 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   currency_unknown: 'Para birimi Ayarlar\'da tanımlı değil.',
   currency_ambiguous: 'Para birimi kodu birden çok para birimine düşüyor.',
   amount_invalid: 'Limit 0 veya pozitif, en çok 2 ondalıklı, nokta ayıraçlı sayı olmalı.',
+  amount_ambiguous: NUMBER_ENTRY_TEXT.ambiguous,
   limit_changed: 'Müşterinin limiti dosya gönderildikten sonra değişti.',
   line_not_pending: 'Satır bekleyen satır değil.',
   line_not_blocked: 'Satırı şu an engelleyen bir şey yok.',
   limit_replaced: 'Müşterinin mevcut limiti bu dosyayla değişecek.',
   proposal_superseded: 'Müşterinin bekleyen limit önerisi bu dosyayla geçersiz olacak.',
   limit_zero_not_recorded: 'Limit 0: limit tanımsız kalır, kayıt yazılmaz.',
-  cash_customer_has_limit: 'Peşin müşteriye 0\'dan büyük limit yazılmış.',
+  // Peşin müşteri kuralı: bunlar HATA'dır (uyarı değil).
+  cash_customer_has_limit: 'HATA: Peşin müşteriye limit yazılamaz; Peşin satırında limit 0 olmalı.',
+  cash_customer_live_limit:
+    'HATA: "Peşin, 0" mevcut limiti kaldırmaz; müşterinin geçerli bir limiti var. Önce limit kaldırılmalı.',
+  cash_customer_limit_proposal_pending: 'HATA: Müşteri için bekleyen bir limit önerisi var; önce sonuçlandırılmalı.',
+  working_terms_changed: 'Müşterinin çalışma şekli dosya gönderildikten sonra değişti.',
+  working_terms_not_credit: 'Hesap Vadeli değil; limit yalnız Vadeli hesaba yazılır.',
   legal_name_differs: 'Dosyadaki unvan ERP\'deki unvandan farklı (kart değişmez).',
   credit_limit_opening_batch_file_invalid: 'Dosya okunamadı (UTF-8 CSV olmalı).',
 }

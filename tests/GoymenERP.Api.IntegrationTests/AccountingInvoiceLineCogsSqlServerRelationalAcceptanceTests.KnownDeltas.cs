@@ -11,6 +11,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Known_initial_cost_and_a_later_manufacturing_delta_keep_one_initial_claim_and_correct_both_actual_posted_components()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);
         await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         var reader = new KnownPhysicalCostReader(run.Source.Facts, physical.Target, 25.125m);
@@ -41,6 +43,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_negative_delta_requires_the_completed_known_initial_source_and_does_not_become_an_unknown_original_recognition()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var basis = new AttributionLineage(run.Source.Facts);
         var physical = basis.Copy(basis.Source with { State = 4, Outputs = [basis.Source.Outputs[0] with {
             ConsumedTlDifference = -100.01m, OriginalTlAmount = -100.01m }] });
@@ -74,6 +78,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Proven_zero_and_rounded_zero_known_sources_allow_only_the_later_actual_delta_without_an_invented_initial_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var known in new[] { 0m, 0.004m })
         {
             await using var run = await Run.Start(); var period = await run.Period(); var physical = new AttributionLineage(run.Source.Facts);

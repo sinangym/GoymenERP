@@ -36,6 +36,10 @@ export const RISK_CHECK_TEXT = {
       'Riskin bir parçası, kur ya da kredi limiti yanıtlanamadığı için karar verilemedi. Bu, "limit içinde" anlamına gelmez; ' +
       'gerekçeler aşağıda.',
   } satisfies Record<RiskResult, string>,
+  /** Decision 1A: a cash customer is not judged by a credit limit; the payment is checked at the shipment. */
+  cashNote:
+    'Peşin çalışan müşteri: kredi limiti aranmaz, sipariş ilerler. Ödeme sevkiyatta kontrol edilir; tahsilat aracı karşılamıyorsa ' +
+    'sevkiyat durur.',
   noSourceYet: 'Risk kalemlerinin hiçbiri henüz bir kaynaktan yanıt vermedi; gösterilecek tutar yok.',
   withheld: 'Risk tutarları fiyat bilgisidir; fiyatları görme yetkiniz olmadığı için gösterilmiyor. Sonuç ve gerekçeler gösteriliyor.',
   hidden: 'Gizli',
@@ -116,6 +120,7 @@ export const RISK_CHECK_TEXT = {
     amount_invalid: 'Tutar geçersiz (negatif ya da sayı sınırı dışında).',
     tax_basis_missing: 'Tutarın KDV esası bildirilmedi.',
     tax_basis_mismatch: 'Kalemler aynı KDV esasında değil; toplanmaz.',
+    cash_payment_checked_at_shipment: 'Peşin çalışan müşteri: ödeme sevkiyatta kontrol edilir (bilgi; sonucu değiştirmez).',
     credit_limit_not_defined: 'Kredi limiti tek bir tutar olarak tanımlı değil; limitsiz ya da sıfır sayılmaz.',
     limit_currency_unavailable: 'Kredi limitinin para biriminin ölçeği okunamadı.',
     local_currency_unavailable: 'Farklı para birimlerindeki bakiye TL\'de netlenir; TL\'nin para ölçeği okunamadı.',
@@ -187,6 +192,8 @@ export const RISK_EXCEPTION_TEXT = {
     sales_risk_exception_duplicate: 'Bu sevkiyat için onay bekleyen ya da bugün geçerli bir istisna zaten var.',
     sales_risk_exception_order_not_eligible: 'Sipariş onaylı ve açık değil; istisna istenemez ya da karara bağlanamaz.',
     sales_risk_exception_within_limit: 'Müşteri riski limit içinde; risk istisnası gerekmez, kayıt açılmadı.',
+    sales_risk_exception_cash_customer:
+      'Peşin çalışan müşteride risk istisnası kullanılmaz; sevkiyat için tahsilatı girin. Kayıt açılmadı.',
     sales_risk_exception_not_requester: 'Risk istisnasını yalnız isteyen kişi geri çekebilir.',
     sales_risk_exception_self_decision: 'İstisnayı isteyen kişi kendi talebini onaylayamaz ya da reddedemez.',
     sales_risk_exception_reason_too_long: 'Gerekçe izin verilen uzunluğu aşıyor; kısaltılmadan kaydedilmez.',
@@ -211,6 +218,9 @@ export const RISK_EXCEPTION_TEXT = {
     heading: 'Sevkiyat risk durumu',
     loading: 'Risk durumu okunuyor…',
     within: 'Müşteri riski limit içinde; sevkiyat için risk istisnası gerekmez.',
+    cash:
+      'Peşin çalışan müşteri: ödeme sevkiyatta kontrol edilir. Kredi limiti aranmaz ve risk istisnası gerekmez; tahsilat aracı ' +
+      'karşılamıyorsa istisna sevkiyatı bırakmaz.',
     category: {
       OverLimit: 'Risk limiti aşıldı: sevkiyat durur. Onaylanan tek sevk istisnası yalnız o sevkiyatı bırakır.',
       CreditLimitNotSet:

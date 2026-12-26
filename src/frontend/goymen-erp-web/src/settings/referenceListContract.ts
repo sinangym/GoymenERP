@@ -6,7 +6,8 @@
  *   POST /settings/reference-lists/{list}/entries                     -> 204
  *   POST /settings/reference-lists/{list}/entries/{entryId}/versions  -> 204
  *
- * Only the expense type, service type, paint color and scrap kind lists are open; the operation type list has no route.
+ * Only the expense type, service type, paint color, scrap kind and fixed asset class (İP-15 / FNS-D152) lists are open; the
+ * operation type list has no route.
  * Every list starts empty: nothing is seeded and the screen suggests no entry. The decoder fails CLOSED: keys must match the
  * contract exactly, the list kind must be the requested one, one bad entry or a repeated id or code invalidates the answer.
  */
@@ -21,6 +22,7 @@ export const REFERENCE_LIST = {
   serviceType: { kind: 'ServiceType', slug: 'service-types' },
   paintColor: { kind: 'PaintColor', slug: 'paint-colors' },
   scrapKind: { kind: 'ScrapKind', slug: 'scrap-kinds' },
+  fixedAssetClass: { kind: 'FixedAssetClass', slug: 'fixed-asset-classes' },
 } as const
 export type ReferenceListId = keyof typeof REFERENCE_LIST
 export type ReferenceListKind = (typeof REFERENCE_LIST)[ReferenceListId]['kind']
@@ -74,7 +76,13 @@ export interface ReferenceListEntry {
   readonly version: string
   readonly recordedBy: string
   readonly recordedAtUtc: string
+  /** FNS-D201: the entry's reserved use, fixed at creation; absent for an ordinary entry. */
+  readonly purpose?: ReferenceListPurpose
 }
+
+/** The reserved uses an entry may carry (`SettingsReferenceListPurposesV1`); only an expense type takes one. */
+export const REFERENCE_LIST_PURPOSES = ['CardStatementPayment'] as const
+export type ReferenceListPurpose = (typeof REFERENCE_LIST_PURPOSES)[number]
 
 export interface ReferenceListView {
   readonly kind: ReferenceListKind
@@ -85,6 +93,7 @@ export interface CreateReferenceListEntryBody {
   readonly code: string
   readonly name: string
   readonly reason: string
+  readonly purpose?: ReferenceListPurpose
 }
 
 export interface RecordReferenceListEntryBody {
@@ -140,14 +149,21 @@ export function normalizeReferenceListName(text: string): string | null {
   return trimmed
 }
 
-function decodeEntry(raw: unknown): ReferenceListEntry | null {
-  if (!isRecord(raw) || !hasExactKeys(raw, ENTRY_FIELDS)) return null
-  const { id, code, name, active, version, recordedBy, recordedAtUtc } = raw
+function decodeEntry(raw: unknown, list: ReferenceListId): ReferenceListEntry | null {
+  if (!isRecord(raw)) return null
+  const marked = Object.hasOwn(raw, 'purpose')
+  if (!hasExactKeys(raw, marked ? [...ENTRY_FIELDS, 'purpose'] : ENTRY_FIELDS)) return null
+  const { id, code, name, active, version, recordedBy, recordedAtUtc, purpose } = raw
+  // Only an expense type carries a reserved use (`SettingsReferenceListPurposesV1.AllowedFor`).
+  if (marked && (list !== 'expenseType' || !REFERENCE_LIST_PURPOSES.includes(purpose as ReferenceListPurpose))) return null
   if (!isGuid(id) || !isReferenceListCode(code)) return null
   if (typeof name !== 'string' || normalizeReferenceListName(name) !== name) return null
   if (typeof active !== 'boolean' || typeof version !== 'string' || !POSITIVE_VERSION.test(version)) return null
   if (typeof recordedBy !== 'string' || recordedBy.trim().length === 0 || !isInstant(recordedAtUtc)) return null
-  return { id: id.toLowerCase(), code, name, active, version, recordedBy, recordedAtUtc }
+  return {
+    id: id.toLowerCase(), code, name, active, version, recordedBy, recordedAtUtc,
+    ...(marked ? { purpose: purpose as ReferenceListPurpose } : {}),
+  }
 }
 
 /** One list's view. Another list's kind, a repeated id or code, or one bad entry fails the whole answer. */
@@ -159,7 +175,7 @@ export function decodeReferenceListView(list: ReferenceListId, raw: unknown): Re
   const ids = new Set<string>()
   const codes = new Set<string>()
   for (const item of entries) {
-    const entry = decodeEntry(item)
+    const entry = decodeEntry(item, list)
     if (entry === null || ids.has(entry.id) || codes.has(entry.code)) return null
     ids.add(entry.id)
     codes.add(entry.code)

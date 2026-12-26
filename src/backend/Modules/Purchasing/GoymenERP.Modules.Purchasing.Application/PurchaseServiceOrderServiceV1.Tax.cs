@@ -9,6 +9,7 @@ public sealed partial class PurchaseServiceOrderServiceV1
     public async Task<SubcontractTaxOptionsV1> TaxOptionsAsync(Guid orderId, CancellationToken token = default)
     {
         var scope = await RequireAsync(PurchasingPermissionManifestV1.OrdersApprove, token);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesServiceOrderAsync(orderId, token));
         var value = await ReadAsync(scope, PurchasingPermissionManifestV1.OrdersApprove, () => store.ReadAsync(orderId, token), token) ?? throw Failure(404);
         if (value.Kind != PurchaseServiceOrderKind.OwnMaterialSubcontract) throw Failure(422);
         return await TaxCatalogAsync(scope, value.BusinessDate, token);

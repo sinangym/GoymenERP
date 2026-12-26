@@ -191,11 +191,11 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
     }
 
     private static async Task<SourceDetail> RecordCashReceiptAsync(Run run, Owners owners, Guid cash, string amount,
-        DateOnly occurredOn, string key, TimeProvider? clock = null)
+        DateOnly occurredOn, string key, TimeProvider? clock = null, Guid? currency = null)
     {
         await using var recorder = run.CashReceiptService(CompanyA, owners, CashRecorder, clock: clock);
         var draft = await recorder.Service.DraftSaveAsync(recorder.Context, Key(key + "-draft"), new DraftSaveRequest(null, null,
-            new ReceiptPreparation(owners.Party, owners.Account, cash, new MoneyText(amount, Currency),
+            new ReceiptPreparation(owners.Party, owners.Account, cash, new MoneyText(amount, currency ?? Currency),
                 new ProfileReference(ProfileId.ToString("D"), "1"), occurredOn, null, null, "SENTETIK kasa tahsilat",
                 TreasuryKind: FinanceTreasuryAccountKindV1.Cash)), CancellationToken.None);
         Assert.Equal(CommandOutcome.Succeeded, draft.Outcome);

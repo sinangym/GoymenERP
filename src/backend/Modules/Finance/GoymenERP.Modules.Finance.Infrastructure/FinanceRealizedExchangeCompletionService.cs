@@ -35,6 +35,46 @@ public sealed class FinanceRealizedExchangeCompletionService(
     private const string EntityType = "Finance.RealizedExchangeDifference";
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
+    /// <summary>
+    /// The recorded facts of a settlement day that still wait for that day's rate; the completing command and the rate day's open
+    /// amount (<see cref="FinanceRateDayOpenAmountSource"/>) read the same rows.
+    /// </summary>
+    internal static IQueryable<FinanceRealizedExchangeDifferenceRow> PendingOf(FinanceDbContext dbContext, DateOnly day)
+    {
+        var pendingState = FinanceRealizedExchangeDifferenceStates.RateUnavailable;
+        var recorded = FinanceRealizedExchangeDifferenceEvents.Recorded;
+        var active = FinanceAllocationStatuses.Active;
+        var receiptSource = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation;
+        var paymentSource = FinanceRealizedExchangeDifferenceSources.PaymentAllocation;
+        var offsetReceivable = FinanceRealizedExchangeDifferenceSources.OffsetReceivable;
+        var offsetPayable = FinanceRealizedExchangeDifferenceSources.OffsetPayable;
+        var approvedOffset = FinancePartyOffsetStatuses.Approved;
+        var endorsementSource = FinanceRealizedExchangeDifferenceSources.EndorsementAllocation;
+        var cardSource = FinanceRealizedExchangeDifferenceSources.CompanyCardPayable;
+        var cardRecorded = FinanceCompanyCardStates.SpendRecorded;
+        // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
+        // cancellation, reverses the fact instead).
+        return dbContext.RealizedExchangeDifferences.AsNoTracking()
+            .Where(x => x.SettlementDay == day && x.EventKind == recorded && x.State == pendingState
+                && !dbContext.RealizedExchangeDifferences.Any(other => other.CompanyId == x.CompanyId
+                    && other.SourceKind == x.SourceKind && other.AllocationId == x.AllocationId
+                    && other.EventKind != recorded)
+                && ((x.SourceKind == receiptSource
+                        && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    || (x.SourceKind == paymentSource
+                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    // FX-F1b: an approved offset's leg (FX-F3: an approved reversal writes the Reversed fact, excluded above).
+                    || ((x.SourceKind == offsetReceivable || x.SourceKind == offsetPayable)
+                        && dbContext.PartyOffsets.Any(o => o.Id == x.AllocationId && o.Status == approvedOffset))
+                    // P2-f1d (FNS-D170): an endorsement allocation's pending fact, while that allocation is active.
+                    || (x.SourceKind == endorsementSource
+                        && dbContext.CustomerInstrumentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
+                    // KK-1c: a card-closed foreign payable's pending fact, while its card spend is recorded (a cancellation
+                    // reverses the fact instead).
+                    || (x.SourceKind == cardSource
+                        && dbContext.CompanyCardSpends.Any(s => s.Id == x.AllocationId && s.Status == cardRecorded))));
+    }
+
     public async Task<RealizedExchangeCompletionResultV1> CompleteAsync(FinanceContext context, CommandMetadata metadata,
         CompleteRealizedExchangeDifferencesRequestV1 request, CancellationToken cancellationToken)
     {
@@ -77,32 +117,7 @@ public sealed class FinanceRealizedExchangeCompletionService(
         }
 
         var day = request.SettlementDay;
-        var pendingState = FinanceRealizedExchangeDifferenceStates.RateUnavailable;
-        var recorded = FinanceRealizedExchangeDifferenceEvents.Recorded;
-        var active = FinanceAllocationStatuses.Active;
-        var receiptSource = FinanceRealizedExchangeDifferenceSources.ReceiptAllocation;
-        var paymentSource = FinanceRealizedExchangeDifferenceSources.PaymentAllocation;
-        var offsetReceivable = FinanceRealizedExchangeDifferenceSources.OffsetReceivable;
-        var offsetPayable = FinanceRealizedExchangeDifferenceSources.OffsetPayable;
-        var approvedOffset = FinancePartyOffsetStatuses.Approved;
-        var endorsementSource = FinanceRealizedExchangeDifferenceSources.EndorsementAllocation;
-        // Pending, never superseded, and its allocation still active (a release, by the allocation command or by an invoice
-        // cancellation, reverses the fact instead).
-        var pendingQuery = dbContext.RealizedExchangeDifferences.AsNoTracking()
-            .Where(x => x.SettlementDay == day && x.EventKind == recorded && x.State == pendingState
-                && !dbContext.RealizedExchangeDifferences.Any(other => other.CompanyId == x.CompanyId
-                    && other.SourceKind == x.SourceKind && other.AllocationId == x.AllocationId
-                    && other.EventKind != recorded)
-                && ((x.SourceKind == receiptSource
-                        && dbContext.Allocations.Any(a => a.Id == x.AllocationId && a.Status == active))
-                    || (x.SourceKind == paymentSource
-                        && dbContext.PaymentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))
-                    // FX-F1b: an approved offset's leg (FX-F3: an approved reversal writes the Reversed fact, excluded above).
-                    || ((x.SourceKind == offsetReceivable || x.SourceKind == offsetPayable)
-                        && dbContext.PartyOffsets.Any(o => o.Id == x.AllocationId && o.Status == approvedOffset))
-                    // P2-f1d (FNS-D170): an endorsement allocation's pending fact, while that allocation is active.
-                    || (x.SourceKind == endorsementSource
-                        && dbContext.CustomerInstrumentAllocations.Any(a => a.Id == x.AllocationId && a.Status == active))));
+        var pendingQuery = PendingOf(dbContext, day);
         var pendingCount = await pendingQuery.CountAsync(cancellationToken);
         var batch = await pendingQuery.OrderBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .Take(RealizedExchangeCompletionRules.MaximumPerCommand)

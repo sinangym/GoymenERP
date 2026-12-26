@@ -69,7 +69,15 @@ public sealed record WorkApprovalFollowUpItemV1(
     DateTimeOffset RecordedAtUtc,
     int RecipientCount);
 
-public sealed record WorkApprovalFollowUpPageV1(Guid CompanyId, string View, IReadOnlyList<WorkApprovalFollowUpItemV1> Items, bool HasMore);
+/// <summary>AG-006: waiting approvals of one kind whose records the caller may not see: how many, never which.</summary>
+public sealed record WorkApprovalFollowUpHiddenV1(string Kind, int Count);
+
+/// <summary>
+/// <paramref name="Hidden"/> keeps an approval nobody may decide from going silent: it is counted by kind, without identity, name or link.
+/// Both lists cover the same oldest rows; <paramref name="HasMore"/> says there are more of either.
+/// </summary>
+public sealed record WorkApprovalFollowUpPageV1(Guid CompanyId, string View, IReadOnlyList<WorkApprovalFollowUpItemV1> Items, bool HasMore,
+    IReadOnlyList<WorkApprovalFollowUpHiddenV1> Hidden);
 
 /// <summary>
 /// WP2: the follow-up views. Both need <c>work.approvals.escalate</c> company-wide now (YOL-D28); an escalated item whose rule

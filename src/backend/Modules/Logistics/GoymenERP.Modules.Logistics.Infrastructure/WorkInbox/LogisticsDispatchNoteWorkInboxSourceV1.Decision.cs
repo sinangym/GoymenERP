@@ -23,7 +23,7 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1
                     select new { Note = documentRow, Instruction = instructionRow };
         var found = await rows.ListAsync(query.Take(2), token);
         await Fence();
-        if (found.Count == 0) return null;
+        if (found.Count == 0 || !await fence.SeesAsync(context, found[0].Instruction.Id, token)) return null;
         if (found.Count != 1) throw new InvalidOperationException("Ambiguous dispatch document.");
         var note = found[0].Note; var instruction = found[0].Instruction; var version = instruction.Version;
         var noteStatus = note.Status; var instructionStatus = instruction.Status;

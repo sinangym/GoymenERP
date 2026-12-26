@@ -164,6 +164,73 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             (Assert.Single(output.GenealogyInputs).LabelId, output.GenealogyInputs[0].QuantityKg));
     }
 
+    /// <summary>
+    /// Q-20261222-11 = A, URT-D38. Acceptance example: 1,000 kg of our own stock and a customer's 400 kg coil. The coil is
+    /// issued to an order and gives 20 kg of scrap. The scrap cannot be declared as ours; declared in the customer's name it
+    /// stays the customer's: our stock is still 1,000 kg, the scrap is not reserved for a sale and not written off as ours.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Scrap_of_a_customer_owned_coil_stays_the_customers_and_never_enters_company_stock_or_a_sale()
+    {
+        await using var run = await Run.StartAsync();
+        var customer = Guid.NewGuid();
+        await SeedManufacturingParentAsync(run, "SYN-SCRAP-OWN-1000", 1000m);
+        var coil = await SeedManufacturingParentAsync(run, "SYN-SCRAP-CUST-400", 400m,
+            StockPartyKind.Counterparty, customer);
+        var orderId = Guid.NewGuid();
+        var issued = await CommitIssueAsync(run, IssueRequest(orderId, coil.Label.Id, "2", "400"),
+            ManufacturingMetadata(run, "customer-scrap-issue"));
+
+        var asOurs = OutputRequestV2(orderId, coil.Label.Id, issued.ParentLabelVersion, coil.LocationId,
+            "20", InventoryManufacturingOutputClassificationV2.Scrap);
+        var refused = await Assert.ThrowsAsync<InventoryManufacturingRealizationException>(() =>
+            CommitOutputV2Async(run, CompanyA, asOurs, ManufacturingMetadata(run, "customer-scrap-as-ours")));
+        Assert.Equal((409, InventoryManufacturingRealizationCodesV1.ParentLabelContextConflict), (refused.Status, refused.Code));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels WHERE Id = @l", ("@l", asOurs.LabelId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id = @m", ("@m", asOurs.MovementId)));
+
+        var scrap = asOurs with { OwnerKind = StockPartyKind.Counterparty, OwnerId = customer };
+        var output = await CommitOutputV2Async(run, CompanyA, scrap, ManufacturingMetadata(run, "customer-scrap"));
+        Assert.Equal(InventoryLabelClassificationV1.Scrap, output.Classification);
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Balances b JOIN inventory.Labels l ON l.Id = b.LabelId WHERE b.LabelId = @l "
+            + "AND l.Classification = @scrap AND b.OwnerKind = @kind AND b.OwnerId = @owner AND b.QuantityKg = 20",
+            ("@l", scrap.LabelId), ("@scrap", (int)LabelClassification.Scrap),
+            ("@kind", (int)StockPartyKind.Counterparty), ("@owner", customer)));
+
+        // Physically 1,020 kg stand in the plant; only our own 1,000 kg are company stock.
+        var company = new CompanyContext();
+        company.Set(CompanyA);
+        await using (var db = run.Context(CompanyA))
+        {
+            Assert.Equal(1020m, await run.ScalarAsync<decimal>(
+                "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE ProductId = @p", ("@p", Product)));
+            var stock = await new InventoryProductPhysicalStockReadPort(db, company).ReadAsync(CompanyA, [Product]);
+            Assert.Equal(1000m, Assert.Single(stock.PhysicalKgByProduct).Value);
+        }
+
+        var version = await LabelVersionAsync(run, scrap.LabelId);
+        await using (var sales = run.Store(CompanyA))
+        {
+            var sale = await Assert.ThrowsAsync<InventoryAllocationException>(() => sales.Store.CreateAsync(
+                AllocationRequest(new(scrap.LabelId, Product, version), "1"), Metadata(run)));
+            Assert.Equal((422, InventoryAllocationCodesV1.OwnerNotCompany), (sale.Status, sale.Code));
+        }
+
+        await using (var writeOff = run.Store(CompanyA))
+        {
+            await AssertScrapRefused(writeOff.Store.RecordStockScrapAsync(Scrap(scrap.LabelId, version, "20"),
+                    Metadata(run), static _ => Task.CompletedTask),
+                409, InventoryStockScrapCodesV1.NotOwnStock);
+        }
+
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE LabelId = @l", ("@l", scrap.LabelId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.StockScraps WHERE LabelId = @l", ("@l", scrap.LabelId)));
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM inventory.Balances WHERE LabelId = @l AND OwnerId = @owner AND QuantityKg = 20",
+            ("@l", scrap.LabelId), ("@owner", customer)));
+    }
+
     [SqlServerFact]
     public async Task Manufacturing_v2_process_loss_and_a_scrap_remnant_classification_are_refused_with_nothing_written()
     {

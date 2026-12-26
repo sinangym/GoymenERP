@@ -385,7 +385,7 @@ describe('L-02-DETAIL', () => {
     const issue = harness.logisticsCalls().find((call) => call.method === 'POST')
     expect(JSON.parse(issue!.body ?? '{}')).toEqual({ expectedVersion: '2' })
     expect(issue!.idempotencyKey).toMatch(/^[0-9a-f]{32}$/)
-    await waitFor(() => expect(screen.getByTestId('logistics-instruction-status').textContent).toBe('Yayımlandı'))
+    await waitFor(() => expect(screen.getByTestId('logistics-instruction-status').textContent).toBe('Yükleme talimatı verildi'))
   })
 
   it('records a load with the quantity text as typed, one load id kept across a lost-reply retry, replay shown as replay', async () => {

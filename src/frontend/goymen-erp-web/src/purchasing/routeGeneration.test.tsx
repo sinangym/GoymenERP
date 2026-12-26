@@ -82,6 +82,7 @@ vi.mock('./api', async (importOriginal) => {
   }
 })
 
+vi.mock('./PurchaseOrderLineApprovalsPanel', () => ({ PurchaseOrderLineApprovalsPanel: () => null }))
 vi.mock('./AllocationLinkPanel', () => ({ AllocationLinkPanel: () => null }))
 vi.mock('./approvalApi', () => ({
   approvePurchaseOrder: vi.fn(() => state.approval),
@@ -101,6 +102,8 @@ describe('Purchasing route generation fence', () => {
       </MemoryRouter>
     )
     const view = render(element())
+    // AG-045: the approval lives in the "İşlemler" tab; the tab is kept in the address, so the remount below reopens it.
+    await user.click(screen.getByRole('tab', { name: 'İşlemler' }))
     await user.click(screen.getByRole('button', { name: 'Onayla' }))
     expect((screen.getByRole('button', { name: 'Gönderiliyor…' }) as HTMLButtonElement).disabled).toBe(true)
 

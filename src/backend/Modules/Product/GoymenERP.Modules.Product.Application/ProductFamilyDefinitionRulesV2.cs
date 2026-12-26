@@ -116,7 +116,41 @@ public static class ProductFamilyDefinitionRulesV2
             }
         }
 
+        // KIM-D130: the relations between a long product's measures, once each measure alone is right.
+        if (errors.Count == 0 && ShapeOf(definition, template) is { } shape)
+        {
+            var measures = MeasuresOf(template, attributes);
+            errors.AddRange(shape.BrokenRoles(measures).Select(role => new ProductFieldError(
+                Field(template.Fields.Single(field => field.Role == role).Key), ProductFamilyPolicyCodesV1.MeasuresContradict)));
+        }
+
         return errors;
+    }
+
+    /// <summary>The long product shape of the family <paramref name="template"/> serves (all its families share one rule set), or null.</summary>
+    public static ProductFamilyShapeV2? ShapeOf(ProductFamilyDefinitionV2 definition, ProductTemplateV2 template)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(template);
+        return definition.Families.FirstOrDefault(family => template.FamilyIds.Contains(family.Id)) is { } family
+            ? ProductFamilyShapesV2.Of(family.RuleSet) : null;
+    }
+
+    /// <summary>The card's readable millimetre values by role; a missing or unreadable one is left out, never guessed.</summary>
+    public static IReadOnlyDictionary<string, decimal> MeasuresOf(ProductTemplateV2 template, IReadOnlyDictionary<string, JsonElement>? attributes)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        var measures = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var field in template.Fields)
+        {
+            if (field is { Kind: ProductTemplateFieldKindV2.MeasureMillimetre, Role: { } role }
+                && TryGet(attributes, field.Key, out var value) && MeasureError(value) is null)
+            {
+                measures[role] = value.GetDecimal();
+            }
+        }
+
+        return measures;
     }
 
     /// <summary>The attribute path a field error names.</summary>
@@ -186,8 +220,9 @@ public static class ProductFamilyDefinitionRulesV2
 
         if (families.Any(family => family is null || family.Id == Guid.Empty
                 || Blank(family.Code, family.Name, family.Cins, family.Tur, family.Tip, family.SourceRef)
-                || family.RuleSet is not (ProductFamilyRuleSetsV2.GdcBandCoil
-                    or ProductFamilyRuleSetsV2.GdcCutSheetPlate or ProductFamilyRuleSetsV2.StockableNonSteel))
+                || (family.RuleSet is not (ProductFamilyRuleSetsV2.GdcBandCoil
+                    or ProductFamilyRuleSetsV2.GdcCutSheetPlate or ProductFamilyRuleSetsV2.StockableNonSteel)
+                    && ProductFamilyShapesV2.Of(family.RuleSet) is null))
             || families.Select(family => family.Id).Distinct().Count() != families.Count
             || families.Select(family => family.Code).Distinct(StringComparer.Ordinal).Count() != families.Count)
         {
@@ -245,16 +280,18 @@ public static class ProductFamilyDefinitionRulesV2
             return false;
         }
 
-        var requiredMeasureRoles = ruleSets[0] switch
+        var shape = ProductFamilyShapesV2.Of(ruleSets[0]);
+        IReadOnlyList<string> requiredMeasureRoles = ruleSets[0] switch
         {
+            _ when shape is not null => shape.MeasureRoles,
             ProductFamilyRuleSetsV2.GdcBandCoil => BandCoilMeasureRoles,
             ProductFamilyRuleSetsV2.GdcCutSheetPlate => CutSheetPlateMeasureRoles,
             _ => [],
         };
         var nonSteel = ruleSets[0] == ProductFamilyRuleSetsV2.StockableNonSteel;
-        if (!nonSteel && (requiredMeasureRoles.Length == 0 || fields.Count == 0)) return false;
+        if (!nonSteel && (requiredMeasureRoles.Count == 0 || fields.Count == 0)) return false;
         // Non-steel has no invented thickness/quality/coating requirements. Explicit released template fields still validate.
-        var requiredReferenceRoles = nonSteel ? Array.Empty<string>() : RequiredReferenceRoles;
+        IReadOnlyList<string> requiredReferenceRoles = nonSteel ? [] : shape?.ReferenceRoles ?? RequiredReferenceRoles;
         var permittedRoles = requiredMeasureRoles.Concat(requiredReferenceRoles).ToHashSet(StringComparer.Ordinal);
         foreach (var field in fields)
         {
@@ -296,7 +333,7 @@ public static class ProductFamilyDefinitionRulesV2
         }
 
         // Every rule set's measure roles and the shared controlled-reference roles occur exactly once,
-        // required and unconditional. Length belongs only to the cut-sheet/plate rule set.
+        // required and unconditional. Length belongs to the cut-sheet/plate and the long product rule sets.
         foreach (var role in requiredMeasureRoles.Concat(requiredReferenceRoles))
         {
             var holders = fields.Where(field => field.Role == role).ToArray();
@@ -314,7 +351,8 @@ public static class ProductFamilyDefinitionRulesV2
 
         // Stockable non-steel has no steel coating role; its explicitly released fields have already passed
         // the same structural and controlled-reference checks above. Steel keeps its explicit-none requirement.
-        if (nonSteel) return true;
+        // Bars, angles, profiles and rebar have no coating field (KIM-D69).
+        if (nonSteel || !requiredReferenceRoles.Contains(ProductTemplateFieldRolesV2.Coating)) return true;
 
         // The coating field's dictionary states exactly one explicit "none" (Kaplamasız).
         var coating = fields.Single(field => field.Role == ProductTemplateFieldRolesV2.Coating);

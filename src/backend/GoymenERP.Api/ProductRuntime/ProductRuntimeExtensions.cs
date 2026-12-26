@@ -80,6 +80,10 @@ public static class ProductRuntimeExtensions
         services.AddScoped<ProductCogsClassificationRuntime>();
         services.AddScoped<IProductCogsClassificationServiceV1>(p => p.GetRequiredService<ProductCogsClassificationRuntime>());
         services.AddScoped<IProductCogsClassificationReadPortV1>(p => p.GetRequiredService<ProductCogsClassificationRuntime>());
+        services.AddScoped<ProductPurposeProfileRuntime>();
+        services.AddScoped<IProductPurposeProfileServiceV1>(p => p.GetRequiredService<ProductPurposeProfileRuntime>());
+        services.AddScoped<IProductPurchasePurposeReadPortV1>(p => p.GetRequiredService<ProductPurposeProfileRuntime>());
+        services.AddScoped<IProductPurposeMappingReadServiceV1>(p => p.GetRequiredService<ProductPurposeProfileRuntime>());
         services.AddProductManufacturingTechnicalSnapshot(provider =>
             provider.GetRequiredService<ProductRuntimeOptions>().IsEnabled);
         services.AddProductStockDisplayReferences(provider =>
@@ -100,11 +104,14 @@ public static class ProductRuntimeExtensions
         // no Settings registration of its own; without the configured runtime or a registered Settings
         // provider both ports answer 503.
         services.TryAddScoped<IProductFamilyDefinitionSourceV2, SqlProductFamilyDefinitionSource>();
-        services.TryAddScoped<IProductFamilyRequirementPolicyV1, ProductFamilyRequirementPolicyV2>();
+        // KIM-D94/KIM-D128: the standard piece unit is the one sales unit a kilogram-stocked cut sheet or long product may also have.
+        services.TryAddScoped<IProductFamilyRequirementPolicyV1>(provider => new ProductFamilyRequirementPolicyV2(
+            provider.GetRequiredService<IProductFamilyDefinitionSourceV2>(), SettingsUnitIdentitiesV1.Piece));
         services.AddScoped<ProductUnitProfileAdapter>();
         services.AddScoped<IProductSalesEligibilityV1>(provider => CreateEligibility<IProductSalesEligibilityV1>(provider,
             (company, user, authority, records, policy, units) =>
-                new ProductSalesEligibilityService(company, user, authority, records, policy, units),
+                new ProductSalesEligibilityService(company, user, authority, records, policy, units,
+                    provider.GetService<IProductPurchaseUnitConversionV1>()),
             () => new UnconfiguredProductEligibility()));
         services.AddScoped<IProductSalesCandidateReader, SqlProductSalesCandidateReader>();
         services.AddScoped<IProductSalesCandidatesV1>(provider =>

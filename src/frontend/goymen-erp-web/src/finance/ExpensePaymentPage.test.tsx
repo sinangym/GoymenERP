@@ -1,3 +1,4 @@
+import { EXPENSE_CLAIM_CHOICES_PATH } from './expenseClaimContract'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -43,6 +44,12 @@ const MAKER = 'maker-a'
 const BASE = '/api/v1/finance/expense-payments'
 const LIST_URL = BASE
 const ITEMS_URL = `${BASE}/expense-items`
+// FNS-D249 (2a): the payee list the draft form reads (the claim screen's choices; SENTETIK).
+const CHOICES_URL = `/api/v1${EXPENSE_CLAIM_CHOICES_PATH}`
+const PAYEE_EMPLOYEE = 'e2490000-0000-4000-8000-000000000001'
+const choices = {
+  canManage: true, employees: [{ id: PAYEE_EMPLOYEE, code: 'P1', name: 'SENTETIK Personel' }], expenseItems: [], costCenters: [], currencies: [],
+}
 const DETAIL_URL = `${BASE}/${PAYMENT}`
 const APPROVAL_URL = `${DETAIL_URL}/approval`
 const RECORD_URL = `${DETAIL_URL}/record`
@@ -99,6 +106,7 @@ function reads(list: () => Response, more: (call: Call) => Response | Promise<Re
   return serve((call) => {
     if (call.method === 'GET' && call.url === ITEMS_URL) return json(catalog)
     if (call.method === 'GET' && call.url === LIST_URL) return list()
+    if (call.method === 'GET' && call.url === CHOICES_URL) return json(choices)
     return more(call)
   })
 }
@@ -118,6 +126,12 @@ function show(patch: Partial<ExpensePaymentPageProps> = {}) {
   </QueryClientProvider>
   const view = render(tree(patch))
   return { ...view, client, rerenderPage: (next: Partial<ExpensePaymentPageProps> = patch) => view.rerender(tree(next)) }
+}
+
+/** FNS-D249 (2a): every new draft names its payee; the tests pay the SENTETIK employee. */
+async function choosePayee(user: ReturnType<typeof userEvent.setup>, form: HTMLElement) {
+  await user.selectOptions(within(form).getByLabelText(T.payeeKind), 'Employee')
+  await user.selectOptions(await within(form).findByLabelText(T.payeeEmployee), PAYEE_EMPLOYEE)
 }
 
 async function openPayment() {
@@ -421,6 +435,7 @@ describe('ExpensePaymentPage draft', () => {
       if (call.method === 'GET' && call.url === ITEMS_URL) return json({ companyId: COMPANY, items: currentItems })
       if (call.method === 'GET' && call.url === LIST_URL) return json(page([]))
       if (call.method === 'GET' && call.url === CASH_URL) return json(cashList)
+      if (call.method === 'GET' && call.url === CHOICES_URL) return json(choices)
       if (call.method === 'GET' && call.url.startsWith(`${BASE}/draft-context?`)) return json(context)
       if (call.method === 'POST' && call.url === BASE) {
         posts++
@@ -442,6 +457,7 @@ describe('ExpensePaymentPage draft', () => {
     fireEvent.change(within(form).getByLabelText(T.occurredOn), { target: { value: '2026-11-10' } })
     await user.type(within(form).getByLabelText(T.amount), '125,50')
     await user.type(within(form).getByLabelText(T.description), 'SENTETIK gider')
+    await choosePayee(user, form)
     const save = within(form).getByRole('button', { name: T.saveDraft })
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
     if (unknown) {
@@ -516,6 +532,7 @@ describe('ExpensePaymentPage draft', () => {
     await user.selectOptions(await within(form).findByLabelText(T.account), ACCOUNT)
     fireEvent.change(within(form).getByLabelText(T.occurredOn), { target: { value: '2026-11-10' } })
     await user.type(within(form).getByLabelText(T.amount), '125,50')
+    await choosePayee(user, form)
     const save = await within(form).findByRole('button', { name: T.saveDraft })
     await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false))
 
@@ -541,6 +558,7 @@ describe('ExpensePaymentPage draft', () => {
         valueOn: null,
         reference: null,
         description: 'SENTETIK kırtasiye gideri',
+        payee: { kind: 'Employee', employeeId: PAYEE_EMPLOYEE, partyId: null, partyAccountId: null },
       },
     })
   })
@@ -591,6 +609,37 @@ describe('ExpensePaymentPage record-first order', () => {
     expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()
   })
 
+  it('shows the payee by code and name, never its id, and says when the name cannot be read', async () => {
+    const withEmployee = () => ({ ...rejected(), preparation: preparation({ payee: { kind: 'Employee', employeeId: PAYEE_EMPLOYEE, partyId: null, partyAccountId: null } }) })
+    reads(() => json(page([withEmployee()])), (call) => (call.url === DETAIL_URL ? json(withEmployee())
+      : call.url.startsWith(CHOICES_URL) ? json(choices) : undefined))
+    show()
+    const { detail } = await openPayment()
+    expect(await within(detail).findByText(`${T.payeeKindEmployee} · P1 — SENTETIK Personel`)).toBeTruthy()
+    expect(within(detail).queryByText(new RegExp(PAYEE_EMPLOYEE))).toBeNull()
+  })
+
+  it('says the party payee name cannot be read when its card is refused, without showing the id', async () => {
+    const PARTY = 'e2490000-0000-4000-8000-0000000000aa'
+    const withParty = () => ({ ...rejected(), preparation: preparation({ payee: { kind: 'Party', employeeId: null, partyId: PARTY,
+      partyAccountId: 'e2490000-0000-4000-8000-0000000000ab' } }) })
+    reads(() => json(page([withParty()])), (call) => (call.url === DETAIL_URL ? json(withParty())
+      : call.url.includes(PARTY) ? json({ status: 403, title: 'SENTETIK' }, 403) : undefined))
+    show()
+    const { detail } = await openPayment()
+    expect(await within(detail).findByText(`${T.payeeKindParty} · ${T.payeeUnread}`)).toBeTruthy()
+    expect(within(detail).queryByText(new RegExp(PARTY))).toBeNull()
+  })
+
+  it('does not say a rejected bank payment brought the money back (FNS-D240 (4))', async () => {
+    const bank = () => ({ ...rejected(), preparation: preparation({ sourceKind: 'Bank' }) })
+    reads(() => json(page([bank()])), (call) => (call.url === DETAIL_URL ? json(bank()) : undefined))
+    show()
+    const { detail } = await openPayment()
+    expect(await within(detail).findByText(T.rejectedNoteBank)).toBeTruthy()
+    expect(within(detail).queryByText(T.rejectedNote)).toBeNull()
+  })
+
   it('shows a payment recorded before the order as pre-rule and approved, offering no decision (FNS-D225)', async () => {
     const legacy = () => draft({
       status: 'Recorded', approvedBy: 'SENTETIK-onaylayan', approvedAtUtc: '2026-11-09T09:00:00+00:00',
@@ -599,7 +648,7 @@ describe('ExpensePaymentPage record-first order', () => {
     reads(() => json(page([legacy()])), (call) => (call.url === DETAIL_URL ? json(legacy()) : undefined))
     show()
     const { detail } = await openPayment()
-    expect((await within(detail).findAllByText('Kaydedildi (kural öncesi, onaylı sayılır)')).length).toBeGreaterThan(0)
+    expect((await within(detail).findAllByText('Kaydedildi (eski sıra: önce onay)')).length).toBeGreaterThan(0)
     expect(within(detail).queryByText(T.recordApprovalPending)).toBeNull()
     expect(within(detail).queryByRole('button', { name: T.record })).toBeNull()
     expect(within(detail).queryByRole('button', { name: T.approve })).toBeNull()

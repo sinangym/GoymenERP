@@ -35,25 +35,35 @@ internal sealed class InventoryAverageCostReadPort(InventoryDbContext dbContext,
             throw new ArgumentException("The product is named.", nameof(productId));
         }
 
-        var row = await dbContext.AverageCostLedger.AsNoTracking()
+        var rows = await dbContext.AverageCostLedger.AsNoTracking()
             .Where(candidate => candidate.CompanyId == companyId
                 && candidate.LocationId == locationId && candidate.ProductId == productId)
-            .SingleOrDefaultAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var stock = (await InventoryAverageCostLedgerRows.CostedStockByClassAsync(dbContext, companyId, productId, cancellationToken))
+            .Where(item => item.LocationId == locationId).ToArray();
+        // URT-D128: a class without stock left does not count; the goods that are there decide.
+        if (rows.Count > 0 && (stock.Length > 1 || stock.Length == 0 && rows.Count > 1))
+            return InventoryAverageCostReadAnswerV1.ForUnreadable(companyId, locationId, productId,
+                InventoryAverageCostUnreadableCodesV1.CostClassUndecided, rows.Max(candidate => candidate.Version));
+        var costClass = stock.Length == 1 ? stock[0].CostClass : rows.Count == 1 ? rows[0].CostClass : InventoryCostClasses.NotChosen;
+        var row = rows.SingleOrDefault(candidate => candidate.CostClass == costClass);
         if (row is null)
         {
             return InventoryAverageCostReadAnswerV1.ForNoSource(companyId, locationId, productId);
         }
 
+        if (costClass == InventoryCostClasses.NotChosen && stock.Length == 1)
+            return InventoryAverageCostReadAnswerV1.ForUnreadable(companyId, locationId, productId,
+                InventoryAverageCostUnreadableCodesV1.CostClassNotChosen, row.Version);
+
         // A pending production/entry valuation may leave a private priced sub-pool. It is never the cost of the whole
         // physical position. The same physical/ledger equality is required by the company-wide owner reader.
-        var physicalKg = await InventoryAverageCostLedgerRows.CostedStock(dbContext, companyId, productId)
-            .Where(candidate => candidate.LocationId == locationId)
-            .SumAsync(candidate => (decimal?)candidate.QuantityKg, cancellationToken) ?? 0m;
+        var physicalKg = stock.Sum(item => item.OnHandKg);
         if (row.Status == (int)AverageCostStatus.Known && row.QuantityKg != physicalKg)
             return InventoryAverageCostReadAnswerV1.ForUnreadable(companyId, locationId, productId,
                 InventoryAverageCostUnreadableCodesV1.LedgerStockMismatch, row.Version);
         var exact = await dbContext.ExactCostPools.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId
-            && candidate.LocationId == locationId && candidate.ProductId == productId
+            && candidate.LocationId == locationId && candidate.ProductId == productId && candidate.CostClass == costClass
             && candidate.CurrencyId == GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira,
             cancellationToken);
         if (row.Status == (int)AverageCostStatus.Known && exact is not null && !ExactMatches(exact, row, physicalKg))

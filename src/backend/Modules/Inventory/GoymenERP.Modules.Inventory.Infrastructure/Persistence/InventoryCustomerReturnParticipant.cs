@@ -234,6 +234,23 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             CausationId = metadata.CausationId,
             RecordedAtUtc = clock.GetUtcNow(),
         });
+        context.CustomerReturnStocks.Add(new CustomerReturnStockRow
+        {
+            CompanyId = companyId,
+            CustomerReturnId = request.CustomerReturnId,
+            SourceShipmentId = request.SourceShipmentId,
+            ReturnMovementId = movement.Id,
+            LabelId = trace.Position.LabelId,
+            ReturnedKg = quantity.Value,
+            ReturnedPieces = pieces?.Value,
+            AcceptedPieces = pieces is null ? null : 0,
+            RejectedPieces = pieces is null ? null : 0,
+            SentBackPieces = pieces is null ? null : 0,
+            ReceivedBy = metadata.ActorId,
+            RequestedBy = request.RequestedBy,
+            ReceivedAtUtc = request.OccurredAtUtc,
+            Version = 1,
+        });
         context.Commands.Add(new InventoryCommandRow
         {
             CompanyId = companyId,
@@ -274,7 +291,7 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
                 inventoryMovementId = movement.Id,
                 outboxMessageId,
             }, Json),
-            "Onaylı müşteri iadesinin özgün etikete stok dönüşü",
+            "Onaylı müşteri iadesi özgün etikete bloke girdi; kabul kararı bekliyor",
             ApprovalContextJson: null,
             AuditAiInvolvement.None,
             AiContextJson: null,
@@ -332,6 +349,13 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
         }
 
         var movement = movements[0];
+        // AG-081: a cancelled shipment's goods are already back in stock; a return against it would add them twice.
+        if (await context.Movements.AsNoTracking().AnyAsync(row => row.Kind == (int)StockMovementKind.DefiniteShipmentReversal
+                && row.SourceId == movement.Id, cancellationToken))
+        {
+            throw Refused(409, InventoryCustomerReturnCodesV1.ShipmentNotRecorded);
+        }
+
         var lines = await context.MovementLines.AsNoTracking()
             .Where(row => row.MovementId == movement.Id)
             .ToListAsync(cancellationToken);
@@ -375,7 +399,8 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             new StockCustodian((StockPartyKind)line.CustodianKind, line.CustodianId),
             line.LocationId,
             label,
-            BlockState.Free);
+            // SAT-D546: the goods lie blocked where they left until a second person has decided them.
+            BlockState.Blocked);
         return new ShipmentTrace(movement.Id, line.QuantityKg, position, labelRow, line.PieceCount);
     }
 
@@ -425,7 +450,20 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
             }
         }
 
-        return (lines.Sum(row => row.QuantityKg), lines.Sum(row => row.PieceCount ?? 0));
+        // SAT-D546: goods that were rejected and sent back are with the customer again and may come back once more.
+        var sentBack = await context.CustomerReturnStocks.AsNoTracking().Where(row => movementIds.Contains(row.ReturnMovementId))
+            .Select(row => new { row.SentBackKg, Pieces = row.SentBackPieces ?? 0 }).ToListAsync(cancellationToken);
+        return (lines.Sum(row => row.QuantityKg) - sentBack.Sum(row => row.SentBackKg),
+            lines.Sum(row => row.PieceCount ?? 0) - sentBack.Sum(row => row.Pieces));
+    }
+
+    /// <summary>What one shipment's returns brought back and did not send to the customer again.</summary>
+    internal static async Task<decimal> ReturnedAndHereKgAsync(InventoryDbContext context, Guid shipmentMovementId, CancellationToken cancellationToken)
+    {
+        var returns = context.Movements.AsNoTracking().Where(row => row.Kind == (int)StockMovementKind.Return
+            && row.SourceKind == InventoryCustomerReturnContractV1.SourceKind && row.SourceId == shipmentMovementId).Select(row => row.Id);
+        return await context.MovementLines.AsNoTracking().Where(row => returns.Contains(row.MovementId)).SumAsync(row => row.QuantityKg, cancellationToken)
+            - await context.CustomerReturnStocks.AsNoTracking().Where(row => returns.Contains(row.ReturnMovementId)).SumAsync(row => row.SentBackKg, cancellationToken);
     }
 
     private static bool Matches(MovementLineRow row, StockPosition position) =>
@@ -433,7 +471,8 @@ public sealed class InventoryCustomerReturnParticipant : IInventoryCustomerRetur
         && row.OwnerKind == (int)position.Owner.Kind && row.OwnerId == position.Owner.Id
         && row.CustodianKind == (int)position.Custodian.Kind && row.CustodianId == position.Custodian.Id
         && row.LocationId == position.LocationId && row.LabelId == position.LabelId
-        && row.ProductId == position.ProductId && row.Block == (int)BlockState.Free
+        && row.ProductId == position.ProductId
+        && row.Block is (int)BlockState.Free or (int)BlockState.Blocked // free: returned before SAT-D546
         && row.QuantityKg > 0m;
 
     private async Task<MaterialLabel> RestoreLabelAsync(LabelRow row, CancellationToken cancellationToken)

@@ -182,6 +182,8 @@ public sealed class ProductStockDisplayReferenceService(
 
             var errors = ProductManufacturingTechnicalSnapshotService.ValidateTechnicalReferences(
                 card.References, definition!, template);
+            if (errors.Count == 0 && ProductManufacturingTechnicalSnapshotService.NominalFlatError(definition!, template) is { } notFlat)
+                errors.Add(notFlat);
             if (errors.Count > 0)
             {
                 items.Add(new(selection.ProductId, selection.ExpectedProductVersion, identity,
@@ -284,15 +286,20 @@ public sealed class ProductStockDisplayReferenceService(
             var errors = ProductManufacturingTechnicalSnapshotService.ValidateTechnicalReferences(
                 card.References, definition, template);
             if (errors.Count > 0) continue;
+            // A card without a thickness-and-width pair answers a family or length question; a question about the pair is no match.
+            if (ProductManufacturingTechnicalSnapshotService.NominalFlatError(definition, template) is not null
+                && (query.ThicknessMm ?? query.ThicknessMinMm ?? query.ThicknessMaxMm ?? query.WidthMm ?? query.WidthMinMm ?? query.WidthMaxMm) is not null)
+                continue;
             if (ProductManufacturingTechnicalSnapshotService.UsesSyntheticDictionaryValue(
                     card.References, definition, template))
             {
                 throw new ProductOperationException(ProductManufacturingTechnicalSnapshotService.UnavailableCode, 503);
             }
-            var thickness = ProductManufacturingTechnicalSnapshotService.ReadMeasure(
-                card.References, template, ProductTemplateFieldRolesV2.Thickness);
-            var width = ProductManufacturingTechnicalSnapshotService.ReadMeasure(
-                card.References, template, ProductTemplateFieldRolesV2.Width);
+            var flat = ProductManufacturingTechnicalSnapshotService.NominalFlatError(definition, template) is null;
+            var thickness = flat ? ProductManufacturingTechnicalSnapshotService.ReadMeasure(
+                card.References, template, ProductTemplateFieldRolesV2.Thickness) : new(null, null);
+            var width = flat ? ProductManufacturingTechnicalSnapshotService.ReadMeasure(
+                card.References, template, ProductTemplateFieldRolesV2.Width) : new(null, null);
             if (thickness.Error is not null || width.Error is not null) continue;
             // H-10: a length predicate needs the card's own nominal length; a template without a length role
             // (coil, strip) or a card without a readable length is not a match. No length is inferred.
@@ -310,7 +317,7 @@ public sealed class ProductStockDisplayReferenceService(
                 length = read.Millimetres;
             }
             if (Matches(new(family.Id, family.Code, family.SourceRef),
-                    thickness.Millimetres!.Value, width.Millimetres!.Value, length, query))
+                    thickness.Millimetres, width.Millimetres, length, query))
             {
                 matches.Add(selection);
             }
@@ -404,7 +411,7 @@ public sealed class ProductStockDisplayReferenceService(
 
             var errors = ProductManufacturingTechnicalSnapshotService.ValidateTechnicalReferences(
                 card.References, definition!, template);
-            if (errors.Count > 0)
+            if (errors.Count > 0 || ProductManufacturingTechnicalSnapshotService.NominalFlatError(definition!, template) is not null)
             {
                 items.Add(new(selection.ProductId, selection.ExpectedProductVersion, identity, null, null, null, null, null));
                 continue;
@@ -492,8 +499,8 @@ public sealed class ProductStockDisplayReferenceService(
 
     private static bool Matches(
         ProductManufacturingFamilyRevisionV1 family,
-        decimal thickness,
-        decimal width,
+        decimal? thickness,
+        decimal? width,
         decimal? length,
         ProductStockTechnicalMatchQueryV1 query) =>
         (!query.ProductFamilyId.HasValue || family.FamilyId == query.ProductFamilyId)

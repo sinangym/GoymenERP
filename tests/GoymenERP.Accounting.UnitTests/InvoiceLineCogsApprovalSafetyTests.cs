@@ -32,7 +32,7 @@ public sealed partial class InvoiceLineCogsApprovalSafetyTests
             fault == "other-collector" ? new Collector() : collector, TimeProvider.System, null!,
             normalApprovalAuditWriter: fault == "missing-writer" ? null : fault == "other-writer" ? alternate : writer);
         var store = new InvoiceLineCogsCorrectionStoreV1(db, company, null!, collector, writer, TimeProvider.System,
-            approvalSafetyOwner: fault == "missing-owner" ? null : core);
+            approvalSafetyOwner: fault == "missing-owner" ? null : core, voucherOwners: new SyntheticVoucherOwner());
         var caller = Caller(); if (fault == "dirty") db.Commands.Add(caller); if (fault == "pending") collector.Enqueue(Draft());
         using var ambient = fault == "ambient" ? new System.Transactions.TransactionScope(System.Transactions.TransactionScopeAsyncFlowOption.Enabled) : null;
         var attempts = 0;
@@ -61,7 +61,7 @@ public sealed partial class InvoiceLineCogsApprovalSafetyTests
         var company = new CompanyContextDouble(); var user = new User(); var authority = new Authority();
         await using var db = Db(company); var collector = new Collector(); collector.Enqueue(Draft()); var writer = new Writer(collector);
         var core = new AccountingStore(db, company, collector, TimeProvider.System, null!, normalApprovalAuditWriter: writer);
-        var store = new InvoiceLineCogsCorrectionStoreV1(db, company, null!, collector, writer, TimeProvider.System, approvalSafetyOwner: core);
+        var store = new InvoiceLineCogsCorrectionStoreV1(db, company, null!, collector, writer, TimeProvider.System, approvalSafetyOwner: core, voucherOwners: new SyntheticVoucherOwner());
         var source = new Source(); using var cancellation = new CancellationTokenSource();
         authority.AfterRead = () => Drift(fault, company, user, authority, cancellation);
         var service = Service(store, new NeverCommands(), source, authority, company, user);
@@ -182,6 +182,7 @@ public sealed partial class InvoiceLineCogsApprovalSafetyTests
         {
             await fence(token); if (Fault == "not-found") throw new AccountingStoreException(InvoiceLineCogsCorrectionCodesV1.NotFound, "SENTETIK");
             if (Fault == "version") throw new AccountingVersionConflictException(expected, 2); if (Fault == "maker") throw new AccountingStoreException(InvoiceLineCogsCorrectionCodesV1.SelfApproval, "SENTETIK");
+            if (Fault == "gm-hold") throw AccountingCostCorrectionGeneralManagerHoldV1.Refusal();
             Effects++; var value = new InvoiceLineCogsCorrectionViewV1(proposal, Company, Invoice, Line, 7, 2, 0, "Approved", InvoiceLineCogsClassificationV1.Manufactured,
                 new(Proposal, 2, 1, "SENTETIK", new string('A', 64), new(Proposal, "620", "SENTETIK")), Proposal, new(2026, 11, 17), new(2026, 11, 17), null, Maker, DateTimeOffset.UtcNow, actor, DateTimeOffset.UtcNow, "SENTETIK", null, null, null);
             Commands.Add(metadata.Completion!(value)); return value;

@@ -14,6 +14,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceListSe
         if (query.PageSize is < 1 or > SalesInvoiceApiV1.MaximumPageSize || query.Cursor is { Length: 0 or > MaximumCursorLength })
             throw new SalesDraftServiceException(400, "validation_failed");
         var order = await StoreAsync(scope, () => orders.FindDraftAsync(salesOrderId, cancellationToken), cancellationToken, ReadPermission);
+        order = await VisibleOrderAsync(scope, order, cancellationToken);
         if (order is null || !order.IsSubcontractService) throw new SalesDraftServiceException(404, "not_found");
         var store = subcontractInvoiceList ?? throw new SalesDraftServiceException(503, "service_unavailable");
         var result = await StoreAsync(scope, () => store.ListSubcontractInvoicesAsync(salesOrderId, query.PageSize, query.Cursor,

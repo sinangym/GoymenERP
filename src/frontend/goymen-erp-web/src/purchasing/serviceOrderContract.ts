@@ -6,6 +6,8 @@ export const SERVICE_ORDER_PATH = '/satinalma/hizmet-siparisleri'
 export const serviceOrderPath = (id: string) => `${SERVICE_ORDER_PATH}/${encodeURIComponent(id)}`
 export interface ServiceLine { readonly lineId: string; readonly serviceTypeId: string; readonly serviceTypeVersion: string; readonly serviceName: string
   readonly unitId: string; readonly unitCode: string; readonly quantity: string; readonly acceptedQuantity: string; readonly unitPrice: string | null; readonly amount: string | null
+  /** ALS-D167: the part given up together with the goods; absent while nothing was closed. */
+  readonly closedQuantity?: string
   readonly tax?: { readonly vatApplies: boolean; readonly vatPercent: string | null; readonly exemptionCode: string | null; readonly withholdingApplies: boolean
     readonly withholdingPercent: string | null; readonly withholdingCode: string | null; readonly settingsVersion: string
     readonly change?: { readonly sourceVersion: string; readonly vatRateCode: string | null; readonly withholdingRatioCode: string | null; readonly changedBy: string; readonly reason: string; readonly changedAtUtc: string } } }
@@ -46,10 +48,11 @@ export function decodeServiceOrder(v: unknown, company: string, id?: string): Se
     || typeof v.isOpen !== 'boolean' || v.priceDisclosure !== 'Visible' && v.priceDisclosure !== 'Withheld'
     || !Array.isArray(v.lines) || v.lines.length === 0 || v.lines.length > 100 || !Array.isArray(v.materials)
     || !Array.isArray(v.expectedOutputs) || !Array.isArray(v.acceptances)) return null
-  for (const x of v.lines) if (!record(x) || !exact(x, [...lineFields, ...(Object.hasOwn(x, 'tax') ? ['tax'] : [])]) || !serviceGuid(x.lineId) || !serviceGuid(x.serviceTypeId)
+  for (const x of v.lines) if (!record(x) || !exact(x, [...lineFields, ...['tax', 'closedQuantity'].filter(field => Object.hasOwn(x, field))]) || !serviceGuid(x.lineId) || !serviceGuid(x.serviceTypeId)
     || !version(x.serviceTypeVersion) || !text(x.serviceName) || !serviceGuid(x.unitId) || !text(x.unitCode) || !quantity(x.quantity) || x.quantity === '0'
     || !quantity(x.acceptedQuantity) || x.unitPrice !== null && !quantity(x.unitPrice) || x.amount !== null && !amount(x.amount)
     || v.priceDisclosure === 'Withheld' && (x.unitPrice !== null || x.amount !== null)
+    || Object.hasOwn(x, 'closedQuantity') && (!quantity(x.closedQuantity) || x.closedQuantity === '0')
     || Object.hasOwn(x, 'tax') && !tax(x.tax)) return null
   for (const x of v.materials) if (!record(x) || !exact(x, materialFields) || !serviceGuid(x.labelId) || !version(x.labelVersion)
     || !serviceGuid(x.productId) || !text(x.productVersion) || !quantity(x.quantityKg) || x.quantityKg === '0') return null

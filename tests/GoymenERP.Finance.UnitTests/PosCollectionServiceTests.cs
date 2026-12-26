@@ -253,6 +253,48 @@ public sealed class PosCollectionServiceTests
         }
     }
 
+    [Fact]
+    public async Task AG078_a_collection_receipt_names_its_instrument_an_unknown_link_stays_a_collection_and_a_plain_receipt_has_none()
+    {
+        await using var run = new Run();
+        var ids = new List<Guid>();
+        await using (var clerk = run.Receipts("clerk", Company))
+        {
+            foreach (var key in new[] { "ag078-linked", "ag078-unknown", "ag078-plain" })
+                ids.Add((await clerk.Service.DraftSaveAsync(clerk.Context, Key(key), Save("100.00", null),
+                    CancellationToken.None)).Resource!.Source.Id);
+        }
+        var instrument = Guid.NewGuid();
+        await using (var db = run.Context(Company))
+        {
+            foreach (var source in ids.Take(2))
+                db.MoneyEvents.Add(new MoneyEventRow
+                {
+                    Id = Guid.NewGuid(), CompanyId = Company, SourceId = source, Kind = MoneyEventKinds.CustomerInstrumentCollected,
+                    PartyId = Party, CompanyAccountId = Account, TreasuryAccountId = Bank, CurrencyId = Currency,
+                    AmountText = "100.00", ProfileId = Profile.ToString("D"), ProfileVersion = "1", OccurredOn = new DateOnly(2026, 9, 27),
+                    RecordedAtUtc = DateTimeOffset.UtcNow, RecordedBy = "clerk", CorrelationId = "SENTETIK-ag078",
+                });
+            db.CustomerInstruments.Add(new CustomerInstrumentRow
+            {
+                Id = instrument, CompanyId = Company, Version = 2, Kind = (int)CustomerInstrumentKind.Cheque,
+                Status = (int)CustomerInstrumentStatus.Collected, PartyId = Party, CompanyAccountId = Account,
+                SerialNumber = "SENTETIK-AG078", Drawer = "SENTETIK", DueOn = new DateOnly(2026, 9, 27),
+                ReceivedOn = new DateOnly(2026, 9, 1), CurrencyId = Currency, AmountText = "100.00",
+                ProfileId = Profile.ToString("D"), ProfileVersion = "1", StatusChangedOn = new DateOnly(2026, 9, 27),
+                CollectionSourceId = ids[0], TreasuryAccountId = Bank, ReceivedBy = "clerk", UpdatedBy = "clerk",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await using var reader = run.Receipts("reader", Company);
+        async Task<FinanceReceiptCollectedInstrumentV1?> Read(Guid id) => (await reader.Service.DetailAuthorizedAsync(reader.Context,
+            new SourceDetailRequest(id), CancellationToken.None)).Resource!.CollectedInstrument;
+        Assert.Equal(new FinanceReceiptCollectedInstrumentV1(instrument), await Read(ids[0]));
+        Assert.Equal(new FinanceReceiptCollectedInstrumentV1(null), await Read(ids[1]));
+        Assert.Null(await Read(ids[2]));
+    }
+
     private static CommandMetadata Key(string key) => new(key);
 
     private static DraftSaveRequest Save(string gross, PosCollectionInput? pos, Guid? draftId = null, string? version = null) =>

@@ -224,7 +224,7 @@ public sealed partial class InventorySupplierReturnExitParticipant
 
         var source = await SourcePositionAsync(exit, block, token);
         var average = await InventorySupplierReturnReceiptStates.ReadAverageAsync(context, companyId, exit.ProductId,
-            source.Position.LocationId, token);
+            source.Position.LocationId, source.Position.LabelId, token);
         if (average is not { } known)
         {
             if (!approvedCostException || input.OriginalUnitCostTryPerKg is not { } manual)
@@ -265,7 +265,7 @@ public sealed partial class InventorySupplierReturnExitParticipant
 
         var source = await SourcePositionAsync(exit, block, token);
         var average = await InventorySupplierReturnReceiptStates.ReadAverageAsync(context, companyId, exit.ProductId,
-            source.Position.LocationId, token);
+            source.Position.LocationId, source.Position.LabelId, token);
         var stamp = await context.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(item => item.MovementId == exit.MovementId
             && item.LineNumber == 1 && item.CurrencyId == SettingsCurrencyIdentitiesV1.TurkishLira, token);
         var receiptCost = stamp is { Status: (int)InventoryMovementCostStampStatusV1.Known } ? stamp.UnitCostPerKg : null;

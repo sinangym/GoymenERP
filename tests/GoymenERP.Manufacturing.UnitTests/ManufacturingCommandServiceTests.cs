@@ -2554,7 +2554,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var approved = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
         approved.RecordPreparer(OtherActor.ToString("D"));
-        approved.WithDueDate().Approve(approved.Version, Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
+        approved = approved.ApprovedOrStored(Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
         fixture.Store.Plans[approved.Id] = approved;
         foreach (var expectedVersion in new[] { approved.Version - 1, approved.Version })
         {
@@ -2573,7 +2573,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
         plan.RecordPreparer(OtherActor.ToString("D"));
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
         fixture.Store.Plans[plan.Id] = plan;
         var version = plan.Version;
         var service = new ManufacturingCommandService(fixture.Store, fixture.Store, fixture.Store,
@@ -2631,7 +2631,7 @@ public sealed partial class ManufacturingCommandServiceTests
         Assert.Equal((SalesOrder, SalesOrderLine, Party, PartyAccount, SalesProduct, 4, Actor.ToString("D"), At),
             (link.SalesOrderId, link.SalesOrderLineId, link.CustomerPartyId, link.CustomerAccountId, link.ProductId,
                 link.LineRevision, link.LinkedBy, link.LinkedAtUtc));
-        Assert.Equal(1, lines.Asked);
+        Assert.Equal(2, lines.Asked); // URT-D113: once before the save and once more under the line lock.
         Assert.Single(fixture.Store.Writes);
         Assert.Single(fixture.Store.Commands);
         Assert.Equal((1L, 1L), (plan.Version, plan.SalesOrderLinkRevision));
@@ -2654,7 +2654,7 @@ public sealed partial class ManufacturingCommandServiceTests
         Assert.Equal(ManufacturingApiStatus.Ok, removed.Status);
         Assert.Null(removed.Resource!.SalesOrderLink);
         Assert.Equal(2L, removed.Resource.SalesOrderLinkRevision);
-        Assert.Equal(1, lines.Asked);
+        Assert.Equal(2, lines.Asked); // URT-D113: once before the save and once more under the line lock.
         Assert.Equal(2, fixture.Store.Writes.Count);
         Assert.Null(plan.SalesOrderLink);
     }
@@ -2679,6 +2679,28 @@ public sealed partial class ManufacturingCommandServiceTests
         Assert.Empty(fixture.Store.Writes);
         Assert.Empty(fixture.Store.Commands);
         Assert.Equal(0L, plan.SalesOrderLinkRevision);
+    }
+
+    /// <summary>URT-D113: what Sales answers under the line's lock decides, not the answer read before it.</summary>
+    [Theory]
+    [InlineData(ManufacturingSalesOrderLineOutcomeV1.NotApproved, ManufacturingApiStatus.Unprocessable, ManufacturingRuleCodes.PlanSalesOrderLineNotApproved)]
+    [InlineData(ManufacturingSalesOrderLineOutcomeV1.NotFound, ManufacturingApiStatus.Unprocessable, ManufacturingRuleCodes.PlanSalesOrderLineNotFound)]
+    [InlineData(ManufacturingSalesOrderLineOutcomeV1.Unavailable, ManufacturingApiStatus.Unavailable, ManufacturingRuleCodes.PlanSalesOrderLineUnavailable)]
+    [InlineData(ManufacturingSalesOrderLineOutcomeV1.Approved, ManufacturingApiStatus.Conflict, ManufacturingStoreCodes.ConcurrentChange)]
+    public async Task A_line_that_changes_before_its_lock_is_taken_links_nothing(ManufacturingSalesOrderLineOutcomeV1 outcome, ManufacturingApiStatus status, string code)
+    {
+        var (fixture, plan, lines, service) = SalesOrderLinkCase();
+        fixture.Store.BeforeLinkLock = () =>
+        {
+            lines.Outcome = outcome;
+            lines.Answered = lines.Line with { LineRevision = lines.Line.LineRevision + 1 };
+        };
+
+        var result = await service.ChangePlanSalesOrderLinkAsync(plan.Id, LinkRequest(), "key-1", "manufacturing.plans.write", CancellationToken.None);
+
+        Assert.Equal((status, code), (result.Status, result.Code));
+        Assert.Empty(fixture.Store.Writes);
+        Assert.Null(plan.SalesOrderLink);
     }
 
     [Fact]
@@ -3373,7 +3395,7 @@ public sealed partial class ManufacturingCommandServiceTests
         {
             var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
                 [new PlannedInput(Roll, new Kilograms(1000m))]);
-            plan.WithDueDate().Approve(plan.Version, Actor, At);
+            plan = plan.ApprovedOrStored(Actor, At);
             var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
             Store.Orders[order.Id] = order;
             await Task.CompletedTask;
@@ -3444,10 +3466,28 @@ public sealed partial class ManufacturingCommandServiceTests
             Outputs.Add(command);
             var order = store.Orders[command.OrderId];
             order.DeclareOutput(command.ExpectedOrderVersion, command.OutputId, command.ParentLabelId,
-                command.OutputClass, command.Quantity, command.OccurredAtUtc, command.OutputLine, command.Pieces);
+                command.OutputClass, command.Quantity, command.OccurredAtUtc, command.OutputLine, command.Pieces, command.WidthMm);
             Complete(store, metadata, order);
             return Task.FromResult(new ManufacturingInventoryOutputPortResultV1(
                 order.Version, command.ExpectedParentLabelVersion + 1, 1, false));
+        }
+
+        public (int Index, Exception Refusal)? RefusedRow { get; set; }
+
+        public Task<bool> DeclareOutputsAsync(IReadOnlyList<ManufacturingInventoryOutputPortCommandV1> commands,
+            ManufacturingCommandMetadata metadata, CancellationToken cancellationToken)
+        {
+            if (RefusedRow is { } refused) throw new ManufacturingInventoryOutputRowRefusedException(refused.Index, refused.Refusal);
+            var order = store.Orders[commands[0].OrderId];
+            foreach (var command in commands)
+            {
+                Outputs.Add(command);
+                order.DeclareOutput(command.ExpectedOrderVersion, command.OutputId, command.ParentLabelId,
+                    command.OutputClass, command.Quantity, command.OccurredAtUtc, command.OutputLine, command.Pieces, command.WidthMm);
+            }
+
+            Complete(store, metadata, order);
+            return Task.FromResult(false);
         }
 
         private void ThrowIfConfigured()
@@ -3795,10 +3835,16 @@ public sealed partial class ManufacturingCommandServiceTests
         /// <summary>Whether the plan's order is closed when the sales order link changes (U2-b).</summary>
         public bool OrderClosed { get; set; }
 
-        public Task<ProductionPlan> ChangeSalesOrderLinkAsync(Guid planId, long expectedVersion,
+        /// <summary>What happens to the sales order between the first read and the lock (URT-D113).</summary>
+        public Action? BeforeLinkLock { get; set; }
+
+        public async Task<ProductionPlan> ChangeSalesOrderLinkAsync(Guid planId, long expectedVersion,
             long expectedLinkRevision, PlanSalesOrderLink? link, ManufacturingCommandMetadata metadata,
-            CancellationToken cancellationToken = default)
+            Func<CancellationToken, Task>? requireLineStillApproved = null, CancellationToken cancellationToken = default)
         {
+            Assert.Equal(link is null, requireLineStillApproved is null);
+            BeforeLinkLock?.Invoke();
+            if (requireLineStillApproved is not null) await requireLineStillApproved(cancellationToken);
             Guard();
             OnWrite?.Invoke(metadata);
             var plan = Plans.GetValueOrDefault(planId)
@@ -3806,7 +3852,7 @@ public sealed partial class ManufacturingCommandServiceTests
             plan.ChangeSalesOrderLink(expectedVersion, expectedLinkRevision, link, OrderClosed);
             Complete(metadata, plan);
             Writes.Add(metadata);
-            return Task.FromResult(plan);
+            return plan;
         }
 
         public Task<ProductionPlan> ChangeDueDateAsync(Guid planId, long expectedVersion, long expectedDueDateRevision,

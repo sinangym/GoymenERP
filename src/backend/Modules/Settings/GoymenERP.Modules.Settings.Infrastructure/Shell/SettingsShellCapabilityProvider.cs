@@ -50,7 +50,24 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     // 1.22 (WP15, 1.16; the tren-2 merge renumbers WP15's own 1.20 after WP-A1 1.20 and WP-A5 1.21): the legal deadline
     // calendar screen (/ayarlar/yasal-sure-takvimi) on settings.legal-deadline-calendar.manage and the upcoming legal
     // deadlines screen (/ayarlar/yasal-sureler) on settings.legal-deadlines.read. Neither is granted to a role.
-    public const string OwnerContractVersion = "1.22";
+    // 1.23 (S26a, FNS-D136): the accounting journal General Manager approval limit screen (/ayarlar/muhasebe-fisi-gm-onay-limiti)
+    // on settings.accounting-journal-gm-approval-limit.manage; declared, not yet implemented (the screen arrives later). The
+    // name is granted to no role here and is not Critical.
+    // 1.24 (İP-15, FNS-D145): the cost center screen (/ayarlar/masraf-merkezleri) on settings.cost-centers.manage alone,
+    // company-wide, in one company; granted to no role here.
+    // 1.25 (İP-15, FNS-D152): the fixed asset class list screen (/ayarlar/demirbas-siniflari) on
+    // settings.fixed-asset-classes.manage alone, company-wide, in one company; granted to no role here.
+    // 1.26 (İP-15 3b-1, S28.2): the employee advance policy screen (/ayarlar/calisan-avansi) on
+    // settings.employee-advance-policy.manage alone, company-wide, in one company; granted to no role here, not Critical.
+    // 1.27 (AG-177, ALS-D114): the overdelivery threshold screen (/ayarlar/fazla-teslim-esikleri) on
+    // settings.goods-receipt-overdelivery-policies.manage. The name is granted to no role here.
+    // 1.28 (SAT-D344, AG-058-19): the sales weighing-difference rate screen (/ayarlar/satis-kantar-farki-orani) on
+    // settings.weighing-difference-policies.manage. The name is granted to no role here.
+    // 1.29: two controls of the exchange-rate screen, the independent second approval of a manual rate and its duties (registered, ungranted).
+    // 1.30 (FNS-D298): two more controls of the exchange-rate screen, starting and approving the duties' first setup or recovery (registered, ungranted).
+    public const string OwnerContractVersion = "1.30";
+    public const string AccountingJournalGmApprovalLimitRoutePath = "/ayarlar/muhasebe-fisi-gm-onay-limiti";
+    public const string AccountingJournalGmApprovalLimitScreenId = "AY-MGL-01";
     public const string AiGatewayCapabilityId = SettingsAiGatewayPermissionsV1.Manage;
     public const string AiGatewayEventsCapabilityId = "settings.ai-gateway.events.read";
     // Technical screen ids, not additional ERP permissions. Latest ALS-D105 authority decision.
@@ -86,6 +103,10 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     public const string ExchangeRatesCorrectCapabilityId = SettingsExchangeRatePermissionManifestV1.Correct;
     public const string ExchangeRatesMarkHalfDayCapabilityId = SettingsExchangeRatePermissionManifestV1.MarkHalfDay;
     public const string ExchangeRatesImportCapabilityId = SettingsExchangeRatePermissionManifestV1.Import;
+    public const string ExchangeRatesApproveCapabilityId = SettingsExchangeRatePermissionManifestV1.Approve;
+    public const string ExchangeRatesApprovalDutiesCapabilityId = SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage;
+    public const string ExchangeRatesDutiesSetupStartCapabilityId = SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupStart;
+    public const string ExchangeRatesDutiesSetupApproveCapabilityId = SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupApprove;
 
     // F-029 S4b (SAT-D5, provider 1.3): the delivery tolerance timeline (baseline transfer, new versions) on
     // settings.sales-delivery-tolerances.manage alone, company-wide, in one company; granted to no role here.
@@ -148,6 +169,20 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
     public const string ProductionReferenceListsRoutePath = "/ayarlar/uretim-referans-listeleri";
     public const string ProductionReferenceListsScreenId = "AY-URL-01";
 
+    // İP-15 / FNS-D145 (provider 1.23): the company's two-level cost centers (no seed; versions) on
+    // settings.cost-centers.manage alone, company-wide, in one company; granted to no role here.
+    public const string CostCentersCapabilityId = SettingsCostCenterPermissionManifestV1.Manage;
+    public const string CostCentersRouteId = SettingsCostCenterPermissionManifestV1.Manage;
+    public const string CostCentersRoutePath = "/ayarlar/masraf-merkezleri";
+    public const string CostCentersScreenId = "AY-MMK-01";
+
+    // İP-15 / FNS-D152 (provider 1.24): the company's fixed asset class list (no seed; entries with versions) on
+    // settings.fixed-asset-classes.manage alone, company-wide, in one company; granted to no role here.
+    public const string FixedAssetClassesCapabilityId = SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage;
+    public const string FixedAssetClassesRouteId = SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage;
+    public const string FixedAssetClassesRoutePath = "/ayarlar/demirbas-siniflari";
+    public const string FixedAssetClassesScreenId = "AY-DMS-01";
+
     public string Owner => OwnerId;
 
     public string ContractVersion => OwnerContractVersion;
@@ -201,10 +236,25 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [SettingsPurchaseInvoiceVariancePolicyPermissionsV1.Manage],
                 ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage,
+                SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage, "/ayarlar/fazla-teslim-esikleri", "AY-FTE-01",
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [SettingsGoodsReceiptOverdeliveryPolicyPermissionsV1.Manage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsWeighingDifferencePolicyPermissionsV1.Manage,
+                SettingsWeighingDifferencePolicyPermissionsV1.Manage, "/ayarlar/satis-kantar-farki-orani", "AY-SKF-01",
+                ShellCapabilityRoutePrecedence.Static, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [SettingsWeighingDifferencePolicyPermissionsV1.Manage],
+                ImplementationAvailable: true),
             new ShellCapabilityDeclaration(SettingsSalesContractDiscountLimitPermissionsV1.Manage, SettingsSalesContractDiscountLimitPermissionsV1.Manage,
                 "/ayarlar/sozlesme-iskonto-siniri", "AY-SIS-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsSalesContractDiscountLimitPermissionsV1.Manage], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage,
+                SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage, AccountingJournalGmApprovalLimitRoutePath,
+                AccountingJournalGmApprovalLimitScreenId, ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsAccountingJournalGmApprovalLimitPermissionsV1.Manage], ImplementationAvailable: false),
             new ShellCapabilityDeclaration(SettingsCollateralTypePermissionsV1.Manage, SettingsCollateralTypePermissionsV1.Manage,
                 "/ayarlar/teminat-turleri", "AY-TMT-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
@@ -222,6 +272,10 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 "/ayarlar/bildirim-etkinlik-suresi", "AY-BES-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsOperationalPolicyPermissionsV1.NotificationRetentionManage], ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(SettingsEmployeeAdvancePolicyPermissionsV1.Manage, SettingsEmployeeAdvancePolicyPermissionsV1.Manage,
+                "/ayarlar/calisan-avansi", "AY-CA-01", ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsEmployeeAdvancePolicyPermissionsV1.Manage], ImplementationAvailable: true),
             new ShellCapabilityDeclaration(SettingsOperationalPolicyPermissionsV1.WorkApprovalDurationManage, SettingsOperationalPolicyPermissionsV1.WorkApprovalDurationManage,
                 "/ayarlar/onay-sureleri", "AY-OS-01", ShellCapabilityRoutePrecedence.Static,
                 ShellCapabilityContextRequirement.SingleCompany, ShellCapabilityScopeRequirement.CompanyWide,
@@ -302,6 +356,34 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 ParentCapabilityId = ExchangeRatesCapabilityId,
                 RequiredPermissions =
                     [SettingsExchangeRatePermissionManifestV1.Read, SettingsExchangeRatePermissionManifestV1.Import],
+            },
+            exchangeRates with
+            {
+                CapabilityId = ExchangeRatesApproveCapabilityId,
+                ParentCapabilityId = ExchangeRatesCapabilityId,
+                RequiredPermissions =
+                    [SettingsExchangeRatePermissionManifestV1.Read, SettingsExchangeRatePermissionManifestV1.Approve],
+            },
+            exchangeRates with
+            {
+                CapabilityId = ExchangeRatesApprovalDutiesCapabilityId,
+                ParentCapabilityId = ExchangeRatesCapabilityId,
+                RequiredPermissions =
+                    [SettingsExchangeRatePermissionManifestV1.Read, SettingsExchangeRatePermissionManifestV1.ApprovalDutiesManage],
+            },
+            exchangeRates with
+            {
+                CapabilityId = ExchangeRatesDutiesSetupStartCapabilityId,
+                ParentCapabilityId = ExchangeRatesCapabilityId,
+                RequiredPermissions =
+                    [SettingsExchangeRatePermissionManifestV1.Read, SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupStart],
+            },
+            exchangeRates with
+            {
+                CapabilityId = ExchangeRatesDutiesSetupApproveCapabilityId,
+                ParentCapabilityId = ExchangeRatesCapabilityId,
+                RequiredPermissions =
+                    [SettingsExchangeRatePermissionManifestV1.Read, SettingsExchangeRatePermissionManifestV1.ApprovalDutiesSetupApprove],
             },
             new ShellCapabilityDeclaration(
                 SalesDeliveryToleranceCapabilityId,
@@ -392,6 +474,26 @@ public sealed partial class SettingsShellCapabilityProvider : IShellCapabilityPr
                 ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide,
                 [SettingsReferenceListPermissionManifestV1.ProductionListsManage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(
+                CostCentersCapabilityId,
+                CostCentersRouteId,
+                CostCentersRoutePath,
+                CostCentersScreenId,
+                ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsCostCenterPermissionManifestV1.Manage],
+                ImplementationAvailable: true),
+            new ShellCapabilityDeclaration(
+                FixedAssetClassesCapabilityId,
+                FixedAssetClassesRouteId,
+                FixedAssetClassesRoutePath,
+                FixedAssetClassesScreenId,
+                ShellCapabilityRoutePrecedence.Static,
+                ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide,
+                [SettingsReferenceListPermissionManifestV1.FixedAssetClassesManage],
                 ImplementationAvailable: true),
         ];
     }

@@ -22,7 +22,9 @@ internal sealed partial class InventoryAllocationSuggestionReader(
     ICompanyContext companyContext,
     IInventorySimilarProductToleranceSourceV1 tolerances,
     IInventoryProductSimilarityFactsV1 products,
-    IInventoryAllocationAiSuggestionToolV1 aiTool) : IInventoryAllocationSuggestionReaderV1
+    IInventoryAllocationAiSuggestionToolV1 aiTool,
+    IInventoryLotTraceReadPortV1? lotTraces = null,
+    IInventoryLoadedProductDocumentV1? document = null) : IInventoryAllocationSuggestionReaderV1
 {
     public async Task<InventoryAllocationSuggestionsV1> ReadAsync(
         InventoryAllocationSuggestionQueryV1 query,
@@ -184,7 +186,8 @@ internal sealed partial class InventoryAllocationSuggestionReader(
         Guid companyId,
         Guid productId,
         bool sameProduct,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? onlyLabel = null)
     {
         var free = (int)BlockState.Free;
         var balances = dbContext.Balances.AsNoTracking()
@@ -192,6 +195,7 @@ internal sealed partial class InventoryAllocationSuggestionReader(
         balances = sameProduct
             ? balances.Where(row => row.ProductId == productId)
             : balances.Where(row => row.ProductId != productId);
+        if (onlyLabel is { } only) balances = balances.Where(row => row.LabelId == only);
         var window = await (
                 from balance in balances
                 join label in dbContext.Labels.AsNoTracking() on balance.LabelId equals label.Id

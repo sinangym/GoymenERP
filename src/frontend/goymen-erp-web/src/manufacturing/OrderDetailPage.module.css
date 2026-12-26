@@ -133,7 +133,9 @@
   color: var(--goy-ds-color-text-secondary);
 }
 .form input,
+.entryTable input,
 .form select,
+.entryTable select,
 .form textarea {
   font: inherit;
   padding: 6px 8px;
@@ -141,7 +143,9 @@
   border-radius: 6px;
 }
 .form input:focus-visible,
+.entryTable input:focus-visible,
 .form select:focus-visible,
+.entryTable select:focus-visible,
 .form textarea:focus-visible {
   outline: 2px solid var(--goy-ds-color-accent);
   outline-offset: 2px;
@@ -255,4 +259,35 @@
 /* A class display value would beat the hidden attribute; keep inactive panels out of layout. */
 .tabPanel[hidden] {
   display: none;
+}
+
+/* The owner of the chosen parent roll in an order that holds rolls of different owners. */
+.ownerOwn,
+.ownerOther {
+  border: 2px solid;
+  border-left-width: 10px;
+  border-radius: 8px;
+  padding: 12px;
+  min-width: 0;
+}
+.ownerOwn {
+  background: var(--goy-ds-color-surface-muted);
+  border-color: var(--goy-ds-color-success-dot);
+}
+.ownerOther {
+  background: var(--goy-ds-color-surface-muted);
+  border-color: var(--goy-ds-color-warning-dot);
+}
+.ownerName {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.ownerOwn .ownerName {
+  color: var(--goy-ds-color-success);
+}
+.ownerOther .ownerName {
+  color: var(--goy-ds-color-warning);
 }

@@ -72,6 +72,21 @@ public static class PurchaseIncomingInvoiceFinalizationV1
         return sources.Length == 0 ? null : Array.AsReadOnly(sources);
     }
 
+    // One line that bills neither an order (goods, service, its recorded cost) nor a recorded acceptance makes the whole invoice new.
+    private static bool ClosesEarlierDocument(PurchaseIncomingInvoice invoice)
+    {
+        var billed = invoice.Matches.Select(x => x.InvoiceLineId).Concat(invoice.ServiceLineMatches.Select(x => x.InvoiceLineId))
+            .Concat(invoice.AdditionalCosts.Select(x => x.InvoiceLineId)).Concat(invoice.UnorderedMatches.Select(x => x.InvoiceLineId))
+            .Concat(invoice.UnorderedServiceMatches.Select(x => x.InvoiceLineId)).ToHashSet();
+        return invoice.Lines.All(line => billed.Contains(line.Id));
+    }
+
+    private static IReadOnlyList<Guid>? PurchaseOrders(PurchaseIncomingInvoice invoice)
+    {
+        var orders = invoice.Matches.Select(x => x.OrderId).Concat(invoice.ServiceLineMatches.Select(x => x.OrderId)).Distinct().Order().ToArray();
+        return orders.Length == 0 ? null : Array.AsReadOnly(orders);
+    }
+
     /// <summary>Technical stable retry identity; independent of an HTTP retry key and never recomputed from the current version.</summary>
     public static string AdmissionKey(PurchaseIncomingInvoice invoice)
     {
@@ -95,7 +110,8 @@ public static class PurchaseIncomingInvoiceFinalizationV1
             invoice.CompanyAccountId, invoice.CurrencyId, invoice.OfficialRate?.ToString("0.############################", CultureInfo.InvariantCulture),
             Array.AsReadOnly(invoice.Installments.Select(item => new PurchaseInvoiceFinanceInstallmentV1(item.OpenItemId, item.Id,
                 item.Sequence, item.DueOn, Text(item.Amount, invoice.MoneyScale),
-                item.FunctionalAmount is { } functional ? Text(functional, invoice.FunctionalScale) : null)).ToArray()), invoice.Source.InvoiceDate);
+                item.FunctionalAmount is { } functional ? Text(functional, invoice.FunctionalScale) : null)).ToArray()), invoice.Source.InvoiceDate,
+            PurchaseOrders(invoice), ClosesEarlierDocument(invoice), invoice.Source.OfficialNumber, invoice.Source.InvoiceDate);
 
         static string Text(decimal value, int scale) => value.ToString("F" + scale.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
     }

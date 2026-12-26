@@ -18,8 +18,8 @@ namespace GoymenERP.Modules.Accounting.Application.Inbox;
 /// TL amounts at the invoice's own fixed rate (KLN-D19, SAT-D226). A TL invoice has no rate and its amounts are the TL amounts.</item>
 /// <item>The voucher date is the official invoice date (KLN-D8) and the source actor is the finalising user (KLN-D10/D17): both are
 /// read from the event only. An event without them is poison; neither is guessed (<c>businessDate</c> is not the invoice date).</item>
-/// <item>The export selector (KLN-D18) is not derived: <c>buyerSituation</c> "ihraç kayıtlı" is not an export sale, and the event has
-/// no scenario field, so <see cref="AccountingSourceDocumentLineV1.IsExport"/> stays null.</item>
+/// <item>The export selector (KLN-D18) is not derived: <c>buyerSituation</c> "ihraç kayıtlı" is not an export sale. Without an
+/// explicit field <see cref="AccountingSourceDocumentLineV1.IsExport"/> stays null (unknown), never "domestic".</item>
 /// <item>The VAT-rate group is the line's VAT percent as exact text (the producer's VAT group key, SAT-D223).</item>
 /// <item>"Unavailable" and a waiting mapping ("eşleme bekliyor") are retried (<see cref="AccountingInvoiceJournalRetryException"/>);
 /// a content refusal or an identity conflict is final for the key: <see cref="OutboxPermanentFailureException"/>.</item>
@@ -46,6 +46,8 @@ public sealed class AccountingSalesInvoiceFinalizedInboxConsumer(
             case AccountingSourceDocumentAdmissionOutcomeV1.Refused
                 when answer.Reason == AccountingSourceDocumentAdmissionReasonsV1.SourceCancelled:
                 return; // Committed cancellation wins over an out-of-order finalized delivery.
+            case AccountingSourceDocumentAdmissionOutcomeV1.Refused when answer.Parked:
+                return; // Accounting holds the waiting document and retries it; later events are not held back.
             case AccountingSourceDocumentAdmissionOutcomeV1.Unavailable:
                 throw new AccountingInvoiceJournalRetryException(answer.Reason,
                     "Muhasebe faturayı şu an kabul edemedi; aynı anahtarla yeniden denenecek.");
@@ -198,7 +200,7 @@ public sealed class AccountingSalesInvoiceFinalizedInboxConsumer(
             line.LineNo,
             string.IsNullOrWhiteSpace(line.ItemType) ? null : line.ItemType.Trim(),
             LinePurpose: null,
-            IsExport: null,
+            line.IsExport,
             Text(vatPercent),
             Text(n),
             Text(v),

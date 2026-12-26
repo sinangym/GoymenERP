@@ -65,13 +65,13 @@ function payload(overrides: Record<string, unknown> = {}) {
   return {
     companyId: COMPANY, productId: PRODUCT, version: '2', sectionKind: 'Sheet', ...EMPTY_MEASURES, ...NO_WEIGHT,
     thicknessMm: 2, widthMm: 1250, lengthMm: 2500, updatedAtUtc: '2026-11-12T08:00:00Z', updatedBy: 'u-1',
-    updatedInCompanyId: COMPANY, ...overrides,
+    updatedInCompanyId: COMPANY, cardMismatch: null, ...overrides,
   }
 }
 
 const UNSET = {
   companyId: COMPANY, productId: PRODUCT, version: '0', sectionKind: null, ...EMPTY_MEASURES, ...NO_WEIGHT,
-  updatedAtUtc: null, updatedBy: null, updatedInCompanyId: null,
+  updatedAtUtc: null, updatedBy: null, updatedInCompanyId: null, cardMismatch: null,
 }
 
 const PROFILE = { ...EMPTY_MEASURES, sectionKind: 'Profile', widthMm: 40, heightMm: 20, wallThicknessMm: 2 }
@@ -160,6 +160,15 @@ describe('product dimension panel (BS-9)', () => {
     expect((await screen.findByTestId('product-dimension-kg-per-metre-missing')).textContent).toBe(
       DIMENSION_TEXT.kgPerMetreTubeMissing,
     )
+    cleanup()
+    vi.unstubAllGlobals()
+
+    // AG-020: a flat bar without its table row says in Turkish that it is not sold by the piece.
+    install(() => json(payload({ ...EMPTY_MEASURES, sectionKind: 'FlatBar', thicknessMm: 5, widthMm: 40 })))
+    renderPanel()
+    expect((await screen.findByTestId('product-dimension-kg-per-metre-missing')).textContent).toBe(
+      DIMENSION_TEXT.kgPerMetrePieceMissing,
+    )
   })
 
   it('sets a round tube with the version, the reason and one key, kept for a retry after an unknown outcome', async () => {
@@ -230,6 +239,21 @@ describe('product dimension panel (BS-9)', () => {
     expect(sent.filter((request) => request.method === 'PUT').map((request) => request.body)).toEqual([
       { expectedVersion: '0', sectionKind: 'Profile', ...EMPTY_MEASURES, widthMm: 40, heightMm: 20, wallThicknessMm: 2, reason: 'SENTETIK' },
     ])
+  })
+
+  it('reopens a stored 1,125 mm with a decimal comma, so saving it unchanged sends the same measure', async () => {
+    const user = userEvent.setup()
+    const angle = { ...EMPTY_MEASURES, sectionKind: 'EqualAngle', thicknessMm: 1.125, widthMm: 50 }
+    const sent = install((method) => (method === 'GET' ? json(payload(angle)) : json({ code: 'any' }, 409)))
+    renderPanel()
+
+    await user.click(await screen.findByRole('button', { name: DIMENSION_TEXT.change }))
+    const thickness = screen.getByRole('textbox', { name: MEASURE_LABEL.thicknessMm }) as HTMLInputElement
+    expect(thickness.value).toBe('1,125')
+    await user.type(screen.getByRole('textbox', { name: DIMENSION_TEXT.reasonLabel }), 'SENTETIK')
+    await user.click(screen.getByRole('button', { name: DIMENSION_TEXT.save }))
+    await waitFor(() => expect(sent.some((request) => request.method === 'PUT')).toBe(true))
+    expect(sent.find((request) => request.method === 'PUT')?.body).toMatchObject({ thicknessMm: 1.125, widthMm: 50 })
   })
 
   it('offers every KLN-D48 section family and sets a structural profile by its series and size only', async () => {
@@ -313,6 +337,37 @@ describe('product dimension panel (BS-9)', () => {
     expect((screen.getByTestId('product-dimension-kg-per-metre-missing')).textContent).toBe(
       DIMENSION_TEXT.kgPerMetreStandardMissing,
     )
+  })
+
+  it.each([
+    ['OtherSection', DIMENSION_TEXT.otherSection],
+    ['OtherMeasures', DIMENSION_TEXT.otherMeasures],
+  ])('says that a stored row does not describe its card (%s) and shows no kg/m line', async (cardMismatch, text) => {
+    install(() => json(payload({ sectionKind: 'FlatBar', thicknessMm: 5, widthMm: 40, lengthMm: null, cardMismatch })))
+    renderPanel()
+    expect((await screen.findByRole('alert')).textContent).toBe(text)
+    expect(screen.queryByTestId('product-dimension-kg-per-metre-missing')).toBeNull()
+    expect(screen.queryByTestId('product-dimension-kg-per-metre')).toBeNull()
+  })
+
+  it('refuses an unknown mismatch, a mismatch with a kg/m and a mismatch of an unset row', () => {
+    expect(decodeDimension(payload({ cardMismatch: 'OtherSection' }), COMPANY, PRODUCT)?.cardMismatch).toBe('OtherSection')
+    expect(decodeDimension(payload({ cardMismatch: 'Other' }), COMPANY, PRODUCT)).toBeNull()
+    expect(decodeDimension({ ...UNSET, cardMismatch: 'OtherSection' }, COMPANY, PRODUCT)).toBeNull()
+    expect(decodeDimension(payload({ sectionKind: 'FlatBar', lengthMm: null, ...TABLE_WEIGHT, cardMismatch: 'OtherSection' }), COMPANY, PRODUCT)).toBeNull()
+  })
+
+  it('reads the refusal of a section that is not the card family', async () => {
+    const user = userEvent.setup()
+    install((method) => (method === 'GET' ? json(UNSET) : json({ code: DIMENSION_PROBLEM.sectionMismatch }, 409)))
+    renderPanel()
+    await user.click(await screen.findByRole('button', { name: DIMENSION_TEXT.change }))
+    await user.selectOptions(screen.getByRole('combobox', { name: DIMENSION_TEXT.kindLabel }), 'EqualAngle')
+    await user.type(screen.getByRole('textbox', { name: MEASURE_LABEL.thicknessMm }), '5')
+    await user.type(screen.getByRole('textbox', { name: MEASURE_LABEL.widthMm }), '40')
+    await user.type(screen.getByRole('textbox', { name: DIMENSION_TEXT.reasonLabel }), 'SENTETIK')
+    await user.click(screen.getByRole('button', { name: DIMENSION_TEXT.save }))
+    expect(await screen.findByText(DIMENSION_TEXT.sectionMismatch)).toBeTruthy()
   })
 
   it('reads a two-direction kg/m table conflict as its own refusal', async () => {
@@ -419,16 +474,22 @@ describe('product dimension decoder and input', () => {
     expect(decodeDimension(payload(mesh), COMPANY, PRODUCT)).toBeNull()
     expect(decodeDimension(payload({ ...mesh, meshSpacingMm: 150 }), COMPANY, PRODUCT)?.measures.meshSpacingMm).toBe(150)
     // A kind without a table kg/m reads none (fail-closed: no kg/m is guessed for a long product).
+    const tee = { ...EMPTY_MEASURES, sectionKind: 'TeeBar', thicknessMm: 5, widthMm: 50, heightMm: 50 }
+    expect(decodeDimension(payload(tee), COMPANY, PRODUCT)).not.toBeNull()
+    expect(decodeDimension(payload({ ...tee, ...TABLE_WEIGHT }), COMPANY, PRODUCT)).toBeNull()
+    // AG-020: an angle is read with and without its table row.
     const angle = { ...EMPTY_MEASURES, sectionKind: 'EqualAngle', thicknessMm: 5, widthMm: 50 }
-    expect(decodeDimension(payload(angle), COMPANY, PRODUCT)).not.toBeNull()
-    expect(decodeDimension(payload({ ...angle, ...TABLE_WEIGHT }), COMPANY, PRODUCT)).toBeNull()
+    expect(decodeDimension(payload(angle), COMPANY, PRODUCT)?.tableWeight).toBeNull()
+    expect(decodeDimension(payload({ ...angle, ...TABLE_WEIGHT }), COMPANY, PRODUCT)?.tableWeight).not.toBeNull()
     expect(decodeDimension({ ...UNSET, profileSeries: 'IPE' }, COMPANY, PRODUCT)).toBeNull()
   })
 
   it('reads a typed measure without rounding it', () => {
     expect(parseMeasure('thicknessMm', '')).toEqual({ ok: true, value: null })
     expect(parseMeasure('thicknessMm', ' 1,5 ')).toEqual({ ok: true, value: 1.5 })
-    expect(parseMeasure('thicknessMm', '1.125')).toEqual({ ok: true, value: 1.125 })
+    // proje kuralı: one dot and exactly three digits is ambiguous (1,125 mm or 1125 mm) and refused; the comma reads it.
+    expect(parseMeasure('thicknessMm', '1.125')).toEqual({ ok: false })
+    expect(parseMeasure('thicknessMm', '1,125')).toEqual({ ok: true, value: 1.125 })
     expect(parseMeasure('thicknessMm', '1.1255')).toEqual({ ok: false })
     expect(parseMeasure('widthMm', '0')).toEqual({ ok: false })
     expect(parseMeasure('widthMm', '-1')).toEqual({ ok: false })

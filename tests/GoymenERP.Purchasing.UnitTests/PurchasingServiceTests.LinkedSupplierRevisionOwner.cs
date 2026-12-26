@@ -96,7 +96,8 @@ public sealed partial class PurchasingServiceTests
             return actual is null ? null : new(Reads > 1 && Change is not null ? Change(actual) : actual, invoice);
         }
         public Task<PurchaseServiceOrderState?> ReadAsync(Guid id, CancellationToken token) => inner.ReadAsync(id, token);
-        public Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(CancellationToken token) => inner.ListAsync(token);
+        public Task<IReadOnlyList<PurchaseServiceOrderState>> ReadVersionsAsync(Guid id, CancellationToken token) => inner.ReadVersionsAsync(id, token);
+        public Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken token) => inner.ListAsync(visibility, token);
         public Task<PurchaseServiceOrderWriteV1?> ReplayAsync(string command, PurchasingWriteEnvelope e, string hash, CancellationToken token)
         { Replays++; return inner.ReplayAsync(command, e, hash, token); }
         public Task<PurchaseServiceOrderWriteV1?> WriteAsync(Guid id, string command, PurchasingWriteEnvelope e, string hash, string reason,

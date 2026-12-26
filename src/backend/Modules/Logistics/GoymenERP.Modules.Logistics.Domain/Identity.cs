@@ -33,10 +33,16 @@ public static class LogisticsRuleCodes
     // AK-4 (KLN-D119): a piece line's load / shipment carries its physical kilograms; a kg line carries none beside its quantity.
     public const string PhysicalKilogramsRequired = "logistics_piece_line_kilograms_required";
     public const string PhysicalKilogramsOnKilogramLine = "logistics_kilogram_line_physical_kilograms";
+    // KIM-D66: the pieces of a kg line whose stock is tracked in pieces (physical record only; the commercial quantity stays kg).
+    public const string PieceCountRequiredOnShipment = "logistics_shipment_piece_count_required";
+    public const string PieceCountNotTrackedOnShipment = "logistics_shipment_piece_count_not_tracked";
+    public const string PieceCountInvalidOnShipment = "logistics_shipment_piece_count_invalid";
 
     // F-020 instruction cancel: a cancelled instruction takes no further command; a recorded shipment makes the cancel final-refused.
     public const string InstructionCancelled = "logistics_instruction_cancelled";
     public const string InstructionShipped = "logistics_instruction_shipped";
+    public const string InstructionClosed = "logistics_instruction_closed";
+    public const string InstructionNothingToClose = "logistics_instruction_nothing_to_close";
     public const string InstructionWithoutLines = "logistics_instruction_without_lines";
     public const string DuplicateLineId = "logistics_duplicate_line_id";
     public const string LineNotFound = "logistics_line_not_found";
@@ -46,6 +52,15 @@ public static class LogisticsRuleCodes
     public const string LoadExceedsInstructed = "logistics_load_exceeds_instructed";
     public const string ShipmentExceedsLoaded = "logistics_shipment_exceeds_loaded";
     public const string ShipmentNotFound = "logistics_shipment_not_found";
+    // AG-081: full cancellation of an uninvoiced definite shipment.
+    public const string ShipmentCancelNotSupported = "logistics_shipment_cancel_not_supported";
+    public const string ShipmentCancelDelivered = "logistics_shipment_cancel_delivered";
+    public const string ShipmentCancelDispatchNoteActive = "logistics_shipment_cancel_dispatch_note_active";
+    public const string ShipmentCancelNotPending = "logistics_shipment_cancel_not_pending";
+    public const string ShipmentCancelOwnDecision = "logistics_shipment_cancel_own_decision";
+    public const string ShipmentCancelReturnNotVerified = "logistics_shipment_cancel_return_not_verified";
+    public const string ShipmentCancelOfficialDocumentRequired = "logistics_shipment_cancel_official_document_required";
+
     public const string ShipmentOfAnotherLine = "logistics_shipment_of_another_line";
     public const string DeliveryExceedsShipment = "logistics_delivery_exceeds_shipment";
     public const string UnitMismatch = "logistics_unit_mismatch";

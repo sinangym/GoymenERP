@@ -13,6 +13,7 @@ public static partial class InventoryEndpoints
     private const string TransferDispatchRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/dispatch";
     private const string TransferCancelDispatchRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/cancel-dispatch";
     private const string TransferByIdRoute = InventoryTransferApiV1.Path + "/{transferId:guid}";
+    private const string TransferSubcontractShipmentRoute = TransferByIdRoute + "/subcontract-orders/{orderId:guid}/shipment";
     private const string TransferReceiveRoute = InventoryTransferApiV1.Path + "/{transferId:guid}/receive-lines/{lineId:guid}";
     private const string TransferOverageDecisionRoute = TransferReceiveRoute + "/overage-decision";
     private const string TransferLossRequestRoute =
@@ -170,6 +171,37 @@ public static partial class InventoryEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict([.. InventoryTransferHttpCodes.CancelDispatch.Status409.Order(StringComparer.Ordinal)])
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // kural: what this shipment does to its subcontract order, shown before anything leaves. Reads only.
+        endpoints.MapGet(TransferSubcontractShipmentRoute, async (
+                Guid transferId,
+                Guid orderId,
+                HttpContext httpContext,
+                IInventorySubcontractShipmentQueryV1 shipments,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext.Response);
+                try
+                {
+                    return Results.Json(await shipments.PreviewAsync(transferId, orderId, cancellationToken), TransferJson);
+                }
+                catch (InventoryTransferException exception)
+                {
+                    return TransferProblem(httpContext, exception, correlation, InventoryTransferHttpCodes.SubcontractShipment);
+                }
+            })
+            .RequireAuthorization(ErpPermissions.InventoryStockTransferWrite)
+            .RequireCompanyContext()
+            .WithName("GetInventorySubcontractShipmentV1")
+            .WithTags("Inventory")
+            .Produces<InventorySubcontractShipmentV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpConflict([.. InventoryTransferHttpCodes.SubcontractShipment.Status409.Order(StringComparer.Ordinal)])
+            .ProducesErpUnprocessableEntity([.. InventoryTransferHttpCodes.SubcontractShipment.Status422.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
@@ -646,6 +678,7 @@ public static partial class InventoryEndpoints
                     ["code"] = exception.Code,
                     ["correlationId"] = correlation.IsResolved ? correlation.CorrelationId : null,
                 };
+                if (exception.RelatedTransferId is { } related) extensions["relatedTransferId"] = related;
                 var detail = InventoryRuntime.InventoryPhysicalStockRefusalProblem.Apply(exception.Status, exception, extensions);
                 return Results.Problem(statusCode: exception.Status, detail: detail, extensions: extensions);
             default:
@@ -726,12 +759,122 @@ public static partial class InventoryEndpoints
                 InventoryTransferCodesV1.OutgoingDocumentCancelled,
                 InventoryTransferCodesV1.OutgoingDocumentReversed,
                 InventoryTransferCodesV1.OutgoingDocumentVersionConflict,
+                InventoryTransferSubcontractCodesV1.OrderNotOpen,
+                InventoryTransferSubcontractCodesV1.DestinationPurposeUndecided,
+                InventoryCustomerReturnStockCodesV1.Held,
+                InventoryLotTraceCodesV1.Hold,
+                InventoryTransferSubcontractCodesV1.ExcessChanged,
+                InventoryTransferSubcontractCodesV1.SentWeightUnknown,
+                InventorySubcontractOwnerPermissionCodesV1.Required,
             },
             new HashSet<string>(StringComparer.Ordinal)
             {
                 InventoryTransferCodesV1.OutgoingDocumentNotFound,
                 InventoryTransferCodesV1.OutgoingDocumentBindingMismatch,
+                InventoryTransferSubcontractCodesV1.OrderRequired,
+                InventoryTransferSubcontractCodesV1.OrderNotFound,
+                InventoryTransferSubcontractCodesV1.OrderMismatch,
+                InventoryTransferSubcontractCodesV1.StorageOwnGoodsOnly,
+                InventoryTransferSubcontractCodesV1.ExcessStatementRequired,
+                InventoryTransferSubcontractCodesV1.ExcessNotAllowed,
             });
+
+        internal static readonly Operation SubcontractShipment = new(
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.TransferStateConflict,
+                InventoryTransferCodesV1.SourcePositionConflict,
+                InventoryTransferSubcontractCodesV1.OrderNotOpen,
+                InventoryTransferSubcontractCodesV1.SentWeightUnknown,
+            },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferSubcontractCodesV1.OrderRequired,
+                InventoryTransferSubcontractCodesV1.OrderNotFound,
+                InventoryTransferSubcontractCodesV1.OrderMismatch,
+            });
+
+        internal static readonly Operation OutputAccountClass = new(
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.IdempotencyConflict,
+                InventoryTransferCodesV1.ConcurrentChange,
+                InventoryOutputAccountClassCodesV1.NotAnOutput,
+                InventoryOutputAccountClassCodesV1.AlreadySet,
+                InventoryOutputAccountClassCodesV1.SamePerson,
+            },
+            new HashSet<string>(StringComparer.Ordinal));
+
+        internal static readonly Operation StockCostClassChange = new(
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.IdempotencyConflict,
+                InventoryTransferCodesV1.ConcurrentChange,
+                InventoryStockCostClassChangeCodesV1.Changed,
+                InventoryStockCostClassChangeCodesV1.NotApplicable,
+                InventoryStockCostClassChangeCodesV1.NotInStock,
+                InventoryStockCostClassChangeCodesV1.CostNotReady,
+                InventoryStockCostClassChangeCodesV1.NotTraceable,
+                InventoryStockCostClassChangeCodesV1.SamePerson,
+            },
+            new HashSet<string>(StringComparer.Ordinal));
+
+        internal static readonly Operation SubcontractReturn = new(
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.IdempotencyConflict,
+                InventoryTransferCodesV1.ConcurrentChange,
+                InventorySubcontractReturnCodesV1.AlreadyReviewed,
+                InventorySubcontractReturnCodesV1.Changed,
+                InventorySubcontractReturnCodesV1.SourceUnknown,
+                InventorySubcontractReturnCodesV1.ExceedsSent,
+            },
+            new HashSet<string>(StringComparer.Ordinal));
+
+        internal static readonly Operation SubcontractOwnerPermission = new(
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.IdempotencyConflict,
+                InventoryTransferCodesV1.ConcurrentChange,
+                InventorySubcontractOwnerPermissionCodesV1.OwnerNotOnOrder,
+                InventorySubcontractOwnerPermissionCodesV1.AlreadyRecorded,
+                InventorySubcontractOwnerPermissionCodesV1.AlreadyDecided,
+                InventorySubcontractOwnerPermissionCodesV1.SelfApproval,
+            },
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferSubcontractCodesV1.OrderNotFound });
+
+        internal static readonly Operation SubcontractProcessing = new(
+            new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },
+            new HashSet<string>(StringComparer.Ordinal)
+            {
+                InventoryTransferCodesV1.IdempotencyConflict,
+                InventoryTransferCodesV1.ConcurrentChange,
+                InventoryTransferCodesV1.LabelVersionConflict,
+                InventorySubcontractProcessingCodesV1.KilogramsNotBalanced,
+                InventorySubcontractProcessingCodesV1.DocumentAlreadyRecorded,
+                InventorySubcontractProcessingCodesV1.MaterialNotAvailable,
+                InventorySubcontractProcessingCodesV1.SeveralSubcontractors,
+                InventorySubcontractProcessingCodesV1.MaterialNotEnough,
+                InventorySubcontractProcessingCodesV1.LabelCodeTaken,
+                InventorySubcontractProcessingCodesV1.LocationNotUsable,
+                InventorySubcontractProcessingCodesV1.ProductNotUsable,
+                InventorySubcontractProcessingCodesV1.PieceCountRequired,
+                InventorySubcontractProcessingCodesV1.StateConflict,
+                InventorySubcontractProcessingCodesV1.SamePerson,
+                InventorySubcontractProcessingCodesV1.GoodsUsed,
+                InventorySubcontractProcessingCodesV1.CostAlreadyRecorded,
+                InventorySubcontractProcessingCodesV1.ServiceInvoiceNotAvailable,
+                InventorySubcontractProcessingCodesV1.MaterialCostMissing,
+                InventorySubcontractProcessingCodesV1.ScrapPriceMissing,
+                InventorySubcontractProcessingCodesV1.CostNotCalculable,
+                InventorySubcontractProcessingCodesV1.GoodsOnTheWay,
+            },
+            new HashSet<string>(StringComparer.Ordinal));
 
         internal static readonly Operation CancelDispatch = new(
             new HashSet<string>(StringComparer.Ordinal) { InventoryTransferCodesV1.ValidationFailed },

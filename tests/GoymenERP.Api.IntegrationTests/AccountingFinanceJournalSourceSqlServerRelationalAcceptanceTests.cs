@@ -9,6 +9,7 @@ using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
@@ -18,7 +19,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// <summary>Real SQL received-source dedup, tenant filter, immutable row and audit. Binding catalog is explicitly synthetic.</summary>
 public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcceptanceTests
 {
-    private static readonly Guid Currency = Guid.Parse("b2891000-0000-4000-8000-000000000001");
+    private static readonly Guid Currency = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly DateTimeOffset At = new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero);
     [SqlServerFact]
     public async Task One_recorded_finance_source_is_received_once_with_exact_money_audit_and_no_journal()
@@ -108,6 +109,7 @@ public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcc
             catch { await run.DisposeAsync(); throw; }
         }
         private SqlServerRelationalApiFactory Factory => factory;
+        public string ConnectionString => factory.DatabaseConnectionString;
         public Scope Open(Guid? company = null, ExpensePaymentView? binding = null) => new(factory.DatabaseConnectionString, company ?? TestCompanyIds.CompanyA, binding);
         public Task<int> Count(string table) => Scalar<int>("SELECT COUNT(*) FROM " + table); // Fixed source-owned test table names only.
         public async Task<T> Scalar<T>(string sql)

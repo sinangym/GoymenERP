@@ -45,6 +45,25 @@ describe('manufacturing consumed cost accounting suggestion', () => {
     expect(screen.queryByRole('button', { name: 'Onayla ve fişi oluştur' })).toBeNull()
     expect(requests.filter(request => request.method === 'POST')).toHaveLength(0)
   })
+  it.each([['mikroOwned', 'Resmî fişi Mikro\'da; ERP yalnız yönetim maliyetini gösterir'], ['ownerUnknown', 'Resmî defter sahibi tanımlı değil']])(
+    'says %s instead of a waiting state and offers neither preparation nor approval', async (mark, label) => {
+      const waiting = { status: 'AwaitingPreparation', version: 1, periodId: null, accountingDate: null, transactionDate: null, debitAccountId: null,
+        creditAccountId: null, preparedBy: null, reason: null, accountPlan: null }
+      for (const [path, capability, item, button] of [['/muhasebe/uretim-maliyet-farklari', ACCOUNTING_CAPABILITY.costDifferencePrepare, waiting, 'Onaya hazırla'],
+        ['/muhasebe/uretim-maliyet-farki-onay', ACCOUNTING_CAPABILITY.costDifferenceApprove, {}, 'Onayla ve fişi oluştur']] as const) {
+        const requests = installFetch({ identityUserId: APPROVER, capabilities: [capability],
+          respond: url => url.endsWith('/manufacturing-cost-differences') ? json({ companyId: COMPANY_A, items: [fixture({ ...item, [mark]: true })] }) : undefined })
+        renderAt(path)
+        fireEvent.click(await screen.findByRole('button', { name: 'Öneriyi aç' }))
+        expect(screen.getAllByText(label, { exact: false }).length).toBeGreaterThanOrEqual(2)
+        expect(screen.queryByText(/Hazırlık bekliyor|Onay bekliyor/)).toBeNull(); expect(screen.queryByRole('button', { name: button })).toBeNull()
+        expect(requests.filter(request => /account-plan/.test(request.url))).toHaveLength(0)
+        cleanup(); vi.unstubAllGlobals()
+      }
+      for (const patch of [{ [mark]: false }, { mikroOwned: true, ownerUnknown: true }, { [mark]: true, status: 'Posted', version: 3, approvedBy: APPROVER, journalId: source }]) {
+        expect(decodeCostDifference(fixture(patch), COMPANY_A)).toBeNull()
+      }
+    })
   it('keeps the exact command after an unknown response and retries its same key and body', async () => {
     let calls = 0
     const requests = installFetch({ identityUserId: APPROVER, capabilities: [ACCOUNTING_CAPABILITY.costDifferenceApprove], respond: (url, init) => {
@@ -80,5 +99,26 @@ describe('manufacturing cost difference exact key sets', () => {
       vi.stubGlobal('fetch', vi.fn(async () => json(body)))
       expect((await fetchCostDifferences(COMPANY_A)).type, label).toBe('malformed')
     }
+  })
+})
+describe('FNS-D265 General Manager hold', () => {
+  it('maps the hold to a definite refusal that says who it waits for and keeps the proposal listed', async () => {
+    const requests = installFetch({ identityUserId: APPROVER, capabilities: [ACCOUNTING_CAPABILITY.costDifferenceApprove], respond: (url, init) => {
+      if (init?.method === 'POST') return json({ code: 'accounting_cost_correction_general_manager_pending' }, 422)
+      return url.endsWith('/manufacturing-cost-differences') ? json({ companyId: COMPANY_A, items: [fixture()] }) : undefined
+    } })
+    renderAt('/muhasebe/uretim-maliyet-farki-onay')
+    fireEvent.click(await screen.findByRole('button', { name: 'Öneriyi aç' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla ve fişi oluştur' }))
+    const alert = await screen.findByText(/Genel Müdür onayı gerekiyor/)
+    expect(alert.textContent).toContain('Genel Müdür onay adımı devreye alınana kadar fiş yazılmaz. Öneri ve tutar korunur.')
+    expect(screen.queryByText('Aynı komutu yeniden gönder')).toBeNull()
+    expect(requestsFor(requests, '/approval', 'POST')).toHaveLength(1)
+    expect(screen.getByRole('table', { name: 'Üretim maliyet farkları' })).toBeTruthy()
+  })
+  it('treats the hold code as a definite 422 refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'accounting_cost_correction_general_manager_pending' }, 422)))
+    expect(await sendCostDifference(COMPANY_A, { operation: 'approve', id: proposalId, key: 'same-key', request: { expectedVersion: 2 } }))
+      .toEqual({ type: 'refused', status: 422, code: 'accounting_cost_correction_general_manager_pending' })
   })
 })

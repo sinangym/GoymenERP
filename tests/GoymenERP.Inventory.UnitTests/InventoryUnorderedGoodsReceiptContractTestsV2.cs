@@ -53,6 +53,21 @@ public sealed class InventoryUnorderedGoodsReceiptContractTestsV2
             Request() with { QuantityKg = value }, Metadata(), CompanyA));
 
     [Fact]
+    public void Only_bought_kilograms_of_our_own_take_a_cost_class()
+    {
+        InventoryGoodsReceiptParticipant.ValidateUnorderedRequest(Request() with { CostClass = "Trade" }, Metadata(), CompanyA);
+        InventoryGoodsReceiptParticipant.ValidateUnorderedRequest(Request() with { CostClass = "Production" }, Metadata(), CompanyA);
+        foreach (var wrong in new[]
+        {
+            Request() with { CostClass = "FinishedProduced" },
+            Request() with { CostClass = "Unknown" },
+            Request() with { CostClass = "Trade", OwnerKind = StockPartyKind.Counterparty, OwnerId = Guid.NewGuid() },
+            Request() with { CostClass = "Trade", QuantityKg = null, BaseQuantity = 2m },
+        })
+            Assert.Throws<InventoryGoodsReceiptException>(() => InventoryGoodsReceiptParticipant.ValidateUnorderedRequest(wrong, Metadata(), CompanyA));
+    }
+
+    [Fact]
     public void Neutral_receipt_uses_whole_actual_accepted_quantity_without_a_kg_placeholder()
     {
         var request = Request() with { QuantityKg = null, BaseQuantity = 2m };

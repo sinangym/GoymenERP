@@ -35,6 +35,12 @@ const ROUTED = [
   [CAPABILITY.financeExchangeBookValuesPrepare, FINANCE_CAPABILITY.exchangeBookValuesPrepare, FINANCE_ROUTE.exchangeBookValuesPrepare],
   [CAPABILITY.financeExchangeBookValuesApprove, FINANCE_CAPABILITY.exchangeBookValuesApprove, FINANCE_ROUTE.exchangeBookValuesApprove],
   [CAPABILITY.financePartyBalanceTransfers, FINANCE_CAPABILITY.partyBalanceTransfers, FINANCE_ROUTE.partyBalanceTransfers],
+  [CAPABILITY.financeExpenseClaimsOwn, FINANCE_CAPABILITY.expenseClaimsOwn, FINANCE_ROUTE.expenseClaimsOwn],
+  [CAPABILITY.financeExpenseClaims, FINANCE_CAPABILITY.expenseClaims, FINANCE_ROUTE.expenseClaims],
+  [CAPABILITY.financeEmployeeAdvances, FINANCE_CAPABILITY.employeeAdvances, FINANCE_ROUTE.employeeAdvances],
+  [CAPABILITY.financeEmployeeAdvanceApproval, FINANCE_CAPABILITY.employeeAdvanceApproval, FINANCE_ROUTE.employeeAdvanceApproval],
+  [CAPABILITY.financeEmployeeAdvancePaymentApproval, FINANCE_CAPABILITY.employeeAdvancePaymentApproval,
+    FINANCE_ROUTE.employeeAdvancePaymentApproval],
   [CAPABILITY.financeBankStatements, FINANCE_CAPABILITY.bankStatements, FINANCE_ROUTE.bankStatements],
   [CAPABILITY.financeCreditsWorkspace, FINANCE_CAPABILITY.creditsWorkspace, FINANCE_ROUTE.creditsWorkspace],
   [CAPABILITY.financeOfficialInvoicesRecord, FINANCE_CAPABILITY.officialInvoicesRecord, FINANCE_ROUTE.officialInvoicesRecord],
@@ -76,6 +82,9 @@ const ROUTED = [
   [CAPABILITY.financeOpeningBalancesList, FINANCE_CAPABILITY.openingBalancesList, FINANCE_ROUTE.openingBalancesList],
   [CAPABILITY.financeCashAccountsList, FINANCE_CAPABILITY.cashAccountsList, FINANCE_ROUTE.cashAccountsList],
   [CAPABILITY.financeTreasuryDesk, FINANCE_CAPABILITY.treasuryDesk, FINANCE_ROUTE.treasuryDesk],
+  [CAPABILITY.financeDbsWorkspace, FINANCE_CAPABILITY.dbsWorkspace, FINANCE_ROUTE.dbsWorkspace],
+  [CAPABILITY.financeCompanyCardsWorkspace, FINANCE_CAPABILITY.companyCardsWorkspace, FINANCE_ROUTE.companyCardsWorkspace],
+  [CAPABILITY.financeSupplierAdvancesWorkspace, FINANCE_CAPABILITY.supplierAdvancesWorkspace, FINANCE_ROUTE.supplierAdvancesWorkspace],
 ] as const
 
 /**
@@ -93,6 +102,13 @@ const CONTROLS: readonly string[] = [
   FINANCE_CAPABILITY.bankStatementsImport,
   FINANCE_CAPABILITY.bankStatementsMatch,
   FINANCE_CAPABILITY.creditsPropose,
+  FINANCE_CAPABILITY.dbsPropose,
+  FINANCE_CAPABILITY.dbsApprove,
+  FINANCE_CAPABILITY.supplierAdvancesLink,
+  FINANCE_CAPABILITY.supplierAdvanceOffsetsApprove,
+  FINANCE_CAPABILITY.companyCardsPropose,
+  FINANCE_CAPABILITY.companyCardsApprove,
+  FINANCE_CAPABILITY.companyCardsRecord,
   FINANCE_CAPABILITY.creditsApprove,
   FINANCE_CAPABILITY.officialInvoicesWithdraw,
   FINANCE_CAPABILITY.bankAccountsApprove,
@@ -242,6 +258,11 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.cash-exchange-book-values.prepare': 'Döviz defter değeri hazırla',
       'finance.cash-exchange-book-values.approve': 'Döviz defter değeri onayları',
       'finance.party-balance-transfers.record': 'Cari bakiye devri',
+      'finance.expense-claims.submit-own': 'Masraf beyanlarım',
+      'finance.expense-claims.manage': 'Masraf beyanları',
+      'finance.employee-advances.manage': 'İş avansları',
+      'finance.employee-advances.approve': '',
+      'finance.employee-advances.payment-approve': '',
       'finance.bank-statements.read': 'Banka ekstresi',
       'finance.credits.workspace': 'Krediler',
       'finance.official-sales-invoices.record': 'Resmî satış faturaları',
@@ -271,6 +292,9 @@ describe('shell ↔ Finance lane capability ids', () => {
       'finance.opening-balances.list': 'Açılış bakiyeleri',
       'finance.cash-accounts.list': 'Kasa hesapları',
       'finance.treasury-desk.view': 'Hazine masası',
+      'finance.dbs.workspace': 'DBS hatları',
+      'finance.company-cards.workspace': 'Şirket kartları',
+      'finance.supplier-advances.workspace': 'Tedarikçi avansları',
     })
   })
 })
@@ -339,6 +363,15 @@ it('mounts one recorded expense payment approval purpose beside the legacy expen
  expect(capability).toBe('finance.recorded-expense-payment.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
  expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path])
  expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.recorded-expense-payment.v1')).toEqual([{kind:'finance.recorded-expense-payment.v1',module:'finance',capability}])
+ const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
+ expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f2'))?.at(-1)?.route).toBe(mounted[0])
+})
+
+it('mounts one virman approval purpose beside the virman workspace (FNS-D208/D210)',()=>{
+ const capability=CAPABILITY.financeCashTransferWorkDecision,path='/onaylarim/finance.cash-transfer.v1/:approvalId'
+ expect(capability).toBe('finance.cash-transfer.work-decision');expect(CAPABILITY_ROUTE[capability]).toBe(path);expect(CAPABILITY_NAV_LABEL[capability]).toBe('')
+ expect(FINANCE_WORK_DECISION_CAPABILITIES).toContainEqual([capability,path])
+ expect(WORK_INBOX_KINDS.filter(row=>row.kind==='finance.cash-transfer.v1')).toEqual([{kind:'finance.cash-transfer.v1',module:'finance',capability}])
  const mounted=workRoutes.filter(route=>route.path===path.slice(1));expect(mounted).toHaveLength(1)
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','cccccccc-0000-4000-8000-0000000000f2'))?.at(-1)?.route).toBe(mounted[0])
 })

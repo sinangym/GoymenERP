@@ -1,4 +1,5 @@
 using System.Data;
+using System.Reflection;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -9,6 +10,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Infrastructure;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
+using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -51,6 +53,12 @@ public sealed class AccountingNormalApprovalCompositionTests
         services.AddScoped<ICurrentUser, AnonymousUser>();
         services.AddScoped<IErpAuthorityRevalidationService, DenyAuthority>();
         services.AddScoped<ICorrelationContext, CorrelationContext>();
+        // AG-078/AG-080: the normal-journal rule resolver takes Finance's read services (the real host registers them);
+        // a composition-only alias resolution must never call them.
+        services.AddScoped(_ => UnusedFinance.Create<IManualReceiptService>());
+        services.AddScoped(_ => UnusedFinance.Create<IExpensePaymentService>());
+        services.AddScoped(_ => UnusedFinance.Create<ICashTransferService>());
+        services.AddLogging(); // the real host has logging; the waiting-source-document log takes an ILogger.
         services.AddAuditModule(config);
         services.AddAccountingModule(config);
         using var provider = services.BuildServiceProvider(validateScopes: true);
@@ -69,7 +77,12 @@ public sealed class AccountingNormalApprovalCompositionTests
         Assert.Same(scope.GetRequiredService<AccountingJournalReversalServiceV1>(), scope.GetRequiredService<IAccountingJournalReversalDecisionReadV1>());
         var catalog = scope.GetRequiredService<ApprovedAccountingSourceCatalogStoreV1>();
         Assert.Same(catalog, scope.GetRequiredService<IApprovedAccountingSourceCatalogStoreV1>());
-        Assert.Same(catalog, scope.GetRequiredService<IApprovedNormalJournalSourceBindingCatalogV1>());
+        // AG-078 (S1): the normal-journal source catalogs are answered by the rule resolver (an approved package first, then
+        // the active account mapping), one instance per scope; the package store stays its own registration.
+        var resolver = scope.GetRequiredService<FinanceNormalJournalRuleResolverV1>();
+        Assert.Same(resolver, scope.GetRequiredService<IApprovedNormalJournalSourceBindingCatalogV1>());
+        Assert.Same(resolver, scope.GetRequiredService<IApprovedNormalJournalSourceKindCatalogV1>());
+        Assert.NotSame((object)catalog, resolver);
         Assert.Same(scope.GetRequiredService<ApprovedAccountingSourceCatalogServiceV1>(), scope.GetRequiredService<IApprovedAccountingSourceCatalogDecisionReadV1>());
         var mappings = scope.GetRequiredService<AccountingPostingAccountMappingStoreV1>();
         Assert.Same(mappings, scope.GetRequiredService<IAccountingPostingAccountMappingStoreV1>());
@@ -178,6 +191,15 @@ public sealed class AccountingNormalApprovalCompositionTests
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(CancellationToken cancellationToken = default) =>
             throw new InvalidOperationException("A composition-only alias resolution must not read currency candidates.");
+    }
+
+    public class UnusedFinance : DispatchProxy
+    {
+        public static T Create<T>() where T : class => DispatchProxy.Create<T, UnusedFinance>();
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            throw new InvalidOperationException(
+                $"A composition-only alias resolution must not call Finance ({targetMethod?.DeclaringType?.Name}.{targetMethod?.Name}).");
     }
 
     private sealed class AnonymousUser : ICurrentUser

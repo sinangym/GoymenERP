@@ -40,6 +40,7 @@ import {
   approveDispatchNotePath,
   cancelDispatchNotePath,
   cancelInstructionPath,
+  closeRemainderPath,
   dispatchNotesPath,
   eDispatchNumberPath,
   decodeInstructionDetail,
@@ -71,8 +72,10 @@ import {
 } from './contract'
 import type { CommandOutcome } from './instructionAttempt'
 import type { ViewOutcome } from '../shell/uiState'
+import { decodeShipmentCancellation, decodeShipmentCancellationList, SHIPMENT_CANCELLATIONS_PATH,
+  type ShipmentCancellationCommand, type ShipmentCancellationView } from './shipmentCancellationContract'
 import { decodeShipmentAllocations, deliveryPath, shipmentPath, SHIPMENT_ALLOCATIONS_PATH,
-  type RecordDeliveryRequest, type RecordShipmentRequest, type ShipmentAllocationPage } from './realizationContract'
+  type RecordDeliveryRequest, type RecordShipmentRequest, type ShipmentAllocation, type ShipmentAllocationPage } from './realizationContract'
 import type { InstructionLine } from './contract'
 import {
   PURCHASE_WORK_PATH,
@@ -372,6 +375,18 @@ export async function cancelInstruction(
   return instruction.status !== INSTRUCTION_STATUS.cancelled || instruction.cancelReason !== payload.reason ? { type: 'malformed' } : outcome
 }
 
+/** SAT-D539: close the unshipped remainder; the reply must carry the reason that was sent. */
+export async function closeRemainder(
+  payload: CancelInstructionRequest,
+  context: CommandContext,
+  signal?: AbortSignal,
+): Promise<CommandOutcome<InstructionMutation>> {
+  const outcome = await sendTransition(closeRemainderPath(context.instructionId), payload, context, signal)
+  if (outcome.type !== 'succeeded') return outcome
+  const { instruction } = outcome.data.detail
+  return instruction.closeReason !== payload.reason ? { type: 'malformed' } : outcome
+}
+
 /** One loaded share on a line: the answer must be THIS instruction, and the share sent must be in it. */
 export async function recordLoad(
   lineId: string,
@@ -389,13 +404,63 @@ export async function recordLoad(
   return outcome
 }
 
+/* ── AG-081: cancellation of a definite shipment ──────────────────────────── */
+
+export async function listShipmentCancellations(companyId: string, instructionId: string, signal?: AbortSignal):
+  Promise<{ readonly type: 'loaded'; readonly items: readonly ShipmentCancellationView[] } | { readonly type: 'forbidden' } | { readonly type: 'failed' }> {
+  const raw = await request(`${SHIPMENT_CANCELLATIONS_PATH}/${instructionId}`, { method: 'GET', headers: headers(companyId) }, signal)
+  if ('failure' in raw) return { type: 'failed' }
+  if (raw.status === 401 || raw.status === 403) return { type: 'forbidden' }
+  const items = raw.status === 200 ? decodeShipmentCancellationList(raw.body, companyId, instructionId) : null
+  return items === null ? { type: 'failed' } : { type: 'loaded', items }
+}
+
+/** `unknown` means the command may have been recorded: the caller keeps the key and the body. */
+export async function sendShipmentCancellation(command: ShipmentCancellationCommand, companyId: string, idempotencyKey: string):
+  Promise<{ readonly type: 'succeeded' } | { readonly type: 'refused'; readonly status: number; readonly code: string | null } | { readonly type: 'unknown' }> {
+  const path = command.action === 'request' ? `${SHIPMENT_CANCELLATIONS_PATH}/${command.instructionId}`
+    : `${SHIPMENT_CANCELLATIONS_PATH}/${command.cancellationId}/${command.action}`
+  const raw = await request(path, {
+    method: 'POST',
+    headers: { ...headers(companyId), 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify(command.body),
+  }, undefined)
+  if ('failure' in raw || raw.status >= 500) return { type: 'unknown' }
+  if (raw.status === 200) {
+    const view = decodeShipmentCancellation(raw.body)
+    return view === null || view.companyId !== companyId ? { type: 'unknown' } : { type: 'succeeded' }
+  }
+  if (raw.status >= 200 && raw.status < 300) return { type: 'unknown' }
+  const code = typeof raw.body === 'object' && raw.body !== null && 'code' in raw.body && typeof raw.body.code === 'string' ? raw.body.code : null
+  return { type: 'refused', status: raw.status, code }
+}
+
+/** AG-178: at most this many pages of 100 Active allocations are read for one line. */
+const SHIPMENT_ALLOCATION_MAX_PAGES = 50
+
 export async function fetchShipmentAllocations(line: InstructionLine, companyId: string, signal?: AbortSignal): Promise<ViewOutcome<ShipmentAllocationPage>> {
-  const params = new URLSearchParams({ salesOrderId: line.sourceOrderId, salesOrderLineId: line.sourceOrderLineId, limit: '100' })
-  const raw = await request(`${SHIPMENT_ALLOCATIONS_PATH}?${params}`, { headers: headers(companyId) }, signal)
-  if ('failure' in raw) return readFailure(raw.failure)
-  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
-  const data = decodeShipmentAllocations(raw.body, companyId, line)
-  return data === null ? { type: 'malformed' } : { type: 'ok-single', data }
+  // AG-178: only Active allocations, page after page, so closed ones never fill the window and the 101st is reachable.
+  const items: ShipmentAllocation[] = []
+  const seen = new Set<string>()
+  let after: string | null = null
+  for (let pages = 0; pages < SHIPMENT_ALLOCATION_MAX_PAGES; pages++) {
+    const params = new URLSearchParams({ salesOrderId: line.sourceOrderId, salesOrderLineId: line.sourceOrderLineId, limit: '100', activeOnly: 'true' })
+    if (after !== null) params.set('after', after)
+    const raw = await request(`${SHIPMENT_ALLOCATIONS_PATH}?${params}`, { headers: headers(companyId) }, signal)
+    if ('failure' in raw) return readFailure(raw.failure)
+    if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+    const data = decodeShipmentAllocations(raw.body, companyId, line)
+    if (data === null || data.items.some((item) => seen.has(item.allocationId))
+      || (data.searchWindowFull && data.items.length === 0)) return { type: 'malformed' }
+    for (const item of data.items) {
+      seen.add(item.allocationId)
+      items.push(item)
+    }
+    if (!data.searchWindowFull) return { type: 'ok-single', data: { items, searchWindowFull: false } }
+    after = data.items[data.items.length - 1]!.allocationId
+  }
+  // Bounded on purpose: the screen then says that not every allocation is listed.
+  return { type: 'ok-single', data: { items, searchWindowFull: true } }
 }
 
 export async function recordShipment(lineId: string, payload: RecordShipmentRequest, context: CommandContext,

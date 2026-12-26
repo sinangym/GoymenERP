@@ -1,3 +1,4 @@
+import type { CertificateRequest } from '../ui/certificateRequest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -63,10 +64,10 @@ function fixture(unknownFirst = false, futureSupplyReleases?: readonly unknown[]
 // The query namespace carries the capability generation; the attempt identity does not (BLG-01).
 const NAMESPACE = 'actor:session:company:gen-1'
 const ATTEMPT = 'actor:session:company'
-function mount(enabled = true, binding = NAMESPACE) {
+function mount(enabled = true, binding = NAMESPACE, certificateRequest?: CertificateRequest) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(<QueryClientProvider client={client}><GoodsReceiptPanel enabled={enabled} binding={binding}
-    attemptBinding={ATTEMPT} detail={detail} onRecorded={vi.fn()} /></QueryClientProvider>)
+    attemptBinding={ATTEMPT} detail={certificateRequest === undefined ? detail : { ...detail, lines: [{ ...detail.lines[0], certificateRequest }] }} onRecorded={vi.fn()} /></QueryClientProvider>)
 }
 async function fill() {
   await screen.findByRole('option', { name: 'Fabrika / D-01 Mal Kabul' })
@@ -78,6 +79,15 @@ async function fill() {
 afterEach(() => { cleanup(); resetReceiptAttemptsForTests(); vi.unstubAllGlobals() })
 
 describe('Purchasing goods receipt consumer, synthetic NOT_ENV', () => {
+  it.each([['Type31', true], ['NotRequired', true], ['NotSpecified', false], [undefined, false]] as const)(
+    'ALS-D169: names the certificate the order asked for (%s) and says the received one is recorded apart', async (code, named) => {
+      fixture(); mount(true, NAMESPACE, code)
+      await screen.findByRole('option', { name: 'Fabrika / D-01 Mal Kabul' })
+      const note = screen.queryByTestId(/-certificate-request$/)
+      expect(note !== null).toBe(named)
+      if (note !== null) expect(note.textContent).toBe(`İstenen sertifika: ${code === 'Type31' ? '3.1' : 'İstenmiyor'}. ${T.certificateSeparate}`)
+    })
+
   it('shows the owner active future allocation figure and its advisory meaning without calculating a receipt conversion', async () => {
     fixture(); mount()
     const summary = await screen.findByTestId('goods-receipt-line-1-future-supply-summary')

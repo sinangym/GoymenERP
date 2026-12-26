@@ -25,6 +25,13 @@ internal sealed class AccountingSourceDocumentAdmissionRow : IAccountingTenantRo
     public byte[] RowVersion { get; set; } = [];
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    /// <summary>AG-078: the offered content, frozen when the document first waits; a retry offers exactly this.</summary>
+    public string? RequestJson { get; set; }
+
+    /// <summary>AG-078: the Finance profile the source names; audit only, never a mapping key.</summary>
+    public string? OwnerProfileId { get; set; }
+    public string? OwnerProfileVersion { get; set; }
 }
 
 /// <summary>B-04: frozen source and lines; status 1 draft, 2 posted, 3 cancelled before approval.</summary>
@@ -37,7 +44,10 @@ internal sealed class AccountingSourceDocumentVoucherDraftRow : IAccountingTenan
     public Guid InvoiceId { get; set; }
     public long FinalizedVersion { get; set; }
     public Guid SourceActorId { get; set; }
-    public Guid PartyId { get; set; }
+    public Guid? PartyId { get; set; }
+
+    /// <summary>AG-078: set instead of the party on employee documents only.</summary>
+    public Guid? EmployeeId { get; set; }
     public Guid CurrencyId { get; set; }
     public string? ExchangeRate { get; set; }
     public DateOnly DocumentDate { get; set; }
@@ -50,10 +60,16 @@ internal sealed class AccountingSourceDocumentVoucherDraftRow : IAccountingTenan
     public string? OfficialInvoiceNo { get; set; }
     public Guid? ApprovedBy { get; set; }
     public DateTimeOffset? ApprovedAtUtc { get; set; }
+
+    /// <summary>AG-078: why the approver sent this voucher back to be prepared again; the document then waits anew.</summary>
+    public string? ReturnReason { get; set; }
     public decimal DocumentNet { get; set; }
     public decimal DocumentVat { get; set; }
     public decimal DocumentWithholding { get; set; }
     public decimal DocumentPayable { get; set; }
+
+    /// <summary>FNS-D150: the advance part of a payment or receipt in the document currency; null when its event did not say one.</summary>
+    public decimal? AdvanceAmount { get; set; }
     public decimal FunctionalNet { get; set; }
     public decimal FunctionalVat { get; set; }
     public decimal FunctionalWithholding { get; set; }
@@ -65,7 +81,7 @@ internal sealed class AccountingSourceDocumentVoucherDraftRow : IAccountingTenan
 }
 
 /// <summary>B-04b: one line of a draft voucher: Side 1 = debit, 2 = credit.</summary>
-internal sealed class AccountingSourceDocumentVoucherDraftLineRow : IAccountingTenantRow
+internal sealed class AccountingSourceDocumentVoucherDraftLineRow : IAccountingTenantRow, IAccountingForeignLineRow
 {
     public Guid CompanyId { get; set; }
     public Guid DraftId { get; set; }
@@ -76,4 +92,10 @@ internal sealed class AccountingSourceDocumentVoucherDraftLineRow : IAccountingT
     public decimal Amount { get; set; }
     public int? SourceLineNumber { get; set; }
     public string? VatRateCode { get; set; }
+    public Guid? ForeignCurrencyId { get; set; }
+    public decimal? ForeignAmount { get; set; }
+    public decimal? ExchangeRate { get; set; }
+    public DateOnly? RateDate { get; set; }
+    public string? RateType { get; set; }
+    public string? RateSource { get; set; }
 }

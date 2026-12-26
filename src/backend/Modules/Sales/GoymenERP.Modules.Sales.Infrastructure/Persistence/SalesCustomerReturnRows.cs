@@ -56,6 +56,11 @@ internal sealed class CustomerReturnRow : ISalesTenantRow
     public string? CancelledBy { get; set; }
     public DateTimeOffset? CancelledAtUtc { get; set; }
     public string? CancellationReason { get; set; }
+    public string? FinanceClosedBy { get; set; }
+    public DateTimeOffset? FinanceClosedAtUtc { get; set; }
+    public string? FinanceClosureReason { get; set; }
+    public Guid? FinanceRefusalId { get; set; }
+    public string? FinanceRefusalCode { get; set; }
     public int? FinalizationSequence { get; set; }
     public decimal NetAmount { get; set; }
     public decimal VatAmount { get; set; }
@@ -163,6 +168,8 @@ internal static class SalesCustomerReturnRows
         (SalesCustomerReturnState.PendingApproval, SalesCustomerReturnState.Rejected) => true,
         (SalesCustomerReturnState.Draft, SalesCustomerReturnState.Cancelled) => true,
         (SalesCustomerReturnState.PendingApproval, SalesCustomerReturnState.Cancelled) => true,
+        // KT-16: an approved return Finance refused for good is closed in Sales (terminal).
+        (SalesCustomerReturnState.Approved, SalesCustomerReturnState.FinanceRefusedClosed) => true,
         _ => false,
     };
 
@@ -181,7 +188,8 @@ internal static class SalesCustomerReturnRows
         var lines = stored.Select(line => FromStored(line, header)).ToList();
         var facts = new SalesCustomerReturnFacts(row.SubmittedBy, row.SubmittedAtUtc, row.ApprovedBy, row.ApprovedAtUtc, row.FinalizedBy,
             row.FinalizedAtUtc, row.RejectedBy, row.RejectedAtUtc, row.RejectionReason, row.CancelledBy, row.CancelledAtUtc,
-            row.CancellationReason);
+            row.CancellationReason, row.FinanceClosedBy, row.FinanceClosedAtUtc, row.FinanceClosureReason, row.FinanceRefusalId,
+            row.FinanceRefusalCode);
         var item = SalesCustomerReturn.Restore(row.Id, row.CompanyId, header, row.ShipmentId, row.CustomerDocumentNo,
             row.CustomerDocumentDate, (SalesCustomerReturnState)row.State, facts, row.CreatedBy, row.CreatedAtUtc, row.Version,
             row.UpdatedAtUtc, lines);
@@ -219,6 +227,11 @@ internal static class SalesCustomerReturnRows
         row.CancelledBy = item.Facts.CancelledBy;
         row.CancelledAtUtc = item.Facts.CancelledAtUtc;
         row.CancellationReason = item.Facts.CancellationReason;
+        row.FinanceClosedBy = item.Facts.FinanceClosedBy;
+        row.FinanceClosedAtUtc = item.Facts.FinanceClosedAtUtc;
+        row.FinanceClosureReason = item.Facts.FinanceClosureReason;
+        row.FinanceRefusalId = item.Facts.FinanceRefusalId;
+        row.FinanceRefusalCode = item.Facts.FinanceRefusalCode;
         row.Version = item.Version;
         row.UpdatedAtUtc = item.UpdatedAtUtc;
     }

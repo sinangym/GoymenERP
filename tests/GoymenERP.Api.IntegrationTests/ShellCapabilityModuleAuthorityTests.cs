@@ -107,8 +107,9 @@ public sealed class ShellCapabilityModuleAuthorityTests
         Assert.Equal(
             new[]
             {
-                "product.items.activate", "product.items.create", "product.items.deactivate", "product.items.detail",
-                "product.items.edit", "product.items.list", "product.items.reactivate", "product.items.set-cogs-classification",
+                "product.items.activate", "product.items.create", "product.items.deactivate", "product.items.decide-purpose-profile",
+                "product.items.detail", "product.items.edit", "product.items.list", "product.items.propose-purpose-profile",
+                "product.items.reactivate", "product.items.set-cogs-classification",
             },
             registry.Registrations.Where(item => item.Owner == ProductShellCapabilityProvider.OwnerId)
                 .Select(item => item.Declaration.CapabilityId).Order(StringComparer.Ordinal));

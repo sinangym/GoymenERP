@@ -28,10 +28,16 @@ import { StatusIndicator, type StatusTone } from '../ui/StatusIndicator'
 import { currencyShown, WithCurrencyCodes, type CurrencyCodes } from './currencyCodes'
 import { isDateOnly } from './dateOnly'
 import { formatDecimalTextTr, parseAmountInput } from './decimalText'
+import { PartyPicker, type PartyPickerSelection } from '../cari/PartyPicker'
+import { fetchCounterpartyDetail } from '../cari/detailApi'
+import { partyPickerLabel } from '../cari/partyPickerText'
+import { fetchExpenseClaimChoices } from './expenseClaimApi'
 import {
   EXPENSE_DESCRIPTION_MAX_LENGTH,
   EXPENSE_REFERENCE_MAX_LENGTH,
   EXPENSE_SOURCE_KINDS,
+  type ExpensePaymentPayee,
+  type ExpensePaymentPayeeKind,
   type ExpensePaymentSourceKind,
   type ExpensePaymentStatus,
   type ExpensePaymentView,
@@ -467,7 +473,7 @@ function PaymentDetail(props: DetailProps) {
     {payment === null
       ? <StateBlock state={stateOf(read.data)} subject={T.detailSubject} onRetry={() => void read.refetch()} />
       : <>
-          <PaymentFacts payment={payment} codes={props.codes} itemCodes={props.itemCodes} />
+          <PaymentFacts payment={payment} codes={props.codes} itemCodes={props.itemCodes} companyId={props.companyId} />
           {settled === null ? null : <p className={styles.notice} role="status">{settled.replayed ? T.appliedReplay : T.applied}</p>}
           <PaymentCommands {...props} payment={payment} onApplied={applied} onStarted={started} onReload={() => void read.refetch()} />
         </>}
@@ -477,10 +483,29 @@ function PaymentDetail(props: DetailProps) {
   </section>
 }
 
-function PaymentFacts({ payment, codes, itemCodes }: {
+/**
+ * FNS-D249 (2a), inceleme: the payee by code and name, read from its owner (the employee list, the party card); never a raw
+ * id. A list or card that cannot be read says so instead.
+ */
+function PayeeShown({ payee, companyId }: { readonly payee: ExpensePaymentPayee | undefined; readonly companyId: string }) {
+  const employee = useQuery({ queryKey: ['expense-payment-payee-employee', companyId], enabled: payee?.kind === 'Employee',
+    queryFn: ({ signal }) => fetchExpenseClaimChoices(companyId, signal) })
+  const party = useQuery({ queryKey: ['expense-payment-payee-party', companyId, payee?.partyId], enabled: payee?.kind === 'Party' && payee.partyId !== null,
+    queryFn: ({ signal }) => fetchCounterpartyDetail(payee!.partyId!, companyId, signal) })
+  if (payee === undefined) return <>{T.payeeMissing}</>
+  if (payee.kind === 'Employee') {
+    const found = employee.data?.type === 'ok-single' ? employee.data.data.employees.find((item) => item.id === payee.employeeId) : undefined
+    return <>{T.payeeKindEmployee} · {found !== undefined ? `${found.code} — ${found.name}` : employee.isPending ? T.payeeLoading : T.payeeUnread}</>
+  }
+  const card = party.data?.type === 'ok-single' ? party.data.data : null
+  return <>{T.payeeKindParty} · {card !== null ? partyPickerLabel(card) : party.isPending ? T.payeeLoading : T.payeeUnread}</>
+}
+
+function PaymentFacts({ payment, codes, itemCodes, companyId }: {
   readonly payment: ExpensePaymentView
   readonly codes: CurrencyCodes
   readonly itemCodes: ItemCodes
+  readonly companyId: string
 }) {
   const { preparation } = payment
   return <dl className={styles.facts}>
@@ -494,6 +519,7 @@ function PaymentFacts({ payment, codes, itemCodes }: {
     <div><dt>{T.valueOnShort}</dt><dd>{preparation.valueOn === null ? T.noValue : formatDate(preparation.valueOn)}</dd></div>
     <div><dt>{T.columnDescription}</dt><dd>{preparation.description}</dd></div>
     <div><dt>{T.referenceShort}</dt><dd>{preparation.reference ?? T.noValue}</dd></div>
+    <div><dt>{T.payee}</dt><dd><PayeeShown payee={preparation.payee} companyId={companyId} /></dd></div>
     <div><dt>{T.preparedBy}</dt><dd>{payment.preparedBy}</dd></div>
     <div><dt>{T.preparedAt}</dt><dd><Instant value={payment.preparedAtUtc} /></dd></div>
     <div><dt>{T.approvedBy}</dt><dd>{payment.approvedBy ?? T.noValue}</dd></div>
@@ -504,7 +530,9 @@ function PaymentFacts({ payment, codes, itemCodes }: {
       <div><dt>{T.recordApprovalDecidedBy}</dt><dd>{payment.recordApproval.decidedBy ?? T.noValue}</dd></div>
       <div><dt>{T.recordApprovalDecidedAt}</dt><dd><Instant value={payment.recordApproval.decidedAtUtc} /></dd></div>
       <div><dt>{T.rejectionReason}</dt><dd>{payment.recordApproval.rejectionReason ?? T.noValue}</dd></div>
-      <div><dt>{T.reversalOn}</dt><dd>{payment.recordApproval.reversalOn === null ? T.noValue : formatDate(payment.recordApproval.reversalOn)}</dd></div>
+      {payment.recordApproval.receivableOn === undefined
+        ? <div><dt>{T.reversalOn}</dt><dd>{payment.recordApproval.reversalOn === null ? T.noValue : formatDate(payment.recordApproval.reversalOn)}</dd></div>
+        : <div><dt>{T.receivableOn}</dt><dd>{formatDate(payment.recordApproval.receivableOn)}</dd></div>}
     </> : null}
   </dl>
 }
@@ -522,7 +550,11 @@ function PaymentCommands(props: CommandsProps) {
   // FNS-D208: a record-first draft is recorded directly; its approval is given after the record, in Onaylarım.
   if (payment.status === 'Draft' && order === 'AwaitingRecord') return props.canRecord ? <RecordCommand {...props} recordFirst /> : null
   if (payment.status === 'Recorded' && order === 'Pending') return <p className={styles.hint} role="status">{T.recordApprovalPending}</p>
-  if (payment.status === 'Recorded' && order === 'Rejected') return <p className={styles.hint}>{T.rejectedNote}</p>
+  if (payment.status === 'Recorded' && order === 'Rejected') {
+    // FNS-D249: a rejection from FNS-D249 on made the amount the payee's receivable; an earlier one was a reversal.
+    if (payment.recordApproval?.receivableOn !== undefined) return <p className={styles.hint}>{T.rejectedReceivableNote}</p>
+    return <p className={styles.hint}>{payment.preparation.sourceKind === 'Bank' ? T.rejectedNoteBank : T.rejectedNote}</p>
+  }
   if (payment.status === 'Draft' && order === undefined && props.canApprove) return <ApproveCommand {...props} />
   if (payment.status === 'Approved' && props.canRecord) return <RecordCommand {...props} />
   return null
@@ -597,6 +629,7 @@ interface DraftProps extends WorkspaceProps {
 }
 
 interface FieldErrors {
+  readonly payee?: string
   readonly amount?: string
   readonly description?: string
   readonly reference?: string
@@ -644,7 +677,24 @@ function DraftForm(props: DraftProps) {
   const [description, setDescription] = useState('')
   const [reference, setReference] = useState('')
   const [itemId, setItemId] = useState('')
+  const [payeeKind, setPayeeKind] = useState<ExpensePaymentPayeeKind | ''>('')
+  const [payeeEmployee, setPayeeEmployee] = useState('')
+  const [payeeParty, setPayeeParty] = useState<PartyPickerSelection | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
+  // FNS-D249 (2a): the employees a payment can be made to (the claim screen's own list; the server checks again).
+  const employees = useQuery({
+    queryKey: [binding.namespace, binding.generation, 'finance-expense-payee-employees', companyId],
+    enabled: payeeKind === 'Employee',
+    gcTime: 0,
+    // Not bound to the session boundary: a preparer without the claim screen's permission sees this list refused (403) here only.
+    queryFn: ({ signal }) => fetchExpenseClaimChoices(companyId, signal),
+  })
+  const employeeList = employees.data?.type === 'ok-single' ? employees.data.data.employees : null
+  const payee: ExpensePaymentPayee | null = payeeKind === 'Employee' && payeeEmployee !== ''
+    ? { kind: 'Employee', employeeId: payeeEmployee, partyId: null, partyAccountId: null }
+    : payeeKind === 'Party' && payeeParty !== null
+      ? { kind: 'Party', employeeId: null, partyId: payeeParty.partyId, partyAccountId: payeeParty.companyAccountId }
+      : null
 
   const storeKey = pendingExpenseAttemptKey('draft', binding.sessionEpoch, actorId, companyId, null)
   const command = useExpenseCommand(companyId, storeKey, onSaved)
@@ -689,9 +739,11 @@ function DraftForm(props: DraftProps) {
         ? { reference: T.referenceTooLong(EXPENSE_REFERENCE_MAX_LENGTH) }
         : {}),
       ...(isDateOnly(occurredOn) ? {} : { occurredOn: T.dateRequired }),
+      ...(payee === null ? { payee: T.payeeRequired } : {}),
     }
     setErrors(next)
-    if (Object.keys(next).length > 0 || !parsed.ok || context === null || sourceKind === '' || !itemAvailable) return
+    if (Object.keys(next).length > 0 || !parsed.ok || context === null || sourceKind === '' || !itemAvailable
+      || payee === null) return
     void command.send({
       action: 'draft',
       body: {
@@ -707,6 +759,7 @@ function DraftForm(props: DraftProps) {
           valueOn: valueOn === '' ? null : valueOn,
           reference: trimmedReference === '' ? null : trimmedReference,
           description: trimmedDescription,
+          payee,
         },
       },
     })
@@ -768,6 +821,33 @@ function DraftForm(props: DraftProps) {
               </Field>}
       {catalog !== null && chosenItemId !== '' && !itemAvailable
         ? <p className={styles.error} role="alert">{T.expenseItemUnavailable}</p> : null}
+
+      <Field label={T.payeeKind} help={T.payeeHelp} error={errors.payee}>
+        {(control) => <select {...control} value={payeeKind}
+          onChange={(event) => {
+            setPayeeKind(event.target.value as ExpensePaymentPayeeKind | '')
+            setPayeeEmployee('')
+            setPayeeParty(null)
+          }}>
+          <option value="">{T.payeeKindChoose}</option>
+          <option value="Employee">{T.payeeKindEmployee}</option>
+          <option value="Party">{T.payeeKindParty}</option>
+        </select>}
+      </Field>
+      {payeeKind === 'Employee'
+        ? employeeList === null
+          ? <StateBlock state={stateOf(employees.data)} subject={T.payeeEmployeesSubject} onRetry={() => void employees.refetch()} />
+          : <Field label={T.payeeEmployee}>
+              {(control) => <select {...control} value={payeeEmployee} onChange={(event) => setPayeeEmployee(event.target.value)}>
+                <option value="">{T.payeeEmployeeChoose}</option>
+                {employeeList.map((employee) => <option key={employee.id} value={employee.id}>{`${employee.code} - ${employee.name}`}</option>)}
+              </select>}
+            </Field>
+        : null}
+      {payeeKind === 'Party'
+        ? <PartyPicker id="expense-payment-payee-party" companyId={companyId} label={T.payeeParty} value={payeeParty}
+            onChange={setPayeeParty} testId="expense-payment-payee-party" />
+        : null}
 
       <Field label={T.amount} help={T.amountHelp} error={errors.amount}>
         {(control) => <input {...control} inputMode="decimal" autoComplete="off" value={amount}

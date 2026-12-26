@@ -293,6 +293,13 @@ describe('official invoice checker journey', () => {
     expect(selected).not.toHaveBeenCalled()
   })
 
+  it('tells the checker before the approval that a dateless v1 file can never be applied', async () => {
+    const client: OfficialInvoiceApprovalClient = { listPending: vi.fn(), getPending: vi.fn().mockResolvedValue(detail), approve: vi.fn() }
+    render(<ApprovalPage initialEntry={`${OFFICIAL_INVOICE_IMPORT_APPROVALS_ROUTE}?approvalId=${pending.batchId}`}
+      client={client} context={context} onApprovedSource={() => undefined} />)
+    expect((await screen.findByText(/Onaylansa da uygulanamaz/)).getAttribute('role')).toBe('alert')
+  })
+
   it('shows the server tax warnings of the pending source to the checker', async () => {
     const warned: OfficialInvoicePendingDetail = { ...detail, preview: { ...detail.preview, taxWarnings: [{
       code: 'finance_official_invoice_tax_inconsistent', sourceDocumentId: '44444444-4444-4444-8444-444444444444',

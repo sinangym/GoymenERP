@@ -34,6 +34,7 @@
  *    checked here; whether the shares add up to 100 is the server's rule.
  */
 
+import type { CertificateRequest } from '../ui/certificateRequest'
 import { buildBuyerTax, EMPTY_BUYER_TAX_INPUT, START_BUYER_SITUATION, type BuyerSituationOption, type BuyerTaxInput } from './orderTax'
 import {
   LIMITS,
@@ -43,8 +44,7 @@ import {
   type DeliverySlice,
   type DraftCreateRequest,
   type DraftLineRequest,
-  type OwnerReference,
-} from './contract'
+  type OwnerReference, LEGACY_LINE_NO_MAX, LEGACY_ORDER_NO_MAX } from './contract'
 import { unplannedQuantity } from './deliveryPlan'
 import { buildDueTerms, type DueTermsFormError, type InstalmentRow } from './headerRevision'
 import { HEADER_REVISION_TEXT, ORDER_DRAFT_TEXT, ORDER_TAX_TEXT } from './salesText'
@@ -104,6 +104,10 @@ export interface LineValues {
   readonly priceUnitId: string
   /** UI-14: the discount percent as typed ('' = null). */
   readonly discountPercentText: string
+  /** YOL-D259 (A8): the old line number as typed; used only when the order names an old order number. */
+  readonly legacyLineNo?: string
+  /** SAT-D556: which certificate the line asks for; "NotSpecified" until the person chooses. */
+  readonly certificateRequest: CertificateRequest
 }
 
 export interface OrderDraftFormValues {
@@ -124,6 +128,8 @@ export interface OrderDraftFormValues {
   readonly buyerTax?: BuyerTaxInput
   /** SAT-D175 (EK25): an incoming subcontract service ("fason") order; absent (an older remembered form) = a normal order. */
   readonly subcontractService?: boolean
+  /** YOL-D259 (A8): the old order number of an order carried over on 31 December; '' / absent = a normal order. */
+  readonly legacyOrderNo?: string
 }
 
 /** SALES-A2a: what the Cari owner lists for the chosen account; null while nothing is offered (not read, or failed). */
@@ -142,6 +148,8 @@ export type LineField =
   | 'unitPrice'
   | 'priceUnitId'
   | 'discountPercent'
+  | 'legacyLineNo'
+  | 'certificateRequest'
 export type SliceField = 'quantity' | 'requestedDeliveryDate'
 
 export const ORDER_FIELD = {
@@ -155,6 +163,7 @@ export const ORDER_FIELD = {
   contact: 'contact',
   dueTerms: 'dueTerms',
   buyerTax: 'buyerTax',
+  legacyOrderNo: 'legacyOrderNo',
 } as const
 
 export const lineFieldId = (lineId: string, field: LineField) => `lines.${lineId}.${field}`
@@ -195,6 +204,7 @@ export function emptyLine(lineId: string): LineValues {
     unitPriceText: '',
     priceUnitId: '',
     discountPercentText: '',
+    certificateRequest: 'NotSpecified',
   }
 }
 
@@ -419,6 +429,8 @@ export function validateOrderDraft(
 ): OrderDraftValidation {
   const text = ORDER_DRAFT_TEXT.validation
   const errors: Record<string, string> = {}
+  // YOL-D259: a typed old order number makes this an order carried over from the old system; blank = a normal order.
+  const legacyOrderNo = (values.legacyOrderNo ?? '').trim() === '' ? null : (values.legacyOrderNo ?? '').trim()
 
   if (values.partyId === '' || values.companyAccountId === '') {
     errors[ORDER_FIELD.customer] = text.customerRequired
@@ -535,7 +547,23 @@ export function validateOrderDraft(
         note: noteOrNull(line.note),
         requestedDeliverySlices: slices,
         discountPercent: price.discountPercent,
+        // YOL-D259: every line of an order carried over names its old line number (checked below, before anything is sent).
+        ...(legacyOrderNo === null ? {} : { legacyLineNo: (line.legacyLineNo ?? '').trim() }),
+        // SAT-D556: sent only when chosen (omitted = "Belirtilmedi" on the server, the older request identity unchanged).
+        ...(line.certificateRequest === 'NotSpecified' ? {} : { certificateRequest: line.certificateRequest }),
       })
+    }
+  }
+
+  if (legacyOrderNo !== null) {
+    if (legacyOrderNo.length > LEGACY_ORDER_NO_MAX) errors[ORDER_FIELD.legacyOrderNo] = text.legacyOrderNoTooLong
+    const seen = new Set<string>()
+    for (const line of values.lines) {
+      const lineNo = (line.legacyLineNo ?? '').trim()
+      if (lineNo === '') errors[lineFieldId(line.lineId, 'legacyLineNo')] = text.legacyLineNoRequired
+      else if (lineNo.length > LEGACY_LINE_NO_MAX) errors[lineFieldId(line.lineId, 'legacyLineNo')] = text.legacyLineNoTooLong
+      else if (seen.has(lineNo)) errors[lineFieldId(line.lineId, 'legacyLineNo')] = text.legacyLineNoRepeated
+      seen.add(lineNo)
     }
   }
 
@@ -561,6 +589,7 @@ export function validateOrderDraft(
       dueTerms: terms.ok ? terms.dueTerms : null,
       ...(sendBuyerTax && buyerTax.ok ? { buyerTax: buyerTax.buyerTax } : {}),
       ...(values.subcontractService === true ? { subcontractService: true as const } : {}),
+      ...(legacyOrderNo === null ? {} : { legacyOrderNo }),
     },
   }
 }
@@ -587,9 +616,10 @@ export function formFieldForServerPath(path: string, sentLines: readonly { reado
   if (path === 'lines') return ORDER_FIELD.lines
   if (path === 'deliveryAddress') return ORDER_FIELD.deliveryAddress
   if (path === 'contact') return ORDER_FIELD.contact
+  if (path === 'legacyOrderNo') return ORDER_FIELD.legacyOrderNo
   if (path === 'dueTerms' || path.startsWith('dueTerms.') || path.startsWith('dueTerms[')) return ORDER_FIELD.dueTerms
   const match =
-    /^lines\[(\d+)\]\.(productId|expectedProductVersion|orderUnitId|quantity|requestedDeliveryDate|note|requestedDeliverySlices|unitPrice|priceUnitId|discountPercent)/.exec(
+    /^lines\[(\d+)\]\.(productId|expectedProductVersion|orderUnitId|quantity|requestedDeliveryDate|note|requestedDeliverySlices|unitPrice|priceUnitId|discountPercent|legacyLineNo|certificateRequest)/.exec(
       path,
     )
   if (match === null) return null

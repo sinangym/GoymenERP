@@ -16,7 +16,13 @@ public sealed partial class OpenApiContractGenerationTests
     private static readonly IReadOnlyDictionary<string, string> EndpointProblemResponses =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["DecideInventoryStockCountV1:409"] = "#/components/schemas/InventoryStockCountDecisionConflictProblemContract",
             ["IssueManufacturingInputV1:409"] = $"#/components/schemas/{InputIssueConflictProblem}",
+            // Q-19 v2: the normal draft approval's 409 may carry the opening gate's optional openingJournal member.
+            ["ApproveAccountingNormalJournalDraftV1:409"] = "#/components/schemas/AccountingOpeningJournalApprovalConflictProblemContract",
+            // Q-19 küçük paket (a): the opening cutoff commands' 409 may carry the optional openingCutoffDependence member.
+            ["ProposeAccountingOpeningCutoffV1:409"] = "#/components/schemas/AccountingOpeningCutoffConflictProblemContract",
+            ["ApproveAccountingOpeningCutoffV1:409"] = "#/components/schemas/AccountingOpeningCutoffConflictProblemContract",
         };
 
     private static readonly IReadOnlyDictionary<string, ComponentSchemaExpectation>

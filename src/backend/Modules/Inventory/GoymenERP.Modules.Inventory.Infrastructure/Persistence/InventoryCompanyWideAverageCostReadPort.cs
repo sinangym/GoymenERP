@@ -37,21 +37,36 @@ internal sealed class InventoryCompanyWideAverageCostReadPort(InventoryDbContext
             throw new ArgumentException("The product is named.", nameof(productId));
         }
 
-        var stock = await InventoryAverageCostLedgerRows.CostedStock(dbContext, companyId, productId)
-            .GroupBy(balance => balance.LocationId)
-            .Select(group => new { LocationId = group.Key, OnHandKg = group.Sum(balance => balance.QuantityKg) })
-            .ToListAsync(cancellationToken);
+        var held = await InventoryAverageCostLedgerRows.CostedStockByClassAsync(dbContext, companyId, productId, cancellationToken);
+        var stock = held.GroupBy(item => item.LocationId).Select(group => new { LocationId = group.Key, OnHandKg = group.Sum(item => item.OnHandKg) })
+            .ToList();
         if (stock.Count == 0)
         {
             return InventoryCompanyWideAverageCostReadAnswerV1.ForNoSource(companyId, productId);
         }
 
+        if (held.All(item => item.CostClass == InventoryCostClasses.NotChosen))
+        {
+            return InventoryCompanyWideAverageCostReadAnswerV1.ForUnreadable(companyId, productId,
+                InventoryAverageCostUnreadableCodesV1.CostClassNotChosen, stock[0].LocationId,
+                stock.Select(item => new InventoryCompanyWideAverageCostSourceV1(item.LocationId, item.OnHandKg, null)));
+        }
+
+        // URT-D128: goods of several classes have several averages; which one is meant is known when a label is chosen.
+        var costClass = held[0].CostClass;
+        if (held.FirstOrDefault(item => item.CostClass != costClass) is { } other)
+        {
+            return InventoryCompanyWideAverageCostReadAnswerV1.ForUnreadable(companyId, productId,
+                InventoryAverageCostUnreadableCodesV1.CostClassUndecided, other.LocationId,
+                stock.Select(item => new InventoryCompanyWideAverageCostSourceV1(item.LocationId, item.OnHandKg, null)));
+        }
+
         var stockedLocations = stock.Select(entry => entry.LocationId).ToArray();
         var ledger = await dbContext.AverageCostLedger.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.ProductId == productId
+            .Where(row => row.CompanyId == companyId && row.ProductId == productId && row.CostClass == costClass
                 && stockedLocations.Contains(row.LocationId))
             .ToDictionaryAsync(row => row.LocationId, cancellationToken);
-        var exactPools = await dbContext.ExactCostPools.AsNoTracking().Where(row => row.CompanyId == companyId && row.ProductId == productId
+        var exactPools = await dbContext.ExactCostPools.AsNoTracking().Where(row => row.CompanyId == companyId && row.ProductId == productId && row.CostClass == costClass
             && row.CurrencyId == GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira
             && stockedLocations.Contains(row.LocationId)).ToDictionaryAsync(row => row.LocationId, cancellationToken);
 
@@ -75,7 +90,8 @@ internal sealed class InventoryCompanyWideAverageCostReadPort(InventoryDbContext
         return result.Status switch
         {
             CompanyWideAverageCostStatus.Known => InventoryCompanyWideAverageCostReadAnswerV1.ForValue(
-                companyId, productId, result.AverageCostPerKg!.Value, sources, currency),
+                companyId, productId, result.AverageCostPerKg!.Value, sources, currency)
+                with { CostClass = InventoryCostClasses.NameOf(costClass) },
             CompanyWideAverageCostStatus.Unreadable => InventoryCompanyWideAverageCostReadAnswerV1.ForUnreadable(
                 companyId, productId, InventoryAverageCostReadPort.CodeOf((int)result.UnreadableReason!.Value),
                 result.UnreadableLocationId!.Value, sources),

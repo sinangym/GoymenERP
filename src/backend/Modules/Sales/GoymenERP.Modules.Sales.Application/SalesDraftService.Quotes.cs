@@ -1,4 +1,5 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -36,6 +37,7 @@ public sealed partial class SalesDraftService
         var permission = bindings.QuoteWritePermission;
         var scope = await RequireAsync(permission, cancellationToken);
         var store = QuoteStore();
+        RequireCertificateRequests([.. request.Lines.Select(line => line.CertificateRequest)], "lines");
         // A quote price written by an actor who cannot see quote prices is refused before anything is read or recorded.
         var priced = QuotePriceFields(request.Lines);
         // SAT-D132: the due terms are commercial terms disclosed only with the price read, so a create that carries them needs it too.
@@ -85,7 +87,7 @@ public sealed partial class SalesDraftService
         {
             stored = await store.StoreQuoteAsync(envelope, requestHash,
                 documentNo => SalesQuote.Create(Guid.NewGuid(), scope.CompanyId, documentNo, header, money, requestIds, terms, lines,
-                    scope.ActorId, now),
+                    scope.ActorId, now, GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram),
                 cancellationToken);
         }
         catch (SalesRuleException exception)
@@ -140,14 +142,20 @@ public sealed partial class SalesDraftService
         SalesQuotePage page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => store.ListQuotesAsync(pageSize, query.Cursor, state, cancellationToken), cancellationToken);
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, permission,
+                () => store.ListQuotesAsync(pageSize, query.Cursor, state, visibility, cancellationToken), cancellationToken),
+                cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
             throw Store(exception);
         }
 
-        return new SalesQuoteListResponse([.. page.Items.Select(QuoteSummary)], page.NextCursor);
+        // D list finding: the customers' names beside the page (null = shown by identity); the read permission is fenced after it.
+        var parties = page.Items.Count == 0 ? null : await SalesListPartyDisplays.ReadAsync(partyDisplays, scope.CompanyId, scope.ActorId,
+            page.Items.Select(item => item.Header.PartyId), cancellationToken);
+        if (parties is not null) await RequireStillAsync(scope, permission, cancellationToken);
+        return new SalesQuoteListResponse([.. page.Items.Select(QuoteSummary)], page.NextCursor, parties);
     }
 
     public async Task<SalesQuoteDetailView> GetQuoteDetailAsync(Guid quoteId, CancellationToken cancellationToken = default)
@@ -171,7 +179,7 @@ public sealed partial class SalesDraftService
             throw Store(exception);
         }
 
-        return quote is null
+        return quote is null || !await SeesQuoteAsync(scope, quote, cancellationToken)
             ? throw new SalesDraftServiceException(404, "not_found")
             : QuoteDetail(quote, await DiscloseAsync(scope, cancellationToken), ServerBusinessDay());
     }
@@ -190,6 +198,7 @@ public sealed partial class SalesDraftService
         // or recorded (SAT-D26: this refusal stays; writing a quote price needs no more than sales.quotes.write).
         await RequirePriceReadAsync(scope, [new("lines", SalesQuoteProblemCodesV1.PriceReadRequired)], cancellationToken);
         var expectedVersion = ExpectedVersion(request.ExpectedVersion);
+        RequireCertificateRequests([.. request.Lines.Select(line => line.CertificateRequest)], "lines");
         var dueTerms = QuoteDueTerms(request.DueTerms);
         var requestHash = SalesQuoteHash.Compute(quoteId, request);
         var envelope = Envelope(scope, metadata, permission!);
@@ -286,7 +295,7 @@ public sealed partial class SalesDraftService
             quote.Header.CurrencyId,
             [.. quote.Lines.Select(line => new SalesOrderDraftLineRequest(line.Id, line.Product.ProductId, line.Product.ProductVersion,
                 line.OrderUnit.UnitId, line.QuantityText, line.UnitPrice, line.PriceUnitId, line.RequestedDeliveryDate, line.Note, null,
-                line.DiscountPercent))],
+                line.DiscountPercent, CertificateRequest: line.CertificateRequest))],
             quote.Terms.RequestedDeliveryDate, quote.Terms.Note,
             // SAT-D132: the quote's due terms carry to the order; the seller may change them there (header revision).
             DueTerms: SalesDraftHeaderApiV1.ToWire(quote.Terms.DueTerms));
@@ -347,11 +356,22 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         scope = await RequireStillAsync(scope, permission, cancellationToken);
         SalesQuoteStoreResult? result;
         try
         {
-            result = await QuoteStore().UpdateQuoteAsync(envelope, requestHash, commandName, quoteId, mutate, audit, cancellationToken);
+            result = await QuoteStore().UpdateQuoteAsync(envelope, requestHash, commandName, quoteId,
+                (quote, now) =>
+                {
+                    if (!visibility.Sees(quote.CreatedBy))
+                    {
+                        // AG-006: refused before the rules, so neither the version nor the state of a hidden quote is answered.
+                        throw new SalesDraftServiceException(404, "not_found");
+                    }
+
+                    mutate(quote, now);
+                }, audit, cancellationToken);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -419,7 +439,7 @@ public sealed partial class SalesDraftService
             var (product, orderUnit) = await ReadProductUnitAsync(scope, permission, index, line.ProductId, line.ExpectedProductVersion,
                 line.OrderUnitId, businessDate, terminal, cancellationToken);
             inputs.Add(new SalesQuoteLineInput(line.LineId, product, orderUnit, line.Quantity, Decimal(line.Quantity), line.UnitPrice,
-                line.PriceUnitId, line.DiscountPercent, line.RequestedDeliveryDate, line.Note));
+                line.PriceUnitId, line.DiscountPercent, line.RequestedDeliveryDate, line.Note, line.CertificateRequest));
         }
 
         return inputs;
@@ -441,8 +461,9 @@ public sealed partial class SalesDraftService
             var field = $"requestIds[{index}]";
             var id = requestIds[index];
             var request = await GuardedAsync(scope, permission, () => requestStore.FindRequestAsync(id, cancellationToken), cancellationToken);
-            if (request is null)
+            if (request is null || !await SeesRequestAsync(scope, request, cancellationToken))
             {
+                // AG-006: another representative's request is as unknown as another company's.
                 errors.Add(new(field, SalesQuoteProblemCodesV1.RequestUnknown));
             }
             else if (request.Header.PartyId != partyId || request.Header.CompanyAccountId != companyAccountId)
@@ -540,8 +561,27 @@ public sealed partial class SalesDraftService
             throw Store(exception);
         }
 
-        return quote ?? throw new SalesDraftServiceException(404, "not_found");
+        return quote is not null && await SeesQuoteAsync(scope, quote, cancellationToken)
+            ? quote
+            : throw new SalesDraftServiceException(404, "not_found");
     }
+
+    /// <summary>AG-006 / ROL-D60: the actor's sales record visibility, measured now; a system read serves its consumer's own authority.</summary>
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        if (scope.IsSystemRead)
+        {
+            return RecordVisibilityV1.All;
+        }
+
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, bindings.RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
+    }
+
+    /// <summary>A quote has no responsible field yet (AG-046): its preparer is its only owner. A refusal is answered as "not found".</summary>
+    private async Task<bool> SeesQuoteAsync(Scope scope, SalesQuote quote, CancellationToken cancellationToken) =>
+        (await RecordVisibilityAsync(scope, cancellationToken)).Sees(quote.CreatedBy);
 
     /// <summary>A domain refusal of a quote: per line when the rule names the line (the client's own index), else on the quote.</summary>
     private static SalesDraftServiceException QuoteRule(SalesRuleException exception, IReadOnlyList<SalesQuoteLineRequest>? lines)
@@ -587,6 +627,11 @@ public sealed partial class SalesDraftService
         {
             throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors, isReplay: true,
                 originalCorrelationId: replay.OriginalCorrelationId);
+        }
+
+        if (!await SeesQuoteAsync(scope, replay.Quote!, cancellationToken))
+        {
+            throw new SalesDraftServiceException(404, "not_found");
         }
 
         return new SalesQuoteResponse(QuoteDetail(replay.Quote!, await DiscloseAsync(scope, cancellationToken), ServerBusinessDay()), true,
@@ -643,7 +688,8 @@ public sealed partial class SalesDraftService
         [.. quote.Lines.Select(line => new SalesQuoteLineView(line.Id, line.LineNo, line.Product.ProductId, line.Product.ProductVersion,
             line.Product.Code, line.Product.Name, line.OrderUnit.UnitId, line.OrderUnit.UnitCode, line.QuantityText,
             Disclosed(disclosure, line.UnitPrice), disclosure == SalesPriceDisclosure.Visible ? line.PriceUnitId : null,
-            Disclosed(disclosure, line.DiscountPercent), disclosure, line.RequestedDeliveryDate, line.Note))],
+            Disclosed(disclosure, line.DiscountPercent), disclosure, line.RequestedDeliveryDate, line.Note, line.CertificateRequest,
+            quote.IsKilogramPricedPiece(line) ? true : null))],
         quote.Loss is { } loss
             ? new SalesQuoteLossV1(loss.Reason, loss.LostBy, loss.LostAtUtc, loss.ListReason?.ReasonId, loss.ListReason?.Code, loss.ListReason?.Label)
             : null,

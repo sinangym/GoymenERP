@@ -29,7 +29,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         await run.SeedApprovedBankAccountAsync(owners);
         var instrument = await run.ReceiveAsync(owners, Receive(owners));
         var endorse = new CustomerInstrumentEndorseRequest(instrument.Id, "1", supplier.Party, supplier.Account,
-            new DateOnly(2026, 9, 26), "SENTETIK ciro");
+            new DateOnly(2026, 9, 26), "SENTETIK ciro", Purpose: FinanceOutgoingPurposeV1.SupplierPayment);
 
         CustomerInstrumentCommandResult endorsed;
         await using (var scope = run.Instruments(CompanyA, owners))
@@ -141,7 +141,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         {
             await using var scope = run.Instruments(CompanyA, owners, actor: actor);
             return await scope.Service.EndorseAsync(scope.Context, Key(key), new CustomerInstrumentEndorseRequest(instrument.Id, "1",
-                Guid.NewGuid(), supplierAccount, new DateOnly(2026, 9, 26), null), CancellationToken.None);
+                Guid.NewGuid(), supplierAccount, new DateOnly(2026, 9, 26), null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment), CancellationToken.None);
         }
 
         var results = await Task.WhenAll(Task.Run(() => EndorseAsync("race-a", "SENTETIK-a", Guid.NewGuid())),
@@ -168,7 +168,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         {
             Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.EndorseAsync(scope.Context, Key("endorse"),
                 new CustomerInstrumentEndorseRequest(instrument.Id, "1", Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 9, 26),
-                    null), CancellationToken.None)).Outcome);
+                    null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment), CancellationToken.None)).Outcome);
         }
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ScalarAsync<int>(guard + "; SELECT 1"));
@@ -195,7 +195,7 @@ public sealed partial class FinanceCustomerInstrumentSqlServerRelationalAcceptan
         {
             Assert.Equal(CommandOutcome.Succeeded, (await scope.Service.EndorseAsync(scope.Context, Key("endorse"),
                 new CustomerInstrumentEndorseRequest(instrument.Id, "1", supplier.Party, supplier.Account,
-                    new DateOnly(2026, 9, 26), null), CancellationToken.None)).Outcome);
+                    new DateOnly(2026, 9, 26), null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment), CancellationToken.None)).Outcome);
         }
 
         Assert.Equal([new SalesPartyRiskAmountV1(Currency, 0m)], (await RiskAsync(run, supplier)).BalanceDeductions!.Amounts);

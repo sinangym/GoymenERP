@@ -70,6 +70,11 @@ function impact(options: { allocations?: string; loading?: string; count?: numbe
   }
 }
 
+function withProduction(body: Body, status = 'Present'): Body {
+  body.sources[2].status = status
+  return body
+}
+
 const RECORD = {
   cancellation: {
     revision: 'Rev.0', cancelledBy: 'satis-iptal', cancelledAtUtc: '2026-09-27T10:00:00Z', reason: 'Müşteri vazgeçti',
@@ -248,6 +253,25 @@ describe('S-04 cancellation of an approved order (DEC-SAL-005, AT-007)', () => {
     const schedule = screen.getByTestId('sales-delivery-schedule-form')
     expect(within(schedule).getByText(ORDER_DETAIL_TEXT.deliverySchedule.stateUnavailable)).toBeTruthy()
   })
+
+  it.each([
+    ['cancellable', {}, T.productionDecision],
+    ['the only blocker (nobody can open the decision)', { cancellable: false }, T.statusText.Present],
+    ['beside another blocker', { allocations: 'Present', count: 1 }, T.productionPresent],
+  ])('URT-D113: says what linked production means when %s', async (_name, options, expected) => {
+    installFetch({
+      capabilities: WITH_CANCEL,
+      onDetail: () => json(detail()),
+      onCancellationImpact: () => json(withProduction(impact(options))),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`)
+
+    fireEvent.click(await screen.findByTestId('sales-cancellation-open'))
+    await screen.findByTestId('sales-cancellation-impact')
+    const row = screen.getByTestId('sales-cancellation-source-manufacturing.linked-orders')
+    expect(within(row).getByRole('cell').textContent).toBe(expected)
+    expect(screen.queryByTestId('sales-cancellation-submit') !== null).toBe(expected === T.productionDecision)
+  })
 })
 
 describe('cancellation wire decoders', () => {
@@ -258,6 +282,9 @@ describe('cancellation wire decoders', () => {
     expect(decodeCancellationImpact(impact({ allocations: 'Unreadable' }), approvedDetail())?.lines[0].activeAllocations).toBeNull()
     // Cancellable while a source blocks is a contradiction; so is a number for an unreadable owner, or a zero stood in for null.
     expect(decodeCancellationImpact(impact({ allocations: 'Present', count: 1, cancellable: true }), approvedDetail())).toBeNull()
+    // URT-D113: linked production may be present on a cancellable order; unreadable production may not.
+    expect(decodeCancellationImpact(withProduction(impact()), approvedDetail())?.cancellable).toBe(true)
+    expect(decodeCancellationImpact(withProduction(impact(), 'Unreadable'), approvedDetail())).toBeNull()
     const numbersForUnreadable = impact({ allocations: 'Unreadable' })
     numbersForUnreadable.lines[0].activeAllocations = 0
     expect(decodeCancellationImpact(numbersForUnreadable, approvedDetail())).toBeNull()

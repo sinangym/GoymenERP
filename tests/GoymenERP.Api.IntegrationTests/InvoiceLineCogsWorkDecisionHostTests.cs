@@ -220,7 +220,7 @@ public sealed class InvoiceLineCogsWorkDecisionHostTests
             Company.Set(InvoiceLineCogsWorkDecisionHostTests.Company); correlation.Set(Correlation, null, "Web", null, null); authority = new(Authority, execution);
             Owner = new(Port, Port, Port, Port, authority, Company, User, correlation);
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("cogs-host-" + Guid.NewGuid()).Options, Company);
-            Source = new(new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, new(Company, User, authority), Owner));
+            Source = new(new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, new(Company, User, authority), Owner, new SyntheticVoucherOwner()));
             Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, invoiceLineCogs: inject ? Owner : null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request => new("1", true, null);

@@ -20,6 +20,8 @@ public static class LogisticsCustomerReturnCodesV1
     public const string VersionConflict = "logistics_customer_return_version_conflict";
     public const string NotPending = "logistics_customer_return_not_pending";
     public const string OwnDecision = "logistics_customer_return_own_decision";
+    /// <summary>SAT-D545: a rejection without reason, place and responsible person is refused on every path.</summary>
+    public const string HeldPlaceRequired = "logistics_customer_return_held_place_required";
 }
 
 public sealed record LogisticsCustomerReturnBindingsV1(
@@ -34,11 +36,15 @@ public sealed record RequestCustomerReturnV1(
     string ExpectedInstructionVersion,
     string Quantity,
     string Reason,
-    DateTimeOffset OccurredAtUtc);
+    DateTimeOffset OccurredAtUtc,
+    // KIM-D66: required on a kg line whose shipment carried pieces, refused otherwise.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 public sealed record ApproveCustomerReturnV1(string ExpectedVersion, Guid InventoryMovementId, string? Note = null);
 
-public sealed record RejectCustomerReturnV1(string ExpectedVersion, string? Note = null);
+/// <summary>SAT-D545: a rejection names why, where the goods are kept and who answers for them.</summary>
+public sealed record RejectCustomerReturnV1(string ExpectedVersion, string? Note = null, string? HeldLocation = null,
+    string? HeldResponsible = null);
 
 public sealed record RecordCustomerReturnWeighingV1(string ExpectedVersion, Guid WeighingId, string Direction,
     string FirstWeighingKg, string SecondWeighingKg);
@@ -70,7 +76,10 @@ public sealed record CustomerReturnViewV1(
     Guid? InventoryMovementId,
     Guid? OriginalLabelId,
     Guid? OriginalShipmentMovementId,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? HeldLocation = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? HeldResponsible = null);
 
 public sealed record CustomerReturnResponseV1(CustomerReturnViewV1 Return, bool IsReplay, string OriginalCorrelationId,
     [property: System.Text.Json.Serialization.JsonIgnore] bool CommandReceiptProven = false);
@@ -93,6 +102,10 @@ public interface ILogisticsCustomerReturnServiceV1
 
     Task<IReadOnlyList<CustomerReturnViewV1>> ListOrderReturnsAsync(Guid salesOrderId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>KT-16: goods that physically came back and whose sales return has not credited the customer.</summary>
+    Task<UncreditedReturnEntriesViewV1> ListUncreditedEntriesAsync(CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>
@@ -118,7 +131,8 @@ public sealed record LogisticsCustomerReturnSourceV1(
     Guid SourceOrderId,
     Guid SourceOrderLineId,
     Guid UnitId,
-    Quantity DeliveredQuantity);
+    Quantity DeliveredQuantity,
+    int? ShippedPieces = null);
 
 public interface ILogisticsCustomerReturnSourceReadV1
 {
@@ -154,6 +168,17 @@ public interface ILogisticsCustomerReturnStoreV1
         string command, CustomerReturnTerminalRefusalV1 refusal, CancellationToken cancellationToken = default);
     Task<CustomerReturn?> FindAsync(Guid customerReturnId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<CustomerReturn>> ListOrderReturnsAsync(Guid salesOrderId, CancellationToken cancellationToken = default);
+    /// <summary>The context company's physical returns of the given shipments, whatever their state.</summary>
+    Task<IReadOnlyList<CustomerReturn>> ListByShipmentsAsync(IReadOnlyCollection<Guid> sourceShipmentIds,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    /// <summary>The newest approved (stock-entered) returns of the context company, with their customer and product.</summary>
+    /// <summary>SAT-D545: pending and rejected returns, the longest waiting first.</summary>
+    Task<IReadOnlyList<CustomerReturnEntryV1>> ListHeldAsync(int take, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    Task<IReadOnlyList<CustomerReturnEntryV1>> ListEnteredAsync(int take, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
     Task<Quantity> SumApprovedForDeliveryAsync(Guid sourceDeliveryId, QuantityUnit unit,
         CancellationToken cancellationToken = default);
     Task<CustomerReturnStoreResultV1> StoreRequestAsync(LogisticsWriteEnvelope envelope, string requestHash,
@@ -227,3 +252,66 @@ public sealed class LogisticsCustomerReturnServiceException(
     public long? ExpectedVersion { get; } = expectedVersion;
     public long? CurrentVersion { get; } = currentVersion;
 }
+
+public sealed record CustomerReturnEntryV1(CustomerReturn Return, Guid CustomerPartyId, Guid ProductId, bool IsSubcontractDelivery = false);
+
+/// <param name="SalesReturnStatus">The sales return's state, "NoDocument" when there is none, "Unknown" when Sales cannot be read.</param>
+public sealed record UncreditedReturnEntryViewV1(Guid CustomerReturnId, Guid CustomerPartyId, Guid ProductId, Guid SourceOrderId,
+    Guid SourceShipmentId, string Quantity, string Unit, DateTimeOffset EnteredAtUtc, string SalesReturnStatus);
+
+public sealed record UncreditedReturnEntriesViewV1(IReadOnlyList<UncreditedReturnEntryViewV1> Items, bool HasMore,
+    IReadOnlyList<HeldReturnEntryViewV1> Held, bool HeldHasMore);
+
+public static class LogisticsSalesReturnCreditStatusesV1
+{
+    public const string NoDocument = "NoDocument";
+    /// <summary>The warehouse has not decided about all of the goods; how much will be credited is not known yet.</summary>
+    public const string AwaitingInspection = "AwaitingInspection";
+    /// <summary>Nothing was accepted, so no credit is due; listed until the refused goods have left again.</summary>
+    public const string RejectedGoods = "RejectedGoods";
+    /// <summary>LOJ-D1: goods of a subcontract delivery came back; they were never sold, so no sales document is missing.</summary>
+    public const string SubcontractDelivery = "SubcontractDelivery";
+    public const string Unknown = "Unknown";
+}
+
+/// <param name="UnitId">The Settings unit of the entry; Sales compares only lines of the same unit and converts nothing.</param>
+public sealed record LogisticsSalesReturnCreditQueryV1(Guid ShipmentId, Guid ProductId, Guid UnitId, decimal AcceptedQuantity);
+
+public readonly record struct LogisticsSalesReturnCreditKeyV1(Guid ShipmentId, Guid ProductId, Guid UnitId);
+
+/// <param name="Status">The state of the last sales return document of the key.</param>
+/// <param name="Credited">True only when the finalised return lines of this shipment, product and unit cover the whole accepted
+/// quantity (SAT-D554: refused goods are never credited); a return Finance refused is never credited.</param>
+public sealed record LogisticsSalesReturnCreditV1(string Status, bool Credited);
+
+/// <summary>What the warehouse decided about one return, in the return's own unit (pieces or kilograms, never converted).</summary>
+public sealed record LogisticsReturnedStockV1(decimal Accepted, decimal Waiting, decimal RemainingRejected);
+
+/// <summary>KT-16: a null answer means the stock cannot be read; a return missing from it has no stock record.</summary>
+public interface ILogisticsReturnedStockReadPortV1
+{
+    Task<IReadOnlyDictionary<Guid, LogisticsReturnedStockV1>?> ReadAsync(Guid companyId, IReadOnlyCollection<CustomerReturn> returns,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// KT-16: Sales owns whether a shipment's return has credited the customer. A key missing from the answer has no sales return;
+/// a null answer means Sales cannot be read, and every entry is then listed as unknown.
+/// </summary>
+public interface ILogisticsSalesReturnCreditReadPortV1
+{
+    Task<IReadOnlyDictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>?> ReadAsync(Guid companyId,
+        IReadOnlyCollection<LogisticsSalesReturnCreditQueryV1> queries, CancellationToken cancellationToken = default);
+}
+
+public sealed class UnavailableLogisticsSalesReturnCreditReadPortV1 : ILogisticsSalesReturnCreditReadPortV1
+{
+    public Task<IReadOnlyDictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>?> ReadAsync(Guid companyId,
+        IReadOnlyCollection<LogisticsSalesReturnCreditQueryV1> queries, CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyDictionary<LogisticsSalesReturnCreditKeyV1, LogisticsSalesReturnCreditV1>?>(null);
+}
+
+/// <summary>SAT-D545: returned goods that are not in stock (decision pending or rejected); their fate stays open.</summary>
+public sealed record HeldReturnEntryViewV1(Guid CustomerReturnId, Guid CustomerPartyId, Guid ProductId, Guid SourceOrderId,
+    Guid SourceShipmentId, string Quantity, string Unit, string Status, DateTimeOffset ArrivedAtUtc, int WaitingDays,
+    string? HeldLocation, string? RejectionReason, string? HeldResponsible);

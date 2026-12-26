@@ -193,25 +193,37 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             return id;
         }
 
-        public async Task FundExchangeBankAsync(Guid bank, string amount)
+        public async Task FundExchangeBankAsync(Guid bank, string amount, string keyPrefix = "exchange-opening")
         {
             OpeningBalanceView proposed;
             await using (var maker = OpenLedgerOpenings(Preparer))
             {
-                var result = await maker.Service.ProposeAsync(maker.Context, Key("exchange-opening-p"),
+                var result = await maker.Service.ProposeAsync(maker.Context, Key($"{keyPrefix}-p"),
                     new(OpeningBalanceTargetKind.BankAccount, bank, null, ExchangeUsd, null, amount, OccurredOn), default);
                 Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
                 proposed = Assert.IsType<OpeningBalanceView>(result.Resource);
             }
             await using var checker = OpenLedgerOpenings(Approver);
-            var approved = await checker.Service.ApproveAsync(checker.Context, Key("exchange-opening-a"), new(proposed.Id, proposed.Version), default);
+            var approved = await checker.Service.ApproveAsync(checker.Context, Key($"{keyPrefix}-a"), new(proposed.Id, proposed.Version), default);
             Assert.Equal(CommandOutcome.Succeeded, approved.Outcome);
         }
 
-        public ExchangeScope OpenExchange(Guid companyId, SyntheticExchangeComparison rates, params IInterceptor[] interceptors)
+        public ExchangeScope OpenExchange(Guid companyId, SyntheticExchangeComparison rates, params IInterceptor[] interceptors) =>
+            OpenExchangeAs(Recorder, companyId, rates, interceptors);
+
+        /// <summary>The same exchange service, recorded by the given actor (an actor id Accounting can read needs a user id).</summary>
+        public ExchangeScope OpenExchangeAs(string recorder, Guid companyId, SyntheticExchangeComparison rates, params IInterceptor[] interceptors) =>
+            OpenExchangeWith(recorder, companyId, rates, productionEvidence: false, interceptors);
+
+        /// <summary>The exchange service with the PRODUCTION bank evidence issuer (S02 P2-C: its bank legs wait for confirmed numbers).</summary>
+        public ExchangeScope OpenExchangeConfirmed(string recorder) =>
+            OpenExchangeWith(recorder, CompanyA, new SyntheticExchangeComparison(), productionEvidence: true);
+
+        private ExchangeScope OpenExchangeWith(string recorder, Guid companyId, SyntheticExchangeComparison rates, bool productionEvidence,
+            params IInterceptor[] interceptors)
         {
             var company = new CompanyContext(); company.Set(companyId);
-            var user = new FixedCurrentUser(Recorder, companyId);
+            var user = new FixedCurrentUser(recorder, companyId);
             var audit = new AuditEventCollector();
             var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql =>
@@ -222,8 +234,9 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             var actualComposition = new SettingsFinanceCashExchangeRateRuleV1(profiles, rates, company, user, permission);
             var service = new CashTransferService(db, company, user, permission, new InternalLedgerTreasuryBalanceGuard(db, company),
                 actualComposition, profiles, new SyntheticOpenPeriod(), audit, new(FinanceMoneyOperations.CashTransferV1),
-                new(Envelope(FinancePermissionNames.CashTransferCommit)), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
-            return new(db, service, new(companyId, Recorder, Correlation, null));
+                new(Envelope(FinancePermissionNames.CashTransferCommit)), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(),
+                bankEvidence: productionEvidence ? new FinanceBankTransactionEvidenceIssuerV1(db) : new SyntheticFinanceBankEvidence());
+            return new(db, service, new(companyId, recorder, Correlation, null));
         }
 
         public async Task<TreasuryBalanceAnswer> ExchangeBalanceAsync(Guid bank, Guid currency, string amount)

@@ -69,7 +69,9 @@ public sealed partial class SalesInvoiceService
         foreach (var orderId in requests.Select(item => item.SalesOrderId).Distinct())
         {
             var order = await StoreAsync(scope, () => orders.FindDraftAsync(orderId, cancellationToken), cancellationToken);
-            serviceOrders[orderId] = order is not null && order.CompanyId == scope.CompanyId ? order : null;
+            serviceOrders[orderId] = order is not null && order.CompanyId == scope.CompanyId
+                ? await VisibleOrderAsync(scope, order, cancellationToken)
+                : null;
         }
 
         var invoicedByLine = await StoreAsync(scope,
@@ -159,10 +161,12 @@ public sealed partial class SalesInvoiceService
             throw new SalesDraftServiceException(400, "validation_failed", [new("cursor", "invalid")]);
         }
 
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         var page = await StoreAsync(scope,
             () => orders.ListServiceLineOrdersAsync(companyAccountId, SalesInvoiceApiV1.MaximumServiceLineCandidateOrders, cursor,
-                cancellationToken),
+                visibility, cancellationToken),
             cancellationToken, ReadPermission);
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
         var candidates = page.Items.Where(order => order.CompanyId == scope.CompanyId && !order.IsSubcontractService
             && GateReason(order) is null && Basis(order).CompanyAccountId == companyAccountId).ToList();
         var lineIds = candidates.SelectMany(order => order.ServiceLines.Select(line => line.Id)).ToList();

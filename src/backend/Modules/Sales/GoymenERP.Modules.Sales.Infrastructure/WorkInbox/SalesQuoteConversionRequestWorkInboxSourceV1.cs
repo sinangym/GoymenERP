@@ -29,8 +29,8 @@ internal sealed partial class SalesQuoteConversionRequestWorkInboxSourceV1(
     public override string ApproverPermission => SalesPermissionManifestV1.QuotesExpiredConversionApprove;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken) =>
-        Project(companyId, await store.ListPendingQuoteConversionRequestsAsync(companyId, take + 1, cancellationToken), take);
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken) =>
+        Project(companyId, await store.ListPendingQuoteConversionRequestsAsync(companyId, take + 1, visibility, cancellationToken), take);
 
     internal static (IReadOnlyList<WorkInboxItemV1> Items, bool HasMore) Project(Guid companyId,
         IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1> requests, int take)

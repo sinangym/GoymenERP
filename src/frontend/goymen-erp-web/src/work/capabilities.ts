@@ -11,7 +11,10 @@ export const WORK_CAPABILITY = {
   assignTask: 'work.tasks.assign',
   // WP2 (Work 1.1): "Onay takibi" (`/onay-takibi`), permission `work.approvals.escalate`.
   approvalFollowUp: 'work.approvals.follow-up',
+  // AG-064 (Work 1.3): "Takılan teslimler" (`/takilan-teslimler`, W-OUTBOX-01), permission `work.outbox.requeue`.
+  outboxStuckDeliveries: 'work.outbox.stuck-deliveries',
 } as const
 
 export const WORK_MY_TASKS_CAPABILITIES: readonly string[] = [WORK_CAPABILITY.myTasks]
 export const WORK_APPROVAL_FOLLOW_UP_CAPABILITIES: readonly string[] = [WORK_CAPABILITY.approvalFollowUp]
+export const WORK_STUCK_DELIVERIES_CAPABILITIES: readonly string[] = [WORK_CAPABILITY.outboxStuckDeliveries]

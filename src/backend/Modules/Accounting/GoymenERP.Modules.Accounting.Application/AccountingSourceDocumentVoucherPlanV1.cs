@@ -63,10 +63,10 @@ internal sealed record AccountingSourceDocumentPlanV1(
 }
 
 /// <summary>
-/// Pure content check and voucher plan (KLN-D6, D12). Accounting recomputes nothing: every amount is the producer's; it
+/// Pure content check and voucher plan (KLN-D6; FNS-D150 replaces KLN-D12). Accounting recomputes nothing: every amount is the producer's; it
 /// checks that they agree and plans the voucher: debit receivable = payable (net + VAT − withholding), credit revenue per
-/// invoice line = net, credit output VAT per VAT-rate group = Σ(VAT − withholding). No threshold is applied (the
-/// 12,000 TL tevkifat threshold is the producer's configuration); a withholding line is not written (its counter account is open).
+/// invoice line = net, credit output VAT per VAT-rate group = Σ VAT, debit the mapped counter account = the withheld VAT. Without that
+/// mapping the document waits. No threshold is applied (the 12,000 TL tevkifat threshold is the producer's configuration).
 /// </summary>
 internal static class AccountingSourceDocumentVoucherPlanV1
 {
@@ -167,7 +167,7 @@ internal static class AccountingSourceDocumentVoucherPlanV1
         foreach (var group in parsed.GroupBy(item => item.Line.VatRateCode, StringComparer.Ordinal)
                      .OrderBy(group => group.Key, StringComparer.Ordinal))
         {
-            var amount = group.Sum(item => purchase ? item.Vat : item.Vat - item.Withholding);
+            var amount = group.Sum(item => item.Vat);
             if (amount > 0m)
             {
                 planned.Add(new(purchase ? AccountingPostingAccountMappingKeysV1.VatInput : AccountingPostingAccountMappingKeysV1.VatOutput,
@@ -177,9 +177,10 @@ internal static class AccountingSourceDocumentVoucherPlanV1
 
         }
 
-        if (purchase && functional.Withholding > 0m)
+        if (functional.Withholding > 0m)
         {
-            planned.Add(new(AccountingPostingAccountMappingKeysV1.WithholdingPayable, AccountingSourceDocumentSidesV1.Credit,
+            planned.Add(new(purchase ? AccountingPostingAccountMappingKeysV1.WithholdingPayable : AccountingPostingAccountMappingKeysV1.WithholdingReceivable,
+                purchase ? AccountingSourceDocumentSidesV1.Credit : AccountingSourceDocumentSidesV1.Debit,
                 functional.Withholding, null, null, null, null, null));
         }
 

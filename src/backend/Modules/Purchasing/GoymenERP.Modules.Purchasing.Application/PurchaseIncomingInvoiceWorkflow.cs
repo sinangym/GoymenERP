@@ -15,12 +15,23 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
     IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     IPurchasingIncomingInvoiceStoreV1 store, TimeProvider time,
     IPurchaseInvoiceFinanceAdmissionPortV1? finance = null, IPurchaseIncomingInvoiceDiagnosticsV1? diagnostics = null,
-    IPurchaseIncomingInvoiceMatchSourceV1? matching = null, IPurchaseUnorderedInvoiceMatchSourceV1? unorderedMatching = null)
+    IPurchaseIncomingInvoiceMatchSourceV1? matching = null, IPurchaseUnorderedInvoiceMatchSourceV1? unorderedMatching = null,
+    IPurchaseInvoiceWeightShareStoreV1? weights = null,
+    IPurchasingDocumentVisibilityStoreV1? documentVisibility = null, IPurchasingRecordGateV1? records = null)
     : IPurchaseIncomingInvoiceWorkflowV1
 {
+    /// <summary>AG-006: the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = PurchasingServiceBindings.ProposedRecordsAllRead;
+
+    private PurchasingDocumentVisibilityV1 Visibility(Scope scope) => new(authority, documentVisibility, RecordsAllReadPermission,
+        scope.Company, scope.Actor, () => Same(scope.Company, scope.Actor));
+
     public async Task<PurchaseIncomingInvoiceSnapshot> ReadAsync(Guid invoiceId, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Read, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
+        // The host's own record gate as well: the readers built on this read (the candidate pages) stand on the same answer.
+        await RequireVisibleInvoiceAsync(scope, cancellationToken, invoiceId);
         return await FindAsync(scope, invoiceId, cancellationToken);
     }
 
@@ -30,6 +41,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         var expected = Version(request.ExpectedVersion);
         return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.ApproveVariance,
             request, metadata, invoice => invoice.ApproveVariance(expected, scope.Actor, request.Reason, time.GetUtcNow()), cancellationToken);
@@ -41,6 +53,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         var expected = Version(request.ExpectedVersion);
         var expenses = request.AdditionalCosts ?? [];
         var serviceLines = request.ServiceLines ?? [];
@@ -56,9 +69,10 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
                 || item.CostId == Guid.Empty || !ValidQuantity(item.NetAmount))
             || expenses.Select(item => (item.InvoiceLineId, item.CostId)).Distinct().Count() != expenses.Count)
             throw new PurchasingServiceException(400, "validation_failed");
-        return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata,
-            request.Receipts.Select(item => item.PurchaseOrderId).Concat(expenses.Select(item => item.PurchaseOrderId))
-                .Concat(serviceLines.Select(item => item.PurchaseOrderId)).Distinct().Order().ToArray(), async (invoice, token) =>
+        var orders = request.Receipts.Select(item => item.PurchaseOrderId).Concat(expenses.Select(item => item.PurchaseOrderId))
+            .Concat(serviceLines.Select(item => item.PurchaseOrderId)).Distinct().Order().ToArray();
+        await RequireVisibleOrdersAsync(scope, orders, cancellationToken);
+        return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata, orders, async (invoice, token) =>
             {
                 if (invoice.Version != expected) throw new PurchasingVersionConflictException(expected, invoice.Version);
                 if (invoice.Status != PurchaseIncomingInvoiceStatus.Recorded)
@@ -83,12 +97,40 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
             }, cancellationToken);
     }
 
+    /// <summary>The person who may approve an invoice difference may also record that it bills returned goods (no new permission).</summary>
+    public async Task<PurchaseIncomingInvoiceOperationResultV1> CloseAsync(Guid invoiceId,
+        PurchaseIncomingInvoiceCloseRequestV1 request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, cancellationToken);
+        var expected = Version(request.ExpectedVersion);
+        if (request.Returns is null || request.Returns.Count is 0 or > 200
+            || request.Returns.Any(item => item is null || item.PurchaseOrderId == Guid.Empty || item.GoodsAcceptanceId == Guid.Empty || item.SupplierReturnId == Guid.Empty)
+            || request.Returns.Select(item => item.SupplierReturnId).Distinct().Count() != request.Returns.Count)
+            throw new PurchasingServiceException(400, "validation_failed");
+        await RequireVisibleInvoiceAsync(scope, cancellationToken, request.PreviousInvoiceId is { } previous ? [invoiceId, previous] : [invoiceId]);
+        await RequireVisibleOrdersAsync(scope, request.Returns.Select(item => item.PurchaseOrderId), cancellationToken);
+        return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Close, request, metadata,
+            request.Returns.Select(item => item.PurchaseOrderId).Distinct().Order().ToArray(), async (invoice, token) =>
+            {
+                if (invoice.Version != expected) throw new PurchasingVersionConflictException(expected, invoice.Version);
+                if (invoice.Status is not (PurchaseIncomingInvoiceStatus.Recorded or PurchaseIncomingInvoiceStatus.AwaitingCorrection))
+                    throw new PurchasingRuleException(PurchaseIncomingInvoice.StateConflict, "Yalnız eşleştirilmemiş fatura kapatılabilir.");
+                if (matching is null) throw new PurchasingServiceException(503, "service_unavailable");
+                var returns = await matching.ReadReturnedGoodsAsync(invoice, request.Returns, request.PreviousInvoiceId, token);
+                await FenceAsync(scope, token);
+                invoice.CloseForReturnedGoods(expected, returns, scope.Actor, request.Reason, time.GetUtcNow(), request.PreviousInvoiceId);
+            }, cancellationToken);
+    }
+
     public async Task<PurchaseIncomingInvoiceOperationResultV1> FinalizeAsync(Guid invoiceId,
         PurchaseIncomingInvoiceVersionRequestV1 request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Finalize, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         var expected = Version(request.ExpectedVersion);
         var committed = await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Finalize, request, metadata,
             invoice => invoice.Finalize(expected, Guid.NewGuid(), scope.Actor, time.GetUtcNow()), cancellationToken);
@@ -100,7 +142,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         {
             var admitted = await AdmitAsync(scope, committed.Invoice,
                 new(committed.Invoice.Version.ToString(CultureInfo.InvariantCulture)), acknowledgementMetadata, cancellationToken);
-            return committed with { Invoice = admitted.Invoice, FinanceOutcome = admitted.FinanceOutcome };
+            return committed with { Invoice = admitted.Invoice, FinanceOutcome = admitted.FinanceOutcome, FinanceReason = admitted.FinanceReason };
         }
         catch (OperationCanceledException) { throw; }
         catch (PurchasingServiceException exception) when (exception.Status is 401 or 403) { throw; }
@@ -118,6 +160,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Finalize, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         _ = Version(request.ExpectedVersion);
         // Acknowledgement is the retry command's only Purchasing write; the same key is read before any Finance call.
         var replay = await ReplayAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.AcknowledgeFinance,
@@ -152,7 +195,9 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         }
         await FenceAsync(scope, token);
         if (answer.Outcome != PurchaseInvoiceFinanceAdmissionOutcomeV1.Admitted)
-            return new(snapshot, false, metadata.CorrelationId, Outcome(answer.Outcome));
+            return new(snapshot, false, metadata.CorrelationId, Outcome(answer.Outcome),
+                answer.Outcome is PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused or PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable
+                    && answer != PurchaseInvoiceFinanceAdmissionAnswerV1.Unavailable ? answer.Reason : null);
         var result = await MutateAsync(scope, snapshot.Id, PurchaseIncomingInvoiceCommandsV1.AcknowledgeFinance, request, metadata,
             invoice => invoice.AcknowledgeFinance(expected, snapshot.AdmissionId!.Value, time.GetUtcNow()), token);
         return result with { FinanceOutcome = "admitted" };
@@ -179,7 +224,8 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
                 }, cancellationToken => FenceAsync(scope, cancellationToken), token);
             // The store owns commit and asynchronous disposal; only a current owner may receive its retained result.
             await FenceAsync(scope, token);
-            return Result(result ?? throw new PurchasingServiceException(404, "not_found"), scope.Company, invoiceId);
+            var answer = Result(result ?? throw new PurchasingServiceException(404, "not_found"), scope.Company, invoiceId);
+            return answer with { Invoice = await WeighedAsync(answer.Invoice, token) };
         }
         catch (PurchasingVersionConflictException)
         { return await RefuseAsync(scope, invoiceId, command, request, metadata, PurchasingProblemCodesV1.VersionConflict, token); }
@@ -199,7 +245,9 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
             var replay = await store.FindIncomingInvoiceAttemptAsync(command, Envelope(scope, metadata),
                 PurchasingRequestHash.Compute(command, invoiceId, request), token);
             await FenceAsync(scope, token);
-            return replay is null ? null : Result(replay, scope.Company, invoiceId);
+            if (replay is null) return null;
+            var answer = Result(replay, scope.Company, invoiceId);
+            return answer with { Invoice = await WeighedAsync(answer.Invoice, token) };
         }
         catch (PurchasingStoreException exception) { await FenceAsync(scope, token); throw Map(exception); }
     }
@@ -230,7 +278,14 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow(ICompanyContext comp
         if (invoice is null) throw new PurchasingServiceException(404, "not_found");
         if (invoice.CompanyId != scope.Company || invoice.Id != invoiceId) throw new PurchasingServiceException(503, "service_unavailable");
         ValidateSnapshot(invoice);
-        return invoice;
+        return await WeighedAsync(invoice, token);
+    }
+
+    /// <summary>ALS-D162: the kg figures of the answer follow the weight decisions; they are read beside the invoice.</summary>
+    private async Task<PurchaseIncomingInvoiceSnapshot> WeighedAsync(PurchaseIncomingInvoiceSnapshot invoice, CancellationToken token)
+    {
+        try { return weights is null ? invoice : await weights.WithWeightsAsync(invoice, token); }
+        catch (Exception exception) when (exception is InvalidOperationException or JsonException) { throw new PurchasingServiceException(503, "service_unavailable"); }
     }
 
     private async Task<Scope> RequireAsync(string permission, CancellationToken token)

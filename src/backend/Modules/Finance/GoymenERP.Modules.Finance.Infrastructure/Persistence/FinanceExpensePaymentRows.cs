@@ -38,6 +38,34 @@ internal sealed class ExpensePaymentRow : IFinanceNumberedSource
     /// in <see cref="ApprovedBy"/> / <see cref="ApprovedAtUtc"/>; a rejection is its own <see cref="ExpensePaymentRejectionRow"/>.
     /// </summary>
     public int? RecordApproval { get; set; }
+
+    /// <summary>
+    /// FNS-D249 (2a): who received the money — <see cref="ExpensePaymentPayeeKinds"/>; a rejection makes the amount this
+    /// payee's receivable (it never comes back into the account). Null only on a payment saved before FNS-D249; such a
+    /// payment's rejection waits (refused, no guess).
+    /// </summary>
+    public int? PayeeKind { get; set; }
+    public Guid? PayeeEmployeeId { get; set; }
+    public Guid? PayeePartyId { get; set; }
+    public Guid? PayeePartyAccountId { get; set; }
+}
+
+/// <summary>FNS-D249 (2a): the payee of a direct expense payment.</summary>
+internal static class ExpensePaymentPayeeKinds
+{
+    public const int Employee = 1;
+    public const int Party = 2;
+}
+
+/// <summary>
+/// FNS-D249: what a rejection did. <see cref="Reversal"/> (FNS-D213/D215, every rejection before FNS-D249) brought the amount
+/// back into the account on the rejection day; <see cref="Receivable"/> leaves the account as recorded and makes the amount
+/// the payee's receivable on that day.
+/// </summary>
+internal static class ExpensePaymentRejectionDispositions
+{
+    public const int Reversal = 1;
+    public const int Receivable = 2;
 }
 
 /// <summary>FNS-D208: the record-first order's states (null on the row is the earlier approve-then-record order).</summary>
@@ -70,6 +98,12 @@ internal sealed class ExpensePaymentRejectionRow
     public string RejectedBy { get; set; } = string.Empty;
     public DateTimeOffset RejectedAtUtc { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>FNS-D249: <see cref="ExpensePaymentRejectionDispositions"/>; only a reversal moves the treasury account.</summary>
+    public int Disposition { get; set; } = ExpensePaymentRejectionDispositions.Reversal;
+
+    /// <summary>FNS-D249: the employee receivable (an advance-ledger row) a Receivable rejection opened for an employee payee.</summary>
+    public Guid? ReceivableAdvanceId { get; set; }
 }
 
 internal static class ExpensePaymentStatuses

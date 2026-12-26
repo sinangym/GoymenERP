@@ -8,7 +8,7 @@ namespace GoymenERP.Modules.Work.Domain;
 /// </summary>
 public static class WorkPermissionManifestV1
 {
-    public const int Version = 4;
+    public const int Version = 5;
     public const string NotesWrite = "work.notes.write";
     public const string TasksAssign = "work.tasks.assign";
     public const string TasksComplete = "work.tasks.complete";
@@ -22,6 +22,9 @@ public static class WorkPermissionManifestV1
     /// <summary>ROL-D27: company delegation management, without approval authority or automatic grants.</summary>
     public const string DelegationsManage = "work.delegations.manage";
 
+    /// <summary>AG-064: lists the poisoned outbox deliveries and gives one of them one more attempt.</summary>
+    public const string OutboxRequeue = "work.outbox.requeue";
+
     public static IReadOnlySet<string> Names { get; } = new HashSet<string>(
-        [NotesWrite, TasksAssign, TasksComplete, AssistantMemoryOversee, ApprovalsEscalate, DelegationsManage], StringComparer.Ordinal);
+        [NotesWrite, TasksAssign, TasksComplete, AssistantMemoryOversee, ApprovalsEscalate, DelegationsManage, OutboxRequeue], StringComparer.Ordinal);
 }

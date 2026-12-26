@@ -18,13 +18,16 @@ public sealed record InventoryManufacturingConsumedCostReturnV1(Guid ReturnId, G
 /// RecordedAtUtc is the movement's immutable recording time, not its backdatable business occurrence time.
 /// CreationSequence is null: the existing rowversion cursor was added to legacy outbox rows and cannot prove their
 /// original creation order. Equal timestamps without a separately proved sequence remain an ambiguous chronology.
+/// QuantityKg is what the label itself gave; the stock exit is QuantityKg + WeighingEntryKg (SAT-D530: kilograms that entered with this
+/// shipment because the scale read more than the label held). WeighingEntryKg is null, and absent from the evidence, when there was none.
 /// </summary>
 public sealed record InventoryManufacturingConsumedCostShipmentV1(Guid ShipmentId, Guid MovementId,
     int MovementLineNumber, Guid LoadingInstructionLineId, Guid LabelId, Guid ProductId, string ProductVersion,
     StockPartyKind OwnerKind, Guid OwnerId, StockPartyKind CustodianKind, Guid CustodianId, Guid LocationId,
     BlockState Block, decimal QuantityKg, InventoryExactCostRatioV1 RootShare,
     InventoryExactCostRatioV1 NetRootQuantityKg, IReadOnlyList<InventoryManufacturingConsumedCostReturnV1> Returns,
-    DateTimeOffset RecordedAtUtc, string? CreationSequence = null);
+    DateTimeOffset RecordedAtUtc, string? CreationSequence = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? WeighingEntryKg = null);
 
 /// <summary>
 /// Captured in the generation's transaction under the same label-version fence as its physical reconciliation.
@@ -109,7 +112,7 @@ public static class InventoryManufacturingConsumedCostLineageEvidenceV1
                     || shipment.OwnerKind is not (StockPartyKind.Company or StockPartyKind.Counterparty) || shipment.OwnerId == Guid.Empty
                     || shipment.CustodianKind is not (StockPartyKind.Company or StockPartyKind.Counterparty) || shipment.CustodianId == Guid.Empty
                     || shipment.LocationId == Guid.Empty || shipment.Block is not (BlockState.Free or BlockState.Blocked)
-                    || shipment.QuantityKg <= 0m || shipment.RootShare is null || shipment.NetRootQuantityKg is null
+                    || shipment.QuantityKg <= 0m || shipment.WeighingEntryKg <= 0m || shipment.RootShare is null || shipment.NetRootQuantityKg is null
                     || shipment.RecordedAtUtc == default || shipment.RecordedAtUtc.Offset != TimeSpan.Zero || shipment.CreationSequence is not null
                     || shipment.Returns is null || shipment.Returns.Count > MaximumMovementLines - returnCount) return false;
                 productId = shipment.ProductId;

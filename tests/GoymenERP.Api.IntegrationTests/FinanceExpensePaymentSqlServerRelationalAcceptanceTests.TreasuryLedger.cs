@@ -260,7 +260,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 new SingleExpenseItemCatalog(), decorate?.Invoke(guard) ?? guard, new SyntheticSettings(company),
                 new SyntheticOpenPeriod(), collector, new ExpensePaymentBinding(FinanceMoneyOperations.ExpensePaymentV1),
                 new ExpensePaymentAuditEnvelopes(Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
-                    Envelope(FinancePermissionNames.ExpensePaymentApprove), Envelope(FinancePermissionNames.ExpensePaymentRecord)), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                    Envelope(FinancePermissionNames.ExpensePaymentApprove), Envelope(FinancePermissionNames.ExpensePaymentRecord)), TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(), payeeParties: SyntheticExpensePayees.Instance, payeeEmployees: SyntheticExpensePayees.Instance);
             return new Scope(db, service, new FinanceContext(company, actor, Correlation, null));
         }
 

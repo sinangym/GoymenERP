@@ -38,7 +38,10 @@ public sealed partial class SalesCustomerReturnService(
     ISalesCustomerReturnStore returns,
     ISalesInvoiceStore invoices,
     TimeProvider timeProvider,
-    ISalesCustomerReturnFinancePortV1? finance = null) : ISalesCustomerReturnService
+    ISalesCustomerReturnFinancePortV1? finance = null,
+    ISalesDocumentVisibilityStoreV1? documentVisibility = null,
+    ISalesReturnStockStatusReadPortV1? stockStatus = null,
+    ISalesAcceptedReturnReadPortV1? acceptedReturns = null) : ISalesCustomerReturnService
 {
     private const string ReadPermission = SalesPermissionManifestV1.ReturnsRead;
     private const string WritePermission = SalesPermissionManifestV1.ReturnsWrite;
@@ -85,7 +88,8 @@ public sealed partial class SalesCustomerReturnService(
             return Replayed(replay);
         }
 
-        // Another company's invoice is null under the tenant filter, like a missing one.
+        // Another company's invoice is null under the tenant filter, like a missing one; AG-006: so is one the actor does not see.
+        await RequireVisibleInvoiceAsync(scope, request.OriginalInvoiceId, cancellationToken);
         var invoice = await StoreAsync(scope, () => invoices.FindInvoiceAsync(request.OriginalInvoiceId, cancellationToken),
             cancellationToken)
             ?? throw new SalesDraftServiceException(422, SalesCustomerReturnProblemCodesV1.InvoiceNotFound,
@@ -166,6 +170,7 @@ public sealed partial class SalesCustomerReturnService(
 
         // SAT-D294: the receivable effect is never skipped; without the Finance acceptance port nothing is read, offered or written.
         var port = finance ?? throw new SalesDraftServiceException(503, SalesCustomerReturnProblemCodesV1.FinancePortUnavailable);
+        await RequireVisibleReturnAsync(scope, FinalizePermission, customerReturnId, cancellationToken);
         const string commandName = SalesCustomerReturnCommands.FinalizeV1;
         var requestHash = SalesCustomerReturnHash.ComputeFinalize(customerReturnId, request);
         var envelope = Envelope(scope, metadata, FinalizePermission);
@@ -200,11 +205,18 @@ public sealed partial class SalesCustomerReturnService(
         }
 
         var invoiceVersion = InvoiceVersion(invoice);
-        if (allocations is null)
+        // AG-176.1: Finance may already hold this return (its answer was lost before Sales recorded it). Then the offer repeats
+        // the FIRST economic day — same content replays, changed content is refused by Finance — and no installment pre-check
+        // runs, because it would count the accepted return a second time.
+        var acceptedOn = await AcceptedOnAsync(scope, port, target.Id, metadata, cancellationToken);
+        if (acceptedOn is null && allocations is null)
         {
             // FNS-D81: Finance's automatic nearest-due order (FNS-D54) is never applied to a Sales return. Without a selection
             // the return is finalised only when Finance answers that no selection applies (the whole outstanding amount).
-            var prefill = await InstallmentsAsync(scope, port, target, invoiceVersion, cancellationToken);
+            // KT-16 v2: when Finance REFUSES this read (the invoice is cancelled, for example) there is no installment to choose; the
+            // return is offered all the same, because Finance decides and records its refusal (permanent or temporary) only at the
+            // offer, and only that record lets the return be closed. The read records nothing; an unreadable one offers nothing.
+            var prefill = await InstallmentsAsync(scope, port, target, invoiceVersion, cancellationToken, refusalAnswers: true);
             if (prefill.SelectionAllowed)
             {
                 throw new SalesDraftServiceException(422, SalesCustomerReturnProblemCodesV1.InstallmentsRequired,
@@ -216,7 +228,8 @@ public sealed partial class SalesCustomerReturnService(
         SalesCustomerReturnFinanceAnswerV1 answer;
         try
         {
-            answer = await port.OfferAsync(Offer(scope, target, invoiceVersion, allocations, metadata), cancellationToken);
+            var offer = Offer(scope, target, invoiceVersion, allocations, metadata);
+            answer = await port.OfferAsync(acceptedOn is { } first ? offer with { BusinessDate = first } : offer, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -247,6 +260,33 @@ public sealed partial class SalesCustomerReturnService(
         return result is null ? throw new SalesDraftServiceException(404, "not_found") : Result(result);
     }
 
+    /// <summary>Finance's existing acceptance of the return, read under the fence; an unusable answer is never "not accepted".</summary>
+    private async Task<DateOnly?> AcceptedOnAsync(Scope scope, ISalesCustomerReturnFinancePortV1 port, Guid customerReturnId,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken)
+    {
+        await RequireStillAsync(scope, FinalizePermission, cancellationToken);
+        SalesCustomerReturnFinanceAcceptedV1 answer;
+        try
+        {
+            answer = await port.ReadAcceptedAsync(new SalesCustomerReturnFinanceAcceptedQueryV1(scope.CompanyId, scope.ActorId,
+                metadata.CorrelationId, metadata.CausationId, customerReturnId), cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        await RequireStillAsync(scope, FinalizePermission, cancellationToken);
+        if (answer is null || !Enum.IsDefined(answer.Outcome))
+        {
+            throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        return answer.Outcome == SalesCustomerReturnFinanceOutcomeV1.Admitted
+            ? answer.BusinessDate
+            : throw Finance(answer.Outcome, answer.ReasonCode);
+    }
+
     public async Task<SalesCustomerReturnInstallmentsResponse> GetCustomerReturnInstallmentsAsync(Guid customerReturnId,
         CancellationToken cancellationToken = default)
     {
@@ -257,6 +297,7 @@ public sealed partial class SalesCustomerReturnService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        await RequireVisibleReturnAsync(scope, FinalizePermission, customerReturnId, cancellationToken);
         var target = await StoreAsync(scope, () => returns.FindCustomerReturnAsync(customerReturnId, cancellationToken), cancellationToken,
             FinalizePermission) ?? throw new SalesDraftServiceException(404, "not_found");
         if (target.State != SalesCustomerReturnState.Approved)
@@ -284,7 +325,7 @@ public sealed partial class SalesCustomerReturnService(
     /// fence is measured again after the await.
     /// </summary>
     private async Task<SalesCustomerReturnInstallmentAnswerV1> InstallmentsAsync(Scope scope, ISalesCustomerReturnFinancePortV1 port,
-        SalesCustomerReturn target, string invoiceVersion, CancellationToken cancellationToken)
+        SalesCustomerReturn target, string invoiceVersion, CancellationToken cancellationToken, bool refusalAnswers = false)
     {
         await RequireStillAsync(scope, FinalizePermission, cancellationToken);
         SalesCustomerReturnInstallmentAnswerV1 answer;
@@ -303,6 +344,11 @@ public sealed partial class SalesCustomerReturnService(
         if (answer is null || !Enum.IsDefined(answer.Outcome))
         {
             throw new SalesDraftServiceException(503, "service_unavailable");
+        }
+
+        if (refusalAnswers && answer.Outcome == SalesCustomerReturnFinanceOutcomeV1.Refused)
+        {
+            return answer with { SelectionAllowed = false };
         }
 
         if (answer.Outcome != SalesCustomerReturnFinanceOutcomeV1.Admitted)
@@ -346,12 +392,13 @@ public sealed partial class SalesCustomerReturnService(
             throw new SalesDraftServiceException(404, "not_found");
         }
 
+        await RequireVisibleReturnAsync(scope, ReadPermission, customerReturnId, cancellationToken);
         var item = await StoreAsync(scope, () => returns.FindCustomerReturnAsync(customerReturnId, cancellationToken), cancellationToken,
             ReadPermission) ?? throw new SalesDraftServiceException(404, "not_found");
         return View(item);
     }
 
-    public async Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId,
+    public async Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId, string? cursor = null,
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(ReadPermission, cancellationToken);
@@ -360,10 +407,28 @@ public sealed partial class SalesCustomerReturnService(
             throw new SalesDraftServiceException(400, "validation_failed", [new("invoiceId", "validation_failed")]);
         }
 
-        var items = await StoreAsync(scope,
-            () => returns.ListCustomerReturnsAsync(originalInvoiceId, SalesCustomerReturnApiV1.MaximumListed, cancellationToken),
+        if (cursor is { Length: 0 or > SalesCustomerReturnApiV1.MaximumCursorLength })
+        {
+            throw new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor);
+        }
+
+        // D list finding: one page (newest first) and the cursor of the older returns; the list no longer ends at the bound. Record
+        // visibility: only the returns the actor may see, and the same visibility after the read.
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+        var page = await StoreAsync(scope,
+            () => returns.ListCustomerReturnPageAsync(originalInvoiceId, SalesCustomerReturnApiV1.MaximumListed, cursor, visibility,
+                cancellationToken),
             cancellationToken, ReadPermission);
-        return new SalesCustomerReturnListResponse([.. items.Select(Summary)]);
+        if (await RecordVisibilityAsync(scope, cancellationToken) != visibility)
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+
+        // D list finding: the customers' names beside the page (null = shown by identity); the read permission is fenced after it.
+        var parties = page.Items.Count == 0 ? null : await SalesListPartyDisplays.ReadAsync(partyDisplays, scope.CompanyId, scope.ActorId,
+            page.Items.Select(item => item.Header.PartyId), cancellationToken);
+        if (parties is not null) await RequireStillAsync(scope, ReadPermission, cancellationToken);
+        return new SalesCustomerReturnListResponse([.. page.Items.Select(Summary)], page.NextCursor, parties);
     }
 
     private Task<SalesCustomerReturnCommandResult> DecideAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
@@ -385,6 +450,7 @@ public sealed partial class SalesCustomerReturnService(
         var requestHash = withReason
             ? SalesCustomerReturnHash.ComputeDecision(commandName, customerReturnId, request)
             : SalesCustomerReturnHash.Compute(commandName, customerReturnId, request);
+        await RequireVisibleReturnAsync(scope, permission, customerReturnId, cancellationToken);
         var envelope = Envelope(scope, metadata, permission);
         var replay = await FindReplayAsync(scope, envelope, requestHash, commandName, cancellationToken, permission);
         if (replay is not null)
@@ -401,8 +467,16 @@ public sealed partial class SalesCustomerReturnService(
         await RequireStillAsync(scope, permission, cancellationToken);
         SalesCustomerReturnStoreResult? result = null;
         var refusal = await DecisionAsync(scope, envelope, requestHash, commandName, customerReturnId, permission, async () =>
+        {
+            if (commandName == SalesCustomerReturnCommands.ApproveV1)
+            {
+                await RequireAcceptedQuantityAsync(scope, customerReturnId,
+                    target => decide(target, scope.ActorId, expectedVersion, timeProvider.GetUtcNow()), cancellationToken);
+            }
+
             result = await returns.DecideCustomerReturnAsync(envelope, requestHash, commandName, customerReturnId,
-                (target, now) => decide(target, scope.ActorId, expectedVersion, now), audit, cancellationToken), cancellationToken);
+                (target, now) => decide(target, scope.ActorId, expectedVersion, now), audit, cancellationToken);
+        }, cancellationToken);
         if (refusal is not null)
         {
             return refusal;
@@ -582,9 +656,12 @@ public sealed partial class SalesCustomerReturnService(
             SalesRuleCodes.CustomerReturnDocumentInvalid => "customerDocumentNo",
             SalesRuleCodes.CustomerReturnDocumentDuplicate => "customerDocumentNo",
             SalesRuleCodes.ApprovalReasonTooLong => "reason",
+            SalesRuleCodes.CustomerReturnFinanceClosureReasonRequired => "reason",
+            SalesRuleCodes.CustomerReturnFinanceRefusalNotPermanent => "financeRefusal",
             _ => "lines",
         };
         var status = exception.Code is SalesRuleCodes.CustomerReturnAmountsChanged or SalesRuleCodes.CustomerReturnDocumentDuplicate
+            or SalesRuleCodes.CustomerReturnFinanceRefusalNotPermanent
             ? 409
             : 422;
         var code = exception.Code switch
@@ -602,7 +679,7 @@ public sealed partial class SalesCustomerReturnService(
     /// <summary>
     /// The acceptance offer: the command's own actor, correlation and key (Finance replays the same key, payload and actor), the
     /// return at the version being finalised, the admitted original invoice version and the user's selection. The business date is
-    /// the finalisation's Istanbul day (SAT-D294 as implemented; see the slice notes for the open question on a retry across days).
+    /// the finalisation's Istanbul day (SAT-D294); a retry Finance already holds keeps the first day (AG-176.1).
     /// </summary>
     private SalesCustomerReturnFinanceOfferV1 Offer(Scope scope, SalesCustomerReturn item, string invoiceVersion,
         IReadOnlyList<SalesCustomerReturnFinanceAllocationV1>? allocations, SalesCommandMetadata metadata) => new(
@@ -841,6 +918,7 @@ public sealed partial class SalesCustomerReturnService(
         SalesDraftStoreCodes.SameKeyPayloadMismatch => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.SameKeyPayloadMismatch, innerException: exception),
         SalesDraftStoreCodes.ConcurrentChange => new SalesDraftServiceException(409, SalesDraftProblemCodesV1.ConcurrentChange, innerException: exception),
         SalesDraftStoreCodes.CompanyContextMismatch => new SalesDraftServiceException(403, "forbidden", innerException: exception),
+        SalesDraftStoreCodes.InvalidCursor => new SalesDraftServiceException(400, SalesDraftProblemCodesV1.InvalidCursor, innerException: exception),
         _ => new SalesDraftServiceException(503, "service_unavailable", innerException: exception),
     };
 

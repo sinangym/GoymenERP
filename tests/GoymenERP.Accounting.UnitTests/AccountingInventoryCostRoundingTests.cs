@@ -25,6 +25,35 @@ public sealed class AccountingInventoryCostRoundingTests
         Assert.Equal(0m, zero); Assert.Equal(new("0", "1"), zeroProof!.ExactSignedAmount);
     }
 
+    [Theory] // FNS-D292; every amount is a number of thousandths.
+    [InlineData(true, 4, 4, 4)]
+    [InlineData(true, -4, -4, -4)]
+    [InlineData(true, 4, 1)]
+    [InlineData(false, 4)]
+    [InlineData(false, 4, 4, -4)]
+    [InlineData(false, 4, 10004)] // The second is a posting of its own that keeps its residue.
+    public void Amounts_that_are_zero_alone_close_only_when_they_are_zero_together(bool hides, params int[] thousandths)
+    {
+        var source = Source([.. thousandths.Select(amount => Part(amount))]);
+        Assert.Equal(hides, AccountingInventoryCostRoundingV1Rules.ZerosHideMoney(source, Currency, 2));
+    }
+
+    [Fact]
+    public void Money_that_is_posted_kept_in_stock_or_obsolete_is_not_counted_among_the_zeros()
+    {
+        AccountingInventoryCostComponentV1[] others = [Part(4) with { UnpostedTlAmount = new("0", "1") },
+            Part(0) with { RecordedRounding = new(Currency, Profile, 1, 2, new(new("1", "250"), "0", new("1", "250"), AccountingInventoryCostRoundingV1Rules.Version)) }, Part(4)];
+        var source = Source([Part(4), .. others]);
+        Assert.True(AccountingInventoryCostRoundingV1Rules.ZerosHideMoney(source, Currency, 2));
+        Assert.False(AccountingInventoryCostRoundingV1Rules.ZerosHideMoney(source with { ObsoleteComponents = [new(others[2].ComponentKey, [])] }, Currency, 2));
+    }
+
+    private static AccountingInventoryCostComponentV1 Part(int thousandths) => new("SENTETIK-" + Guid.NewGuid(), Guid.NewGuid(), null, null, Guid.NewGuid(),
+        AccountingInventoryCostAmountsV1.FromDecimal(thousandths / 1000m), "{}", new string('a', 64));
+
+    private static AccountingInventoryCostSourceV1 Source(AccountingInventoryCostComponentV1[] parts) => new(Guid.NewGuid(), Guid.NewGuid(), AccountingInventoryCostKindV1.PurchaseInvoiceDifference,
+        Guid.NewGuid(), 1, Guid.NewGuid(), new(2026, 11, 27), null, null, new string('B', 64), parts);
+
     [Theory]
     [InlineData("1", "3", 2, "0.33", "1", "300")]
     [InlineData("-1", "3", 2, "-0.33", "-1", "300")]

@@ -203,6 +203,24 @@ describe('S-04 commands', () => {
     expect(screen.getByTestId('sales-draft-approval-state').textContent).toBe('Hazırlanıyor')
   })
 
+  it('Soru 11: a submission refused for a line without a unit price names that line and changes nothing', async () => {
+    installFetch({
+      capabilities: ALL_SALES,
+      onDetail: () => json(detail('Preparing')),
+      onCommand: () => json({
+        status: 422, title: 'Unprocessable', code: 'validation_failed', correlationId: 'c-line-price',
+        errors: [{ field: 'lines[1].unitPrice', code: 'sales_line_price_required' }],
+      }, 422),
+    })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`)
+    await screen.findByRole('heading', { name: 'SO-2026-0001' })
+    await userEvent.click(screen.getByRole('button', { name: T.approval.submit }))
+
+    const alert = await screen.findByText((text) => text.includes(T.approval.linePriceRequired(2)))
+    expect(alert.textContent).toContain('2. satırın birim fiyatı girilmemiş')
+    expect(screen.getByTestId('sales-draft-approval-state').textContent).toBe('Hazırlanıyor')
+  })
+
   it('SAT-D123: an approval refused for missing due terms says so and changes nothing', async () => {
     installFetch({
       capabilities: ALL_SALES_WITH_APPROVE,
@@ -337,7 +355,7 @@ describe('D2 persona fences on S-04', () => {
     return body
   }
 
-  it('hides approve/reject only for a SalesSupport creator; other creators and actors keep main behavior', async () => {
+  it('hides approve/reject for every creator the server restricts; another actor who only submitted still decides', async () => {
     // SalesSupport-created draft, submitted by a colleague: the server says decision-restricted; withdrawal ownership remains.
     installFetch({ capabilities: ALL_SALES_WITH_APPROVE, onDetail: () => json(restricted(detail('PendingApproval', PENDING))) })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
@@ -359,13 +377,15 @@ describe('D2 persona fences on S-04', () => {
     cleanup()
     vi.unstubAllGlobals()
 
-    // A non-SalesSupport creator keeps the main approve/reject behavior.
-    installFetch({ capabilities: ALL_SALES_WITH_APPROVE, onDetail: () => json(own(detail('PendingApproval', OWN_SUBMISSION))) })
+    // A creator WITHOUT SalesSupport who also submitted (YOL-D23): the server refuses every preparer's
+    // decision with 403 and now says so (restricted) — no buttons, the note instead; withdrawal stays the creator's.
+    installFetch({ capabilities: ALL_SALES_WITH_APPROVE, onDetail: () => json(restricted(detail('PendingApproval', OWN_SUBMISSION))) })
     renderSalesApp(`/satis/siparisler/${DRAFT}`)
     await screen.findByRole('heading', { name: 'SO-2026-0001' })
-    expect(screen.getByRole('button', { name: T.approval.approve })).toBeTruthy()
-    expect(screen.getByRole('button', { name: T.approval.reject })).toBeTruthy()
-    expect(screen.queryByTestId('sales-own-decision-note')).toBeNull()
+    expect(screen.queryByRole('button', { name: T.approval.approve })).toBeNull()
+    expect(screen.queryByRole('button', { name: T.approval.reject })).toBeNull()
+    expect(screen.getByTestId('sales-own-decision-note').textContent).toBe(T.approval.ownDecisionNote)
+    expect(screen.getByRole('button', { name: T.approval.withdraw })).toBeTruthy()
   })
 
   it('offers the withdrawal to the creator of an unapproved draft only, and sends it with the typed reason', async () => {

@@ -59,10 +59,12 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource(PurchasingDbConte
             RequireScope(invoice.CompanyId);
             var price = await prices.GetAsync(invoice.CompanyId, item.PurchaseOrderId, accepted.PurchaseOrderLineId, cancellationToken);
             RequireScope(invoice.CompanyId);
+            // An order opened without a currency has no price either; both come with the approved revision.
             if (order is null || order.CompanyId != invoice.CompanyId || order.SupplierPartyId != invoice.SupplierPartyId
-                || order.CompanyAccountId != invoice.CompanyAccountId || order.CurrencyId != invoice.CurrencyId
+                || order.CompanyAccountId != invoice.CompanyAccountId || (order.CurrencyId is not null && order.CurrencyId != invoice.CurrencyId)
                 || price.CompanyId != invoice.CompanyId || price.PurchaseOrderId != item.PurchaseOrderId
                 || price.PurchaseOrderLineId != accepted.PurchaseOrderLineId) throw Mismatch();
+            RequirePriced(price);
             if (price.Outcome != PurchaseOrderLineCostOutcomeV1.Known || price.Price is not { } value
                 || price.OrderVersion != order.Version) throw Unavailable();
             if (value.ProductId != line.ProductId || value.LineUnitId != line.UnitId || value.PriceUnitId != line.UnitId
@@ -84,6 +86,8 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource(PurchasingDbConte
             }
             var kilograms = await ReadKilogramFactsAsync(item.PurchaseOrderId, accepted.PurchaseOrderLineId, accepted.AcceptanceId, cancellationToken);
             RequireScope(invoice.CompanyId);
+            var returnedOnLine = await ReadUnbilledReturnsAsync(invoice.CompanyId, item.PurchaseOrderId, accepted.PurchaseOrderLineId, cancellationToken);
+            RequireScope(invoice.CompanyId);
             decimal expected;
             try { expected = CommercialLinePriceCalculator.ExactLineAmount(quantity, value.UnitPrice.Amount,
                 value.DiscountPercent, value.DiscountAmount, value.DeferralPercent, value.DeferralAmount); }
@@ -93,7 +97,7 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource(PurchasingDbConte
                 quantity, expected, control, day, AcceptedQuantity: acceptedQuantity,
                 ReceiptAdjustments: Array.AsReadOnly(adjustments.Select(row =>
                     new PurchaseInvoiceReceiptAdjustment(row.AdjustmentId, row.UndoQuantity, row.IsSupplierReturn)).ToArray()),
-                Kilograms: kilograms));
+                Kilograms: kilograms, ReturnedOnOrderLine: returnedOnLine));
         }
         RequireScope(invoice.CompanyId);
         return new PurchaseIncomingInvoiceMatchSourceV1(matches, new PurchaseInvoiceVariancePolicy(policy.PolicyId, policy.Version, policy.AmountTolerance, policy.RateTolerance));
@@ -135,7 +139,7 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource(PurchasingDbConte
             throw new PurchasingServiceException(400, "validation_failed");
         return value;
     }
-    private static DateOnly BusinessDay(DateTimeOffset instant)
+    internal static DateOnly BusinessDay(DateTimeOffset instant)
     {
         try { return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul")).DateTime); }
         catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException) { throw Unavailable(); }
@@ -144,5 +148,11 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource(PurchasingDbConte
         exception.Code == PurchaseInvoiceVariancePolicyCodesV1.AccessDenied || exception.Code == ExchangeRateProblemCodesV1.AccessDenied
             ? new PurchasingServiceException(403, "forbidden") : Unavailable();
     private static PurchasingServiceException Unavailable() => new PurchasingServiceException(503, "service_unavailable");
+    private static void RequirePriced(PurchaseOrderLineCostAnswerV1 price)
+    {
+        if (price is { Outcome: PurchaseOrderLineCostOutcomeV1.Unreadable, UnreadableReason: PurchaseOrderLineCostReasonsV1.PricePending })
+            throw new PurchasingRuleException(PurchaseIncomingInvoice.OrderPricePending, "Siparişte fiyat yok; fiyat girilip onaylanınca eşleşir.");
+    }
+
     private static PurchasingRuleException Mismatch() => new PurchasingRuleException(PurchaseIncomingInvoice.SourceMismatch, "Fatura ve gerçek kabul kaynağı uyuşmuyor.");
 }

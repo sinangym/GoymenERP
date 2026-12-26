@@ -61,7 +61,7 @@ public sealed class PurchaseSupplierConfirmationTests
         using var db = Database();
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.Equal(["20261130014746_RetainPurchaseSupplierConfirmations", "20261209225330_AddPurchaseServiceProductLines",
-                "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel", "20261214125451_AddPurchaseOrderRejection"], db.Database.GetMigrations().TakeLast(4));
+                "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel", "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery", "20261222145746_AddSupplierReturnInvoices", "20261223050344_AddPurchaseOrderLineApprovals", "20261223092813_AddPurchaseOrderServiceLineApprovals", "20261223105749_AddPurchaseInvoiceClosure", "20261223182208_AddInvoiceWeightSteps", "20261223200245_AddReceiptAdjustmentWeights", "20261223234821_AddOrderJointClosures", "20261224011232_AddPurchaseInvoiceCorrection", "20261224015842_AddPurchaseCertificateRequests", "20261224041045_AddPurchaseReceiptCostClass", "20261224053406_AddOrderRevisions", "20261224084346_AddSupplierReturnShares"], db.Database.GetMigrations().TakeLast(17));
         var migration = new RetainPurchaseSupplierConfirmations();
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql;
         Assert.Contains("WITH (UPDLOCK, HOLDLOCK)", guard, StringComparison.Ordinal);

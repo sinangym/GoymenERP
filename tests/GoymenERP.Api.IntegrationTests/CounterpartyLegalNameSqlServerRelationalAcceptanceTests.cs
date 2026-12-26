@@ -433,6 +433,7 @@ public sealed partial class CounterpartyLegalNameSqlServerRelationalAcceptanceTe
         var db = scope.ServiceProvider.GetRequiredService<CounterpartyDbContext>();
         var migrator = db.GetService<IMigrator>();
         Assert.False(db.Database.HasPendingModelChanges());
+        await CounterpartyDraftFixture.LeaveDraftAsync(test.Factory.DatabaseConnectionString);
         var down = await Assert.ThrowsAsync<SqlException>(() => migrator.MigrateAsync(PreviousMigration));
         Assert.Equal(51847, down.Number);
         Assert.Equal(2, await test.ScalarAsync<int>(

@@ -20,7 +20,7 @@ import {
   releaseOpenItemOpeningKey,
   submitOpenItemOpeningBatch,
 } from './OpenItemOpeningBatchHttp'
-import { OPEN_ITEM_OPENING_MAPPED_CODES, openItemOpeningIssueText } from './OpenItemOpeningBatchText'
+import { INVOICE_OPENING_CUTOFF_TEXT, OPEN_ITEM_OPENING_MAPPED_CODES, openItemOpeningIssueSentence, openItemOpeningIssueText } from './OpenItemOpeningBatchText'
 import {
   approvedOpenItemView,
   OIO_BATCH,
@@ -167,6 +167,21 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
     expect(decodeOpenItemOpeningProblemIssues({ issues: [{ lineNumber: 2 }] })).toBeNull()
   })
 
+  it('names the other customer and line of a sales number written twice, and refuses half of that pair', () => {
+    const twice = { lineNumber: 2, field: 'documentNumber', code: 'document_on_other_party_in_file', otherLineNumber: 3,
+      otherParty: 'CAR-000952 SENTETİK MÜŞTERİ B' }
+    const [found] = decodeOpenItemOpeningProblemIssues({ issues: [twice] })!
+    expect(openItemOpeningIssueSentence(found)).toBe('Bu satış faturası numarası CAR-000952 SENTETİK MÜŞTERİ B carisinde de var ' +
+      '(satır 3). Hangisi doğruysa onu bırakın.')
+    expect(openItemOpeningIssueSentence({ ...found, code: 'document_on_other_party_in_open_batch' }))
+      .toContain('daha önce yüklenen dosyanın 3. satırı')
+    const plain = { lineNumber: 2, field: 'partyCode', code: 'party_unknown', otherLineNumber: null, otherParty: null }
+    expect(openItemOpeningIssueSentence(decodeOpenItemOpeningProblemIssues({ issues: [plain] })![0]))
+      .toBe(openItemOpeningIssueText('party_unknown'))
+    expect(decodeOpenItemOpeningProblemIssues({ issues: [{ ...twice, otherParty: null }] })).toBeNull()
+    expect(decodeOpenItemOpeningProblemIssues({ issues: [{ ...plain, extra: 1 }] })).toBeNull()
+  })
+
   it('maps every reason code of FinanceOpenItemOpeningBatchCodesV1 to Turkish text', () => {
     const backendCodes = [
       'open_item_opening_batch_file_invalid', 'open_item_opening_batch_header_invalid', 'open_item_opening_batch_kind_invalid',
@@ -178,14 +193,26 @@ describe('açık kalem açılış partisi sözleşmesi', () => {
       'open_item_opening_batch_source_already_loaded', 'open_item_opening_batch_stale', 'open_item_opening_batch_apply_refused',
       'open_item_opening_batch_not_incomplete', 'open_item_opening_batch_lines_required', 'open_item_opening_batch_lines_invalid',
       'open_item_opening_batch_period_not_open', 'open_item_opening_batch_owner_unavailable',
-      'open_item_opening_batch_permission_unregistered', 'required', 'too_long', 'value_invalid', 'duplicate_in_file',
+      'open_item_opening_batch_permission_unregistered', 'required', 'too_long', 'source_system_not_ascii', 'value_invalid', 'duplicate_in_file',
       'source_already_loaded', 'date_invalid', 'amount_invalid', 'outstanding_above_original', 'party_unknown',
       'party_ambiguous', 'party_inactive', 'account_inactive', 'party_role_missing', 'currency_unknown', 'currency_ambiguous',
-      'document_duplicate_in_file', 'document_in_open_batch', 'party_opening_balance_exists', 'line_not_pending',
+      'document_duplicate_in_file', 'document_in_open_batch', 'document_on_other_party_in_file',
+      'document_on_other_party_in_open_batch', 'document_admitted_in_erp', 'document_lock_unavailable', 'document_after_opening_cutoff',
+      'document_review_required', 'party_opening_balance_exists', 'line_not_pending',
       'line_not_blocked', 'due_before_document', 'matched_by_sales_code', 'matched_by_purchase_code', 'due_on_advance',
       'lira_value_not_allowed', 'functional_amount_differs',
     ]
     expect(backendCodes.filter((code) => !OPEN_ITEM_OPENING_MAPPED_CODES.includes(code))).toEqual([])
+  })
+
+  it('maps the invoice admission opening cut-off refusals to Turkish text without the word anahtar', () => {
+    expect(Object.keys(INVOICE_OPENING_CUTOFF_TEXT).sort()).toEqual([
+      'finance_invoice_before_opening_cutoff', 'finance_invoice_date_required_for_opening_cutoff', 'finance_invoice_in_opening',
+      'finance_invoice_opening_cutoff_not_configured', 'finance_invoice_opening_cutoff_unavailable',
+    ])
+    expect(INVOICE_OPENING_CUTOFF_TEXT.finance_invoice_opening_cutoff_not_configured).toBe('Açılış kesim tarihi onaylanmadı.')
+    for (const text of [...Object.values(INVOICE_OPENING_CUTOFF_TEXT), openItemOpeningIssueText('document_review_required'),
+      openItemOpeningIssueText('document_after_opening_cutoff')]) expect(text.toLocaleLowerCase('tr')).not.toContain('anahtar')
   })
 })
 

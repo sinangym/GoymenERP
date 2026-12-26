@@ -100,6 +100,9 @@ public static class InventoryLabelGenealogyCodesV1
     public const string LabelVersionConflict = "inventory_label_version_conflict";
     public const string SourcePositionConflict = "inventory_label_source_position_conflict";
     public const string ActiveAllocationConflict = "inventory_label_active_allocation_conflict";
+
+    /// <summary>The labels to merge belong to different stock accounts, for example goods for resale and production input.</summary>
+    public const string AccountClassConflict = "inventory_label_account_class_conflict";
     public const string LabelCodeTaken = "inventory_label_code_taken";
     public const string TransformationConflict = "inventory_label_transformation_conflict";
     public const string ConcurrentChange = "inventory_concurrent_change";

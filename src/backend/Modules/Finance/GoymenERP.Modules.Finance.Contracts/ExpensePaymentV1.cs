@@ -43,7 +43,29 @@ public sealed record ExpensePaymentPreparation(
     DateOnly OccurredOn,
     DateOnly? ValueOn,
     string? Reference,
-    string Description);
+    string Description,
+    // FNS-D249 (2a): who receives the money — mandatory on every draft saved from FNS-D249 on and at the record; a payment
+    // saved before it omits it (its shape and stored answers stay unchanged) and its rejection waits.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ExpensePaymentPayeeV1? Payee = null);
+
+[JsonConverter(typeof(JsonStringEnumConverter<ExpensePaymentPayeeKindV1>))]
+public enum ExpensePaymentPayeeKindV1
+{
+    Employee = 1,
+    Party = 2
+}
+
+/// <summary>
+/// FNS-D249 (2a): the payee of a direct expense payment. An <c>Employee</c> names <paramref name="EmployeeId"/> only; a
+/// <c>Party</c> names <paramref name="PartyId"/> and its company account <paramref name="PartyAccountId"/> only. When the
+/// payment is rejected after its record, the amount does not come back into the account: it becomes this payee's receivable
+/// (the employee's on the advance ledger, the party's on its party ledger).
+/// </summary>
+public sealed record ExpensePaymentPayeeV1(
+    ExpensePaymentPayeeKindV1 Kind,
+    Guid? EmployeeId,
+    Guid? PartyId,
+    Guid? PartyAccountId);
 
 /// <summary>Creates or completely replaces a draft.</summary>
 public sealed record ExpensePaymentDraftSaveRequest(
@@ -57,7 +79,8 @@ public sealed record ApproveExpensePaymentRequest(Guid PaymentId, string Expecte
 /// <summary>
 /// FNS-D208 (Sinan, 14 December 2026): where a record-first payment stands. <see cref="AwaitingRecord"/> is a draft that has not
 /// moved money yet; <see cref="Pending"/> is recorded (the balance already changed) and waits for a person other than its
-/// recorder; <see cref="Approved"/> is final; <see cref="Rejected"/> is reversed by its own rejection reversal (FNS-D213).
+/// recorder; <see cref="Approved"/> is final; <see cref="Rejected"/> was reversed by its own rejection reversal (FNS-D213) or,
+/// from FNS-D249 on, became its payee's receivable.
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<ExpensePaymentRecordApprovalStatusV1>))]
 public enum ExpensePaymentRecordApprovalStatusV1
@@ -77,7 +100,10 @@ public sealed record ExpensePaymentRecordApprovalView(
     string? DecidedBy,
     DateTimeOffset? DecidedAtUtc,
     string? RejectionReason,
-    DateOnly? ReversalOn);
+    DateOnly? ReversalOn,
+    // FNS-D249: a rejection from FNS-D249 on books no reversal (ReversalOn null): the amount became the payee's receivable on
+    // this business day. An earlier rejection omits it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? ReceivableOn = null);
 
 /// <summary>FNS-D208/D210: another person approves a recorded (record-first) payment at its current version.</summary>
 public sealed record ApproveRecordedExpensePaymentRequest(Guid PaymentId, string ExpectedVersion);
@@ -154,6 +180,12 @@ public sealed record ExpenseItemView(Guid Id, string Code)
 {
     // Settings names are owner data, not translation keys. Keep the legacy two-argument constructor/deconstruction/wire.
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? DisplayName { get; init; }
+
+    /// <summary>
+    /// FNS-D201: the one expense type Settings marks as the company card statement
+    /// payment; only an expense payment of this type pays a card statement.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IsCardStatementPayment { get; init; }
 }
 
 /// <summary>The active expense types the company's payments may choose today (FNS-D51/KIM-D49; no seed).</summary>

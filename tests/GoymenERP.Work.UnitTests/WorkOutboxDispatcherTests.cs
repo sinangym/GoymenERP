@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Work.UnitTests;
 
-public sealed class WorkOutboxDispatcherTests
+public sealed partial class WorkOutboxDispatcherTests
 {
     private const string SourceName = "sales";
     private const string EventType = "sales.invoice.finalized.v1";
@@ -470,11 +470,14 @@ public sealed class WorkOutboxDispatcherTests
             list.AddRange(messages);
         }
 
-        public void Replace(Guid company, OutboxMessageEnvelopeV1 message) =>
-            byCompany[company][byCompany[company].FindIndex(m => m.MessageId == message.MessageId)] = message;
+        public void Replace(Guid company, OutboxMessageEnvelopeV1 message, Guid? replaced = null) =>
+            byCompany[company][byCompany[company].FindIndex(m => m.MessageId == (replaced ?? message.MessageId))] = message;
+
+        public bool Unreadable { get; set; }
 
         public Task<IReadOnlyList<OutboxMessageEnvelopeV1>> ReadAfterAsync(string? afterPosition, int maxCount, CancellationToken cancellationToken)
         {
+            if (Unreadable) throw new InvalidOperationException("SENTETIK source failure");
             var after = afterPosition is null ? 0 : int.Parse(afterPosition);
             IReadOnlyList<OutboxMessageEnvelopeV1> page = byCompany.GetValueOrDefault(ActiveCompany(), [])
                 .Where(m => int.Parse(m.Position) > after).OrderBy(m => int.Parse(m.Position)).Take(maxCount)
@@ -487,7 +490,8 @@ public sealed class WorkOutboxDispatcherTests
         : IOutboxConsumerV1
     {
         public string ConsumerName => name;
-        public IReadOnlyCollection<OutboxSubscriptionV1> Subscriptions => subscriptions;
+        public IReadOnlyCollection<OutboxSubscriptionV1> Subscriptions => Unsubscribed ? [] : subscriptions;
+        public bool Unsubscribed { get; set; }
         public List<OutboxMessageEnvelopeV1> Handled { get; } = [];
         public List<Guid> SeenCompanies { get; } = [];
         public HashSet<Guid> FailOn { get; } = [];

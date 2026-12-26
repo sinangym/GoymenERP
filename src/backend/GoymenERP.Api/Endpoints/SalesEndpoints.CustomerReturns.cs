@@ -24,7 +24,7 @@ namespace GoymenERP.Api.Endpoints;
 public static partial class SalesEndpoints
 {
     public const string CustomerReturnsPath = SalesCustomerReturnApiV1.CustomerReturnsPath;
-    private static readonly HashSet<string> CustomerReturnListQueryNames = new(["invoiceId"], StringComparer.Ordinal);
+    private static readonly HashSet<string> CustomerReturnListQueryNames = new(["invoiceId", "cursor"], StringComparer.Ordinal);
 
     private static void MapCustomerReturnEndpoints(IEndpointRouteBuilder endpoints)
     {
@@ -100,10 +100,13 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
-        // The company's returns, optionally of one original invoice (`invoiceId`), newest first (technical bound
-        // SalesCustomerReturnApiV1.MaximumListed), under `sales.returns.read` (+ the price read).
+        // The company's returns, optionally of one original invoice (`invoiceId`), newest first in pages of
+        // SalesCustomerReturnApiV1.MaximumListed; `cursor` (the previous page's nextCursor) reads the older ones (D list
+        // finding), under `sales.returns.read` (+ the price read).
+        returns.MapSalesCustomerReturnListExport();
         returns.MapGet("/", async (
             [FromQuery] Guid? invoiceId,
+            [FromQuery] string? cursor,
             HttpContext httpContext,
             [FromServices] ISalesCustomerReturnService service,
             ICorrelationContext correlation,
@@ -118,7 +121,7 @@ public static partial class SalesEndpoints
 
             try
             {
-                return Results.Json(await service.ListCustomerReturnsAsync(invoiceId, cancellationToken), SalesDraftJson.Options);
+                return Results.Json(await service.ListCustomerReturnsAsync(invoiceId, cursor, cancellationToken), SalesDraftJson.Options);
             }
             catch (SalesDraftServiceException exception)
             {
@@ -127,6 +130,31 @@ public static partial class SalesEndpoints
         })
             .WithName("GetSalesCustomerReturnsV1")
             .Produces<SalesCustomerReturnListResponse>()
+            .ProducesErpBadRequest("validation_failed", SalesDraftProblemCodesV1.InvalidCursor)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // Where the goods of the returns' shipments stand in the warehouse; information only.
+        returns.MapGet("/stock-status", async (
+            [FromQuery] Guid[] returnId,
+            HttpContext httpContext,
+            [FromServices] ISalesCustomerReturnStockStatusServiceV1 service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            try
+            {
+                return Results.Json(await service.GetAsync(returnId, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return CustomerReturnProblem(httpContext, exception, correlation);
+            }
+        })
+            .WithName("GetSalesCustomerReturnStockStatusV1")
+            .Produces<SalesCustomerReturnStockStatusResponseV1>()
             .ProducesErpBadRequest("validation_failed")
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpServiceUnavailable()
@@ -182,6 +210,37 @@ public static partial class SalesEndpoints
         MapCustomerReturnStep(returns, "finalization", "FinalizeSalesCustomerReturnV1", finalizes: true, withReason: false,
             SalesCustomerReturnJson.ReadFinalize,
             (service, id, body, metadata, cancellationToken) => service.FinalizeCustomerReturnAsync(id, body, metadata, cancellationToken));
+
+        // KT-16 / YOL-D153: an approved return Finance refused for good, closed under `sales.returns.approve` by a second person with
+        // a required reason; the record stays ("Finans reddetti, kapatıldı").
+        MapCustomerReturnStep(returns, "finance-refusal-closure", "CloseSalesCustomerReturnAfterFinanceRefusalV1", finalizes: false,
+            withReason: true, SalesCustomerReturnJson.ReadDecisionCommand,
+            (service, id, body, metadata, cancellationToken) =>
+                service.CloseCustomerReturnAfterFinanceRefusalAsync(id, body, metadata, cancellationToken));
+
+        // KT-16: the recorded closure, Finance's reading as the closure would see it and the physical arrival (Unknown when unbound).
+        returns.MapGet("/{id:guid}/finance-refusal-closure", async (
+            Guid id,
+            HttpContext httpContext,
+            [FromServices] ISalesCustomerReturnService service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            try
+            {
+                return Results.Json(await service.GetCustomerReturnFinanceClosureAsync(id, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return CustomerReturnProblem(httpContext, exception, correlation);
+            }
+        })
+            .WithName("GetSalesCustomerReturnFinanceClosureV1")
+            .Produces<SalesCustomerReturnFinanceClosureView>()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
 
         // FNS-D81 / FNS-D44: the outstanding installments of an approved return's original invoice with Finance's nearest-due prefill,
         // under `sales.returns.finalize`. Reads only; the screen lets the user change the prefill before the finalisation.
@@ -292,13 +351,34 @@ public static partial class SalesEndpoints
                     SalesRuleCodes.CustomerReturnAmountOutOfRange)
                 .ProducesErpServiceUnavailable(SalesCustomerReturnProblemCodesV1.FinancePortUnavailable);
         }
+        else if (string.Equals(segment, "finance-refusal-closure", StringComparison.Ordinal))
+        {
+            // KT-16: the second person rule (recorded 409), no permanent refusal of this version (409, not recorded), the reason
+            // (422) and Finance's record unreadable or unbound (coded 503).
+            route.ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
+                    SalesCustomerReturnProblemCodesV1.SelfApproval, SalesCustomerReturnFinanceRefusalProblemCodesV1.RefusalNotPermanent,
+                    SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange)
+                .ProducesErpUnprocessableEntity(SalesRuleCodes.CustomerReturnFinanceClosureReasonRequired)
+                .ProducesErpServiceUnavailable(SalesCustomerReturnFinanceRefusalProblemCodesV1.RefusalUnavailable);
+        }
         else if (string.Equals(segment, "approval", StringComparison.Ordinal) || string.Equals(segment, "rejection", StringComparison.Ordinal))
         {
             // SAT-D290 (3): the approval and the rejection refuse the preparer or the submitter.
-            route.ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
-                    SalesCustomerReturnProblemCodesV1.SelfApproval, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                    SalesDraftProblemCodesV1.ConcurrentChange)
-                .ProducesErpServiceUnavailable();
+            if (string.Equals(segment, "approval", StringComparison.Ordinal))
+            {
+                // SAT-D554: only accepted, not yet used quantity is approved (409, not recorded); unreadable stops too (503).
+                route.ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
+                        SalesCustomerReturnProblemCodesV1.SelfApproval, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
+                        SalesDraftProblemCodesV1.ConcurrentChange, SalesAcceptedReturnProblemCodesV1.Exceeded)
+                    .ProducesErpServiceUnavailable(SalesAcceptedReturnProblemCodesV1.Unreadable);
+            }
+            else
+            {
+                route.ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
+                        SalesCustomerReturnProblemCodesV1.SelfApproval, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
+                        SalesDraftProblemCodesV1.ConcurrentChange)
+                    .ProducesErpServiceUnavailable();
+            }
         }
         else
         {
@@ -324,7 +404,10 @@ public static partial class SalesEndpoints
         ICorrelationContext correlation)
     {
         if (exception.Status == StatusCodes.Status503ServiceUnavailable
-            && string.Equals(exception.Code, SalesCustomerReturnProblemCodesV1.FinancePortUnavailable, StringComparison.Ordinal))
+            && (string.Equals(exception.Code, SalesCustomerReturnProblemCodesV1.FinancePortUnavailable, StringComparison.Ordinal)
+                || string.Equals(exception.Code, SalesAcceptedReturnProblemCodesV1.Unreadable, StringComparison.Ordinal)
+                // KT-16: Finance's refusal record cannot be read — coded, so the screen can say why the closure is closed.
+                || string.Equals(exception.Code, SalesCustomerReturnFinanceRefusalProblemCodesV1.RefusalUnavailable, StringComparison.Ordinal)))
         {
             return DraftProblem(StatusCodes.Status503ServiceUnavailable, exception.Code, correlation);
         }

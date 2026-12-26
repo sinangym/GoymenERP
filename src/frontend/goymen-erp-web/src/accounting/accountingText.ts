@@ -7,6 +7,14 @@ import type { PeriodFailure, PeriodUnknown } from './commandApi'
 import type { JournalKind, PeriodStatus } from './contract'
 import type { JournalReversalFailure } from './journalReversalApi'
 import type { NormalJournalFailure } from './normalJournalApi'
+import { openingRefusalText } from './openingJournalText'
+
+/** M-01, YOL-D258: vouchers that Mikro owns are never in these screens, so no balance of theirs is the official one. */
+export const INVOICE_VOUCHERS_IN_MIKRO_NOTE = 'Fatura ve satış maliyeti fişleri burada eksik olabilir: sahibi Mikro olan ya da belirlenmemiş fiş ERP\'de oluşmaz. Bu mizan resmî bakiye değildir.'
+/** YOL-D258: the refusal of every cost approval while the ERP does not own that voucher. */
+export const COST_VOUCHER_OWNER_CODE = 'accounting_cost_voucher_owner_not_erp'
+export const COST_VOUCHER_OWNER_TEXT = 'Fiş yazılmadı: resmî fişi Mikro\'da ya da resmî defter sahibi tanımlı değil. ERP yalnız yönetim maliyetini gösterir.'
+export const INVOICE_JOURNALS_IN_MIKRO_NOTE = 'Fatura ve satış maliyeti fişleri burada eksik olabilir: sahibi Mikro olan ya da belirlenmemiş fiş ERP\'de oluşmaz. Bu listeden çıkan bakiye resmî bakiye değildir.'
 
 export const PERIODS_TITLE = 'Muhasebe Dönemleri'
 export const PERIODS_INTRO =
@@ -28,6 +36,13 @@ export const APPROVE_CONFIRM = 'Evet, onayla'
 export const CLOSE = 'Kapat'
 export const CLOSE_CONFIRM_TEXT = 'Kapanış ve sonraki açık döneme bakiye devri birlikte kaydedilir. Sonraki dönem açık değilse ikisi de reddedilir. Yeniden açma farklı yetkilinin onayını gerektirir.'
 export const CLOSE_CONFIRM = 'Evet, kapat'
+export const PERIOD_WAITS_TEXT = {
+  subject: 'dönemde bekleyen kayıtlar', none: 'Bu dönemde bekleyen kayıt görünmüyor.',
+  intro: 'Bu dönemde bekleyen kayıtlar var ya da bazıları okunamadı. Bu bilgi kapatmayı engellemez.',
+  documents: 'Fişi oluşmamış belge', vouchers: 'Belgeden hazırlanan, onay bekleyen fiş',
+  drafts: 'Elle hazırlanan, onay bekleyen fiş', costs: 'Fişi kesinleşmemiş stok maliyeti', differences: 'Malı yolda, fiyat farkı bekleyen alış faturası',
+  receipts: 'Stok sınıfı seçilmemiş mal kabulü', undated: 'Tarihi okunamayan bekleyen belge (bu dönemden olabilir)', unread: 'okunamadı',
+} as const
 export const CANCEL = 'Vazgeç'
 export const APPROVED_NOTICE = 'Dönem açıldı. Liste sunucudan yeniden okundu.'
 export const CLOSED_NOTICE = 'Dönem kapandı ve devir fişi kaydedildi. Liste sunucudan yeniden okundu.'
@@ -156,15 +171,29 @@ export const REVERSAL_REPLAYED = 'Bu öneri daha önce kaydedilmişti; sunucunun
 export const REVERSAL_OPEN_APPROVAL = 'Onay ekranını aç'
 
 export const REVERSAL_APPROVAL_TITLE = 'Ters kayıt onayı'
-export const REVERSAL_OWN_PROPOSAL = 'Bu öneriyi siz hazırladınız; başka bir yetkili onaylamalı. Onay düğmesi size gösterilmez.'
+// The proposer sees no decision button (maker ≠ checker); the server refuses it too. There is no withdrawal either.
+export const REVERSAL_OWN_PROPOSAL = 'Öneren kendi önerisini reddedemez ve onaylayamaz; geri çekme de yoktur.'
 export const REVERSAL_APPROVE = 'Ters kaydı onayla'
 export const REVERSAL_APPROVED = 'Onaylandı: ters fiş oluşturuldu. Asıl fiş ve ters fiş birbirine bağlı kalır.'
+// The manager approved, but the proposal waits for the general manager: no reversal journal exists yet.
+export const REVERSAL_APPROVED_AWAITING_GM = 'Onaylandı; Genel Müdür onayı bekliyor, ters fiş henüz yazılmadı.'
 export const REVERSAL_OPEN_SOURCE = 'Asıl fişi aç'
 export const REVERSAL_OPEN_REVERSAL = 'Ters fişi aç'
 export const REVERSAL_REREAD = 'Öneriyi yeniden oku'
+// The first approver's (manager's) rejection of a pending proposal: it writes no journal.
+export const REVERSAL_REJECT = 'Reddet'
+export const REVERSAL_REJECT_REASON = 'Ret gerekçesi'
+export const REVERSAL_REJECT_REASON_ISSUE = 'Ret gerekçesi boş olamaz ve 1024 karakteri geçemez.'
+export const REVERSAL_REJECTED = 'Öneri reddedildi: ters fiş oluşturulmadı, asıl fiş değişmedi.'
+export const REVERSAL_REJECT_REPLAYED = 'Bu ret daha önce kaydedilmişti; sunucunun kayıtlı cevabı gösterildi.'
+export const REVERSAL_DECIDED_BY: Readonly<Record<'Approved' | 'Rejected', string>> = {
+  Approved: 'Onaylayan',
+  Rejected: 'Reddeden',
+}
 
-export const REVERSAL_STATUS_LABEL: Readonly<Record<'Pending' | 'Approved' | 'Rejected', string>> = {
+export const REVERSAL_STATUS_LABEL: Readonly<Record<'Pending' | 'Approved' | 'Rejected' | 'AwaitingGeneralManager', string>> = {
   Pending: 'Onay bekliyor',
+  AwaitingGeneralManager: 'Genel müdür onayı bekliyor',
   Approved: 'Onaylandı — ters fiş oluşturuldu',
   Rejected: 'Reddedildi',
 }
@@ -180,12 +209,39 @@ export const REVERSAL_FORM_ISSUE: Readonly<Record<'periodId' | 'transactionDate'
 const REVERSAL_CODE_TEXT: Readonly<Record<string, string>> = {
   accounting_journal_reversal_source_journal_not_found: 'Bu şirkette terslenecek fiş bulunamadı.',
   accounting_journal_reversal_period_not_found: 'Bu şirkette seçilen dönem bulunamadı.',
+  accounting_journal_reversal_closed_by_receivable:
+    'Bu masraf fişini reddedilen ödemenin alacak fişi kapatıyor; ayrıca ters çevrilemez. Önce alacak fişini ters çevirin.',
+  accounting_journal_reversal_opening_journal_closed:
+    'Açılış fişinin ters kaydı karar bekliyor (OPEN-ACF-1). Düzeltme fişiyle düzeltin.',
   accounting_invalid_reference: 'Fiş veya dönem bağlantısı geçerli değil.',
   accounting_reversal_of_reversal: 'Bir ters kayıt yeniden terslenemez.',
   accounting_period_closed: 'Seçilen dönem kapalı; ters kayıt açık bir döneme yapılmalı.',
   accounting_period_does_not_cover_date: 'Muhasebe tarihi seçilen dönemin içinde değil.',
   accounting_period_not_open: 'Seçilen dönem henüz onaylanıp açılmadı; öneri beklemede kaldı.',
   accounting_period_not_found: 'Önerideki dönem artık bulunamıyor.',
+  accounting_journal_tl_equivalent_missing:
+    'Asıl dövizli fişin satırlarında geçerli kur ve TL karşılığı yok; ters kayıt yazılmadı, öneri beklemede kaldı. Önce asıl fişin kur bilgisini netleştirin.',
+}
+
+const REVERSAL_AWAITING_GENERAL_MANAGER = 'Öneri Genel Müdür onayını bekliyor; ilk onay adımında artık karar verilemez.'
+
+/**
+ * The rejection's refusals. A 403 here is a command refusal (four-eyes), not a lost grant: it is written out and the
+ * page stays. A changed proposal is read again by the page.
+ */
+export function reversalRejectFailureText(failure: JournalReversalFailure): string {
+  switch (failure.kind) {
+    case 'forbidden':
+      return (
+        'Bu öneriyi reddedemezsiniz: öneren kişi, Finans reddine bağlı öneride ödemeyi reddeden veya kaydeden kişi bu ' +
+        'öneride karar veremez (dört göz kuralı). Hiçbir şey kaydedilmedi.'
+      )
+    case 'version-conflict':
+    case 'concurrent-change':
+      return 'Öneri siz okurken değişti; hiçbir şey kaydedilmedi. Güncel hâli yeniden okundu.'
+    default:
+      return reversalFailureText(failure)
+  }
 }
 
 export function reversalFailureText(failure: JournalReversalFailure): string {
@@ -208,6 +264,8 @@ export function reversalFailureText(failure: JournalReversalFailure): string {
       return 'Aynı öneri kimliği başka içerikle kayıtlı; hiçbir şey değişmedi.'
     case 'not-pending':
       return 'Öneri artık onay beklemiyor.'
+    case 'awaiting-general-manager':
+      return REVERSAL_AWAITING_GENERAL_MANAGER
     case 'posting-conflict':
       return 'Ters fiş oluşturulamadı; hiçbir şey kaydedilmedi.'
     case 'rule':
@@ -230,6 +288,10 @@ export const NORMAL_JOURNAL_TEXT = {
   createHelp:
     'Hesaplar yalnız sunucudaki onaylı Mikro aynası ve posting rule ile doğrulanır. Sağlayıcı hazır değilse kayıt yapılmaz.',
   invalidSourceAndDates: 'Kaynak ve tarihler geçerli olmalıdır.',
+  reason: 'Gerekçe',
+  draftStatuses: { Draft: 'Taslak', Approved: 'Onaylandı', Rejected: 'Genel Müdür reddetti',
+    AwaitingGeneralManager: 'Genel Müdür onayı bekliyor; fiş henüz kaydedilmedi' },
+  reasonRequired: 'Gerekçe yazın. Belgesi olmayan elle fiş gerekçesiz kaydedilmez.',
   preparationRequired: 'Kaynağın onaylı hesap hazırlığı yüklenmelidir.',
   invalidLines: 'Her satırda geçerli hesap, taraf ve pozitif tutar gerekir.',
   reopen: 'Kaydı kapat ve yeniden aç',
@@ -243,6 +305,10 @@ export const NORMAL_JOURNAL_TEXT = {
   financialSources: 'Muhasebeye ulaşan masraf ve virmanlar',
   creditSources: 'Onaylanmış gerçek kredi hareketleri',
   expenseSource: 'Masraf ödemesi',
+  receiptSource: 'Banka tahsilatı',
+  sourceWaiting: 'bekliyor',
+  sourceDrafted: 'taslağı var',
+  sourceDraftedHelp: 'Bu belge için zaten taslak var. Yalnız bir taslak fişe dönüşebilir; yenisini hazırlamadan önce mevcut taslağa bakın.',
   transferSource: 'Aynı para biriminde virman',
   exchangeSource: 'Döviz bozdurma — defter değeri onayı bekliyor',
   approvedExchangeSource: 'Döviz bozdurma — onaylı defter değeri',
@@ -328,12 +394,18 @@ export function approvalPeriodLabel(startsOn: string, endsOn: string, holdsAccou
 const NORMAL_JOURNAL_CODE_TEXT: Readonly<Record<string, string>> = {
   accounting_period_closed: 'Seçilen dönem bu sırada kapandı. Açık dönemler yeniden okundu; başka bir açık dönem seçin.',
   accounting_period_not_open: 'Seçilen dönem açık değil. Açık dönemler yeniden okundu; başka bir açık dönem seçin.',
+  accounting_account_closed: 'Fişteki hesaplardan biri kayda kapalı işaretli.',
+  accounting_journal_tl_equivalent_missing:
+    'Dövizli fişin bir satırında geçerli kur yok ya da TL tutarı döviz × kur ile aynı değil; hiçbir şey kaydedilmedi. Fişi hazırlayan, kuru ve TL karşılığını düzelterek fişi yeniden hazırlamalıdır.',
   accounting_period_does_not_cover_date: 'Seçilen dönem taslağın muhasebe tarihini kapsamıyor. Tarihi kapsayan açık dönemi seçin.',
   accounting_period_not_found: 'Seçilen dönem bulunamadı. Açık dönemler yeniden okundu.',
 }
 
 /** Codes after which the open-period list is re-read and the choice cleared. */
-export const NORMAL_JOURNAL_PERIOD_CODES: ReadonlySet<string> = new Set(Object.keys(NORMAL_JOURNAL_CODE_TEXT))
+export const NORMAL_JOURNAL_PERIOD_CODES: ReadonlySet<string> = new Set(
+  // A missing rate is the draft's own fact: another period does not cure it.
+  Object.keys(NORMAL_JOURNAL_CODE_TEXT).filter((code) => code !== 'accounting_journal_tl_equivalent_missing'),
+)
 
 export function normalJournalCreateFailureText(failure: NormalJournalFailure): string {
   return `İstek reddedildi: ${normalJournalFailureDetail(failure)}`
@@ -346,7 +418,8 @@ export function normalJournalApprovalFailureText(failure: NormalJournalFailure):
 function normalJournalFailureDetail(failure: NormalJournalFailure): string {
   switch (failure.kind) {
     case 'validation':
-      return failure.field === 'periodId' ? NORMAL_JOURNAL_TEXT.periodRequired : 'İstek geçerli değil.'
+      return failure.field === 'periodId' ? NORMAL_JOURNAL_TEXT.periodRequired
+        : failure.field === 'reason' ? NORMAL_JOURNAL_TEXT.reasonRequired : 'İstek geçerli değil.'
     case 'unauthenticated':
       return 'Oturumunuz sona erdi.'
     case 'forbidden':
@@ -367,6 +440,8 @@ function normalJournalFailureDetail(failure: NormalJournalFailure): string {
       return 'Fiş oluşturulamadı; hiçbir şey kaydedilmedi.'
     case 'preparation-version-conflict':
       return 'Onaylı hesap hazırlığı değişti.'
+    case 'opening-refusal':
+      return openingRefusalText(failure.code)
     case 'rule':
       if (failure.code === 'accounting_normal_journal_source_amount_mismatch') return 'Borç ve alacak toplamları kaynaktaki tutara ayrı ayrı eşit olmalıdır. Kaynak para birimi ve tutarı değiştirilemez.'
       return NORMAL_JOURNAL_CODE_TEXT[failure.code] ?? `Kural reddetti (${failure.code}).`
@@ -398,3 +473,20 @@ export const ACCOUNT_PLAN_ACTIVATED_AT = 'Etkinleşme zamanı'
 export const ACCOUNT_PLAN_ACCOUNT_COUNT = 'Hesap sayısı'
 export const ACCOUNT_PLAN_UNKNOWN = 'Belirtilmemiş'
 export const ACCOUNT_PLAN_SHOWING = (shown: number, total: number) => `${total} hesaptan ${shown} tanesi gösteriliyor.`
+
+const FINANCE_WAITING: Record<string, string> = {
+  mapping_pending: 'Bekliyor: bu kaynağın kasa, banka, cari ya da masraf hesabı etkin eşlemede yok. Eşleme tamamlanınca taslak hazırlanabilir.',
+  mapping_unavailable: 'Bekliyor: kaynağın tarihinde geçerli, etkin bir hesap eşlemesi yok.',
+  mapping_accounts_not_distinct: 'Bekliyor: borç ve alacak için aynı hesap seçilmiş. Eşlemeyi düzeltin.',
+  finance_source_not_eligible: 'Bekliyor: bu kaynak türü ya da durumu için onaylı muhasebe kuralı yok.',
+  finance_unavailable: 'Bekliyor: Finans şu an okunamıyor. Kaynakta sorun olduğu anlamına gelmez; daha sonra yeniden bakın.',
+  advance_rule_pending: 'Bekliyor: tahsilat avans içeriyor; avans payının kayıt kuralı henüz yok. Tamamı cari hesaba yazılmaz.',
+  finance_tl_pending: 'Bekliyor: kaynağın belgeli TL tutarı yok; tutar tahmin edilmez.',
+  expense_department_vat_pending: 'Bekliyor: masraf ödemesinde bölüm ve KDV yazmıyor. Gider hesabı tahmin edilmez, KDV dahil tutar gidere yazılmaz.',
+  credit_interest_accrual_pending: 'Bekliyor: faizin tahakkuku kapatılıp kapatılmadığı belli değil.',
+  credit_non_cash_pending: 'Bekliyor: nakit olmayan kredi hareketi için kural yok.',
+  credit_opening_not_posted: 'Bekliyor: kredi açılış kaydı fiş üretmez.',
+}
+/** A reason this client does not know is still shown as waiting, never as ready. */
+export const financeWaitingText = (reason: string | undefined): string =>
+  reason !== undefined && Object.hasOwn(FINANCE_WAITING, reason) ? FINANCE_WAITING[reason] : NORMAL_JOURNAL_TEXT.bindingUnavailable

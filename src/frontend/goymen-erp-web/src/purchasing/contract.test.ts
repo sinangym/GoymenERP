@@ -149,6 +149,8 @@ describe('purchasing read contract', () => {
     expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, extra: true }] })).toBeNull()
     expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, quantity: '0' }] })).toBeNull()
     expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, recordedAtUtc: 'not-an-instant' }] })).toBeNull()
+    expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, certificateRequest: 'Type31' }] })?.acceptances[0]?.certificateRequest).toBe('Type31')
+    for (const certificateRequest of ['3.1', null]) expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, certificateRequest }] })).toBeNull()
     expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [{ ...acceptance, lineId: COMPANY_GDC }] })).toBeNull()
     expect(decodePurchaseOrderDetail({ order: summary, lines: [line], acceptances: [acceptance, acceptance] })).toBeNull()
   })
@@ -186,6 +188,25 @@ describe('purchasing read contract', () => {
     expect(decodePurchaseOrderDetail({ order: summary, ...pricedBody([priced]) })?.lines[0].deliverySchedule).toBeUndefined()
     // A schedule never rides on a line from before A1-3.
     expect(decodePurchaseOrderDetail({ order: summary, lines: [{ ...line, deliverySchedule }] })).toBeNull()
+  })
+
+  it('API-11: carries the closed share and its closure together on every current body; never half or malformed', () => {
+    const closure = { closedBy: 'SENTETIK-kullanici', closedAtUtc: '2026-12-20T09:00:00+00:00', reason: 'SENTETIK eksik teslim' }
+    // The members the server writes on every line (`PurchaseOrderLineView`).
+    const wire = { ...line, cancelled: '0', closed: '0', closure: null, price: null, deliverySchedule: [] }
+    const body = (item: object) => ({ lines: [item], acceptances: [], cancellation: null, priceDisclosure: 'Withheld', currency: null, pricePending: null })
+    for (const item of [wire, { ...wire, closed: '4.5', closure }]) {
+      expect(decodePurchaseOrderDetail({ order: summary, ...body(item) })?.lines[0]).toEqual(item)
+      expect(decodePurchaseOrderCommandResponse({
+        detail: { order: commandSummary, ...body(item) }, isReplay: false, originalCorrelationId: 'corr-1',
+      })?.detail.lines[0]).toEqual(item)
+    }
+    const { closed: _closed, ...withoutClosed } = wire
+    const { closure: _closure, ...withoutClosure } = wire
+    for (const bad of [withoutClosed, withoutClosure, { ...wire, closed: 0 }, { ...wire, closed: null }, { ...wire, closure: { ...closure, reason: ' ' } },
+      { ...wire, closure: { ...closure, extra: 1 } }, { ...wire, closure: { ...closure, closedAtUtc: '2026-12-20' } }]) {
+      expect(decodePurchaseOrderDetail({ order: summary, ...body(bad) })).toBeNull()
+    }
   })
 
   it('fails closed on a malformed delivery schedule', () => {

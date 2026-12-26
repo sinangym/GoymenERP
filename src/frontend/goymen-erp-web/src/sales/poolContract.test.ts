@@ -17,6 +17,7 @@ import {
   decodeRequestSummary,
 } from './poolContract'
 import {
+  PARTY,
   LOSS_REASON_PRICE,
   ORDER_ID,
   expiryOf,
@@ -44,8 +45,29 @@ describe('sales request decoders', () => {
     const detail = decodeRequestDetail(requestDetail(), REQUEST_ID)
     expect(detail?.lines[0].quantity).toBe('1500')
     expect(detail?.decision).toBeNull()
-    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null })?.items).toHaveLength(1)
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: null })?.items).toHaveLength(1)
     expect(decodeRequestMutation(requestMutation(requestDetail()))?.isReplay).toBe(false)
+  })
+
+  it('D list finding: puts the server\'s customer name on each row and refuses names that are not exactly the page\'s', () => {
+    const name = { partyId: PARTY, code: 'C-001', legalName: 'SENTETIK Ticaret A.Ş.', tradeName: null }
+    const named = decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: [name] })
+    expect(named?.items[0].partyDisplay).toEqual(name)
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: null })?.items[0].partyDisplay).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null })).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: [] })).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: [name, name] })).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null,
+      parties: [{ ...name, partyId: '99999999-9999-4999-8999-999999999999' }] })).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary()], nextCursor: null, parties: [{ ...name, legalName: ' ' }] })).toBeNull()
+  })
+
+  it('inceleme-A: a customer the owner does not present keeps only its identity; the other rows keep their names', () => {
+    const name = { partyId: PARTY, code: 'C-001', legalName: 'SENTETIK Ticaret A.Ş.', tradeName: null }
+    const otherParty = '77777777-7777-4777-8777-777777777777'
+    const other = requestSummary({ id: '88888888-8888-4888-8888-888888888888', partyId: otherParty })
+    const page = decodeRequestPage({ items: [requestSummary(), other], nextCursor: null, parties: [name] })
+    expect(page?.items.map((item) => item.partyDisplay)).toEqual([name, null])
   })
 
   it('refuses a missing member, an extra member and a wrong case', () => {
@@ -80,7 +102,7 @@ describe('sales request decoders', () => {
   })
 
   it('refuses a page that repeats a row', () => {
-    expect(decodeRequestPage({ items: [requestSummary(), requestSummary()], nextCursor: null })).toBeNull()
+    expect(decodeRequestPage({ items: [requestSummary(), requestSummary()], nextCursor: null, parties: null })).toBeNull()
   })
 })
 
@@ -90,8 +112,21 @@ describe('sales quote decoders', () => {
     const detail = decodeQuoteDetail(quoteDetail(), QUOTE_ID)
     expect(detail?.lines[0].unitPrice).toBe('42.5')
     expect(detail?.requestIds).toEqual([REQUEST_ID])
-    expect(decodeQuotePage({ items: [quoteSummary()], nextCursor: 'c1' })?.nextCursor).toBe('c1')
+    expect(decodeQuotePage({ items: [quoteSummary()], nextCursor: 'c1', parties: null })?.nextCursor).toBe('c1')
     expect(decodeQuoteMutation(quoteMutation(quoteDetail(), true))?.isReplay).toBe(true)
+  })
+
+  it('SAT-D556 / SAT-D558: reads each quote line\'s certificate request and the kg-priced piece mark, refusing other values', () => {
+    const body = quoteDetail() as { lines: Array<Record<string, unknown>> }
+    expect(decodeQuoteDetail(body, QUOTE_ID)?.lines[0]).toMatchObject({ certificateRequest: 'NotSpecified', kilogramPricedPiece: false })
+    body.lines[0].certificateRequest = 'Type31'
+    body.lines[0].kilogramPricedPiece = true
+    expect(decodeQuoteDetail(body, QUOTE_ID)?.lines[0]).toMatchObject({ certificateRequest: 'Type31', kilogramPricedPiece: true })
+    for (const [member, wrong] of [['certificateRequest', '3.1'], ['certificateRequest', null], ['kilogramPricedPiece', false]] as const) {
+      const bad = quoteDetail() as { lines: Array<Record<string, unknown>> }
+      bad.lines[0][member] = wrong
+      expect(decodeQuoteDetail(bad, QUOTE_ID)).toBeNull()
+    }
   })
 
   it('refuses a missing or extra member and a malformed revision', () => {

@@ -1,4 +1,5 @@
 import type { OpeningBatchStatus } from './openingBatchContract'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
 
 /** P2-b (YOL-D51, YOL-D54): Turkish texts of the opening batch screens; the server's closed codes map to these. */
 export const OPENING_BATCH_TEXT = {
@@ -107,6 +108,7 @@ export const OPENING_BATCH_FIELD_TEXT: Readonly<Record<string, string>> = {
   weightBasis: 'Tartım esası',
   ownerPartyCode: 'Sahip cari kodu',
   note: 'Not',
+  costClass: 'Maliyet sınıfı (150, 151, 152, 153)',
 }
 
 /** Per-line reason codes (`InventoryOpeningBatchCodesV1`). */
@@ -114,6 +116,7 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   inventory_opening_batch_file_invalid: 'Sütun sayısı şablonla uyuşmuyor.',
   required: 'Zorunlu alan boş.',
   too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
+  source_system_not_ascii: 'Kaynak sistem adında Türkçe harf olamaz (ör. MİKRO değil, MIKRO yazın).',
   duplicate_in_file: 'Dosyada tekrar ediyor.',
   source_already_loaded: 'Bu kaynak kaydı daha önce yüklendi.',
   location_unknown: 'Lokasyon kodu bu şirkette yok.',
@@ -123,8 +126,12 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   product_not_eligible: 'Ürün bu tarihte stokta izlenemiyor.',
   label_code_taken: 'Etiket kodu başka bir etikette kullanılıyor.',
   quantity_invalid: 'Kg pozitif ve en çok 3 ondalıklı olmalı.',
+  quantity_ambiguous: NUMBER_ENTRY_TEXT.ambiguous,
   piece_count_invalid: 'Adet pozitif tam sayı olmalı.',
+  piece_count_required: 'Bu ürün kg ile birlikte adetle de sayılır; adet zorunlu.',
   value_invalid: 'Tartım esası yalnız Weighed (tartıldı) ya da Theoretical (teorik kg) olabilir.',
+  cost_class_invalid: 'Maliyet sınıfı 150, 151, 152 ya da 153 olmalı.',
+  cost_class_not_ours: 'Emanet stokta maliyet sınıfı yazılmaz.',
   note_required: 'Tartılmamış (teorik kg) etikette not zorunlu.',
   owner_party_unknown: 'Sahip cari kodu bu şirkette bir cari hesabına düşmüyor.',
   owner_party_ambiguous: 'Sahip cari kodu birden çok cari hesabına düşüyor.',
@@ -143,6 +150,7 @@ export const OPENING_BATCH_ISSUE_TEXT: Readonly<Record<string, string>> = {
   inventory_label_already_in_stock: 'Etiket zaten stokta.',
   inventory_owner_account_ineligible: 'Sahip carinin bu şirketteki hesabı yok, pasif ya da müşteri/tedarikçi rolü taşımıyor.',
   inventory_owner_context_invalid: 'Emanet stok satırının sahip bilgisi geçersiz.',
+  inventory_opening_period_closed: 'Açılış dönemi onaydan sonra kapandı; dönem açılınca uygulamayı sürdürün.',
   line_not_pending: 'Satır kaydedilmiş, çıkarılmış veya partide yok.',
 }
 
@@ -167,6 +175,8 @@ export const OPENING_BATCH_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   source_already_loaded: 'Dosyadaki bir kaynak kaydı bu arada yüklendi; yeniden önizleyin.',
   idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yenileyin.',
   validation_failed: 'İstek biçimi geçersiz.',
+  inventory_opening_period_closed: 'Açılış dönemi kapalı; hiçbir şey kaydedilmedi. Dönem Ayarlar’da açılınca yeniden deneyin.',
+  inventory_opening_period_unavailable: 'Dönem kaydı girilmemiş ya da açılış dönemi okunamadı; hiçbir şey kaydedilmedi. Açılış dönemini Ayarlar’da kaydettirin.',
 }
 
 export function openingBatchIssueText(code: string): string {

@@ -37,7 +37,7 @@ export function openItemPreview(overrides: Record<string, unknown> = {}): Record
       { itemKind: 'Fatura', currencyCode: 'TRY', lines: 1, totalOutstanding: '1250.75' },
       { itemKind: 'Avans', currencyCode: 'EUR', lines: 1, totalOutstanding: '300' },
     ],
-    issues: [], warnings: [{ lineNumber: 3, field: 'dueOn', code: 'due_on_advance' }], ...overrides,
+    issues: [], warnings: [{ lineNumber: 3, field: 'dueOn', code: 'due_on_advance' }], completions: [], ...overrides,
   }
 }
 
@@ -47,7 +47,7 @@ export function openItemLine(overrides: Record<string, unknown> = {}): Record<st
     partyCode: 'CAR-000101', legalName: 'SENTETIK ALFA TICARET', partyId: OIO_PARTY, companyAccountId: OIO_ACCOUNT,
     itemKind: 'Fatura', documentNumber: 'SNT2026000001', documentDate: '2026-10-15', dueOn: '2026-12-15', currencyCode: 'TRY',
     originalAmount: '2000.00', outstandingAmount: '1250.75', exchangeRate: null, functionalAmount: null,
-    mikroFunctionalAmount: null, openItemId: OIO_OPEN_ITEM, state: 'Pending', warnings: [],
+    mikroFunctionalAmount: null, openItemId: OIO_OPEN_ITEM, state: 'Pending', warnings: [], exclusion: null, completion: null,
     ...overrides,
   }
 }
@@ -61,7 +61,7 @@ export function openItemPendingLine(overrides: Record<string, unknown> = {}): Re
   return {
     lineNumber: 3, sourceSystem: 'MIKRO', sourceId: 'SENTETIK-A-0002', partyCode: 'CAR-000102', legalName: 'SENTETIK BETA',
     itemKind: 'Avans', documentNumber: 'SNTAV0002', currencyCode: 'EUR', outstandingAmount: '300',
-    blocks: [{ field: 'partyCode', code: 'party_inactive' }], ...overrides,
+    blocks: [{ field: 'partyCode', code: 'party_inactive' }], completion: null, ...overrides,
   }
 }
 
@@ -77,4 +77,13 @@ export function oioJson(body: unknown, status = 200, headers: Record<string, str
 export function oioProblem(status: number, code: string, issues?: readonly unknown[]): Response {
   return new Response(JSON.stringify({ status, code, correlationId: 'SENTETIK-corr', ...(issues === undefined ? {} : { issues }) }),
     { status, headers: { 'Content-Type': 'application/problem+json' } })
+}
+
+/** kural: a completion line's server figures (document 1000, paid 0 declared, opening 400, to add 600 → total 1000). */
+export function openItemCompletion(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    lineNumber: 2, documentNumber: 'SNT-F-1', currencyCode: 'TRY', completedBatchId: OIO_BATCH, completedLineNumber: 2,
+    documentAmount: '1000', paidBeforeCutoff: '0', openingOpenAmount: '400', amountToAdd: '600', resultingTotal: '1000',
+    impliedPaidAtOpening: '600', openingOpenToday: '400', paidEvidence: 'SENTETIK Mikro hareket 7', ...overrides,
+  }
 }

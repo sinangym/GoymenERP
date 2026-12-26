@@ -268,6 +268,14 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<string>("HeldLocation")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("HeldResponsible")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<Guid?>("InventoryMovementId")
                         .HasColumnType("uniqueidentifier");
 
@@ -289,6 +297,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("OriginalShipmentMovementId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
 
                     b.Property<decimal>("Quantity")
                         .HasPrecision(18, 3)
@@ -379,11 +390,138 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_CustomerReturns_Identity", "[CustomerReturnId] <> '00000000-0000-0000-0000-000000000000' AND [LoadingInstructionId] <> '00000000-0000-0000-0000-000000000000' AND [LoadingInstructionLineId] <> '00000000-0000-0000-0000-000000000000' AND [SourceDeliveryId] <> '00000000-0000-0000-0000-000000000000' AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderLineId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000'");
 
+                            t.HasCheckConstraint("CK_CustomerReturns_PieceCount", "[PieceCount] IS NULL OR [PieceCount] > 0");
+
                             t.HasCheckConstraint("CK_CustomerReturns_Quantity", "[QuantityUnit] IN (1, 2) AND [Quantity] > 0 AND [SourceDeliveredQuantity] > 0 AND [Quantity] <= [SourceDeliveredQuantity]");
 
                             t.HasCheckConstraint("CK_CustomerReturns_State", "([Status] = 1 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 1 ELSE 2 END AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL) OR ([Status] = 2 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 2 ELSE 3 END AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL AND [OriginalLabelId] IS NOT NULL AND [OriginalShipmentMovementId] IS NOT NULL) OR ([Status] = 3 AND [Version] = CASE WHEN [WeighingId] IS NULL THEN 2 ELSE 3 END AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL AND [OriginalLabelId] IS NULL AND [OriginalShipmentMovementId] IS NULL)");
 
                             t.HasCheckConstraint("CK_CustomerReturns_Weighing", "([WeighingId] IS NULL AND [WeighingDirection] IS NULL AND [FirstWeighingKg] IS NULL AND [SecondWeighingKg] IS NULL AND [NetWeighingKg] IS NULL AND [WeighingRecordedBy] IS NULL AND [WeighingRecordedAtUtc] IS NULL) OR ([WeighingId] IS NOT NULL AND [WeighingId] <> '00000000-0000-0000-0000-000000000000' AND [QuantityUnit] = 2 AND [WeighingDirection] IS NOT NULL AND [FirstWeighingKg] IS NOT NULL AND [FirstWeighingKg] > 0 AND [SecondWeighingKg] IS NOT NULL AND [SecondWeighingKg] > 0 AND [NetWeighingKg] IS NOT NULL AND [NetWeighingKg] > 0 AND [WeighingRecordedBy] IS NOT NULL AND LEN([WeighingRecordedBy]) > 0 AND [WeighingRecordedAtUtc] IS NOT NULL AND (([WeighingDirection] = 1 AND [NetWeighingKg] = [SecondWeighingKg] - [FirstWeighingKg]) OR ([WeighingDirection] = 2 AND [NetWeighingKg] = [FirstWeighingKg] - [SecondWeighingKg])))");
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.CustomerReturnSendBackRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SendBackId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CancelCorrelationId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CancelKeyHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CancelRequestHash")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("CancellationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("CancelledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CancelledBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CreateCorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CreateKeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<string>("CreateRequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<Guid>("CustomerReturnId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InventoryMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("MeasuredKg")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int>("QuantityUnit")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "SendBackId");
+
+                    b.HasIndex("CompanyId", "CancelKeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturnSendBacks_CancelKey")
+                        .HasFilter("[CancelKeyHash] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "CreateKeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturnSendBacks_CreateKey");
+
+                    b.HasIndex("CompanyId", "CustomerReturnId")
+                        .HasDatabaseName("IX_CustomerReturnSendBacks_Return");
+
+                    b.ToTable("CustomerReturnSendBacks", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturnSendBacks_Actors", "LEN([Reason]) > 0 AND LEN([RecordedBy]) > 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturnSendBacks_Quantity", "[QuantityUnit] IN (1, 2) AND [Quantity] > 0 AND ([PieceCount] IS NULL OR [PieceCount] > 0) AND ([MeasuredKg] IS NULL OR ([QuantityUnit] = 2 AND [MeasuredKg] > 0))");
+
+                            t.HasCheckConstraint("CK_CustomerReturnSendBacks_State", "([Status] = 1 AND [Version] = 1 AND [CancelledBy] IS NULL AND [CancelledAtUtc] IS NULL AND [CancellationReason] IS NULL AND [CancelKeyHash] IS NULL AND [CancelRequestHash] IS NULL AND [CancelCorrelationId] IS NULL) OR ([Status] = 2 AND [Version] = 2 AND [CancelledBy] IS NOT NULL AND [CancelledAtUtc] IS NOT NULL AND [CancellationReason] IS NOT NULL AND [CancelKeyHash] IS NOT NULL AND [CancelRequestHash] IS NOT NULL AND [CancelCorrelationId] IS NOT NULL)");
                         });
                 });
 
@@ -403,6 +541,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("InstructionLineId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("PieceCount")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uniqueidentifier");
@@ -445,6 +586,8 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_DispatchNoteLines_Identity", "[ShipmentId] <> '00000000-0000-0000-0000-000000000000' AND [InstructionLineId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderId] <> '00000000-0000-0000-0000-000000000000' AND [SourceOrderLineId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [UnitId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_DispatchNoteLines_LineNo", "[LineNo] >= 1");
+
+                            t.HasCheckConstraint("CK_DispatchNoteLines_PieceCount", "[PieceCount] IS NULL OR [PieceCount] > 0");
 
                             t.HasCheckConstraint("CK_DispatchNoteLines_Quantity", "[Quantity] > 0");
 
@@ -592,6 +735,88 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.DispatchNoteTransportRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InstructionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DispatchNoteId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CarrierName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DriverName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DriverNationalId")
+                        .HasMaxLength(11)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(11)");
+
+                    b.Property<string>("DriverPhone")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("Latin1_General_100_BIN2");
+
+                    b.Property<DateTimeOffset>("RecordedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RecordedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("TrailerPlate")
+                        .HasMaxLength(15)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(15)");
+
+                    b.Property<string>("VehiclePlate")
+                        .HasMaxLength(15)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(15)");
+
+                    b.HasKey("CompanyId", "InstructionId", "DispatchNoteId", "Version");
+
+                    b.HasIndex("CompanyId", "KeyHash")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DispatchNoteTransports_Key");
+
+                    b.ToTable("DispatchNoteTransports", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_DispatchNoteTransports_Content", "[VehiclePlate] IS NOT NULL OR [TrailerPlate] IS NOT NULL OR [CarrierName] IS NOT NULL OR [DriverName] IS NOT NULL OR [DriverPhone] IS NOT NULL OR [DriverNationalId] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_DispatchNoteTransports_Identity", "[Version] >= 1 AND LEN([RecordedBy]) > 0 AND ([DriverNationalId] IS NULL OR (LEN([DriverNationalId]) = 11 AND [DriverNationalId] NOT LIKE '%[^0-9]%'))");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.LoadingAttemptRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -687,6 +912,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsBlocked")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsIndependentShipment")
+                        .HasColumnType("bit");
+
                     b.Property<Guid>("LineId")
                         .HasColumnType("uniqueidentifier");
 
@@ -695,6 +923,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("ProductId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SalesShipmentRequestId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<decimal>("Shipped")
@@ -712,6 +943,10 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("SubcontractSourceJson")
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<decimal>("ToleratedWeighingExcess")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("UnitId")
                         .HasColumnType("uniqueidentifier");
@@ -734,9 +969,11 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_LoadingInstructionLines_LineNo", "[LineNo] >= 1");
 
+                            t.HasCheckConstraint("CK_LoadingInstructionLines_RequestLink", "[SalesShipmentRequestId] IS NULL OR ([SalesShipmentRequestId] <> '00000000-0000-0000-0000-000000000000' AND [IsIndependentShipment] = 0)");
+
                             t.HasCheckConstraint("CK_LoadingInstructionLines_Revision", "[SourceOrderRevision] >= 0");
 
-                            t.HasCheckConstraint("CK_LoadingInstructionLines_Shares", "[Instructed] > 0 AND [Loaded] >= 0 AND [Shipped] >= 0 AND [Delivered] >= 0 AND [ApprovedPlanExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
+                            t.HasCheckConstraint("CK_LoadingInstructionLines_Shares", "[Instructed] > 0 AND [Loaded] >= 0 AND [Shipped] >= 0 AND [Delivered] >= 0 AND [ApprovedPlanExcess]>=0 AND [ToleratedWeighingExcess]>=0 AND [Loaded] <= [Instructed]+[ApprovedPlanExcess]+[ToleratedWeighingExcess] AND [Shipped] <= [Loaded] AND [Delivered] <= [Shipped]");
 
                             t.HasCheckConstraint("CK_LoadingInstructionLines_SubcontractSource", "[SubcontractSourceJson] IS NULL OR ISJSON([SubcontractSourceJson]) = 1");
                         });
@@ -755,6 +992,17 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("CancelledBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CloseReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset?>("ClosedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ClosedBy")
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
@@ -816,6 +1064,8 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_LoadingInstructions_Cancel", "([Status] = 3 AND [CancelledBy] IS NOT NULL AND LEN([CancelledBy]) > 0 AND [CancelledAtUtc] IS NOT NULL AND [CancelReason] IS NOT NULL AND LEN([CancelReason]) > 0) OR ([Status] <> 3 AND [CancelledBy] IS NULL AND [CancelledAtUtc] IS NULL AND [CancelReason] IS NULL)");
 
+                            t.HasCheckConstraint("CK_LoadingInstructions_Close", "([ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL AND [CloseReason] IS NULL) OR ([Status] = 2 AND [ClosedBy] IS NOT NULL AND LEN([ClosedBy]) > 0 AND [ClosedAtUtc] IS NOT NULL AND [CloseReason] IS NOT NULL AND LEN([CloseReason]) > 0)");
+
                             t.HasCheckConstraint("CK_LoadingInstructions_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [CustomerPartyId] <> '00000000-0000-0000-0000-000000000000' AND [CompanyAccountId] <> '00000000-0000-0000-0000-000000000000'");
 
                             t.HasCheckConstraint("CK_LoadingInstructions_ShipmentKind", "[ShipmentKind] IN (1, 2)");
@@ -839,6 +1089,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.Property<int>("ShareNo")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CancelledSharesBefore")
+                        .HasColumnType("int");
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -846,6 +1099,9 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int?>("Measurement")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PieceCount")
                         .HasColumnType("int");
 
                     b.Property<decimal>("Quantity")
@@ -882,13 +1138,17 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
 
                     b.ToTable("LoadingShares", "logistics", t =>
                         {
+                            t.HasCheckConstraint("CK_LoadingShares_Cancelled", "([Kind] = 4 AND [CancelledSharesBefore] IS NOT NULL AND [CancelledSharesBefore] >= [ShareNo]) OR ([Kind] <> 4 AND [CancelledSharesBefore] IS NULL)");
+
                             t.HasCheckConstraint("CK_LoadingShares_Identity", "[ShareId] <> '00000000-0000-0000-0000-000000000000' AND [LineId] <> '00000000-0000-0000-0000-000000000000'");
 
-                            t.HasCheckConstraint("CK_LoadingShares_Kind", "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000')");
+                            t.HasCheckConstraint("CK_LoadingShares_Kind", "([Kind] = 1 AND [Measurement] IN (1, 2) AND [SourceShipmentId] IS NULL) OR ([Kind] = 2 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL) OR ([Kind] = 3 AND [Measurement] IS NULL AND [SourceShipmentId] IS NOT NULL AND [SourceShipmentId] <> '00000000-0000-0000-0000-000000000000') OR ([Kind] = 4 AND [Measurement] IS NULL AND [SourceShipmentId] IS NULL)");
+
+                            t.HasCheckConstraint("CK_LoadingShares_PieceCount", "[PieceCount] IS NULL OR ([PieceCount] > 0 AND [Kind] IN (2, 4) AND [QuantityKg] IS NULL)");
 
                             t.HasCheckConstraint("CK_LoadingShares_Quantity", "[Quantity] > 0");
 
-                            t.HasCheckConstraint("CK_LoadingShares_QuantityKg", "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2))");
+                            t.HasCheckConstraint("CK_LoadingShares_QuantityKg", "[QuantityKg] IS NULL OR ([QuantityKg] > 0 AND [Kind] IN (1, 2, 4))");
 
                             t.HasCheckConstraint("CK_LoadingShares_RecordedBy", "[RecordedBy] IS NULL OR LEN([RecordedBy]) > 0");
 
@@ -1142,6 +1402,95 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.ToTable("Companies", "organization", t =>
                         {
                             t.ExcludeFromMigrations();
+                        });
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.ShipmentCancellationRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CancellationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("InstructionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("InventoryMovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("OfficialDocumentIssuedOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OfficialDocumentNumber")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTimeOffset>("RequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("ReturnReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateOnly?>("ReturnVerifiedOn")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("ShipmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("CompanyId", "CancellationId");
+
+                    b.HasIndex("CompanyId", "InstructionId");
+
+                    b.HasIndex("CompanyId", "ShipmentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ShipmentCancellations_Shipment")
+                        .HasFilter("[Status] <> 3");
+
+                    b.ToTable("ShipmentCancellations", "logistics", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Decider", "[DecidedBy] IS NULL OR [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RequestedBy] COLLATE Latin1_General_100_BIN2");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Document", "([OfficialDocumentNumber] IS NULL AND [OfficialDocumentIssuedOn] IS NULL) OR ([OfficialDocumentNumber] IS NOT NULL AND [OfficialDocumentIssuedOn] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_Identity", "[CancellationId] <> '00000000-0000-0000-0000-000000000000' AND [InstructionId] <> '00000000-0000-0000-0000-000000000000' AND [ShipmentId] <> '00000000-0000-0000-0000-000000000000' AND LEN([Reason]) > 0 AND LEN([RequestedBy]) > 0 AND [Version] >= 1");
+
+                            t.HasCheckConstraint("CK_ShipmentCancellations_State", "([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [InventoryMovementId] IS NULL AND [ReturnVerifiedOn] IS NULL) OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NOT NULL AND [ReturnVerifiedOn] IS NOT NULL AND [ReturnReference] IS NOT NULL) OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [InventoryMovementId] IS NULL)");
                         });
                 });
 
@@ -1827,6 +2176,12 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
+                    b.Property<decimal>("EnteredKg")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("ExcessKg")
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
@@ -1863,7 +2218,7 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_WeighingDifferenceProducts_Identity", "[RecordId] <> '00000000-0000-0000-0000-000000000000' AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [Ordinal] >= 1 AND [Ordinal] <= 200");
 
-                            t.HasCheckConstraint("CK_WeighingDifferenceProducts_Quantities", "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END");
+                            t.HasCheckConstraint("CK_WeighingDifferenceProducts_Quantities", "[NoteKg] > 0 AND [ScaleKg] >= 0 AND [RemainingPhysicalKg] >= 0 AND [PhysicallyCoveredKg] >= 0 AND [ExcessKg] >= 0 AND [DifferenceKg] = [ScaleKg] - [NoteKg] AND [PhysicallyCoveredKg] <= [RemainingPhysicalKg] AND [EnteredKg] >= 0 AND [EnteredKg] <= [NoteKg] AND [PhysicallyCoveredKg] + [ExcessKg] = CASE WHEN [DifferenceKg] > 0 THEN [DifferenceKg] ELSE 0 END + [EnteredKg]");
 
                             t.HasCheckConstraint("CK_WeighingDifferenceProducts_Target", "([ExcessKg] = 0 AND [TargetLineNo] IS NULL) OR ([ExcessKg] > 0 AND [TargetLineNo] >= 1)");
                         });
@@ -2001,6 +2356,15 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.CustomerReturnSendBackRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.CustomerReturnRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CustomerReturnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.DispatchNoteLineRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.DispatchNoteRow", null)
@@ -2025,6 +2389,15 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                     b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.OrganizationCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.DispatchNoteTransportRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.DispatchNoteRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InstructionId", "DispatchNoteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -2115,6 +2488,16 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "ExceptionId", "InstructionId", "LineId")
                         .HasPrincipalKey("CompanyId", "ExceptionId", "InstructionId", "LineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Logistics.Infrastructure.Persistence.ShipmentCancellationRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Logistics.Infrastructure.Persistence.LoadingInstructionRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InstructionId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

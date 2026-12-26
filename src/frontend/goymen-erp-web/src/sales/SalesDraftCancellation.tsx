@@ -21,6 +21,8 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchCancellationImpact, fetchDraftCancellation, sendDraftCancel } from './api'
 import {
   APPROVAL_STATE,
+  CANCELLATION_SOURCE,
+  CANCELLATION_STATUS,
   CANCELLED_STATE,
   DRAFT_STATE,
   SALES_PROBLEM_CODE,
@@ -227,7 +229,24 @@ function CancellationPreview({
   )
 }
 
-function SourcesTable({ sources, testId }: { readonly sources: readonly CancellationImpactSource[]; readonly testId: string }) {
+/**
+ * URT-D113: linked production that does not stop the cancellation says what happens to it, not "iptali engeller". Beside another
+ * blocker the preview does not say whether it would block too, so it only says that there is a record.
+ */
+function SourcesTable({ sources, testId, productionDecides = false }: {
+  readonly sources: readonly CancellationImpactSource[]
+  readonly testId: string
+  readonly productionDecides?: boolean
+}) {
+  const otherBlocks = sources.some((entry) => entry.source !== CANCELLATION_SOURCE.linkedProduction &&
+    (entry.status === CANCELLATION_STATUS.present || entry.status === CANCELLATION_STATUS.unreadable))
+  const statusText = (entry: CancellationImpactSource) => {
+    if (entry.source === CANCELLATION_SOURCE.linkedProduction && entry.status === CANCELLATION_STATUS.present) {
+      if (productionDecides) return T.productionDecision
+      if (otherBlocks) return T.productionPresent
+    }
+    return T.statusText[entry.status] ?? entry.status
+  }
   return (
     <div className={styles.tableWrap}>
       <table className={styles.table} data-testid={testId}>
@@ -236,7 +255,7 @@ function SourcesTable({ sources, testId }: { readonly sources: readonly Cancella
         <tbody>{sources.map((entry) => (
           <tr key={entry.source} data-testid={`${testId}-${entry.source}`} data-status={entry.status}>
             <th scope="row">{T.source[entry.source] ?? entry.source}</th>
-            <td>{T.statusText[entry.status] ?? entry.status}</td>
+            <td>{statusText(entry)}</td>
           </tr>
         ))}</tbody>
       </table>
@@ -249,7 +268,7 @@ function ImpactView({ impact }: { readonly impact: CancellationImpact }) {
   const holdsFutureSupply = impact.lines.some((line) => (line.futureSupplyAllocations ?? 0) > 0)
   return (
     <>
-      <SourcesTable sources={impact.sources} testId="sales-cancellation-source" />
+      <SourcesTable sources={impact.sources} testId="sales-cancellation-source" productionDecides={impact.cancellable} />
       {holdsFutureSupply ? <p data-testid="sales-cancellation-future-supply-note">{T.futureSupplyNote}</p> : null}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
@@ -318,7 +337,7 @@ function CancellationRecordView({ shell, detail, companyId }: { readonly shell: 
             <div><dt>{T.reason}</dt><dd data-testid="sales-cancellation-reason-text">{record.reason}</dd></div>
           </dl>
           <h3>{T.recordSources}</h3>
-          <SourcesTable sources={record.sources} testId="sales-cancellation-record-source" />
+          <SourcesTable sources={record.sources} testId="sales-cancellation-record-source" productionDecides />
         </>
       ) : record === null ? (
         <p role="alert" className={styles.notice}>{T.recordMissing}</p>

@@ -49,6 +49,9 @@ public static class LogisticsModuleExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<LogisticsStore>();
         services.AddScoped<ILogisticsInstructionStore>(serviceProvider => serviceProvider.GetRequiredService<LogisticsStore>());
+        // AG-006 (Q-14): the shared record gate. Sales and Purchasing register the order half in their own modules.
+        services.AddScoped<ILogisticsRecordOwnerReadV1>(serviceProvider => serviceProvider.GetRequiredService<LogisticsStore>());
+        services.AddScoped<LogisticsRecordVisibilityV1>();
         services.AddScoped<ILogisticsInvoicedShipmentProofReadPortV1, LogisticsInvoicedShipmentProofReadPortV1>();
         services.AddScoped<LoadingUnitVerifier>();
         services.TryAddSingleton(new LogisticsInstructionServiceBindings());
@@ -85,6 +88,12 @@ public static class LogisticsModuleExtensions
         services.AddScoped<LogisticsCustomerReturnStore>();
         services.AddScoped<ILogisticsCustomerReturnStoreV1>(provider =>
             provider.GetRequiredService<LogisticsCustomerReturnStore>());
+        services.AddScoped<ILogisticsCustomerReturnSendBackStoreV1>(provider =>
+            provider.GetRequiredService<LogisticsCustomerReturnStore>());
+        services.AddScoped<ILogisticsCustomerReturnSendBackServiceV1, LogisticsCustomerReturnSendBackService>();
+        services.AddSingleton(new DispatchTransportBindingsV1());
+        services.AddScoped<ILogisticsDispatchTransportStoreV1, LogisticsDispatchTransportStore>();
+        services.AddScoped<ILogisticsDispatchTransportServiceV1, LogisticsDispatchTransportService>();
         services.AddScoped<ILogisticsCustomerReturnSourceReadV1, LogisticsCustomerReturnSourceReader>();
         services.AddScoped<ISalesOrderCustomerReturnReadPortV1, LogisticsSalesOrderCustomerReturnReadPort>();
         // MOD-06 / API-30 / API-31: Logistics answers the Sales-declared dispatch-note list and posted-share reads over its own
@@ -93,6 +102,8 @@ public static class LogisticsModuleExtensions
         services.AddScoped<ISalesDispatchNoteReadPortV1>(provider => provider.GetRequiredService<LogisticsSalesDispatchReadPorts>());
         services.AddScoped<ISalesInvoiceableShipmentReadPortV1>(provider =>
             provider.GetRequiredService<LogisticsSalesDispatchReadPorts>());
+        // YOL-D143 / S-22: the report centre's issued dispatch-note lines of a period, company-scoped, no authority, read-only.
+        services.AddScoped<ILogisticsDispatchPeriodQuantityReadPortV1, LogisticsDispatchPeriodQuantityReadPort>();
         // F1 (STK-S4, LOJ-D9): the delivery weighing's net kilograms by (instruction, weighing), over the store's company-filtered
         // rebuild; read-only, no authority. The Sales consumer reaches it through its own declared port and a host adapter.
         services.AddScoped<ILogisticsSubcontractDeliveryNetWeightReadPortV1, LogisticsSubcontractDeliveryNetWeightReadPort>();
@@ -102,6 +113,7 @@ public static class LogisticsModuleExtensions
             LogisticsPermissionManifestV1.CustomerReturnsDecision,
             LogisticsPermissionManifestV1.CustomerReturnsRead,
             ErpPermissions.InventoryPhysicalAllocationWrite));
+        services.TryAddScoped<ILogisticsSalesReturnCreditReadPortV1, UnavailableLogisticsSalesReturnCreditReadPortV1>();
         services.AddScoped<ILogisticsCustomerReturnServiceV1, LogisticsCustomerReturnService>();
         services.AddScoped<LogisticsTransferOutgoingDocumentStore>();
         services.AddScoped<ILogisticsTransferDepartureOwnerV1, LogisticsTransferDepartureOwner>();
@@ -158,7 +170,15 @@ public static class LogisticsModuleExtensions
         // STK-S27: Sales registers the shipment risk gate; without it a definite shipment answers 503 (L-7, fail-closed).
         serviceProvider.GetService<ISalesShipmentRiskGateReadPortV1>(),
         // WP4 (SAT-D475): Sales registers the over-delivery gate; without it a definite shipment answers 503 (fail-closed).
-        serviceProvider.GetService<ISalesOverDeliveryGatePortV1>());
+                serviceProvider.GetService<ISalesOverDeliveryGatePortV1>(),
+                // S29: Sales registers the shipment request read port; without it a named request answers 503, nothing else changes.
+                serviceProvider.GetService<ISalesShipmentRequestReadPortV1>(),
+                serviceProvider.GetRequiredService<LogisticsRecordVisibilityV1>(),
+                // SAT-D319: without the Settings tolerance adapter every excess keeps the approval path.
+                serviceProvider.GetService<ILogisticsWeighingTolerancePortV1>(),
+                // SAT-D543: the host asks Identity; without it the Sales gate is asked as before.
+                serviceProvider.GetService<ILogisticsSalesOverDeliveryApproverPortV1>(),
+                serviceProvider.GetService<ISalesOrderDeliveryReadPortV1>());
 
     /// <summary>Applies Logistics's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializeLogisticsModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

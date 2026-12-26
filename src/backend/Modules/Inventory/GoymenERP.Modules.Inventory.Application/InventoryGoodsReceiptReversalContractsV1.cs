@@ -70,9 +70,12 @@ public sealed record InventoryGoodsReceiptConversionReversalV1(Guid ConversionId
     string UndoneQuantity, string UndoneKg, string ReopenedQuantity, string OverflowReleasedQuantity,
     string UnheldQuantity);
 
+/// <param name="CostClass">URT-D128: the class the goods had when they left, for a replacement receipt to keep. Absent: nobody chose one.</param>
 public sealed record InventoryGoodsReceiptReversalResultV1(Guid CompanyId, Guid ReversalId, Guid AcceptanceId,
     Guid InventoryMovementId, Guid OriginalReceiptMovementId, Guid LabelId, string LabelVersion, string QuantityKg,
-    IReadOnlyList<InventoryGoodsReceiptConversionReversalV1> Conversions, bool IsReplay, string OriginalCorrelationId);
+    IReadOnlyList<InventoryGoodsReceiptConversionReversalV1> Conversions, bool IsReplay, string OriginalCorrelationId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null);
 
 public static class InventoryGoodsReceiptReversalCodesV1
 {

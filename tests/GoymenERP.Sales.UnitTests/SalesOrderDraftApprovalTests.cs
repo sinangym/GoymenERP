@@ -165,11 +165,18 @@ public sealed class SalesOrderDraftApprovalTests
         // SAT-D17: so is the line closure.
         // SAT-D30: so is the over-delivery approval (RequireOverDeliveryApprovable only reads); IsOverDeliveryApproved is a query.
         Assert.Equal(["AddLine", "Approve", "ApproveDiscountExceptions", "ApproveOverDelivery", "ApprovePriceFloorExceptions", "ApproveRemainderChange",
-            "Cancel", "CloseByUser", "CloseLine", "ForceClose",
+            // YOL-D259 (A8): binding the old order numbers is a create-time entry (Preparing, Rev.0 only).
+            "BindLegacyOrder",
+            // SAT-D538: so is the conversion to cash (RequireCashConvertible only reads).
+            "Cancel", "CloseByUser", "CloseLine", "ConvertToCash",
+            // SAT-D553 / SAT-D555: DiscountWorkers and MayApproveDiscount are queries (who touched a line's price; may this person decide).
+            "DiscountWorkers",
+            // SAT-D541 (a): EstimatedKilograms and IsKilogramPricedPiece are queries; UseKilogramUnit gives the kg identity (no state).
+            "EstimatedKilograms", "ForceClose",
             // SAT-D115: the customer rejection is a mutation entry; IsCustomerRejected and IsOverDeliveryApproved are the reads in the population (queries).
-            "IsCustomerRejected", "IsLineClosed", "IsOverDeliveryApproved",
+            "IsCustomerRejected", "IsKilogramPricedPiece", "IsLineClosed", "IsOverDeliveryApproved",
             // SAT-D437 (AK-4): KilogramsPerUnitOf and NeedsKilogramsPerUnit are queries; PinKilogramsPerUnit is an approval-only entry.
-            "KilogramsPerUnitOf", "NeedsKilogramsPerUnit",
+            "KilogramsPerUnitOf", "MayApproveDiscount", "NeedsKilogramsPerUnit",
             "PinKilogramsPerUnit", "PinMarginCosts", "RecordCustomerAcceptance", "RecordCustomerRejection",
             // SAT-D253 / API-11: so is the source plan save (RequireSourcePlanWritable only reads).
             "RecordSourcePlan", "Reject", "RejectRemainderChange",
@@ -178,7 +185,11 @@ public sealed class SalesOrderDraftApprovalTests
             "ReviseLines", "ReviseQuantities",
             // B2c-3: ServiceLineInvoiceCap is a query (the most a service line may hold on active invoices); ServiceLineBasisQuantity
             // and ServiceLineInvoiceTarget are queries too (P2-2: the basis quantity and the invoicing-complete target).
-            "ServiceLineBasisQuantity", "ServiceLineInvoiceCap", "ServiceLineInvoiceTarget", "Submit", "Withdraw"], entries);
+            "ServiceLineBasisQuantity", "ServiceLineInvoiceCap", "ServiceLineInvoiceTarget", "Submit", "UseKilogramUnit",
+            // ASSUMPTION-SATD553-1: UseOrderWriters is the store's one-time input before an approval (like a restore; no transition).
+            "UseOrderWriters", "Withdraw",
+            // AG-110 C9 (R9 option A): the preparer's withdrawal of their own pending revision is a mutation entry too.
+            "WithdrawPendingRevision"], entries);
 
         var draft = Draft();
         draft.Withdraw(2, Preparer, "SENTETIK", T0);
@@ -189,12 +200,16 @@ public sealed class SalesOrderDraftApprovalTests
         Assert.Empty(draft.KilogramsPerUnitSnapshots);
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.AddLine(3, Line(), T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.Submit(3, Preparer, T0)));
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.BindLegacyOrder(3, "ESKI-1",
+            new Dictionary<Guid, string?> { [draft.Lines[0].Id] = "1" })));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.Approve(3, Approver, T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.ApprovePriceFloorExceptions(3,
             [new LinePriceFloorExceptionApprovalInput(draft.Lines[0].Id, "SENTETIK")], Approver, T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.ApproveDiscountExceptions(3,
             [new LineDiscountExceptionApprovalInput(draft.Lines[0].Id, "SENTETIK")], Approver, T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.Reject(3, Approver, null, T0)));
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.ConvertToCash(3, Approver, "neden", T0)));
+        Assert.Null(draft.CashConversion);
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.Withdraw(3, Preparer, null, T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.RecordCustomerAcceptance(3, Approver, T0)));
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.RecordCustomerRejection(3, Approver, "SENTETIK", T0)));
@@ -233,6 +248,9 @@ public sealed class SalesOrderDraftApprovalTests
         // SAT-D253: a withdrawn draft's source plan does not move.
         Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.RecordSourcePlan(3, "synthetic-planner",
             new SourcePlanInput([new SourcePlanLineInput(draft.Lines[0].Id, 0m, 0m, draft.Lines[0].Quantity.Value, 0m, 0m)], false), T0)));
+        // AG-110 C9: a withdrawn draft has no pending revision of an approved order to withdraw.
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.WithdrawPendingRevision(3, Preparer, "SENTETIK",
+            new Dictionary<Guid, decimal>(), T0)));
         Assert.Equal(before, (draft.ApprovalState, draft.Version, draft.Revision, draft.Approval, draft.Lines.Count, draft.Lines[0].Commercial));
         Assert.Equal(InternalApprovalState.Withdrawn, draft.ApprovalState);
     }
@@ -494,6 +512,32 @@ public sealed class SalesOrderDraftApprovalTests
                 draft.RestoreApproval(state, facts, version, T0.AddMinutes(2)));
             Assert.Contains("Güncel revizyon müşteri kabulü", failure.Message, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void YOL_D259_an_order_converted_from_a_quote_is_never_bound_to_an_old_order()
+    {
+        // inceleme A4: the quote's order carries the quote, not an old order — the bind is a state conflict and nothing is bound.
+        var draft = Draft();
+        draft.RestoreSourceQuote(Guid.NewGuid());
+        Assert.Equal(SalesRuleCodes.StateConflict, CodeOf(() => draft.BindLegacyOrder(draft.Version, "ESKI-1",
+            new Dictionary<Guid, string?> { [draft.Lines[0].Id] = "1" })));
+        Assert.Null(draft.LegacyReference);
+    }
+
+    [Fact]
+    public void YOL_D259_two_lines_of_one_order_never_share_an_old_line_number_whatever_its_letter_case()
+    {
+        // inceleme: "A1" and "a1" are one old line (the claim index is case-insensitive) — the same order is refused as a
+        // duplicate (422 on the line), never told "taken by another order".
+        var draft = Draft();
+        draft.AddLine(draft.Version, Line(), T0);
+        var lines = draft.Lines.Select(line => line.Id).ToArray();
+        Assert.Equal(SalesRuleCodes.LegacyLineNoInvalid, CodeOf(() => draft.BindLegacyOrder(draft.Version, "ESKI-1",
+            new Dictionary<Guid, string?> { [lines[0]] = "A1", [lines[1]] = "a1" })));
+        Assert.Null(draft.LegacyReference);
+        draft.BindLegacyOrder(draft.Version, "ESKI-1", new Dictionary<Guid, string?> { [lines[0]] = "A1", [lines[1]] = "A2" });
+        Assert.Equal(["A1", "A2"], lines.Select(id => draft.LegacyReference!.LineNos[id]));
     }
 
     [Fact]

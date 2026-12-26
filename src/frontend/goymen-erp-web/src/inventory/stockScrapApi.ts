@@ -5,7 +5,6 @@ import {
   decodeStockScrapView,
   describesScrapDecision,
   describesRecordedScrap,
-  STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES,
   type LabelStockScraps,
   type StockScrapDecisionRequest,
   type StockScrapRequest,
@@ -25,7 +24,7 @@ export function inventoryLabelStockScrapsPath(labelId: string): string {
 export type StockScrapCommandOutcome<T = StockScrapView> =
   | { readonly type: 'applied'; readonly response: T; readonly replayed: boolean }
   | { readonly type: 'failed'; readonly status: number; readonly code: string | null; readonly detail?: string }
-  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status' }
+  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status'; readonly code?: string }
 
 async function bodyOf(response: Response): Promise<unknown> {
   try { return await response.json() } catch { return null }
@@ -49,8 +48,9 @@ function physicalStockRefusalDetail(body: unknown, status: number): string | nul
 /**
  * One command attempt (R19 shape). 201 is a new record; 200 is the stored answer to the same key and content
  * (`Idempotency-Replayed: true` + the original correlation). An answer that does not describe exactly this request,
- * any code-less or other 5xx, and any transport failure, is UNKNOWN: the caller resends with the same key and
- * payload — never a new key. A 503 with one of STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES is raised before any write.
+ * any 5xx (a coded 503 too), and any transport failure, is UNKNOWN: the caller resends with the same key and
+ * payload — never a new key. A coded 503
+ * wrote nothing itself, but an earlier send of the same key may have been saved with its answer lost.
  */
 export async function sendStockScrapCommand<T>(
   url: string,
@@ -90,9 +90,9 @@ export async function sendStockScrapCommand<T>(
     const detail = physicalStockRefusalDetail(body, response.status)
     return { type: 'failed', status: response.status, code: problemCode(body), ...(detail === null ? {} : { detail }) }
   }
-  const unavailableCode = problemCode(body)
-  if (response.status === 503 && unavailableCode !== null && STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES.has(unavailableCode)) {
-    return { type: 'failed', status: 503, code: unavailableCode }
+  if (response.status === 503) {
+    const code = problemCode(body)
+    return { type: 'unknown', reason: 'service-unavailable', ...(code === null ? {} : { code }) }
   }
   return response.status >= 500
     ? { type: 'unknown', reason: 'service-unavailable' }

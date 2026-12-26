@@ -39,11 +39,17 @@ internal sealed partial class PurchaseReceiptReversalHost
                 await using var inventory = await EnlistInventoryAsync(connection, borrowed, supply);
                 try
                 {
-                    // Immutable replay is intentionally before current target/version/allocation reads.
+                    var undoPieces = new Dictionary<Guid, int?>();
+                    // Immutable replay is intentionally before current version/allocation decisions.
                     var prior = await Checked(() => purchase.FindBatchReplayAsync(command, hash, envelope, cancellationToken));
                     if (prior is not null)
                     {
                         RequireBatchResult(prior, companyId, write);
+                        // Inventory's request hash holds the pieces that left each label, so the same key must name them again.
+                        var replayed = RequireBatchTargets(await Checked(() => purchase.ReadTargetsAsync(write.OrderId,
+                            write.Request.Lines.Select(line => line.AcceptanceId).ToArray(), cancellationToken)), companyId, write);
+                        undoPieces = write.Request.Lines.ToDictionary(line => line.AcceptanceId, line => ReplayPiecesOf(
+                            replayed[line.AcceptanceId], line.UndoQuantity, line.PieceCount, isSupplierReturn: false));
                         var response = await CompleteAsync(prior, null);
                         await freshAuthority(cancellationToken); await transaction.CommitAsync(cancellationToken);
                         return response;
@@ -59,6 +65,14 @@ internal sealed partial class PurchaseReceiptReversalHost
                             throw Unavailable();
                         return first;
                     });
+                    foreach (var line in write.Request.Lines)
+                    {
+                        // KLN-D119 / KIM-D128: the pieces leave the label with their kilograms; a label without a count sends none.
+                        var received = (await Checked(() => inventory.ReadTargetAsync(line.AcceptanceId, cancellationToken)) ?? throw Unavailable())
+                            .Original.OriginalRequest;
+                        undoPieces[line.AcceptanceId] = UndoPiecesOf(targets[line.AcceptanceId], line.UndoQuantity, line.MeasuredUndoQuantityKg,
+                            line.PieceCount, received.QuantityKg, received.PieceCount, isSupplierReturn: false);
+                    }
                     var correctionRefusal = await PreflightCorrectionsAsync();
                     var notificationSnapshots = await CaptureRevivalNotificationsAsync(connection, borrowed, companyId, write.OrderId,
                         targets.Values.ToArray(), freshAuthority, cancellationToken);
@@ -83,9 +97,8 @@ internal sealed partial class PurchaseReceiptReversalHost
                         // Reserve the whole general-line replacement budget. The successive Inventory stages consume it cumulatively.
                         var replacement = write.Request.Lines.Where(candidate => targets[candidate.AcceptanceId].GeneralLineId == target.GeneralLineId)
                             .Sum(candidate => QuantityText(candidate.ReplacementReceipt?.AcceptedQuantity ?? "0"));
-                        // KLN-D119: a piece line's undo carries its pieces to the piece-tracking label (null on a kilogram line).
                         return new InventoryGoodsReceiptReversalBatchLineV1(StockRequest(line) with
-                            { PieceCount = PieceCountOf(target.UnitIsKilogram, line.UndoQuantity, isSupplierReturn: false) }, new(companyId, write.OrderId,
+                            { PieceCount = undoPieces[line.AcceptanceId] }, new(companyId, write.OrderId,
                             target.GeneralLineId, Version(adjusted.OrderVersion), fact.NetOpenedQuantity, fact.AllocatableQuantity,
                             replacement.ToString("0.###", CultureInfo.InvariantCulture)), ChildMetadata(line));
                     }).ToArray();
@@ -107,7 +120,8 @@ internal sealed partial class PurchaseReceiptReversalHost
                         {
                             InventoryGoodsReceiptReversalResultV1 answer;
                             if (fresh is null)
-                                answer = await Checked(() => inventory.ReadReplayAsync(StockRequest(line), ChildMetadata(line), cancellationToken)) ?? throw Unavailable();
+                                answer = await Checked(() => inventory.ReadReplayAsync(StockRequest(line) with { PieceCount = undoPieces[line.AcceptanceId] },
+                                    ChildMetadata(line), cancellationToken)) ?? throw Unavailable();
                             else
                             {
                                 // A participant stages once. Every participant borrows the exact same owner transaction.
@@ -152,6 +166,8 @@ internal sealed partial class PurchaseReceiptReversalHost
                                 .CheckAsync(companyId, DateOnly.FromDateTime(next.OccurredAtUtc.UtcDateTime),
                                     [Kilograms.Positive(QuantityText(next.MeasuredQuantityKg))], cancellationToken));
                             if (!scale.IsAccepted) throw new PurchasingServiceException(503, InventoryGoodsReceiptCodesV1.QuantityProfileUnavailable);
+                            try { _ = await ReplacementPiecesAsync(target, next, freshAuthority, cancellationToken); }
+                            catch (PurchasingServiceException exception) when (exception.Status == 422) { refusal ??= exception; }
                         }
                         return refusal;
                     }
@@ -166,6 +182,8 @@ internal sealed partial class PurchaseReceiptReversalHost
             }
             throw PurchaseGoodsReceiptPrelock.RetryExhausted();
         }
+        catch (InventoryGoodsReceiptReversalException exception) when (IsPieceMismatch(exception, write.Request.Lines.Any(line => line.PieceCount is not null)))
+        { throw PieceRefusal(PurchaseReceiptAdjustmentCodesV1.PieceCountMismatch); }
         catch (InventoryGoodsReceiptReversalException exception) { throw new PurchasingServiceException(exception.Status, exception.Code, innerException: exception,
                 detail: InventoryPhysicalStockRefusalProblem.Apply(exception.Status, exception, new Dictionary<string, object?>())); }
         catch (InventoryGoodsReceiptException exception) { throw new PurchasingServiceException(exception.Status, exception.Code, innerException: exception,

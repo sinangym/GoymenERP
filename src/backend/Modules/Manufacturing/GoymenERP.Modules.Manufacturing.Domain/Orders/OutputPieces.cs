@@ -42,17 +42,18 @@ public sealed record OutputTheoreticalKilogramsPerPiece
 /// <summary>
 /// AK-7 (URT-D112): the piece side of a counted output declaration — the declared piece count (at least one) and the
 /// theoretical kilograms per piece captured with it. The weighed kilograms stay the declaration's mass; cost stays per kg.
+/// <see cref="Theoretical"/> is null when the card gives no kilograms per piece: the counted pieces and the weighed
+/// kilograms are recorded all the same, the theoretical figure is never guessed, zero or derived from them.
 /// </summary>
 public sealed record OutputPieces
 {
-    public OutputPieces(PieceCount count, OutputTheoreticalKilogramsPerPiece theoretical)
+    public OutputPieces(PieceCount count, OutputTheoreticalKilogramsPerPiece? theoretical)
     {
-        ArgumentNullException.ThrowIfNull(theoretical);
         Count = count.RequirePositive(nameof(count));
         Theoretical = theoretical;
     }
 
     public PieceCount Count { get; }
 
-    public OutputTheoreticalKilogramsPerPiece Theoretical { get; }
+    public OutputTheoreticalKilogramsPerPiece? Theoretical { get; }
 }

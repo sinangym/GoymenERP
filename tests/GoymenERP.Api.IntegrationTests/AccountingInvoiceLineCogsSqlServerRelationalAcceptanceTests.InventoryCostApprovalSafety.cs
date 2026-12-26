@@ -251,9 +251,9 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         Assert.Equal(before.Commands + 3, await run.Count("accounting.Commands")); Assert.Equal(before.Journals + 1, await run.Count("accounting.Journals")); owner.AssertClean();
     }
     private sealed record InventoryApprovalSetup(Guid Id, AccountingInventoryCostKindV1 Kind, RoundedCostReader Reader, MutableCostProfiles Profiles);
-    private static async Task<InventoryApprovalSetup> InventoryApprovalPrepare(Run run, bool purchase = false, bool zero = false)
+    private static async Task<InventoryApprovalSetup> InventoryApprovalPrepare(Run run, bool purchase = false, bool zero = false, Guid? openPeriod = null)
     {
-        var period = await run.Period(); var reader = new RoundedCostReader(run.Source.Facts, zero ? new("1", "250") : new("1", "3"), purchase); var profiles = new MutableCostProfiles();
+        var period = openPeriod ?? await run.Period(); var reader = new RoundedCostReader(run.Source.Facts, zero ? new("1", "250") : new("1", "3"), purchase); var profiles = new MutableCostProfiles();
         await using var scope = run.Open(); var store = Costs(scope, reader, profiles); await store.AcceptAsync(reader.Envelope);
         var kind = purchase ? AccountingInventoryCostKindV1.PurchaseInvoiceDifference : AccountingInventoryCostKindV1.SalesInvoicedShipment;
         var source = Assert.Single(await store.ListAsync(kind)); await store.PrepareAsync(source.ProposalId, kind, CostPreparation(period), Maker, Fence, Metadata(Maker));
@@ -265,6 +265,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     private sealed class InventoryApprovalSqlScope : IAsyncDisposable
     {
         private readonly IServiceScope auditScope; private readonly AccountingDbContext other;
+        public SyntheticVoucherOwner Owners { get; } = new();
+        public CounterProductAccounts ProductAccounts { get; } = new();
         public InventoryApprovalCompany Company { get; } = new(); public InventoryApprovalUser User { get; } = new(); public InventoryApprovalAuthority Authority { get; } = new();
         public AccountingDbContext Db { get; } public AuditEventCollector Collector { get; } public InventoryApprovalWriter Writer { get; }
         public InventoryApprovalPlan Plan { get; } = new(); public InventoryApprovalCurrencies Currencies { get; } = new();
@@ -280,7 +282,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             var core = new AccountingStore(entryFault == "other-context" ? other : Db, Company,
                 entryFault == "other-collector" ? new AuditEventCollector() : Collector, TimeProvider.System, new(profiles),
                 normalApprovalAuditWriter: entryFault == "missing-writer" ? null : entryFault == "other-writer" ? new InventoryApprovalWriter(Writer) : Writer);
-            var store = new AccountingInventoryCostStoreV1(Db, core, reader, new CogsMapping(), Plan, Currencies, new(profiles), Company, Collector, Writer, TimeProvider.System);
+            var store = new AccountingInventoryCostStoreV1(Db, core, reader, new CogsMapping(), Plan, Currencies, new(profiles), Company, Collector, Writer, TimeProvider.System, voucherOwners: Owners, productAccounts: ProductAccounts);
             var correlation = new CorrelationContext(); correlation.Set(CorrelationId, null, SourceChannels.Web, null, null);
             Service = new(store, core, Authority, Company, User, correlation);
         }

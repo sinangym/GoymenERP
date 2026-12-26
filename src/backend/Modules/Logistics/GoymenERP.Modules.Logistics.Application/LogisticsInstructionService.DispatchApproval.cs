@@ -12,6 +12,7 @@ public sealed partial class LogisticsInstructionService
         ArgumentNullException.ThrowIfNull(metadata);
         var permission = bindings.DispatchNoteApprovePermission;
         var scope = await RequireAsync(permission, token);
+        await RequireVisibleInstructionAsync(scope, instructionId, token);
         if (!long.TryParse(request.ExpectedVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var expected) || expected < 1)
             throw new LogisticsInstructionServiceException(400, "validation_failed", [new("expectedVersion", "validation_failed")]);
         if (store is not ILogisticsDispatchNoteApprovalStoreV1 guarded)

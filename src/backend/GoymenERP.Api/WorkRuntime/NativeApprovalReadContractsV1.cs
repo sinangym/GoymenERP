@@ -142,6 +142,18 @@ internal sealed record InventoryStockCountNativeApprovalReadItemV1(
     public override string Kind => NativeApprovalKindsV1.InventoryStockCount;
 }
 
+/// <summary>A scrap request's figures in the label's own base unit (piece, metre…); exact text, never kilograms. <c>unitCode</c> is Settings' label, null when the unit has none.</summary>
+internal sealed record InventoryStockScrapBaseQuantityReadV1(
+    Guid UnitId,
+    string? UnitCode,
+    Guid UnitProfileId,
+    string UnitProfileVersion,
+    int QuantityScale,
+    string BookQuantity,
+    string ScrapQuantity,
+    string RemainingQuantity);
+
+/// <summary>Either the three kilogram members or <c>baseQuantity</c> is written; the absent form is left out, never null or zero.</summary>
 internal sealed record InventoryStockScrapNativeApprovalReadItemV1(
     Guid ApprovalId,
     Guid CompanyId,
@@ -150,20 +162,25 @@ internal sealed record InventoryStockScrapNativeApprovalReadItemV1(
     [property: JsonPropertyOrder(5)] Guid LabelId,
     [property: JsonPropertyOrder(6)] Guid ProductId,
     [property: JsonPropertyOrder(7)] Guid LocationId,
-    [property: JsonPropertyOrder(8)] string ScrapKg,
+    [property: JsonPropertyOrder(8),
+     JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ScrapKg,
     [property: JsonPropertyOrder(11)] string LabelVersion,
     [property: JsonPropertyOrder(12)] string OwnerKind,
     [property: JsonPropertyOrder(13)] Guid OwnerId,
     [property: JsonPropertyOrder(14)] string CustodianKind,
     [property: JsonPropertyOrder(15)] Guid CustodianId,
     [property: JsonPropertyOrder(16)] string Block,
-    [property: JsonPropertyOrder(17)] string BookKg,
-    [property: JsonPropertyOrder(18)] string RemainingKg,
+    [property: JsonPropertyOrder(17),
+     JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BookKg,
+    [property: JsonPropertyOrder(18),
+     JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RemainingKg,
     [property: JsonPropertyOrder(19)] string Reason,
     [property: JsonPropertyOrder(20),
      JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LabelCode,
     string SubmittedBy,
-    DateTimeOffset SubmittedAtUtc)
+    DateTimeOffset SubmittedAtUtc,
+    [property: JsonPropertyOrder(21),
+     JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] InventoryStockScrapBaseQuantityReadV1? BaseQuantity = null)
     : NativeApprovalReadItemV1(
         ApprovalId,
         CompanyId,

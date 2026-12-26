@@ -63,7 +63,7 @@ public sealed partial class SalesDraftService
             {
                 var hidden = result.Detail with { Lines = result.Detail.Lines.Select(line => line with
                     { UnitPrice = null, PriceUnitId = null, DiscountPercent = null, PriceDisclosure = SalesPriceDisclosure.Withheld }).ToArray() };
-                result = result with { Detail = hidden with { IsOwnDecisionRestricted = hidden.IsOwnDraft && scope.IsSalesSupport } };
+                result = result with { Detail = hidden with { IsOwnDecisionRestricted = hidden.IsOwnDraft } };
             }
             if (result.OriginalDiscountApprovalReceipt is { } receipt)
                 result = result with { OriginalDiscountApprovalReceipt = receipt with

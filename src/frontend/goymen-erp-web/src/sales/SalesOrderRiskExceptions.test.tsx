@@ -331,6 +331,23 @@ describe('S-04 risk exception withdrawal and retries (EK56 SAT-D284/D286)', () =
     expect((within(form).getByRole('button', { name: T.request }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('names the cash-customer refusal of a request (decision 1A) and keeps no key', async () => {
+    installFetch({
+      capabilities: REQUESTER,
+      onDetail: () => json(detail()),
+      onRiskExceptionCommand: () => problem(409, 'sales_risk_exception_cash_customer'),
+    })
+    renderSalesApp(PATH)
+    const section = await panel()
+    const form = await within(section).findByTestId('sales-risk-exception-request')
+    fireEvent.change(within(form).getByLabelText(T.shipment), { target: { value: SHIPMENT } })
+    fireEvent.change(within(form).getByLabelText(T.reason), { target: { value: 'r' } })
+    fireEvent.click(within(form).getByRole('button', { name: T.request }))
+    expect(await settledNotice(section)).toContain(T.problem.sales_risk_exception_cash_customer)
+    expect(T.problem.sales_risk_exception_cash_customer).toContain('tahsilatı girin')
+    expect(within(section).queryByTestId('sales-risk-exception-retry')).toBeNull()
+  })
+
   it.each([502, 503, 504])('keeps the key after a %i answer and retries with the same key and body', async (status) => {
     let attempts = 0
     const harness = installFetch({

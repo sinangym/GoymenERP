@@ -36,6 +36,14 @@ export function tryTotalRateNote(day: string): string {
 
 export const ITEMS_TITLE = 'Açık kalemler'
 export const ITEMS_NOTICE = 'Bu cari hesabın kapanmamış kalemleri, vadeye göre; vadesiz kalemler sonda.'
+/**
+ * 2A: the stored balances and items move at once with a cash receipt (FNS-D207), but
+ * the limit and the shipment do not count it until a second person approves it. Said next to the figures it explains.
+ */
+export const PENDING_CASH_NOTE =
+  'Onay bekleyen kasa tahsilatı cari bakiyeyi ve kalemleri hemen düşürür; kredi limiti ve sevk hesabına onaylanınca '
+  + 'girer. Böyle bir tahsilatın kapattığı fatura risk hesabında açık sayılır. Tutar cari kartındaki "Onay bekleyen '
+  + 'tahsilat" satırındadır.'
 export const ITEMS_LOADING = 'Açık kalemler yükleniyor...'
 export const ITEMS_SUBJECT = 'açık kalem listesi'
 export const ITEMS_EMPTY = 'Bu cari hesabın açık kalemi yok.'
@@ -57,3 +65,14 @@ export const DIRECTION_LABEL: Readonly<Record<'Receivable' | 'Payable', string>>
   Receivable: 'Alacak (satış)',
   Payable: 'Borç (alış)',
 }
+
+/** FNS-D241 (S02 condition 6): recorded cash receipts still waiting for the second person, shown apart from the balance. */
+export const PENDING_RECEIPTS_TITLE = 'Onay bekleyen tahsilatlar'
+export const PENDING_RECEIPTS_NOTICE =
+  'Bu kasa tahsilatları kaydedildi ve bakiyeye yazıldı; ikinci kişi onaylayana kadar kredi limiti veya sevk hakkı oluşturmaz.'
+export const PENDING_RECEIPTS_COLUMN_DATE = 'Tarih'
+export const PENDING_RECEIPTS_COLUMN_NUMBER = 'Belge no'
+export const PENDING_RECEIPTS_COLUMN_AMOUNT = 'Tutar'
+export const PENDING_RECEIPTS_STATUS = 'Onay bekliyor'
+export const PENDING_RECEIPTS_NO_NUMBER = '—'
+export const PENDING_RECEIPTS_TRUNCATED = 'Liste en eski kayıtlarla sınırlandı; onay bekleyen başka tahsilatlar da var.'

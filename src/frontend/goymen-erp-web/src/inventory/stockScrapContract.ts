@@ -231,22 +231,6 @@ export function describesScrapDecision(
     view.decision.decision === (request.decision === 'Approve' ? 'Approved' : 'Rejected')
 }
 
-/**
- * The coded 503s raised BEFORE any write (`InventoryStockScrapHttpCodesV1.Status503Codes`): nothing was recorded,
- * so such an answer is a definite failure. A code-less 503, or any other 5xx, stays unknown.
- */
-export const STOCK_SCRAP_DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
-  'inventory_permission_unregistered',
-  'inventory_stock_scrap_unavailable',
-  'inventory_kg_profile_unusable',
-  'settings_provider_unavailable',
-  'settings_unit_profile_not_found',
-  'settings_profile_invalid',
-  'settings_access_denied',
-  'settings_decimal_invalid',
-  'settings_decimal_scale_exceeded',
-])
-
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: hurda kg (sıfırdan büyük, en fazla 3 ondalık) veya gerekçe kurallara uymuyor.',
   idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Etiketi yeniden açıp tekrar deneyin.',
@@ -264,9 +248,9 @@ const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   inventory_concurrent_change: 'Aynı etiket eşzamanlı değişti. Etiketi yeniden açıp tekrar deneyin.',
   inventory_kg_scale_exceeded: 'Kg değeri şirketin onaylı kg ondalık hassasiyetini aşıyor.',
   forbidden: 'Bu şirkette bu hurda işlemi için yetkiniz yok.',
-  inventory_permission_unregistered: 'Hurda çıkışı bu sunucuda henüz yayımlanmadı; hiçbir şey kaydedilmedi.',
-  inventory_stock_scrap_unavailable: 'Hurda kaydının durumu okunamadı; hiçbir şey kaydedilmedi.',
-  inventory_kg_profile_unusable: 'Şirketin onaylı kg profili bu tarih için kullanılamıyor; hiçbir şey kaydedilmedi.',
+  inventory_permission_unregistered: 'Hurda çıkışı bu sunucuda henüz yayımlanmadı.',
+  inventory_stock_scrap_unavailable: 'Hurda kaydının durumu okunamadı.',
+  inventory_kg_profile_unusable: 'Şirketin onaylı kg profili bu tarih için kullanılamıyor.',
   unauthenticated: 'Oturum doğrulanamadı.',
 }
 
@@ -274,7 +258,7 @@ export function stockScrapRefusalText(status: number, code: string | null): stri
   if (code !== null && REFUSAL_TEXT[code] !== undefined) return REFUSAL_TEXT[code]
   if (status === 403) return REFUSAL_TEXT.forbidden
   if (status === 401) return REFUSAL_TEXT.unauthenticated
-  if (status === 503) return `Hurda çıkışı şu an kullanılamıyor (${code ?? status}); hiçbir şey kaydedilmedi.`
+  if (status === 503) return `Hurda çıkışı şu an kullanılamıyor (${code ?? status}).`
   return `Hurda kaydedilmedi (${code ?? status}).`
 }
 

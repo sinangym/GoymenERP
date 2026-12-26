@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Sales.Application.Contracts;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,7 +12,9 @@ public sealed record RecordShipmentRequest(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LogisticsPlanExcessUseV1>? PlanExcessUses = null,
     // AK-4 (KLN-D119): on a piece line <c>Quantity</c> is whole pieces and this is their physical kg (the label kg leaving);
     // required there, refused on a kg line.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: on a kg line whose allocation is tracked in pieces, the pieces leaving (required there, refused otherwise).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 public sealed record RecordDeliveryRequest(
     string ExpectedVersion, Guid DeliveryId, Guid SourceShipmentId, string Quantity, DateTimeOffset OccurredAtUtc);
@@ -60,6 +63,9 @@ public static class LogisticsRealizationDependenciesV1
         "inventory_label_not_releasable",
         "inventory_physical_stock_insufficient",
         "inventory_definite_shipment_owner_not_company",
+        "inventory_definite_shipment_weighing_stock_short",
+        "inventory_definite_shipment_weighing_pieces_remain",
+        "inventory_definite_shipment_shortfall_approval_required",
         "inventory_definite_shipment_idempotency_conflict",
         "inventory_definite_shipment_concurrent_change",
     };
@@ -103,20 +109,49 @@ public interface ILogisticsRealizationTransactionRunnerV1
 /// </summary>
 public interface ILogisticsShipmentStockV1
 {
+    /// <summary>
+    /// Takes <c>goymen:sales-order-line:{company}:{line}</c> on the shipment's own transaction, before the Sales line is read, so
+    /// an order end (close / cancel) and a definite shipment of the same line never interleave. A refused lock is a 409
+    /// <c>sales_order_line_busy</c> that records nothing.
+    /// </summary>
+    Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default);
+
     Task<LogisticsShipmentAllocationV1?> FindAllocationAsync(Guid salesOrderId, Guid salesOrderLineId, Guid allocationId,
         CancellationToken cancellationToken = default);
 
     Task<LogisticsShipmentStockResultV1> StageAsync(LogisticsShipmentStockRequestV1 request, LogisticsWriteEnvelope envelope,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The Sales cash payment gate on the shipment's own transaction, before the sales order line lock and the stock (lock order:
+    /// customer account, then order line). Null: the gate is not composed and today's flow applies.
+    /// </summary>
+    Task<SalesShipmentPaymentGateReadV1?> StagePaymentGateAsync(SalesShipmentPaymentStageRequestV1 request,
+        SalesShipmentPaymentMetadataV1 metadata, CancellationToken cancellationToken = default) =>
+        Task.FromResult<SalesShipmentPaymentGateReadV1?>(null);
 }
 
 public sealed record LogisticsShipmentAllocationV1(
-    Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId);
+    Guid CompanyId, Guid AllocationId, Guid LabelId, Guid SalesOrderId, Guid SalesOrderLineId, Guid ProductId,
+    string? RemainingKg = null, int? RemainingPieces = null);
+
+/// <summary>SAT-D319: the Settings delivery tolerance as the weighing tolerance reads it; null means no tolerance.</summary>
+public sealed record LogisticsWeighingToleranceV1(decimal WarnPercent, decimal ApprovalPercent, decimal BlockPercent);
+
+public interface ILogisticsWeighingTolerancePortV1
+{
+    Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default);
+}
 
 public sealed record LogisticsShipmentStockRequestV1(
     Guid CompanyId, Guid ShipmentId, Guid LoadingInstructionId, Guid LoadingInstructionLineId,
     Guid AllocationId, string ExpectedAllocationVersion, Guid LabelId, string ExpectedLabelVersion,
-    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null);
+    Guid MovementId, string QuantityKg, DateTimeOffset OccurredAtUtc, int? PieceCount = null, string? WeighingExcessKg = null,
+    // SAT-D529 / SAT-D530: a real weighing may enter the kilograms the label does not hold; the invoice rate is not Stock's business.
+    bool RecordWeighingDifference = false,
+    // SAT-D542: who entered or changed this shipment's kilograms (never the shipper, who travels in the envelope); they
+    // cannot approve its shortfall. Null = someone is unknown, so nobody is assumed innocent.
+    IReadOnlyList<string>? WeightEnteredBy = null);
 
 public sealed record LogisticsShipmentStockResultV1(
     Guid CompanyId, Guid ShipmentId, Guid AllocationId, Guid LabelId, Guid MovementId, Guid OutboxMessageId,
@@ -187,3 +222,4 @@ public static class LogisticsRealizationJson
         }
     }
 }
+

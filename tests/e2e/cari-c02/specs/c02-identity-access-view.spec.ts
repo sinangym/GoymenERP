@@ -56,7 +56,9 @@ test('ID-01 an administrator reaches the view from the sidebar and reads one use
   await page.goto('/')
 
   const nav = page.getByRole('navigation', { name: 'Modül navigasyonu' })
-  await nav.getByRole('link', { name: NAV_LABEL }).click()
+  // The Settings pages are reached from their category page.
+  await nav.getByRole('link', { name: 'Sistem yönetimi' }).click()
+  await page.getByRole('main').getByRole('link', { name: NAV_LABEL }).click()
   await expect(page.getByRole('heading', { name: NAV_LABEL, level: 1 })).toBeVisible()
 
   const users = page.getByRole('list', { name: 'Kullanıcılar' })
@@ -152,6 +154,7 @@ test('ID-04 a user without the read gets no entry and no read', async ({ page })
   await page.goto('/')
   const nav = page.getByRole('navigation', { name: 'Modül navigasyonu' })
   await expect(nav.getByRole('link', { name: 'Cari kartlar' })).toBeVisible()
+  await expect(nav.getByRole('link', { name: 'Sistem yönetimi' })).toHaveCount(0)
   await expect(nav.getByRole('link', { name: NAV_LABEL })).toHaveCount(0)
 
   await page.goto(`${ROUTE}?kullanici=${CREATOR_USER_ID}`)

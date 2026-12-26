@@ -49,6 +49,11 @@ public sealed class InventoryStockPositionHttpAcceptanceTests(GoymenErpApiFactor
         }.ConnectionString;
         var sqlFactory = new SqlServerRelationalApiFactory(baseConnection, services =>
         {
+            // The journey records its opening through the single route, closed by default (a human gate); this disposable
+            // host opens it.
+            services.Configure<InventoryOpeningCountOptions>(options => options.SingleEntryEnabled = true);
+            services.RemoveAll<IInventoryOpeningPeriodReaderV1>();
+            services.AddSingleton<IInventoryOpeningPeriodReaderV1>(new SyntheticOpenInventoryOpeningPeriod());
             services.RemoveAll<ProductRuntimeOptions>();
             services.AddSingleton(new ProductRuntimeOptions(databaseConnection,
                 new ProductPilotIssuerBinding(SqlActorId, SqlActorExternalId),

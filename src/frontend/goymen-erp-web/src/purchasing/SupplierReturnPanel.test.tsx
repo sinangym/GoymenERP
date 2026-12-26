@@ -44,6 +44,13 @@ describe('SupplierReturnPanel supplier figures', () => {
     expect(facts.getByTestId('supplier-return-part-supplier-pieces').textContent).toBe('4')
   })
 
+  it.each([['PurchaseInvoice', 'Alış faturasından'], ['PurchaseOrder', 'Siparişten'], [undefined, T.partSupplierPriceSourceUnknown]])(
+    'SAT-D536: says where the price came from (%s)', async (supplierPriceSource, text) => {
+      const facts = await open(quantityReturn({}, { supplierPriceSource }))
+      expect(facts.getByRole('columnheader', { name: T.partSupplierPriceSource })).toBeTruthy()
+      expect(facts.getByTestId('supplier-return-part-supplier-price-source').textContent).toBe(text)
+    })
+
   it('keeps the document pieces and says the price is withheld when the caller may not see prices', async () => {
     const facts = await open(quantityReturn({ priceDisclosure: 'Withheld', unitCostTryPerKg: null },
       { unitCostTryPerKg: null, supplierUnitPriceTry: undefined, supplierAmountTry: undefined }))

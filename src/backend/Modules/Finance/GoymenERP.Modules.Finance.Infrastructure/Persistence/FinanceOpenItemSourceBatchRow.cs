@@ -18,4 +18,10 @@ internal sealed class FinanceOpenItemSourceBatchRow : IFinanceTenantRow
     public string CorrelationId { get; set; } = string.Empty;
     public string? CausationId { get; set; }
     public DateTimeOffset AdmittedAtUtc { get; set; }
+
+    /// <summary>YOL-D259: an invoice admission's document date (null for other receipts and older admissions).</summary>
+    public DateOnly? DocumentDate { get; set; }
+
+    /// <summary>YOL-D259: an invoice admission's normalised document number (not unique; null when none was given).</summary>
+    public string? SourceDocumentNo { get; set; }
 }

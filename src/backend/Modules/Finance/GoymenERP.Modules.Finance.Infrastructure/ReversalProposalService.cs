@@ -303,6 +303,10 @@ public sealed partial class ReversalProposalService(
         await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Receipt, original.Id, cancellationToken);
         dbContext.ReceiptDrafts.Add(rows.Source);
         dbContext.MoneyEvents.Add(rows.Event);
+        var revisers = await FinancePartyMovementOutboxV1.RevisersAsync(dbContext, ReceiptDraftService.SaveDraftCommand, original.Id,
+            payment: false, original.CreatedBy, original.RecordedBy, cancellationToken);
+        FinancePartyMovementOutboxV1.ReceiptReversed(dbContext, context, rows.Source, rows.Event, original, proposal.ProposedBy,
+            revisers);
         var succeeded = Succeeded(context, proposal);
         AddCommand(context, metadata, ApproveCommand, payloadHash, null, proposal.Id, succeeded, now);
         var approval = JsonSerializer.Serialize(new

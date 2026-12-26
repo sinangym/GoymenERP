@@ -8,7 +8,7 @@ namespace GoymenERP.Modules.Identity.Infrastructure.Persistence;
 // Not connected to IdentityDbContext or a migration until the exact #104 admission.
 public static class ProductMasterAssignmentModel
 {
-    internal const string OperationCheck = "[Operation] IN (1, 2, 3, 4, 5, 6, 7)";
+    internal const string OperationCheck = "[Operation] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)";
 
     public static void ConfigureProductMasterAssignment(this ModelBuilder modelBuilder)
     {

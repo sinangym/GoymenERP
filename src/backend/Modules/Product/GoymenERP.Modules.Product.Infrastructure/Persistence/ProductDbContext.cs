@@ -76,6 +76,7 @@ public sealed partial class ProductDbContext(DbContextOptions<ProductDbContext> 
 
         ConfigureFamilyRegistry(modelBuilder);
         ConfigureCogsClassifications(modelBuilder);
+        ConfigurePurposeProfiles(modelBuilder);
     }
 
     private static void ConfigureFamilyRegistry(ModelBuilder modelBuilder)

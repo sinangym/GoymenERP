@@ -23,32 +23,35 @@ import {
   decodeCustomerReturnView,
   salesCustomerReturnApiPath,
   salesCustomerReturnInstallmentsPath,
+  salesCustomerReturnFinanceClosurePath,
+  decodeCustomerReturnFinanceClosure,
+  type CustomerReturnFinanceClosure,
   type CustomerReturnInstallments,
   salesCustomerReturnsListPath,
   type CustomerReturnState,
-  type CustomerReturnSummary,
+  type CustomerReturnListPage,
   type CustomerReturnView,
 } from './customerReturnContract'
 import type { OrderCommandOutcome } from './orderAttempt'
 import type { ViewOutcome } from '../shell/uiState'
 
-/** The list as the pool paging reads it: the server answers the whole list at once, so the cursor is always the end. */
-export interface CustomerReturnPage {
-  readonly items: readonly CustomerReturnSummary[]
-  readonly nextCursor: null
-}
+/** The query key part of the Finance refusal reading, re-read after a refused finalization (KT-16 v2). */
+export const FINANCE_CLOSURE_QUERY = 'sales-customer-return-finance-closure'
+
+/** The list as the pool paging reads it: one server page and its cursor of the older returns (D list finding). */
+export type CustomerReturnPage = CustomerReturnListPage
 
 export async function fetchCustomerReturnPage(
-  _cursor: string | null,
+  cursor: string | null,
   companyId: string,
   signal: AbortSignal | undefined,
   invoiceId: string | null,
 ): Promise<ViewOutcome<CustomerReturnPage>> {
-  const raw = await request(salesCustomerReturnsListPath(invoiceId), { headers: headers(companyId) }, signal)
+  const raw = await request(salesCustomerReturnsListPath(invoiceId, cursor), { headers: headers(companyId) }, signal)
   if ('failure' in raw) return readFailure(raw.failure)
   if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
-  const items = decodeCustomerReturnList(raw.body, invoiceId)
-  return items === null ? { type: 'malformed' } : { type: 'ok-single', data: { items, nextCursor: null } }
+  const page = decodeCustomerReturnList(raw.body, invoiceId)
+  return page === null ? { type: 'malformed' } : { type: 'ok-single', data: page }
 }
 
 export async function fetchCustomerReturn(
@@ -260,4 +263,32 @@ export function cancelCustomerReturn(
   signal?: AbortSignal,
 ): Promise<OrderCommandOutcome<CustomerReturnMutation>> {
   return sendCustomerReturnDecision('cancellation', returnId, payload, context, signal)
+}
+
+/** KT-16: the closure, Finance's reading and the physical arrival of exactly `returnId`; a read (no idempotency key). */
+export async function fetchCustomerReturnFinanceClosure(
+  returnId: string,
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<ViewOutcome<CustomerReturnFinanceClosure>> {
+  const raw = await request(salesCustomerReturnFinanceClosurePath(returnId), { headers: headers(companyId) }, signal)
+  if ('failure' in raw) return readFailure(raw.failure)
+  if (raw.status !== 200) return { type: 'http', status: raw.status, body: raw.body }
+  const view = decodeCustomerReturnFinanceClosure(raw.body, returnId)
+  return view === null ? { type: 'malformed' } : { type: 'ok-single', data: view }
+}
+
+/** KT-16: `Approved → FinanceRefusedClosed` (`sales.returns.approve`, a second person, a required reason). */
+export async function closeCustomerReturnAfterFinanceRefusal(
+  returnId: string,
+  payload: { readonly expectedVersion: string; readonly reason: string },
+  context: CustomerReturnCommandContext,
+  signal?: AbortSignal,
+): Promise<OrderCommandOutcome<CustomerReturnMutation>> {
+  const raw = await post(salesCustomerReturnFinanceClosurePath(returnId),
+    { expectedVersion: payload.expectedVersion, reason: payload.reason }, context, signal)
+  return interpret(raw, STATE_COMMAND_STATUS, (value) => {
+    const view = decodeCustomerReturnView(value, returnId)
+    return view !== null && view.state === 'FinanceRefusedClosed' ? view : null
+  })
 }

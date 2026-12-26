@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
@@ -131,6 +132,51 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(before.Allocations, (await AllocationEffectCountsAsync(run)).Allocations);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Allocations WHERE IsSubstitute = 1"));
         Assert.Equal(100m, await FreeAfterAllocationsAsync(run, source.LabelId));
+    }
+
+    /// <summary>
+    /// KLN-D39: 5,000 kg of one product are ordered and a 4,500 kg label of a similar one is loaded. The stock leaves from the loaded label and its
+    /// product, the demand keeps the ordered product, and the read, the answer and the event name both.
+    /// </summary>
+    [SqlServerFact]
+    public async Task A_shipped_substitute_leaves_as_itself_while_the_demand_keeps_the_ordered_product()
+    {
+        await using var run = await Run.StartAsync();
+        var loaded = await SeedFreePhysicalSourceAsync(run, CompanyA, "SYN-SUB-LOADED", 4_500m);
+        var (ordered, request) = (Guid.NewGuid(), AllocationRequest(loaded, "4500"));
+        await using (var scope = run.Store(CompanyA))
+            await scope.Store.CreateAsync(request, Metadata(run) with { IdempotencyKey = $"sub-{Guid.NewGuid():N}" });
+        // Which products are similar is Settings' rule and has its own facts; here the stored reservation only becomes one of a substitute.
+        await ExecuteAsync(run, "UPDATE inventory.Allocations SET DemandProductId = @ordered, IsSubstitute = 1 WHERE Id = @id; "
+            + "UPDATE inventory.Labels SET ProductVersion = N'3' WHERE Id = @label", ("@ordered", ordered), ("@id", request.AllocationId), ("@label", loaded.LabelId));
+
+        await using (var context = run.Context(CompanyA))
+        {
+            var read = (await new SqlInventoryPhysicalAllocationReader(context).FindAsync(CompanyA, request.SalesOrderId, request.SalesOrderLineId,
+                request.AllocationId, CancellationToken.None))!.Allocation;
+            Assert.Equal((ordered, "7", true, (Guid?)loaded.ProductId, "3"),
+                (read.ProductId, read.DemandProductVersion, read.IsSubstitute, read.LabelProductId, read.LabelProductVersion));
+        }
+
+        var version = await run.ScalarAsync<long>("SELECT Version FROM inventory.Labels WHERE Id = @label", ("@label", loaded.LabelId));
+        var shipment = Request(new ShipmentState(request.AllocationId, loaded.LabelId, version), "4500");
+        InventoryDefiniteShipmentResultV1 result;
+        await using (var connection = new SqlConnection(run.Factory.DatabaseConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var transaction = await connection.BeginTransactionAsync();
+            await using var participant = await InventoryDefiniteShipmentParticipant.EnlistAsync(connection, transaction, CompanyA, Settings(run, CompanyA));
+            result = await participant.StageAsync(shipment, Metadata(run) with { IdempotencyKey = $"sub-ship-{Guid.NewGuid():N}" });
+            await transaction.CommitAsync();
+        }
+
+        Assert.Equal(((Guid?)loaded.ProductId, "3"), (result.LabelProductId, result.LabelProductVersion));
+        await using var after = run.Context(CompanyA);
+        Assert.Equal((loaded.ProductId, 0m), after.Balances.Where(row => row.LabelId == loaded.LabelId).Select(row => new { row.ProductId, row.QuantityKg })
+            .AsEnumerable().Select(row => (row.ProductId, row.QuantityKg)).Single());
+        var recorded = after.OutboxMessages.Single(row => row.Id == result.OutboxMessageId).PayloadJson;
+        Assert.Contains($"\"labelProductId\":\"{loaded.ProductId:D}\",\"labelProductVersion\":\"3\"", recorded, StringComparison.Ordinal);
+        Assert.Equal(ordered, after.Allocations.Single(row => row.Id == request.AllocationId).DemandProductId);
     }
 
     [SqlServerFact]

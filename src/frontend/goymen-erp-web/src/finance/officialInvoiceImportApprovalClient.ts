@@ -176,7 +176,10 @@ async function applyImport(
     : { kind: 'unknown' }
   if (response.status === 422) {
     const preview = isObject(body) ? decodeImportPreview(body.preview, source, context.companyId) : null
-    return preview === null ? { kind: 'unknown' } : { kind: 'refused', issues: preview.issues }
+    if (preview === null || !isObject(body)) return { kind: 'unknown' }
+    // A file that passed the preview is refused by the admission: its issues are the reason, never an empty refusal.
+    const issues = preview.issues.length > 0 ? preview.issues : decodeAdmissionIssues(body.admission)
+    return issues === null ? { kind: 'unknown' } : { kind: 'refused', issues }
   }
   if (!isObject(body) || body.isSucceeded !== true || !isObject(body.approvedSource)
     || body.approvedSource.outcome !== 'Found'
@@ -279,6 +282,20 @@ function decodeIssue(value: unknown): OfficialInvoiceImportIssue | null {
     && typeof value.code === 'string'
     ? { rowNumber: value.rowNumber as number, field: value.field, code: value.code }
     : null
+}
+
+/** The admission's refusal issues; `rows[n].field` names the n-th installment, which is line n + 2 of the file. */
+function decodeAdmissionIssues(value: unknown): readonly OfficialInvoiceImportIssue[] | null {
+  if (!isObject(value) || value.outcome !== 'ValidationFailed' || !Array.isArray(value.issues) || value.issues.length === 0) return null
+  const issues: OfficialInvoiceImportIssue[] = []
+  for (const issue of value.issues as unknown[]) {
+    if (!isObject(issue) || typeof issue.field !== 'string' || typeof issue.code !== 'string') return null
+    const row = /^rows\[(\d{1,9})\](?:\.(.+))?$/u.exec(issue.field)
+    issues.push(row === null
+      ? { rowNumber: 0, field: issue.field, code: issue.code }
+      : { rowNumber: Number(row[1]) + 2, field: row[2] ?? 'row', code: issue.code })
+  }
+  return issues
 }
 
 interface AppliedExpectation {

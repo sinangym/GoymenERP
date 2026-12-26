@@ -29,6 +29,13 @@ public interface IAccountingTrialBalanceReadStore
         DateOnly throughAccountingDate,
         Guid? currencyId,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The same lines, but a TL line with a foreign amount behind it counts in that currency with that amount, as its sub-ledger owner
+    /// holds it. For a store without such lines the two reads are the same.
+    /// </summary>
+    Task<IReadOnlyList<TrialBalanceReadRowV1>> ReadInLineCurrencyAsync(DateOnly fromAccountingDate, DateOnly throughAccountingDate,
+        CancellationToken cancellationToken = default) => ReadAsync(fromAccountingDate, throughAccountingDate, null, cancellationToken);
 }
 
 public sealed record TrialBalanceLineV1(

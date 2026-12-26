@@ -1,6 +1,6 @@
 import { decodeFinanceDocumentNumber, type FinanceDocumentNumber } from './documentNumber'
 import { isDateOnly } from './dateOnly'
-import { isPositiveDecimalText } from './decimalText'
+import { isNonNegativeDecimalText, isPositiveDecimalText } from './decimalText'
 import {
   isBoundUuid,
   isInstant,
@@ -13,7 +13,7 @@ import {
   type ValidationIssue,
 } from './contract'
 
-export type ManualBankPaymentStatus = 'Draft' | 'Approved' | 'Recorded'
+export type ManualBankPaymentStatus = 'Draft' | 'Approved' | 'Recorded' | 'Cancelled' | 'Rejected'
 
 /**
  * SINAN-CEVAP 7545246157: what the part of the payment not linked to an invoice is. Every new draft names one; a payment saved
@@ -67,8 +67,39 @@ export interface RecordManualBankPaymentRequest extends ApproveManualBankPayment
   readonly bankResultConfirmed: boolean
 }
 
+/** Refund cancel/reject slice: the preparer cancels (an Approved one needs a reason); an approver rejects with a reason. */
+export interface CancelManualBankPaymentRequest extends ApproveManualBankPaymentRequest {
+  readonly reason: string | null
+}
+
+export interface RejectManualBankPaymentRequest extends ApproveManualBankPaymentRequest {
+  readonly reason: string
+}
+
+export interface ManualBankPaymentClosure {
+  readonly closedBy: string
+  readonly closedAtUtc: string
+  readonly reason: string | null
+}
+
+export interface SupplierRefundDebtLine {
+  readonly currencyId: string
+  readonly total: string
+  readonly returns: string
+  readonly cancelledOrders: string
+  readonly openOrderAdvance: string
+  readonly closedOrderAdvance: string
+}
+
+/** What the payment's supplier still has to give back; `readable` false: the server could not read it (no figure). */
+export interface SupplierRefundDebt {
+  readonly readable: boolean
+  readonly currencies: readonly SupplierRefundDebtLine[]
+}
+
 export interface ManualBankPaymentView {
   readonly documentNumber?: FinanceDocumentNumber
+  readonly supplierRefundDebt?: SupplierRefundDebt
   readonly id: string
   readonly companyId: string
   readonly status: ManualBankPaymentStatus
@@ -82,6 +113,7 @@ export interface ManualBankPaymentView {
   readonly recordedAtUtc: string | null
   readonly bankResultConfirmed: boolean
   readonly version: string
+  readonly closure?: ManualBankPaymentClosure
 }
 
 export interface ManualBankPaymentPage {
@@ -222,8 +254,37 @@ const VIEW_KEYS = [
   'version',
 ] as const
 
+function decodeClosure(value: unknown): ManualBankPaymentClosure | undefined | null {
+  if (value === undefined) return undefined
+  if (!isRecord(value) || !hasExactKeys(value, ['closedBy', 'closedAtUtc', 'reason'])) return null
+  if (!isActor(value.closedBy) || !isInstant(value.closedAtUtc)) return null
+  if (!(value.reason === null || (typeof value.reason === 'string' && value.reason.trim().length > 0))) return null
+  return { closedBy: value.closedBy, closedAtUtc: value.closedAtUtc, reason: value.reason }
+}
+
+const REFUND_DEBT_AMOUNTS = ['total', 'returns', 'cancelledOrders', 'openOrderAdvance', 'closedOrderAdvance'] as const
+
+function decodeSupplierRefundDebt(value: unknown): SupplierRefundDebt | null {
+  if (!isRecord(value) || !hasExactKeys(value, ['readable', 'currencies']) || typeof value.readable !== 'boolean'
+    || !Array.isArray(value.currencies) || (!value.readable && value.currencies.length > 0)) return null
+  const known = value.currencies.every((line) => isRecord(line) && hasExactKeys(line, ['currencyId', ...REFUND_DEBT_AMOUNTS])
+    && isBoundUuid(line.currencyId) && REFUND_DEBT_AMOUNTS.every((key) => isNonNegativeDecimalText(line[key])))
+  return known ? (value as unknown as SupplierRefundDebt) : null
+}
+
 export function decodeManualBankPaymentView(value: unknown, companyId: string): Decoded<ManualBankPaymentView> {
-  if (!isRecord(value) || !hasExactKeys(value, Object.hasOwn(value, 'documentNumber') ? [...VIEW_KEYS, 'documentNumber'] : VIEW_KEYS)) return FAIL
+  if (!isRecord(value)) return FAIL
+  const keys: string[] = [...VIEW_KEYS]
+  if (Object.hasOwn(value, 'documentNumber')) keys.push('documentNumber')
+  if (Object.hasOwn(value, 'closure')) keys.push('closure')
+  if (Object.hasOwn(value, 'supplierRefundDebt')) keys.push('supplierRefundDebt')
+  if (!hasExactKeys(value, keys)) return FAIL
+  const closure = decodeClosure(value.closure)
+  if (closure === null) return FAIL
+  const closed = value.status === 'Cancelled' || value.status === 'Rejected'
+  if (closed !== (closure !== undefined)) return FAIL
+  const supplierRefundDebt = Object.hasOwn(value, 'supplierRefundDebt') ? decodeSupplierRefundDebt(value.supplierRefundDebt) : undefined
+  if (supplierRefundDebt === null || supplierRefundDebt !== undefined && value.status === 'Recorded') return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null || documentNumber !== undefined && value.status !== 'Recorded') return FAIL
   const preparation = decodePreparation(value.preparation)
@@ -231,7 +292,7 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
   if (
     !isBoundUuid(value.id)
     || value.companyId !== companyId
-    || !['Draft', 'Approved', 'Recorded'].includes(value.status as string)
+    || !['Draft', 'Approved', 'Recorded', 'Cancelled', 'Rejected'].includes(value.status as string)
     || preparation === null
     || linkedDocument === undefined
     || !isActor(value.preparedBy)
@@ -256,6 +317,11 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
   if ((status === 'Draft' && !draft) || (status === 'Approved' && !approved) || (status === 'Recorded' && !recorded)) {
     return FAIL
   }
+  // Cancelled by the preparer (from Draft, or from Approved with a reason); Rejected by someone else, from Draft, with a reason.
+  if (status === 'Cancelled' && (closure!.closedBy !== value.preparedBy || !(draft || (approved && closure!.reason !== null)))) {
+    return FAIL
+  }
+  if (status === 'Rejected' && (closure!.closedBy === value.preparedBy || closure!.reason === null || !draft)) return FAIL
 
   return ok({
     id: value.id,
@@ -272,6 +338,8 @@ export function decodeManualBankPaymentView(value: unknown, companyId: string): 
     bankResultConfirmed: value.bankResultConfirmed,
     version: value.version,
     ...(documentNumber === undefined ? {} : { documentNumber }),
+    ...(closure === undefined ? {} : { closure }),
+    ...(supplierRefundDebt === undefined ? {} : { supplierRefundDebt }),
   })
 }
 
@@ -286,6 +354,27 @@ export function decodeManualBankPaymentPage(value: unknown, companyId: string): 
     items.push(decoded.value)
   }
   return ok({ companyId, items, nextCursor: value.nextCursor })
+}
+
+/**
+ * FNS-D245: the one 503 a customer advance refund states — the shipped prepayment ("sevkte kullanılan") use could not be
+ * read, the refund was NOT recorded. The server sends it as a problem carrying this code and the issue field; every other
+ * 503 is the platform's code-less answer (outcome unknown).
+ */
+export const CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE = 'finance_customer_refund_cash_use_unavailable'
+
+const CASH_USE_PROBLEM_KEYS: ReadonlySet<string> = new Set(
+  ['type', 'title', 'status', 'detail', 'instance', 'code', 'field', 'correlationId'])
+
+/**
+ * A 503 problem body as the definite cash-use refusal, or null. Strict: the status 503, the exact code, a field, and no
+ * key outside the problem's own; anything else (another code, a code-less body, an unknown key) stays the unknown 503.
+ */
+export function decodeCustomerRefundCashUseUnavailable(value: unknown): ValidationIssue | null {
+  if (!isRecord(value) || Object.keys(value).some((name) => !CASH_USE_PROBLEM_KEYS.has(name))) return null
+  if (value.status !== 503 || value.code !== CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE) return null
+  if (typeof value.field !== 'string' || value.field.length === 0) return null
+  return { field: value.field, code: CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE }
 }
 
 export function decodeManualBankPaymentCommandResult(

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -36,7 +37,7 @@ public sealed partial class SalesStore
         return sums.ToDictionary(item => item.LineId, item => item.Quantity);
     }
 
-    public async Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
+    public async Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
@@ -50,7 +51,7 @@ public sealed partial class SalesStore
         const int rejected = (int)InternalApprovalState.Rejected;
         // A cancelled or closed order takes nothing new (SINAN-CEVAP #1189 "Siparişin geri açılması gerekir").
         const int open = (int)SalesDraftState.Draft;
-        var query = dbContext.Drafts
+        var query = dbContext.Drafts.VisibleTo(visibility)
             .Where(draft => draft.CompanyAccountId == companyAccountId && !draft.IsSubcontractService && draft.State == open
                 && (draft.ApprovalState == approved
                     || (draft.ApprovalState == rejected && dbContext.DraftRevisions.Any(revision => revision.DraftId == draft.Id)))

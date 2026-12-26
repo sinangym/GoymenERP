@@ -31,7 +31,7 @@ vi.mock('../shell/useAuthBoundary', () => ({
 const line = (lineId: string, lineNo: number): DraftLine => ({
   lineId, lineNo, productId: PRODUCT, productVersion: '7', productCode: 'P-1', productName: 'Rulo',
   orderUnitId: '70000000-0000-4000-8000-000000000001', quantity: '10', unitPrice: null,
-  priceUnitId: null, requestedDeliveryDate: null, note: null, requestedDeliverySlices: null,
+  priceUnitId: null, requestedDeliveryDate: null, note: null, requestedDeliverySlices: null, certificateRequest: 'NotSpecified',
   discountPercent: null, priceDisclosure: 'Visible',
 })
 

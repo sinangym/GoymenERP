@@ -169,6 +169,12 @@ public sealed partial class PaymentReversalProposalService(
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("paymentId", "finance_reversal_has_allocations"));
         }
+        // FNS-D263: money already paid back out of this advance is reversed first; both sides never undo the same money.
+        if (await FinanceAdvanceRefundsV1.HasActiveRefundAsync(dbContext, context.CompanyId, payment.Id, cancellationToken))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("paymentId", ManualReceiptPurposeCodesV1.PaymentHasRefund));
+        }
 
         // E-35 / FNS-D34 / FNS-D65: the reversal of a cash payment puts the money back into its cash account, so a passive
         // account (which must stay at zero) or one whose passivation waits for a decision never receives it. Not terminal:
@@ -266,6 +272,10 @@ public sealed partial class PaymentReversalProposalService(
 
         await FinancePartyBalanceAssignment.ClearAsync(dbContext, FinanceBalanceAssignmentKinds.Payment, payment.Id, cancellationToken);
         dbContext.OutgoingMoneyEventReversals.Add(reversal);
+        // AG-078: the payment reversal's counter event, in this same save.
+        var revisers = await FinancePartyMovementOutboxV1.RevisersAsync(dbContext, ManualBankPaymentService.DraftCommand, payment.Id,
+            payment: true, payment.PreparedBy, payment.RecordedBy, cancellationToken);
+        FinancePartyMovementOutboxV1.PaymentReversed(dbContext, context, payment, reversal, proposal.ProposedBy, revisers);
         var succeeded = Succeeded(context, proposal);
         AddCommand(context, metadata, ApproveCommand, payloadHash, payment.Id, succeeded, now);
         var approval = JsonSerializer.Serialize(new

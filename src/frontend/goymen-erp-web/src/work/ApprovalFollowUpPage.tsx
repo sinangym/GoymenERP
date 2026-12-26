@@ -10,6 +10,7 @@ import { Button } from '../ui/Button'
 import { fetchApprovalFollowUps } from './approvalFollowUpApi'
 import type { ApprovalFollowUpView } from './approvalFollowUpContract'
 import { APPROVAL_FOLLOW_UP_TEXT as T } from './approvalFollowUpText'
+import { inboxKindText } from './workInboxText'
 import styles from './Work.module.css'
 
 /**
@@ -53,7 +54,7 @@ function ApprovalFollowUpBody() {
     {page === null
       ? <StateBlock state={query.data === undefined ? { kind: 'initial-loading' } : classifyOutcome(query.data) as RemoteViewState<unknown>} subject={T.subject} onRetry={() => void query.refetch()} />
       : page.items.length === 0
-        ? <p>{view === 'escalated' ? T.emptyEscalated : T.emptyOrphaned}</p>
+        ? page.hidden.length > 0 ? null : <p>{view === 'escalated' ? T.emptyEscalated : T.emptyOrphaned}</p>
         : <ul className={styles.noteList}>{page.items.map((item) => <li key={`${item.kind}|${item.itemId}|${item.waitingSinceUtc}`}
             data-testid={`approval-follow-up-${item.itemId}`}>
             <p className={styles.noteMeta}><strong>{item.documentLabel}</strong>{' · '}{T.waitingSince}{' '}
@@ -62,6 +63,10 @@ function ApprovalFollowUpBody() {
               {' · '}{T.awaiting}{' '}<code>{item.approverPermission}</code></p>
             <Link to={item.link}>{T.open}</Link>
           </li>)}</ul>}
+    {page !== null && page.hidden.length > 0 ? <div role="status">
+      <p>{T.hidden(page.hidden.reduce((sum, group) => sum + group.count, 0))}</p>
+      <ul>{page.hidden.map((group) => <li key={group.kind}>{T.hiddenKind(inboxKindText(group.kind), group.count)}</li>)}</ul>
+    </div> : null}
     {page?.hasMore === true ? <p role="status">{T.hasMore}</p> : null}
   </section>
 }

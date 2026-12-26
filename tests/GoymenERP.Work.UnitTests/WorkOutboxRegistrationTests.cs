@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -122,6 +123,64 @@ public sealed class WorkOutboxRegistrationTests
         Assert.DoesNotContain(services, d => d.ServiceType == typeof(WorkOutboxDispatcher));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_enabled_dispatcher_does_not_start_while_an_event_has_no_consumer_and_says_which(bool missing)
+    {
+        const string Lonely = "sales.customer-return.finalized.v1";
+        var directory = new CountingDirectory();
+        var log = new CollectingLog();
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(log));
+        services.AddWorkOutboxEventSource<RecordingSource>(SalesSource, missing
+            ? [new(InvoiceFinalized, 1), new(Lonely, 1)] : [new(InvoiceFinalized, 1)]);
+        services.AddWorkInboxConsumer<RecordingConsumer>(FinanceConsumer, new WorkInboxSubscriptionV1(SalesSource, InvoiceFinalized, 1));
+        services.AddSingleton<IOutboxCompanyDirectoryV1>(directory);
+        services.AddWorkOutboxDispatcher(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Work:OutboxDispatcher:Enabled"] = "true", ["Work:OutboxDispatcher:BatchSize"] = "5", ["Work:OutboxDispatcher:MaxAttempts"] = "3",
+            ["Work:OutboxDispatcher:InitialBackoff"] = "00:00:05", ["Work:OutboxDispatcher:MaxBackoff"] = "00:01:00",
+            ["Work:OutboxDispatcher:PollInterval"] = "00:00:01",
+        }).Build());
+        await using var provider = services.BuildServiceProvider();
+        var loop = Assert.Single(provider.GetServices<IHostedService>().OfType<WorkOutboxDispatcherHostedService>());
+        await loop.StartAsync(CancellationToken.None);
+        if (missing) await loop.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+        else await directory.Asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(!missing, directory.Asked.Task.IsCompleted);
+        Assert.Equal(missing, log.Errors.Any(line => line.Contains($"{SalesSource}/{Lonely} v1", StringComparison.Ordinal)));
+        Assert.Equal(missing ? WorkOutboxDispatcherStatesV1.BlockedMissingConsumer : WorkOutboxDispatcherStatesV1.On,
+            provider.GetRequiredService<IWorkOutboxDispatcherStateV1>().State);
+        await loop.StopAsync(CancellationToken.None);
+    }
+
+    private sealed class CountingDirectory : IOutboxCompanyDirectoryV1
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<IReadOnlyList<Guid>> ListCompanyIdsAsync(CancellationToken cancellationToken)
+        {
+            Asked.TrySetResult();
+            return Task.FromResult<IReadOnlyList<Guid>>([]);
+        }
+    }
+
+    private sealed class CollectingLog : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Errors { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public void Dispose() { }
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Error) Errors.Enqueue(formatter(state, exception));
+        }
+    }
+
     [Fact]
     public async Task A_registered_source_and_consumer_deliver_once_per_company_with_every_field_mapped()
     {
@@ -224,10 +283,11 @@ public sealed class WorkOutboxRegistrationTests
     }
 
     [Fact]
-    public async Task An_event_nobody_subscribes_to_is_counted_unrouted_and_releases_the_cursor()
+    public async Task An_event_on_the_written_list_is_counted_unrouted_and_releases_the_cursor()
     {
-        var harness = new Harness(services =>
-            services.AddWorkOutboxEventSource<RecordingSource>(SalesSource, new WorkOutboxEventTypeV1(InvoiceFinalized, 1)));
+        var harness = new Harness(services => services
+            .AddWorkOutboxEventSource<RecordingSource>(SalesSource, new WorkOutboxEventTypeV1(InvoiceFinalized, 1))
+            .AllowWorkOutboxEventWithoutConsumer(SalesSource, new WorkOutboxEventTypeV1(InvoiceFinalized, 1), "SENTETIK"));
         harness.Events.Add(SalesSource, Event(CompanyA, 1), Event(CompanyA, 2));
 
         var run = await harness.RunAsync();
@@ -236,6 +296,47 @@ public sealed class WorkOutboxRegistrationTests
         await using var db = harness.Db(CompanyA);
         Assert.Equal("2", (await db.OutboxSourceCursors.SingleAsync()).Position);
         Assert.Empty(await db.OutboxDeliveries.ToListAsync());
+    }
+
+    /// <summary>AG-064: the type or the version is unknown to every consumer. What came before it is delivered; it and what follows wait.</summary>
+    [Theory]
+    [InlineData("sales.unknown.recorded.v1", 1)]
+    [InlineData(InvoiceFinalized, 2)]
+    public async Task An_event_nobody_asks_for_holds_its_source_and_company_only(string eventType, int version)
+    {
+        var harness = new Harness(services =>
+        {
+            services.AddWorkOutboxEventSource<RecordingSource>(SalesSource, new WorkOutboxEventTypeV1(InvoiceFinalized, 1));
+            services.AddWorkInboxConsumer<RecordingConsumer>(FinanceConsumer, new WorkInboxSubscriptionV1(SalesSource, InvoiceFinalized, 1));
+        });
+        harness.Events.Add(SalesSource, Event(CompanyA, 1), Event(CompanyA, 2) with { EventType = eventType, Version = version }, Event(CompanyA, 3), Event(CompanyB, 4));
+
+        var run = await harness.RunAsync();
+        Assert.Equal((2, 1, 0), (run.Delivered, run.WaitingForConsumer, run.Unrouted));
+        run = await harness.RunAsync();
+        Assert.Equal((0, 1, 0), (run.Delivered, run.WaitingForConsumer, run.Unrouted));
+        await using var db = harness.Db(CompanyA);
+        Assert.Equal("1", (await db.OutboxSourceCursors.SingleAsync()).Position);
+    }
+
+    [Fact]
+    public void The_written_list_needs_a_reason_and_a_registered_source_and_refuses_an_event_with_a_consumer()
+    {
+        var finalized = new WorkOutboxEventTypeV1(InvoiceFinalized, 1);
+        var registry = new WorkOutboxRegistry();
+        Assert.Throws<ArgumentException>(() => registry.AllowWithoutConsumer(SalesSource, finalized, " "));
+        registry.AllowWithoutConsumer(SalesSource, finalized, "SENTETIK");
+        Assert.Throws<ArgumentException>(() => registry.AllowWithoutConsumer(SalesSource, finalized, "SENTETIK"));
+        Assert.Contains(SalesSource, Assert.Single(registry.Validate()), StringComparison.Ordinal);
+
+        registry.AddSource(SalesSource, typeof(RecordingSource), [finalized]);
+        Assert.Empty(registry.Validate());
+        Assert.Empty(registry.EventsWithoutConsumer());
+        Assert.False(registry.WaitsForConsumer(SalesSource, InvoiceFinalized, 1));
+        Assert.True(registry.WaitsForConsumer(SalesSource, InvoiceFinalized, 2));
+
+        registry.AddConsumer(FinanceConsumer, typeof(RecordingConsumer), [new WorkInboxSubscriptionV1(SalesSource, InvoiceFinalized, 1)]);
+        Assert.Contains(InvoiceFinalized, Assert.Single(registry.Validate()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -316,7 +417,7 @@ public sealed class WorkOutboxRegistrationTests
                 .Options,
             company);
 
-        Assert.Equal(new[] { "AddPersonalNotifications", "AddWorkCollaboration", "AddWorkApprovalInboxEvents", "WidenWorkRecordTypesAndNoteReads", "AddWorkAssistantMemory", "AddWorkApprovalRuleVersions", "Wp2SingleNotificationStoreAndApprovalFollowUp", "AddWorkGoodsReceiptRecordType", "AddWorkApprovalDelegations", "AddStaleCostProposalNotification", "AddStaleCostNotificationCostKind", "AddWorkScheduledTaskStoppedNotification", "RequireWorkClosedStateActors" },
+        Assert.Equal(new[] { "AddWorkCollaboration", "AddWorkApprovalInboxEvents", "WidenWorkRecordTypesAndNoteReads", "AddWorkAssistantMemory", "AddWorkApprovalRuleVersions", "Wp2SingleNotificationStoreAndApprovalFollowUp", "AddWorkGoodsReceiptRecordType", "AddWorkApprovalDelegations", "AddStaleCostProposalNotification", "AddStaleCostNotificationCostKind", "AddWorkScheduledTaskStoppedNotification", "RequireWorkClosedStateActors", "AddWorkOutboxRequeue" },
             context.Database.GetMigrations().TakeLast(13).Select(name => name.Split('_', 2)[1]));
         Assert.False(context.Database.HasPendingModelChanges());
 

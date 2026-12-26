@@ -1,8 +1,11 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ACCOUNTING_CAPABILITY, ACCOUNTING_ROUTE, normalDraftApprovalPath } from './capabilities'
 import { COMPANY_A, installFetch, json, renderAt, requestsFor } from './testHarness'
-import { decodeNormalJournalDraftSourcePreparation } from './contract'
+import { decodeNormalJournalDraft, decodeNormalJournalDraftSourcePreparation } from './contract'
+import { NORMAL_JOURNAL_TEXT } from './accountingText'
+import { OPENING_PURPOSE } from './openingJournalContract'
+import { OPENING_JOURNAL_TEXT } from './openingJournalText'
 
 const COMPANY = COMPANY_A
 const DRAFT = 'a0000000-0000-4000-8000-000000000002'
@@ -57,9 +60,50 @@ function draft(overrides: Record<string, unknown> = {}) {
   }
 }
 
+function openingStatus() {
+  return {
+    companyId: COMPANY, state: 'Open', closedReason: null,
+    currencies: [{ currencyId: CURRENCY, state: 'Open', closedReason: null,
+      sources: [{ sourceId: SOURCE, sourceVersion: 'mizan-2026-11-30', postingRuleVersion: 'opening-rule-v1' }], posted: null,
+      pendingDrafts: [], notEntered: [], afterPosting: null }],
+  }
+}
+
+function installOpeningFetch() {
+  return installFetch({
+    capabilities: [ACCOUNTING_CAPABILITY.normalDraftCreate],
+    respond: (url, init) => {
+      if (url.includes('/finance/manual-receipts')) return json(sourcePage())
+      if (url.endsWith('/accounting/opening-journal')) return json(openingStatus())
+      if (url.endsWith(`/normal-journal-draft-sources/${SOURCE}`)) return json(preparation({ postingPurpose: OPENING_PURPOSE }))
+      if (url.endsWith('/normal-journal-drafts') && init?.method === 'POST') {
+        return json(draft({ postingPurpose: OPENING_PURPOSE }), 201)
+      }
+      return undefined
+    },
+  })
+}
+
+/** Chooses the SENTETIK opening source, fills dates, accounts and amounts, and types the given reason. */
+async function fillOpeningDraft(reason: string) {
+  fireEvent.change(await screen.findByLabelText('Kaynak grubu'), { target: { value: 'opening' } })
+  await screen.findByRole('option', { name: /mizan-2026-11-30/ })
+  fireEvent.change(screen.getByLabelText('Onaylı finans kaynağı'), { target: { value: SOURCE } })
+  await screen.findByText('Onaylı ayna mikro-v1; kural approved-rule-v1.')
+  const accounts = screen.getAllByLabelText('Onaylı hesap')
+  fireEvent.change(accounts[0], { target: { value: `Debit:${ACCOUNT_1}` } })
+  fireEvent.change(accounts[1], { target: { value: `Credit:${ACCOUNT_2}` } })
+  fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-11-30' } })
+  fireEvent.change(screen.getByLabelText('Muhasebe tarihi'), { target: { value: '2026-11-30' } })
+  screen.getAllByLabelText('Tutar').forEach(input => fireEvent.change(input, { target: { value: '1000' } }))
+  fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: reason } })
+}
+
 async function selectRecordedSource() {
   await screen.findByRole('option', { name: /SENTETIK-TAHSILAT-1/ })
   fireEvent.change(screen.getByLabelText('Onaylı finans kaynağı'), { target: { value: SOURCE } })
+  // FNS-D264: a manual draft without a supporting document is refused by the server when it has no reason.
+  fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: ' SENTETIK gerekçe ' } })
 }
 
 afterEach(() => {
@@ -100,6 +144,79 @@ describe('normal journal source-bound creation', () => {
     expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')[0].body).toMatchObject({ sourceId: SOURCE,
       expectedPreparationVersion: PREPARATION, lines: [{ accountId: ACCOUNT_1, side: 'Debit', amount: '100' },
         { accountId: ACCOUNT_2, side: 'Credit', amount: '100' }] })
+  })
+
+  const DOLLAR = 'a0000000-0000-4000-8000-000000000012'
+  const foreignItem = (exchangeRate: string, amount: string, localAmount: string) => ({ side: 'Debit', currencyId: DOLLAR, exchangeRate, amount, localAmount })
+  const openingStatus = { companyId: COMPANY, state: 'Open', closedReason: null, currencies: [{ currencyId: CURRENCY, state: 'Open', closedReason: null,
+    sources: [{ sourceId: SOURCE, sourceVersion: 'mizan-SENTETIK', postingRuleVersion: 'opening-rule-v1' }], posted: null, pendingDrafts: [], notEntered: [], afterPosting: null }] }
+
+  it('writes each foreign open item of the TL opening with its own rate and sends a typed comma amount as decimal text', async () => {
+    const body = preparation({ postingPurpose: OPENING_PURPOSE, openingForeignItems: { status: 'Read', itemsWithoutRate: 0,
+      items: [foreignItem('40', '1000', '40000'), foreignItem('42.5', '500.5', '21271.25')] } })
+    const recorded = installFetch({ capabilities: [ACCOUNTING_CAPABILITY.normalDraftCreate], respond: (url, init) => {
+      if (url.endsWith('/accounting/opening-journal')) return json(openingStatus)
+      if (url.includes('/finance/manual-receipts')) return json(sourcePage())
+      if (url.endsWith(`/normal-journal-draft-sources/${SOURCE}`)) return json(body)
+      if (url.endsWith('/normal-journal-drafts') && init?.method === 'POST') return json(draft(), 201)
+      return undefined
+    } })
+    renderAt(ACCOUNTING_ROUTE.normalDraftCreate)
+    fireEvent.change(await screen.findByLabelText('Kaynak grubu'), { target: { value: 'opening' } })
+    await screen.findByRole('option', { name: /mizan-SENTETIK/ })
+    fireEvent.change(screen.getByLabelText('Onaylı finans kaynağı'), { target: { value: SOURCE } })
+    const table = await screen.findByRole('table', { name: 'Dövizli açık kalemler' })
+    fireEvent.click(within(table).getByRole('button', { name: /1\.000 tutarı 40 kuruyla/ }))
+    fireEvent.click(within(table).getByRole('button', { name: /500,5 tutarı 42,5 kuruyla/ }))
+    expect(within(table).getAllByText('Fişte var.')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Tutar').map(x => (x as HTMLInputElement).value)).toEqual(['', '', '40000', '21271,25'])
+    expect(screen.getAllByLabelText('Döviz tutarı').map(x => (x as HTMLInputElement).value)).toEqual(['1000', '500,5'])
+    // The rate is text, never a field: it is the invoice's own.
+    expect(screen.getByText(/Kur 42,5/).tagName).toBe('P')
+    fireEvent.click(screen.getAllByRole('button', { name: NORMAL_JOURNAL_TEXT.removeLine })[0])
+    screen.getAllByLabelText(NORMAL_JOURNAL_TEXT.account).forEach((select, index) =>
+      fireEvent.change(select, { target: { value: index === 0 ? `Credit:${ACCOUNT_2}` : `Debit:${ACCOUNT_1}` } }))
+    fireEvent.change(screen.getAllByLabelText('Tutar')[0], { target: { value: '61271,25' } })
+    fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-11-18' } })
+    fireEvent.change(screen.getByLabelText('Muhasebe tarihi'), { target: { value: '2026-11-18' } })
+    // K-114: an opening draft always goes to the General Manager and needs its reason.
+    fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: 'SENTETIK açılış' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+    await waitFor(() => expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')).toHaveLength(1))
+    expect((requestsFor(recorded, '/normal-journal-drafts', 'POST')[0].body as { lines: unknown }).lines).toEqual([
+      { accountId: ACCOUNT_2, side: 'Credit', amount: '61271.25' },
+      { accountId: ACCOUNT_1, side: 'Debit', amount: '40000', foreign: { currencyId: DOLLAR, amount: '1000', exchangeRate: '40' } },
+      { accountId: ACCOUNT_1, side: 'Debit', amount: '21271.25', foreign: { currencyId: DOLLAR, amount: '500.5', exchangeRate: '42.5' } }])
+  })
+
+  it.each([['Denied', 0, /okuma yetkisi gerekir/], ['Unavailable', 0, /okunamadı; döviz bakiyesi yok demek değildir/], ['Read', 2, /2 dövizli açık kalemin kendi kuru yok/]])(
+    'says why foreign items are missing instead of showing none (%s)', async (status, itemsWithoutRate, message) => {
+      installFetch({ capabilities: [ACCOUNTING_CAPABILITY.normalDraftCreate], respond: url => {
+        if (url.endsWith('/accounting/opening-journal')) return json(openingStatus)
+        if (url.includes('/finance/manual-receipts')) return json(sourcePage())
+        if (url.endsWith(`/normal-journal-draft-sources/${SOURCE}`)) return json(preparation({ postingPurpose: OPENING_PURPOSE,
+          openingForeignItems: { status, items: [], itemsWithoutRate } }))
+        return undefined
+      } })
+      renderAt(ACCOUNTING_ROUTE.normalDraftCreate)
+      fireEvent.change(await screen.findByLabelText('Kaynak grubu'), { target: { value: 'opening' } })
+      await screen.findByRole('option', { name: /mizan-SENTETIK/ })
+      fireEvent.change(screen.getByLabelText('Onaylı finans kaynağı'), { target: { value: SOURCE } })
+      expect(await screen.findByText(message)).toBeTruthy()
+    })
+
+  it('decodes foreign items and foreign draft lines exactly', () => {
+    const items = (patch: Record<string, unknown>) => decodeNormalJournalDraftSourcePreparation(preparation({ openingForeignItems: {
+      status: 'Read', items: [foreignItem('40', '1000', '40000')], itemsWithoutRate: 0, ...patch } }), COMPANY, SOURCE)
+    expect(items({})?.openingForeignItems?.items[0].exchangeRate).toBe('40')
+    for (const patch of [{ status: 'None' }, { status: 'Unavailable' }, { items: null }, { itemsWithoutRate: -1 }, { extra: 1 },
+      { items: [foreignItem('0', '1000', '40000')] }, { items: [foreignItem('40', '1', '40'), foreignItem('40', '2', '80')] }]) expect(items(patch)).toBeNull()
+    const foreign = { currencyId: DOLLAR, amount: '1000', rate: '40', rateDate: '2026-11-18', rateType: 'opening-record', rateSource: 'source-document' }
+    const withForeign = (value: unknown) => decodeNormalJournalDraft(draft({ lines: [
+      { lineNumber: 1, mappingKey: 'debit', side: 'Debit', accountId: ACCOUNT_1, amount: '40000', foreign: value },
+      { lineNumber: 2, mappingKey: 'credit', side: 'Credit', accountId: ACCOUNT_2, amount: '40000' }] }), COMPANY)
+    expect(withForeign(foreign)?.lines[0].foreign).toEqual(foreign)
+    for (const value of [null, { ...foreign, rate: '0' }, { ...foreign, rateSource: 'guess' }, { ...foreign, extra: 1 }]) expect(withForeign(value)).toBeNull()
   })
 
   it('decodes source component amounts only when their mapping and identity proof agree', () => {
@@ -204,12 +321,103 @@ describe('normal journal source-bound creation', () => {
       transactionDate: '2026-09-24',
       accountingDate: '2026-09-24',
       expectedPreparationVersion: PREPARATION,
+      reason: 'SENTETIK gerekçe',
       lines: [
         { accountId: ACCOUNT_1, side: 'Debit', amount: '10.25' },
         { accountId: ACCOUNT_2, side: 'Credit', amount: '10.25' },
       ],
     })
   })
+
+  it.each([['empty', ''], ['whitespace', '   ']])(
+    'sends no opening draft with an %s reason and shows the reason error (K-114)', async (_label, typed) => {
+      const recorded = installOpeningFetch()
+      renderAt(ACCOUNTING_ROUTE.normalDraftCreate)
+      await fillOpeningDraft(typed)
+      fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+      expect((await screen.findByText(NORMAL_JOURNAL_TEXT.reasonRequired)).getAttribute('role')).toBe('alert')
+      expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')).toHaveLength(0)
+    })
+
+  it('sends the trimmed reason of an opening draft (K-114)', async () => {
+    const recorded = installOpeningFetch()
+    renderAt(ACCOUNTING_ROUTE.normalDraftCreate)
+    await fillOpeningDraft('  SENTETIK açılış gerekçesi ')
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+    await waitFor(() => expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')).toHaveLength(1))
+    expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')[0].body).toMatchObject({ sourceId: SOURCE,
+      reason: 'SENTETIK açılış gerekçesi' })
+    expect(screen.queryByText(NORMAL_JOURNAL_TEXT.reasonRequired)).toBeNull()
+  })
+
+  it('sends no manual draft without a reason, says so when the server asks for one, and keeps what was typed', async () => {
+    const recorded = installFetch({
+      capabilities: [ACCOUNTING_CAPABILITY.normalDraftCreate],
+      respond: (url, init) => {
+        if (url.includes('/finance/manual-receipts')) return json(sourcePage())
+        if (url.endsWith(`/normal-journal-draft-sources/${SOURCE}`)) return json(preparation())
+        if (url.endsWith('/normal-journal-drafts') && init?.method === 'POST') return json({ code: 'reason_required', field: 'reason' }, 400)
+        return undefined
+      },
+    })
+    renderAt(ACCOUNTING_ROUTE.normalDraftCreate)
+    await selectRecordedSource()
+    await screen.findByText('Onaylı ayna mikro-v1; kural approved-rule-v1.')
+    const accounts = screen.getAllByLabelText('Onaylı hesap')
+    fireEvent.change(accounts[0], { target: { value: `Debit:${ACCOUNT_1}` } })
+    fireEvent.change(accounts[1], { target: { value: `Credit:${ACCOUNT_2}` } })
+    fireEvent.change(screen.getByLabelText('İşlem tarihi'), { target: { value: '2026-09-24' } })
+    fireEvent.change(screen.getByLabelText('Muhasebe tarihi'), { target: { value: '2026-09-24' } })
+    screen.getAllByLabelText('Tutar').forEach(input => fireEvent.change(input, { target: { value: '10,25' } }))
+    fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+    expect(await screen.findByText(/^Gerekçe yazın\./)).toBeTruthy()
+    expect(requestsFor(recorded, '/normal-journal-drafts', 'POST')).toHaveLength(0)
+
+    fireEvent.change(screen.getByLabelText('Gerekçe'), { target: { value: 'SENTETIK' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Taslağı kaydet' }))
+    expect(await screen.findByText(/^İstek reddedildi: Gerekçe yazın\./)).toBeTruthy()
+    expect((screen.getByLabelText('Gerekçe') as HTMLTextAreaElement).value).toBe('SENTETIK')
+    expect((screen.getAllByLabelText('Tutar')[0] as HTMLInputElement).value).toBe('10,25')
+  })
+
+  it('shows the approver the reason of the draft and refuses a draft whose reason is not a text', async () => {
+    let reason: unknown = 'SENTETIK gerekçe'
+    installFetch({
+      capabilities: [ACCOUNTING_CAPABILITY.normalDraftCreate, ACCOUNTING_CAPABILITY.normalDraftApprove],
+      respond: (url) => url.endsWith(`/normal-journal-drafts/${DRAFT}`) ? json(draft({ reason })) : undefined,
+    })
+    renderAt(normalDraftApprovalPath(DRAFT))
+    expect(await screen.findByText('SENTETIK gerekçe')).toBeTruthy()
+    reason = null
+    expect(decodeNormalJournalDraft(draft({ reason }), COMPANY)).toBeNull()
+    expect(decodeNormalJournalDraft(draft(), COMPANY)).not.toHaveProperty('reason')
+  })
+
+  it.each([['AwaitingGeneralManager', 'Genel Müdür onayı bekliyor; fiş henüz kaydedilmedi'], ['Rejected', 'Genel Müdür reddetti']])(
+    'reads a draft in status %s, says it and offers no manager approval', async (status, text) => {
+      installFetch({
+        capabilities: [ACCOUNTING_CAPABILITY.normalDraftApprove],
+        respond: (url) => url.endsWith(`/normal-journal-drafts/${DRAFT}`) ? json(draft({ status, version: 2 })) : undefined,
+      })
+      renderAt(normalDraftApprovalPath(DRAFT))
+      expect(await screen.findByText(text)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /onayla/i })).toBeNull()
+      expect(decodeNormalJournalDraft(draft({ status, postedJournalId: DRAFT }), COMPANY)).toBeNull()
+    })
+
+  it.each([['Draft', 1], ['AwaitingGeneralManager', 2], ['Rejected', 2]])(
+    'K-114: an opening draft in status %s shows the opening check only while it can still be approved', async (status, version) => {
+      const recorded = installFetch({
+        capabilities: [ACCOUNTING_CAPABILITY.normalDraftApprove],
+        respond: (url) => url.endsWith(`/normal-journal-drafts/${DRAFT}`) ? json(draft({ status, version, postingPurpose: OPENING_PURPOSE })) : undefined,
+      })
+      renderAt(normalDraftApprovalPath(DRAFT))
+      expect(await screen.findByText(NORMAL_JOURNAL_TEXT.draftStatuses[status as 'Draft'])).toBeTruthy()
+      const waits = status !== 'Rejected'
+      if (waits) await waitFor(() => expect(requestsFor(recorded, `/opening-journal/drafts/${DRAFT}/check`)).toHaveLength(1))
+      expect(screen.queryByRole('heading', { name: OPENING_JOURNAL_TEXT.checkTitle }) !== null).toBe(waits)
+    })
 
   it('surfaces stale preparation and refreshes the chooser without changing the sent body', async () => {
     let reads = 0
@@ -378,7 +586,7 @@ describe('normal journal approval interaction', () => {
     expect((approve as HTMLButtonElement).disabled).toBe(true)
     release?.(json(draft({ status: 'Approved', version: 2, approvedByUserId: ACTOR,
       approvedAtUtc: '2026-09-24T14:00:00Z', periodId: PERIOD, postedJournalId: DRAFT })))
-    await screen.findByText('Approved')
+    await screen.findByText('Onaylandı')
   })
 
   it('retries an unknown result with the exact frozen key and body', async () => {
@@ -402,7 +610,7 @@ describe('normal journal approval interaction', () => {
     await waitFor(() => expect((choice as HTMLSelectElement).value).toBe(PERIOD))
     fireEvent.click(screen.getByRole('button', { name: 'Normal taslağı onayla' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Aynı isteği yeniden gönder' }))
-    await screen.findByText('Approved')
+    await screen.findByText('Onaylandı')
 
     const commands = requestsFor(recorded, '/approval', 'POST')
     expect(commands).toHaveLength(2)
@@ -435,7 +643,7 @@ describe('normal journal approval period (BLG-05)', () => {
     expect(document.body.textContent).not.toContain(PERIOD)
 
     fireEvent.click(screen.getByRole('button', { name: 'Normal taslağı onayla' }))
-    await screen.findByText('Approved')
+    await screen.findByText('Onaylandı')
     const [command] = requestsFor(recorded, '/approval', 'POST')
     expect(command.body).toMatchObject({ periodId: PERIOD, expectedVersion: 1 })
   })

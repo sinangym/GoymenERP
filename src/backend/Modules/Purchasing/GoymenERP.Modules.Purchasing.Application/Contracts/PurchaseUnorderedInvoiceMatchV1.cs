@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -10,14 +11,15 @@ public sealed record PurchaseIncomingInvoiceUnorderedMatchRequestV1(string Expec
 /// A review is not a quantity reservation; the native store must claim the whole genuine receipt separately.</summary>
 public interface IPurchaseUnorderedInvoiceMatchSourceV1
 {
+    // Candidates name only the receipts the scope sees; a page is cut from those.
     Task<PurchaseUnorderedServiceInvoiceMatchOptionsV1> ReadServiceOptionsAsync(Guid invoiceId, long expectedVersion, int pageIndex,
-        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
+        RecordVisibilityV1 visibility, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
         throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedServiceMatch>> ReadServicesAsync(PurchaseIncomingInvoice invoice,
         IReadOnlyList<PurchaseUnorderedServiceInvoiceSelectionV1> selections, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
         throw new PurchasingServiceException(503, "purchasing_unordered_service_source_unavailable");
     Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long expectedVersion, int pageIndex,
-        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
+        RecordVisibilityV1 visibility, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default) =>
         throw new PurchasingServiceException(503, "service_unavailable");
     Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
         IReadOnlyList<Guid> reviewIds, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default);

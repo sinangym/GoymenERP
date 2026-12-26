@@ -193,7 +193,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             token.ThrowIfCancellationRequested();
             Assert.Equal(2, permissions.Count);
             Assert.Contains(PurchasingPermissionManifestV1.OrdersPriceRead, permissions);
-            Assert.Single(permissions, name => name is PurchaseIncomingInvoicePermissionNamesV1.Match or PurchaseIncomingInvoicePermissionNamesV1.Finalize);
+            Assert.Single(permissions, name => name is PurchaseIncomingInvoicePermissionNamesV1.Match
+                or PurchaseIncomingInvoicePermissionNamesV1.Finalize or PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance
+                or PurchaseIncomingInvoicePermissionNamesV1.Read);
             var granted = Granted && companyId == CompanyA && actor.IsAuthenticated && actor.CanAccessCompany(companyId);
             var scopes = permissions.ToDictionary(name => name, _ => granted ? new PermissionScope(true, true,
                 new HashSet<string> { "SYNTHETIC-INVOICE" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
@@ -203,15 +205,16 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         public bool Granted { get; set; } = true;
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken token = default)
         {
-            Assert.Contains(permission, new[] { PurchaseIncomingInvoicePermissionNamesV1.Match, PurchaseIncomingInvoicePermissionNamesV1.Finalize });
+            Assert.Contains(permission, new[] { PurchaseIncomingInvoicePermissionNamesV1.Match, PurchaseIncomingInvoicePermissionNamesV1.Finalize,
+                PurchaseIncomingInvoicePermissionNamesV1.ApproveVariance, PurchaseIncomingInvoicePermissionNamesV1.Read });
             return Task.FromResult(Granted && companyId == CompanyA ? new PermissionScope(true, true,
                 new HashSet<string> { "SYNTHETIC-INVOICE" }, new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>()) : PermissionScope.Denied);
         }
     }
     private sealed class UnorderedMatchRevocation(IPurchaseUnorderedInvoiceMatchSourceV1 inner, Action after) : IPurchaseUnorderedInvoiceMatchSourceV1
     {
-        public Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long version, int pageIndex,
-            Func<CancellationToken, Task> fence, CancellationToken token = default) => inner.ReadOptionsAsync(invoiceId, version, pageIndex, fence, token);
+        public Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long version, int pageIndex, RecordVisibilityV1 visibility,
+            Func<CancellationToken, Task> fence, CancellationToken token = default) => inner.ReadOptionsAsync(invoiceId, version, pageIndex, visibility, fence, token);
         public async Task<IReadOnlyList<PurchaseInvoiceAcceptedUnorderedReceiptMatch>> ReadAsync(PurchaseIncomingInvoice invoice,
             IReadOnlyList<Guid> ids, Func<CancellationToken, Task> fence, CancellationToken token = default)
         { var source = await inner.ReadAsync(invoice, ids, fence, token); after(); return source; }

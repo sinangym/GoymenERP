@@ -27,7 +27,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
             await store.Lifecycle.RejectPlanAsync(plan.Id, 1, run.Approver, At, "bir", Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 2, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 2, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollB, Kg(4_000m), 5)], null, "düzeltildi", Metadata(run));
             await store.Lifecycle.RejectPlanAsync(plan.Id, 3, run.Approver, At, "iki", Metadata(run));
         }

@@ -19,7 +19,7 @@ const item = (overrides: Record<string, unknown> = {}) => ({
   escalationPermission: 'work.approvals.escalate', ruleVersion: 'work.approval-rule:logistics.dispatch-note.v1:0',
   dueAtUtc: '2026-11-23T10:00:00+00:00', recordedAtUtc: '2026-11-23T14:01:00+00:00', recipientCount: 1, ...overrides,
 })
-const page = (view: string, items: unknown[]) => ({ companyId: COMPANY_A, view, items, hasMore: false })
+const page = (view: string, items: unknown[], hidden: unknown[] = []) => ({ companyId: COMPANY_A, view, items, hasMore: false, hidden })
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); sessionStorage.clear() })
 
@@ -66,6 +66,18 @@ describe('WP2 "Onay takibi" page', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: T.viewOrphaned }))
     expect(await screen.findByText(T.emptyOrphaned)).toBeTruthy()
     expect(calls.filter((call) => call.url.includes('/work/approval-follow-ups')).every((call) => call.headers['X-Company-Id'] === COMPANY_A)).toBe(true)
+  })
+
+  it('counts what the reader may not see, without a name or a link, and never says the view is empty', async () => {
+    installFetch({ capabilities: [WORK_CAPABILITY.approvalFollowUp], respond: (url) => url.includes('/work/approval-follow-ups?')
+      ? json(page('escalated', [], [{ kind: 'logistics.dispatch-note.v1', count: 3 }])) : undefined })
+    mount()
+    expect(await screen.findByText(T.hidden(3))).toBeTruthy()
+    expect(screen.queryByText(T.emptyEscalated)).toBeNull()
+    expect(screen.queryByRole('link', { name: T.open })).toBeNull()
+    for (const invalid of [[{ kind: 'logistics.dispatch-note.v1', count: 0 }], [{ kind: 'logistics.dispatch-note.v1', count: 1, itemId: ITEM }]]) {
+      expect(decodeApprovalFollowUpPage(page('escalated', [], invalid), COMPANY_A, 'escalated')).toBeNull()
+    }
   })
 
   it('reads nothing without the capability and shows the service failure as a state', async () => {

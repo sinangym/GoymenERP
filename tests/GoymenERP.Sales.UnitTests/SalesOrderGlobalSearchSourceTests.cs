@@ -72,7 +72,7 @@ public sealed class SalesOrderGlobalSearchSourceTests
     {
         using var context = Context(resolved: true);
 
-        var sql = SalesOrderGlobalSearchSource.Query(context, SalesOrderGlobalSearchSource.Normalize("  so-2026 ")).ToQueryString();
+        var sql = SalesOrderGlobalSearchSource.Query(context, SalesOrderGlobalSearchSource.Normalize("  so-2026 "), RecordVisibilityV1.All).ToQueryString();
 
         Assert.Contains("[CompanyId] = @", sql, StringComparison.Ordinal);
         Assert.Contains("[DocumentNo] LIKE", sql, StringComparison.Ordinal);

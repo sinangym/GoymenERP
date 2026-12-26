@@ -109,26 +109,24 @@ public sealed partial class SalesDraftServiceTests
 
     // Synthetic immutable artifact codec fixture. Real same-TX artifacts are covered by the separate SQL source.
     [Fact]
-    public async Task Discount_original_receipt_keeps_original_JSON_when_native_replay_refreshes_the_creators_current_persona_restriction()
+    public async Task SAT_D553_the_orders_preparer_never_approves_its_discount_even_when_another_person_wrote_the_price()
     {
-        var f = await DiscountReceiptFixture(creatorApproves: true); var storedJson = f.Attempt.ResultJson;
-        var first = Assert.IsType<SalesDiscountOriginalReceiptV1>(DiscountRestore(f));
-        Assert.True(f.Response.Detail.IsOwnDraft); Assert.False(f.Response.Detail.IsOwnDecisionRestricted);
-        f.World.ActiveRoleCodes.Codes.Add(ErpPersonaRoleCodes.SalesSupport);
-        var replay = await f.World.Service().ApproveDiscountExceptionsAsync(f.Response.Detail.Draft.Id, f.Request,
-            Metadata("SENTETIK-discount-receipt", correlation: "persona-retry"));
-        Assert.True(replay.IsReplay); Assert.True(replay.Detail.IsOwnDraft); Assert.True(replay.Detail.IsOwnDecisionRestricted);
-        var receipt = Assert.IsType<SalesDiscountOriginalReceiptV1>(DiscountRestore(f, replay));
-        Assert.Equal(first.OriginalResultDigest, receipt.OriginalResultDigest); Assert.Equal(first.OriginalDecisionDigest, receipt.OriginalDecisionDigest);
-        Assert.NotEqual(first.CurrentResponseDigest, receipt.CurrentResponseDigest);
-        Assert.Equal(SalesDiscountDecisionDigestsV1.CurrentResponseDigest(replay), receipt.CurrentResponseDigest);
-        Assert.Equal(storedJson, f.Attempt.ResultJson);
-        Assert.Null(DiscountRestore(f, replay with { Detail = replay.Detail with { IsOwnDraft = false } }));
+        // SAT-D553 (c): everyone who prepared or changed the order is excluded — the preparer too, although another person wrote the
+        // price. Nothing is recorded; the line keeps waiting.
+        var (world, id) = await DiscountPurposeWorld(creatorApproves: true);
+        var draft = Assert.Single(world.Store.Drafts);
+        var request = new SalesDraftDiscountExceptionApprovalRequest(draft.Version.ToString(CultureInfo.InvariantCulture),
+            draft.Lines.Where(SalesOrderDraft.NeedsDiscountExceptionApproval).Select(x => new SalesDraftDiscountExceptionApprovalLineV1(x.Id, "SENTETIK")).ToArray());
+        var refused = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDiscountExceptionsAsync(id, request,
+            Metadata("SENTETIK-discount-preparer")));
+        Assert.Equal((422, GoymenERP.Modules.Sales.Domain.SalesRuleCodes.DiscountExceptionSameActor), (refused.Status, Assert.Single(refused.Errors).Code));
+        Assert.All(draft.Lines.Where(SalesOrderDraft.NeedsDiscountExceptionApproval), x => Assert.False(x.Commercial.DiscountCheck!.IsApproved));
+        Assert.DoesNotContain(world.Store.Transitions, x => x.Command == SalesDraftCommands.ApproveDiscountExceptionsV1);
     }
 
-    private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFixture(bool creatorApproves = false, bool canonicalVersion = false)
+    private static async Task<DiscountReceiptFixtureV1> DiscountReceiptFixture(bool canonicalVersion = false)
     {
-        var (world, id) = await DiscountPurposeWorld(creatorApproves);
+        var (world, id) = await DiscountPurposeWorld();
         return await DiscountReceiptFor(world, id, canonicalVersion);
     }
 

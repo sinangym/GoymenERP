@@ -5,6 +5,7 @@ using GoymenERP.Modules.Inventory.Domain;
 using GoymenERP.Modules.Inventory.Domain.Allocations;
 using GoymenERP.Modules.Inventory.Domain.Balances;
 using GoymenERP.Modules.Inventory.Domain.Quantities;
+using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Domain.Transfers;
 using Microsoft.EntityFrameworkCore;
@@ -225,9 +226,10 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
     public Task<InventoryTransferResultV1> DispatchAsync(Guid transferId, DispatchInventoryTransferV1 request,
         InventoryTransferOutgoingDocumentOwnerSnapshotV1 effectiveOutgoingDocument,
         InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch, InventoryCommandMetadata metadata,
-        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
+        Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default,
+        InventoryTransferOutsideDispatchV1? outside = null) =>
         WithinPhysicalValidationTransactionAsync(() => DispatchCoreAsync(transferId, request, effectiveOutgoingDocument,
-            sourceScaleSettingAtDispatch, metadata, freshAuthorityFence, cancellationToken), cancellationToken);
+            sourceScaleSettingAtDispatch, metadata, freshAuthorityFence, outside, cancellationToken), cancellationToken);
 
     private async Task<InventoryTransferResultV1> DispatchCoreAsync(
         Guid transferId,
@@ -236,7 +238,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default)
+        InventoryTransferOutsideDispatchV1? outside,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(effectiveOutgoingDocument);
@@ -290,6 +293,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
             throw TransferError(503, InventoryTransferCodesV1.Unavailable);
         }
+        RequireOutsideDispatch(row, request, outside);
 
         var labelIds = lines.Select(line => line.LabelId).ToArray();
         var hasActiveAllocation = await dbContext.Allocations.AsNoTracking().AnyAsync(
@@ -347,6 +351,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         }
 
         var movement = effect.Movement(Guid.NewGuid(), row.CompanyId);
+        RequireOwnGoodsForStorage(movement, outside);
         await StageTransferMovementAsync(movement, metadata, freshAuthorityFence, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var dispatch = new InventoryTransferDispatchRow
@@ -358,6 +363,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             DocumentId = document.Id,
             DocumentLineId = document.LineId,
             DocumentVersion = documentVersion,
+            SubcontractOrderId = request.SubcontractOrderId,
             DispatchedAtUtc = request.DispatchedAtUtc,
             SourceScaleSettingAtDispatch = (int)sourceScaleSettingAtDispatch,
             PayloadHash = payloadHash,
@@ -366,6 +372,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             CorrelationId = metadata.CorrelationId.Trim(),
         };
         dbContext.TransferDispatches.Add(dispatch);
+        await RequireSubcontractQuantityAsync(row, request, outside, movement, metadata, now, cancellationToken);
         foreach (var line in effect.Lines)
         {
             var planned = lines.Single(candidate => candidate.LineId == line.LineId);
@@ -639,6 +646,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
                 InventoryStoreCodes.ConcurrentChange or InventoryStoreCodes.DuplicateSource
                     or InventoryStoreCodes.SourceGrainMismatch =>
                     TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception),
+                InventoryCustomerReturnStockCodesV1.Held or InventoryLotTraceCodesV1.Hold => TransferError(409, exception.Code, exception),
                 _ => TransferError(503, InventoryTransferCodesV1.Unavailable, exception),
             };
         }
@@ -816,7 +824,7 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
         {
             // The guard is acquired before movement staging, so its technical loser must use
             // the same transfer refusal as staging. The owning transaction still rolls back.
-            // Other store failures and SQL timeout/deadlock errors are deliberately not mapped here.
+            // A deadlock on the guard arrives as the same code; other store failures and SQL timeouts are not mapped here.
             throw TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception);
         }
     }
@@ -851,6 +859,8 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             throw TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception);
         }
 
+        if (command is AcceptTransferLineCommand or CancelDispatchTransferCommand)
+            await AnnounceDueInvoiceCostsAsync(view.TransferId, metadata, cancellationToken);
         return new(view, false, correlationId);
     }
 
@@ -1039,7 +1049,34 @@ public sealed partial class InventoryStore : IInventoryTransferWriterV1, IInvent
             outgoingDocumentId = request.OutgoingDocumentId,
             outgoingDocumentVersion = documentVersion,
         });
+        // The order joins the hash only when there is one, so a key used before the gate keeps its answer.
+        if (request.SubcontractOrderId is { } subcontractOrderId)
+            payloadHash = GenealogyPayloadHash(new { payloadHash, subcontractOrderId });
+        if (request.WholeCoilExcess is { } wholeCoilExcess)
+            payloadHash = GenealogyPayloadHash(new { payloadHash, wholeCoilExcess });
         return (expectedVersion, documentVersion, document, payloadHash);
+    }
+
+    /// <summary>URT-D17, kural: goods go out to an outside party with the order the service checked, or into a storage warehouse without one.</summary>
+    private static void RequireOutsideDispatch(InventoryTransferRow transfer, DispatchInventoryTransferV1 request, InventoryTransferOutsideDispatchV1? outside)
+    {
+        if (transfer.DestinationCustodianKind != (int)StockPartyKind.Counterparty)
+        {
+            if (outside is not null) throw TransferError(503, InventoryTransferCodesV1.Unavailable);
+            return;
+        }
+
+        var storage = outside?.Purpose == InventoryTransferDestinationPurposeV1.Storage;
+        if (!storage && request.SubcontractOrderId is null) throw TransferError(422, InventoryTransferSubcontractCodesV1.OrderRequired);
+        if (storage && request.SubcontractOrderId is not null) throw TransferError(422, InventoryTransferSubcontractCodesV1.OrderMismatch);
+    }
+
+    /// <summary>kural: read from the stock that leaves now, so a change after the service's own look does not pass.</summary>
+    private static void RequireOwnGoodsForStorage(StockMovement movement, InventoryTransferOutsideDispatchV1? outside)
+    {
+        if (outside?.Purpose == InventoryTransferDestinationPurposeV1.Storage && movement.Lines.Any(line =>
+                line.Position.Owner.Kind != StockPartyKind.Company || line.Position.Owner.Id != movement.CompanyId))
+            throw TransferError(422, InventoryTransferSubcontractCodesV1.StorageOwnGoodsOnly);
     }
 
     private static bool SameOutgoingBinding(

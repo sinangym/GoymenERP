@@ -121,16 +121,27 @@ public static class ProductDimensionSectionKindsV1
 
     /// <summary>
     /// The kind whose rows of the company's kg/m table hold this kind's kg/m (URN-D16/KLN-D87): a round tube / ERW tube reads the
-    /// round tube rows, a profile / ERW profile the profile rows, a structural profile its series-and-size rows; null for a kind
-    /// without a table source.
+    /// round tube rows, a profile / ERW profile the profile rows, a structural profile its series-and-size rows; AG-020: a flat bar
+    /// (lama and silme) the flat bar rows, a square bar, an angle and a rebar their own rows. Null for a kind without a table source.
     /// </summary>
     public static string? WeightTableKind(string? sectionKind) => sectionKind switch
     {
         RoundTube or ErwTube or PaintedErwTube => RoundTube,
         Profile or ErwProfile or PaintedErwProfile => Profile,
         StructuralProfile => StructuralProfile,
+        FlatBar or NarrowFlatBar => FlatBar,
+        SquareBar or EqualAngle or UnequalAngle or Rebar => sectionKind,
         _ => null,
     };
+
+    /// <summary>
+    /// AG-020 (KIM-D66, KIM-D93, KIM-D98, KIM-D128): the families whose stock is counted in kilograms AND pieces whatever the
+    /// card's sales unit is: tubes, box profiles, every long product and welded mesh. Cut sheet, coil, band and wire rod are not
+    /// among them. A new label of such a product names its pieces; a label recorded without pieces stays as it is.
+    /// </summary>
+    public static bool TracksPieces(string? sectionKind) => sectionKind is RoundTube or Profile or ErwTube or PaintedErwTube
+        or ErwProfile or PaintedErwProfile or EqualAngle or UnequalAngle or FlatBar or NarrowFlatBar or RoundBar or SquareBar
+        or HexBar or TeeBar or StructuralProfile or Rebar or WeldedMesh;
 
     /// <summary>URN-D16: a profile (and an ERW / painted ERW profile) card is not saved without its table kg/m.</summary>
     public static bool RequiresTableWeight(string? sectionKind) => WeightTableKind(sectionKind) == Profile;
@@ -184,7 +195,22 @@ public static class ProductDimensionProblemCodesV1
     /// </summary>
     public const string WeightSourceConflict = "product_dimension_weight_source_conflict";
 
+    /// <summary>AG-020: the row names another section (kind or profile series) than the card's released family; it is not saved.</summary>
+    public const string SectionMismatch = "product_dimension_section_mismatch";
+
     public const string ProviderUnavailable = "product_dimension_provider_unavailable";
+}
+
+/// <summary>
+/// AG-020: why a stored row does not describe its card. Such a row gives no kg/m and no coefficient, whatever the weight table holds.
+/// </summary>
+public static class ProductDimensionCardMismatchV1
+{
+    /// <summary>The section kind or the profile series is not the one of the card's family.</summary>
+    public const string OtherSection = "OtherSection";
+
+    /// <summary>The section is right; a measure or the size differs, or a long product's card does not state one.</summary>
+    public const string OtherMeasures = "OtherMeasures";
 }
 
 public static class ProductDimensionInputLimitsV1
@@ -243,7 +269,8 @@ public sealed record SetProductDimensionRequestV1(
 /// The shared card's "Ebat/kalınlık" row ("0" and nulls while none is stored), read in <c>CompanyId</c> (the server-resolved
 /// company); <c>UpdatedInCompanyId</c> is the company in which the last change was made. <c>KgPerMetre</c> is the value of
 /// <c>CompanyId</c>'s current kg/m table for the stored measures (null when the table holds none), with that table's
-/// <c>KgPerMetreSourceLabel</c> and <c>KgPerMetreTableVersion</c> (URN-D14/D16). The KLN-D87 fields trail.
+/// <c>KgPerMetreSourceLabel</c> and <c>KgPerMetreTableVersion</c> (URN-D14/D16). The KLN-D87 fields trail. AG-020:
+/// <c>CardMismatch</c> (<see cref="ProductDimensionCardMismatchV1"/>) says that the row does not describe the card; the kg/m is then null.
 /// </summary>
 public sealed record ProductDimensionViewV1(
     Guid CompanyId,
@@ -265,7 +292,8 @@ public sealed record ProductDimensionViewV1(
     string? ProfileSeries = null,
     string? ProfileSize = null,
     decimal? MeshSpacingMm = null,
-    string? SurfaceFinish = null);
+    string? SurfaceFinish = null,
+    string? CardMismatch = null);
 
 /// <summary>Server-derived command metadata; company and actor never come from a payload.</summary>
 public sealed record ProductDimensionCommandMetadataV1(

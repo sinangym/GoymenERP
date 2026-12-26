@@ -1,6 +1,6 @@
 import type { ViewOutcome } from '../shell/uiState'
 import { PURCHASING_ORDERS_BASE, purchasingHeaders } from './api'
-import { decodeGoodsReceiptBatchPage, decodeGoodsReceiptBatchResponse, type GoodsReceiptBatchPage, type GoodsReceiptBatchResponse,
+import { decodeGoodsReceiptBatchPage, decodeGoodsReceiptBatchResponse, decodeGoodsReceiptOverdeliveryDecisionResponse, type GoodsReceiptBatch, type GoodsReceiptBatchPage, type GoodsReceiptBatchResponse,
   type SubmitGoodsReceiptBatchRequest } from './goodsReceiptBatchContract'
 
 /**
@@ -74,5 +74,39 @@ export async function submitGoodsReceiptBatch(companyId: string, orderId: string
     return decoded === null ? { type: 'unknown', reason: 'malformed' } : { type: 'applied', response: decoded }
   } catch {
     return { type: 'unknown', reason: navigator.onLine ? 'network-error' : 'offline' }
+  }
+}
+
+export type GoodsReceiptOverdeliveryDecisionOutcome =
+  | { readonly type: 'applied'; readonly batch: GoodsReceiptBatch; readonly replayed: boolean }
+  | { readonly type: 'failed'; readonly status: number; readonly code: string | null }
+  | { readonly type: 'unknown' }
+
+/**
+ * AG-177 (ALS-D116): POST …/goods-receipt-batches/{batchId}/overdelivery-approval or …/overdelivery-rejection, never the kg variance
+ * endpoints. Only a strictly decoded 200 about this batch is applied; a 5xx, another 2xx, an undecodable 200 or no answer is an
+ * UNKNOWN outcome (the caller retries with the same key and body); any other status is a refusal with its code.
+ */
+export async function decideGoodsReceiptOverdelivery(companyId: string, orderId: string, batchId: string,
+  decision: { readonly approve: boolean; readonly expectedVersion: string; readonly reason: string | null },
+  idempotencyKey: string): Promise<GoodsReceiptOverdeliveryDecisionOutcome> {
+  try {
+    const response = await fetch(`${PURCHASING_ORDERS_BASE}/${encodeURIComponent(orderId)}/goods-receipt-batches/${encodeURIComponent(batchId)}/${
+      decision.approve ? 'overdelivery-approval' : 'overdelivery-rejection'}`,
+    { method: 'POST', headers: { ...purchasingHeaders(companyId), 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify({ expectedVersion: decision.expectedVersion, reason: decision.reason }) })
+    let body: unknown = null
+    try { body = await response.json() } catch { body = null }
+    if (response.status >= 500) return { type: 'unknown' }
+    if (response.status !== 200) {
+      if (response.status > 200 && response.status < 300) return { type: 'unknown' }
+      return { type: 'failed', status: response.status,
+        code: typeof body === 'object' && body !== null && 'code' in body && typeof body.code === 'string' ? body.code : null }
+    }
+    const replayed = response.headers.get('Idempotency-Replayed') === 'true'
+    const batch = decodeGoodsReceiptOverdeliveryDecisionResponse(body, companyId, orderId, batchId, decision.expectedVersion, decision.approve, replayed)
+    return batch === null ? { type: 'unknown' } : { type: 'applied', batch, replayed }
+  } catch {
+    return { type: 'unknown' }
   }
 }

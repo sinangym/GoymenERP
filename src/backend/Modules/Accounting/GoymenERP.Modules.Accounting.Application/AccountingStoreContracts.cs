@@ -124,6 +124,15 @@ public static class AccountingStoreCodes
     /// <summary>A list cursor that this company's list did not issue, or a page size outside 1…100.</summary>
     public const string ListRequestInvalid = "accounting_list_request_invalid";
 
+    /// <summary>A new voucher names an account two people marked closed for posting (KIM-D153).</summary>
+    public const string AccountClosed = "accounting_account_closed";
+
+    /// <summary>
+    /// kural: a journal not in TL whose lines do not all carry their rate and TL equivalent (FNS-D259 rule); nothing is written,
+    /// and no approval completes the missing rate.
+    /// </summary>
+    public const string TlEquivalentMissing = "accounting_journal_tl_equivalent_missing";
+
     public const string DeliveryContentConflict = "accounting_delivery_content_conflict";
 }
 

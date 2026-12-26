@@ -15,6 +15,7 @@ namespace GoymenERP.Api.Endpoints;
 /// the server re-verifies the similarity within the Settings tolerance and refuses it otherwise. Absent means false.
 /// <see cref="PieceCount"/> (KLN-D119, SAT-D434; AK-4b) is the number of pieces reserved with the kilograms: required when
 /// the label's free stock tracks pieces and refused on a kg-only label; the stock owner decides, never the caller.
+/// <see cref="ChoosesDifferentProduct"/> (SAT-D564): the user picked a label of another product themselves; never with IsSubstitute.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreateInventoryPhysicalAllocationRequestV1(
@@ -27,7 +28,8 @@ public sealed record CreateInventoryPhysicalAllocationRequestV1(
     [property: JsonRequired] string Reason,
     DateTimeOffset? ReservedUntilUtc,
     bool? IsSubstitute = null,
-    int? PieceCount = null);
+    int? PieceCount = null,
+    bool? ChoosesDifferentProduct = null);
 
 /// <summary>
 /// INV-AL-1 change request. The Sales order/line name the demand the allocation already serves; the host re-reads
@@ -61,7 +63,8 @@ public sealed partial class InventoryPhysicalAllocationHostService(
     IErpAuthorityRevalidationService authority,
     ISalesOrderLineReferencePortV1 orderLines,
     IInventoryPhysicalAllocationWriterV1 writer,
-    IInventoryAllocationSuggestionReaderV1 suggestions)
+    IInventoryAllocationSuggestionReaderV1 suggestions,
+    IInventoryDifferentProductReaderV1? differentProducts = null)
 {
     public async Task<InventoryPhysicalAllocationResultV1> CreateAsync(
         CreateInventoryPhysicalAllocationRequestV1 request,
@@ -74,7 +77,7 @@ public sealed partial class InventoryPhysicalAllocationHostService(
             || request.SalesOrderLineId == Guid.Empty || request.LabelId == Guid.Empty
             || string.IsNullOrWhiteSpace(request.ExpectedLabelVersion)
             || string.IsNullOrWhiteSpace(request.QuantityKg) || string.IsNullOrWhiteSpace(request.Reason)
-            || request.PieceCount is <= 0)
+            || request.PieceCount is <= 0 || request.IsSubstitute == true && request.ChoosesDifferentProduct == true)
         {
             throw new InventoryPhysicalAllocationHostException(
                 StatusCodes.Status400BadRequest, InventoryAllocationCodesV1.ValidationFailed);
@@ -94,7 +97,8 @@ public sealed partial class InventoryPhysicalAllocationHostService(
             request.Reason,
             request.ReservedUntilUtc,
             request.IsSubstitute == true,
-            request.PieceCount);
+            request.PieceCount,
+            request.ChoosesDifferentProduct == true);
         return await writer.CreateAsync(command, Metadata(finalScope, transport), cancellationToken);
     }
 
@@ -132,6 +136,23 @@ public sealed partial class InventoryPhysicalAllocationHostService(
             throw new InventoryPhysicalAllocationHostException(StatusCodes.Status503ServiceUnavailable);
         }
 
+        return answer;
+    }
+
+    /// <summary>SAT-D564: one label of another product beside the approved line's own, before the user chooses it. The same fences as a create.</summary>
+    public async Task<InventoryDifferentProductV1?> CompareDifferentProductAsync(Guid salesOrderId, Guid salesOrderLineId, Guid labelId,
+        CancellationToken cancellationToken)
+    {
+        var scope = await RequireAsync(cancellationToken);
+        if (salesOrderId == Guid.Empty || salesOrderLineId == Guid.Empty || labelId == Guid.Empty)
+            throw new InventoryPhysicalAllocationHostException(StatusCodes.Status400BadRequest, InventoryAllocationCodesV1.ValidationFailed);
+        if (differentProducts is null) throw new InventoryPhysicalAllocationHostException(StatusCodes.Status503ServiceUnavailable);
+        var (line, finalScope) = await ApprovedLineAsync(scope, salesOrderId, salesOrderLineId, cancellationToken);
+        var answer = await differentProducts.ReadAsync(salesOrderId, salesOrderLineId, new(line.ProductId, line.ProductVersion), labelId, cancellationToken);
+        await RequireStillAsync(finalScope, cancellationToken);
+        if (answer is not null && (answer.CompanyId != finalScope.CompanyId || answer.LabelId != labelId || answer.Ordered.ProductId != line.ProductId
+                || answer.Loaded.ProductId == line.ProductId))
+            throw new InventoryPhysicalAllocationHostException(StatusCodes.Status503ServiceUnavailable);
         return answer;
     }
 
@@ -319,6 +340,7 @@ public static class InventoryPhysicalAllocationHttpCodesV1
         InventoryAllocationCodesV1.InsufficientFreePieces,
         InventoryAllocationCodesV1.ConcurrentChange,
         InventoryAllocationCodesV1.ExceedsDemandOpenQuantity,
+        InventoryAllocationCodesV1.LoadedProductNotOnDocument,
         SalesOrderLineSerializationLockContractV1.BusyCode);
 
     public static IReadOnlySet<string> ReleaseStatus409Codes { get; } = Set(

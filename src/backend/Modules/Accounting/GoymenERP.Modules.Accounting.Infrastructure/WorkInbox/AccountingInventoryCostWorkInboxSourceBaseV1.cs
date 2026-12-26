@@ -1,6 +1,7 @@
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +11,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 /// W1-A (AI-D31, AI-D32): the inventory cost proposals of one kind prepared and waiting for approval, as Accounting lists
 /// them for the Work inbox. Every preparation appends a complete version; a proposal waits while its LATEST version has the
 /// stored status 2 (Prepared: the approve command refuses any other status) and, for an invoiced shipment, its source
-/// invoice has no cancellation receipt (the approve command refuses a cancelled source, <c>inventory_cost_source_cancelled</c>).
+/// invoice has no cancellation receipt; for a purchase difference, Inventory has not taken it back (SAT-D544). The approve command
+/// refuses both (<c>inventory_cost_source_cancelled</c>), so neither may ask a person for a decision that cannot be given.
 /// It waits since that version was recorded. The approve command refuses the preparer
 /// (<c>inventory_cost_approval_refused</c>) and no one else, and accepts only a company-wide grant (D11).
 /// <para>
@@ -21,7 +23,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal abstract partial class AccountingInventoryCostWorkInboxSourceBaseV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IAccountingInventoryCostDecisionReadV1? decisionReader = null) : IWorkInboxSourceV1
+    IAccountingInventoryCostDecisionReadV1? decisionReader = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
 
@@ -46,32 +49,53 @@ internal abstract partial class AccountingInventoryCostWorkInboxSourceBaseV1(
     public Task<WorkInboxSourceResultV1> ListPendingAsync(
         WorkInboxSourceContextV1 context,
         int maxCount,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) =>
+        fence.ListAsync(context, ApproverPermission, maxCount,
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
+            rows => BuildPendingPage(rows, maxCount),
+            cancellationToken);
+
+    /// <summary>
+    /// WRK-03: the one pending read of the screen list and the follow-up list: the latest Prepared version of each proposal of
+    /// this kind whose source still stands, oldest first, at most <paramref name="maxCount"/> + 1.
+    /// </summary>
+    private async Task<List<Pending>> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
     {
         var kind = (int)CostKind;
-        var checksCancellation = CostKind == AccountingInventoryCostKindV1.SalesInvoicedShipment;
-        return fence.ListAsync(context, ApproverPermission, maxCount,
-            token =>
-            {
-                var company = context.CompanyId;
-                var versions = dbContext.InventoryCostProposals.AsNoTracking().Where(row => row.CompanyId == company);
-                var cancellations = dbContext.SourceInvoiceCancellations.AsNoTracking().Where(row => row.CompanyId == company);
-                return (
-                        from row in versions
-                        join source in dbContext.InventoryCostSources.AsNoTracking() on row.EventId equals source.EventId
-                        where row.Status == PreparedStatus && source.CompanyId == company && source.Kind == kind
-                            && !versions.Any(newer => newer.Id == row.Id && newer.Version > row.Version)
-                            && (!checksCancellation
-                                || !cancellations.Any(cancellation => cancellation.SourceDocumentId == source.AdmissionId))
-                        orderby row.RecordedAtUtc, row.Id
-                        select new Pending(row.Id, row.EventId, row.Version, row.PreparedBy, row.PeriodId, row.ApprovedBy, row.JournalId,
-                            row.RecordedAtUtc, row.ViewJson, source.InvoiceId))
-                    .Take(maxCount + 1)
-                    .ToListAsync(token);
-            },
-            rows => AccountingWorkInboxFence.Page(rows, maxCount, Item),
-            cancellationToken);
+        var sales = CostKind == AccountingInventoryCostKindV1.SalesInvoicedShipment;
+        var versions = dbContext.InventoryCostProposals.AsNoTracking().Where(row => row.CompanyId == company);
+        var cancellations = dbContext.SourceInvoiceCancellations.AsNoTracking().Where(row => row.CompanyId == company);
+        var reversals = dbContext.PurchaseCostReversals.AsNoTracking().Where(row => row.CompanyId == company);
+        var waiting =
+                from row in versions
+                join source in dbContext.InventoryCostSources.AsNoTracking() on row.EventId equals source.EventId
+                where row.Status == PreparedStatus && source.CompanyId == company && source.Kind == kind
+                    && !versions.Any(newer => newer.Id == row.Id && newer.Version > row.Version)
+                    && (sales
+                        ? !cancellations.Any(cancellation => cancellation.SourceDocumentId == source.AdmissionId)
+                        : !reversals.Any(reversal => reversal.ReversedDifferenceEventId == row.EventId))
+                select new { row, source };
+        // YOL-D258: a period whose cost vouchers the ERP does not make asks nobody for an approval. It leaves before the page is cut.
+        var periods = await dbContext.Periods.AsNoTracking().Where(period => period.CompanyId == company && waiting.Any(item => item.row.PeriodId == period.Id))
+            .Select(period => new { period.Id, period.StartsOn, period.EndsOn }).ToListAsync(token);
+        var held = await AccountingVoucherOwnerRulesV1.HeldDatesAsync(voucherOwners, company, AccountingVoucherOwnerRulesV1.CostOfGoodsSold,
+            periods.SelectMany(period => new[] { period.StartsOn, period.EndsOn }), token);
+        var heldPeriods = periods.Where(period => held.Contains(period.StartsOn) && held.Contains(period.EndsOn)).Select(period => (Guid?)period.Id).ToArray();
+        return await (
+                from item in waiting
+                let row = item.row
+                let source = item.source
+                where !heldPeriods.Contains(row.PeriodId)
+                orderby row.RecordedAtUtc, row.Id
+                select new Pending(row.Id, row.EventId, row.Version, row.PreparedBy, row.PeriodId, row.ApprovedBy, row.JournalId,
+                    row.RecordedAtUtc, row.ViewJson, source.InvoiceId))
+            .Take(maxCount + 1)
+            .ToListAsync(token);
     }
+
+    /// <summary>WRK-03: the one item builder of the screen list and the follow-up list.</summary>
+    private (IReadOnlyList<WorkInboxItemV1>? Items, bool HasMore) BuildPendingPage(IReadOnlyList<Pending> rows, int maxCount) =>
+        AccountingWorkInboxFence.Page(rows, maxCount, Item);
 
     private WorkInboxItemV1? Item(Pending pending)
     {

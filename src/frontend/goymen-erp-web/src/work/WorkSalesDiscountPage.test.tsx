@@ -86,6 +86,14 @@ describe('Discount full human and frozen all-line Work lifecycle',()=>{
    expect(screen.getByRole('button',{name:W.approve}).matches(':disabled')).toBe(true)
   });expect(calls.filter(c=>c.url.includes(ownerPath)&&c.method==='GET')).toHaveLength(2);expect(calls.some(c=>c.method==='POST')).toBe(false);client.clear()
  })
+ it('SAT-D553: says why the person who prepared or priced the order cannot approve, and keeps the general text for any other 422',async()=>{
+  for(const [code,text] of [['work_decision_same_actor',W.sameActor],['work_decision_rejected',`${W.refused} (422)`]] as const){
+   installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'
+    ?new Response(JSON.stringify({status:422,code}),{status:422,headers:{'Content-Type':'application/problem+json'}}):json(fixture(COMPANY_A)):undefined})
+   mount();await screen.findByRole('region',{name:T.title});reasons();fireEvent.click(screen.getByRole('button',{name:W.approve}))
+   expect((await screen.findByRole('alert')).textContent).toBe(text);cleanup()
+  }
+ })
  it('requires new line confirmation after native409 and refreshes only the fresh refused attempt',async()=>{
   let gets=0;const calls=installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'?problem(409):json(fixture(COMPANY_A,true,++gets===1?'9':'11')):undefined});mount();await screen.findByRole('region',{name:T.title});reasons();fireEvent.click(screen.getByRole('button',{name:W.approve}));expect((await screen.findByRole('alert')).textContent).toBe(`${W.refused} (409)`)
   await waitFor(()=>{

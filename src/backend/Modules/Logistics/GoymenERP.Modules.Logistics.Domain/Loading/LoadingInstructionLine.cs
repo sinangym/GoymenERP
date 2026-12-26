@@ -15,15 +15,18 @@ namespace GoymenERP.Modules.Logistics.Domain.Loading;
 /// </summary>
 public sealed class LoadingInstructionLine
 {
-    internal LoadingInstructionLine(Guid id, SourceOrderLineRef source, Guid productId, Guid unitId, Guid? allocationId, Quantity instructed)
+    internal LoadingInstructionLine(Guid id, SourceOrderLineRef source, Guid productId, Guid unitId, Guid? allocationId, Quantity instructed,
+        LoadingRequestLink requestLink = default)
     {
         Id = id;
+        RequestLink = requestLink;
         Source = source;
         ProductId = productId;
         UnitId = unitId;
         AllocationId = allocationId;
         InstructedQuantity = instructed;
         ApprovedPlanExcessQuantity = Quantity.Zero(instructed.Unit);
+        ToleratedWeighingExcessQuantity = Quantity.Zero(instructed.Unit);
         LoadedQuantity = Quantity.Zero(instructed.Unit);
         ShippedQuantity = Quantity.Zero(instructed.Unit);
         DeliveredQuantity = Quantity.Zero(instructed.Unit);
@@ -49,9 +52,40 @@ public sealed class LoadingInstructionLine
     /// </summary>
     public Guid? AllocationId { get; }
 
+    /// <summary>
+    /// S29 recorded link: the Sales shipment request this line was opened for, or the explicit
+    /// "independent shipment" declaration, fixed when the line is added and never changed. A line recorded before the link existed
+    /// carries neither (<see cref="LoadingRequestLink.IsUnmarked"/>): Sales counts its shipment as independent.
+    /// </summary>
+    public LoadingRequestLink RequestLink { get; }
+
     public Quantity InstructedQuantity { get; }
     public Quantity ApprovedPlanExcessQuantity { get; private set; }
     /// <summary>Only the owner restores the sum of independently approved exception caps; no plan change or version step.</summary>
+    /// <summary>SAT-D319: kilograms above the instruction that a real weighing loaded inside the tolerance, without an approval.</summary>
+    public Quantity ToleratedWeighingExcessQuantity { get; private set; }
+
+    public void RestoreToleratedWeighingExcess(Quantity tolerated)
+    {
+        if (tolerated.Value < ToleratedWeighingExcessQuantity.Value) throw new InvalidOperationException("Tolerated capacity cannot decrease.");
+        ToleratedWeighingExcessQuantity = tolerated;
+    }
+
+    /// <summary>
+    /// The weighing tolerance: a kilogram line with no approved exception may pass its instruction by less than
+    /// <paramref name="approvalPercent"/> percent of it; at that percent or above nothing is added and the approval path stays.
+    /// </summary>
+    internal void Tolerate(Quantity loading, decimal approvalPercent)
+    {
+        var over = LoadedQuantity.Value + loading.Value - InstructedQuantity.Value;
+        if (InstructedQuantity.Unit == QuantityUnit.Kilogram && loading.Unit == QuantityUnit.Kilogram
+            && ApprovedPlanExcessQuantity.IsZero && over > ToleratedWeighingExcessQuantity.Value
+            && over * 100m < approvalPercent * InstructedQuantity.Value)
+        {
+            ToleratedWeighingExcessQuantity = Quantity.Of(over, QuantityUnit.Kilogram);
+        }
+    }
+
     public void RestoreApprovedPlanExcessCapacity(Quantity approved)
     {
         InstructedQuantity.RequireSameUnit(approved);
@@ -63,7 +97,9 @@ public sealed class LoadingInstructionLine
     public Quantity DeliveredQuantity { get; private set; }
     public bool IsBlocked { get; private set; }
 
-    public Quantity RemainingToLoad => InstructedQuantity.Add(ApprovedPlanExcessQuantity).Subtract(LoadedQuantity);
+    public Quantity RemainingToLoad => Capacity.Subtract(LoadedQuantity);
+
+    private Quantity Capacity => InstructedQuantity.Add(ApprovedPlanExcessQuantity).Add(ToleratedWeighingExcessQuantity);
 
     /// <summary>Loaded but not yet definitely shipped (§13: the 200 kg that stays visible).</summary>
     public Quantity LoadedNotShipped => LoadedQuantity.Subtract(ShippedQuantity);
@@ -75,7 +111,7 @@ public sealed class LoadingInstructionLine
     internal void AddLoaded(Quantity loaded)
     {
         var next = LoadedQuantity.Add(loaded);
-        if (next.IsGreaterThan(InstructedQuantity.Add(ApprovedPlanExcessQuantity)))
+        if (next.IsGreaterThan(Capacity))
         {
             throw new LogisticsRuleException(LogisticsRuleCodes.InternalInvariant, "İç tutarsızlık: yüklenen pay talimatı aşıyor.");
         }
@@ -89,6 +125,18 @@ public sealed class LoadingInstructionLine
         if (next.IsGreaterThan(LoadedQuantity))
         {
             throw new LogisticsRuleException(LogisticsRuleCodes.InternalInvariant, "İç tutarsızlık: sevk edilen pay yüklenen payı aşıyor.");
+        }
+
+        ShippedQuantity = next;
+    }
+
+    /// <summary>AG-081: gives back one whole cancelled shipment share.</summary>
+    internal void RemoveShipped(Quantity cancelled)
+    {
+        var next = ShippedQuantity.Subtract(cancelled);
+        if (DeliveredQuantity.IsGreaterThan(next))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDelivered, "Teslimi kaydedilmiş sevk iptal edilemez.");
         }
 
         ShippedQuantity = next;

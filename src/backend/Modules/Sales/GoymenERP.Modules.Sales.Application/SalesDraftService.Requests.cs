@@ -132,7 +132,8 @@ public sealed partial class SalesDraftService
         SalesRequestPage page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => store.ListRequestsAsync(pageSize, query.Cursor, state, cancellationToken),
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, permission,
+                () => store.ListRequestsAsync(pageSize, query.Cursor, state, visibility, cancellationToken), cancellationToken),
                 cancellationToken);
         }
         catch (SalesDraftStoreException exception)
@@ -140,7 +141,11 @@ public sealed partial class SalesDraftService
             throw Store(exception);
         }
 
-        return new SalesRequestListResponse([.. page.Items.Select(RequestSummary)], page.NextCursor);
+        // D list finding: the customers' names beside the page (null = shown by identity); the read permission is fenced after it.
+        var parties = page.Items.Count == 0 ? null : await SalesListPartyDisplays.ReadAsync(partyDisplays, scope.CompanyId, scope.ActorId,
+            page.Items.Select(item => item.Header.PartyId), cancellationToken);
+        if (parties is not null) await RequireStillAsync(scope, permission, cancellationToken);
+        return new SalesRequestListResponse([.. page.Items.Select(RequestSummary)], page.NextCursor, parties);
     }
 
     public async Task<SalesRequestDetailView> GetRequestDetailAsync(Guid requestId, CancellationToken cancellationToken = default)
@@ -165,7 +170,7 @@ public sealed partial class SalesDraftService
         }
 
         // Another company's request is null under the tenant filter: 404, never 403.
-        return request is null ? throw new SalesDraftServiceException(404, "not_found") : RequestDetail(request);
+        return request is null || !await SeesRequestAsync(scope, request, cancellationToken) ? throw new SalesDraftServiceException(404, "not_found") : RequestDetail(request);
     }
 
     public Task<SalesRequestResponse> ApproveRequestAsync(Guid requestId, SalesDraftStateCommandRequest request, SalesCommandMetadata metadata,
@@ -206,6 +211,7 @@ public sealed partial class SalesDraftService
 
         var requestHash = SalesRequestHash.Compute(commandName, requestId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleRequestAsync(scope, permission, requestId, cancellationToken);
         var replay = await FindRequestReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {

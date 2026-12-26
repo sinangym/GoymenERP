@@ -44,6 +44,21 @@ public sealed class SalesInvoiceCalculatorTests
         [Text(set.Net), Text(set.Vat), Text(set.Withholding), Text(set.Gross), Text(set.Payable)];
 
     [Fact]
+    public void SAT_D541_a_a_kg_priced_piece_share_is_invoiced_on_its_scale_kg_and_without_it_has_no_amount()
+    {
+        var piece = Guid.Parse("66666666-6666-4666-8666-666666666601");
+        // 10 sheets, 25 TL/kg, scale 792 kg → 19 800.00 net, 3 960.00 VAT (golden; never 10 × 78.5 = 785 kg).
+        var weighed = SalesInvoiceCalculator.Calculate([new SalesInvoiceLineInput(Guid.NewGuid(), 1, piece, 10m,
+            new CommercialDraftFields("25", Kg, null), Tax(vat: 20m), PriceQuantity: 792m)], Try, 2, null);
+        Assert.Equal(SalesInvoiceAmountsState.Computed, weighed.State);
+        Assert.Equal(["19800.00", "3960.00", "0.00", "23760.00", "23760.00"], Set(weighed.Totals!));
+
+        var unweighed = SalesInvoiceCalculator.Calculate([new SalesInvoiceLineInput(Guid.NewGuid(), 1, piece, 10m,
+            new CommercialDraftFields("25", Kg, null), Tax(vat: 20m))], Try, 2, null);
+        Assert.Equal(SalesInvoiceAmountsState.Incomplete, unweighed.State);
+    }
+
+    [Fact]
     public void A_foreign_currency_invoice_converts_each_vat_group_and_puts_the_kurus_difference_on_its_last_line()
     {
         var result = SalesInvoiceCalculator.Calculate(

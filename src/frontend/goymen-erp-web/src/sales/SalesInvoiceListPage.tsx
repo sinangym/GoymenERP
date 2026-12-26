@@ -18,14 +18,19 @@
  * value — a loaded row, an id beyond the loaded pages, a random id — shows the same hint instead of the panel (no read that the
  * server would refuse with 403, which would also cost the user the shell's authority). The panel therefore waits for the first
  * page, and an empty list opens nothing: with no row the disclosure is unknown, and the company has no invoice to show.
+ *
+ * The document currency is its own column (D list finding): the currency code from the create form's currency reference (read
+ * only with `sales.drafts.create`, as on the order screens), otherwise the currency's identity — never a guessed symbol.
  */
 
+import { useContext } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { fetchSalesInvoicePage } from './invoiceListApi'
 import type { SalesInvoiceSummary } from './invoiceListContract'
 import { INVOICE_LIST_TEXT } from './invoiceListText'
 import { INVOICE_STATE_TEXT } from './invoiceText'
 import { SalesInvoiceFinalizationPanel } from './SalesInvoiceFinalization'
+import { SalesInvoiceWaitingResend } from './SalesInvoiceWaitingResend'
 import {
   SALES_CAPABILITY,
   SALES_ROUTE,
@@ -34,7 +39,9 @@ import {
   SALES_INVOICE_MATCH_CAPABILITY,
   SALES_INVOICE_WRITE_CAPABILITY,
 } from './capabilities'
-import { PoolContinuation, PoolPartyCell } from './SalesPoolShared'
+import { istanbulToday } from './orderDraftForm'
+import { SalesCurrencySourceContext } from './referenceSource'
+import { PoolContinuation, PoolPartyCell, rowParty } from './SalesPoolShared'
 import { usePoolPages } from './usePoolPages'
 import { formatBusinessDate, formatInstant } from './format'
 import { isReferenceId } from './wirePrimitives'
@@ -44,6 +51,7 @@ import { CUSTOMER_RETURN_INVOICE_PARAM } from './customerReturnText'
 import { StateBlock } from '../shell/StateBlock'
 import { Button } from '../ui/Button'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesPool.module.css'
 
 const T = INVOICE_LIST_TEXT
@@ -60,6 +68,13 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
   const shell = useShellState()
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
   const list = usePoolPages(namespace, 'sales-invoices', fetchSalesInvoicePage, null)
+  // The currencies reference is the create form's read (sales.drafts.create): without it a currency's identity is shown.
+  const useCurrencies = useContext(SalesCurrencySourceContext)
+  const currencies = useCurrencies(
+    companyId !== null && hasCapability(shell, SALES_CAPABILITY.draftsCreate) ? companyId : '', istanbulToday())
+  const currencyName = (currencyId: string) => (currencies.status === 'ready'
+    ? currencies.data.find((candidate) => candidate.currencyId.toLowerCase() === currencyId.toLowerCase())?.code
+    : undefined) ?? currencyId
   const [params, setParams] = useSearchParams()
   const requested = params.get(SELECTED_PARAM)
   const selectedId = isReferenceId(requested) ? requested : null
@@ -185,7 +200,12 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
       cell: (row) => <span data-testid={`sales-invoices-state-${row.id}`}>{INVOICE_STATE_TEXT[row.state]}</span>,
     },
     { key: 'businessDate', header: T.businessDate, cell: (row) => formatBusinessDate(row.businessDate) },
-    { key: 'customer', header: T.customer, cell: (row) => <PoolPartyCell partyId={row.partyId} /> },
+    { key: 'customer', header: T.customer, cell: (row) => <PoolPartyCell partyId={row.partyId} party={rowParty(row)} /> },
+    {
+      key: 'currency',
+      header: T.currency,
+      cell: (row) => <span data-testid={`sales-invoices-currency-${row.id}`}>{currencyName(row.currencyId)}</span>,
+    },
     {
       key: 'payable',
       header: T.payable,
@@ -209,6 +229,7 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="sales-invoices-heading">
       {header}
+      <SalesListExport list="invoices" filter={null} />
       <DataTable
         label={T.caption}
         columns={columns}
@@ -217,6 +238,10 @@ function InvoiceList({ namespace }: { readonly namespace: string | null }) {
         rowAttributes={(row) => ({ 'data-invoice-id': row.id })}
       />
       <PoolContinuation list={list} />
+      {detailReadable && companyId !== null && hasCapability(shell, SALES_INVOICE_FINALIZE_CAPABILITY) ? (
+        <SalesInvoiceWaitingResend key={`waiting:${namespace}`} companyId={companyId} onDone={list.retryFirst}
+          candidates={list.rows.filter((row) => row.state === 'Finalized')} />
+      ) : null}
       {detail}
     </section>
   )

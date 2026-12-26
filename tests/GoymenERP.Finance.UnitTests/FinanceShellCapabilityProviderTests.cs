@@ -13,20 +13,32 @@ namespace GoymenERP.Finance.UnitTests;
 public sealed class FinanceShellCapabilityProviderTests
 {
     [Fact]
-    public void Existing_declarations_remain_published_and_credit_source_work_stays_staged()
+    public void The_DBS_workspace_is_one_route_with_propose_and_approve_controls_under_the_existing_names()
+    {
+        var byId = new FinanceShellCapabilityProvider().GetDeclarations().ToDictionary(row => row.CapabilityId, StringComparer.Ordinal);
+        string[] read = [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead];
+        var route = byId[FinanceShellCapabilityProvider.DbsCapabilityId];
+        Assert.Equal(("/finans/dbs", "F-41-DBS", (string?)null, true), (route.RoutePath, route.ScreenId, route.ParentCapabilityId, route.ImplementationAvailable));
+        Assert.Equal(read, route.RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.FinanceDbsPropose], byId[FinanceShellCapabilityProvider.DbsProposeCapabilityId].RequiredPermissions);
+        Assert.Equal([.. read, ErpPermissions.FinanceDbsApprove], byId[FinanceShellCapabilityProvider.DbsApproveCapabilityId].RequiredPermissions);
+        Assert.Equal(FinanceShellCapabilityProvider.DbsCapabilityId, byId[FinanceShellCapabilityProvider.DbsApproveCapabilityId].ParentCapabilityId);
+    }
+
+    [Fact]
+    public void Existing_declarations_remain_published_and_the_remaining_source_work_stays_staged()
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
 
-        Assert.Equal(77, declarations.Count);
+        Assert.Equal(94, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(
-            !declaration.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)
-            && !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
+            !declaration.CapabilityId.StartsWith("finance.official-sales-invoices.", StringComparison.Ordinal)
             && declaration.CapabilityId != FinanceShellCapabilityProvider.PartyBalanceTransferCapabilityId
             && !declaration.CapabilityId.StartsWith("finance.cash-exchange-book-values.", StringComparison.Ordinal), declaration.ImplementationAvailable));
     }
 
     [Fact]
-    public void Credit_purpose_uses_only_the_native_approve_name_and_does_not_publish_the_staged_credit_workspace()
+    public void Credit_purpose_uses_only_the_native_approve_name_and_the_published_credit_workspace_grants_nothing_new()
     {
         var declarations = new FinanceShellCapabilityProvider().GetDeclarations();
         var purpose = Assert.Single(declarations, row => row.CapabilityId == "finance.credit-account.work-decision");
@@ -34,7 +46,13 @@ public sealed class FinanceShellCapabilityProviderTests
         Assert.Equal([ErpPermissions.FinanceCreditsApprove], purpose.RequiredPermissions);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
-        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+        // 1.41 (Q-04, YOL-D93): the credit workspace is published under the existing credit names only.
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row =>
+        {
+            Assert.True(row.ImplementationAvailable);
+            Assert.Contains(ErpPermissions.FinanceCreditsRead, row.RequiredPermissions);
+            Assert.All(row.RequiredPermissions, name => Assert.StartsWith("finance.credits.", name, StringComparison.Ordinal));
+        });
     }
 
     [Theory]
@@ -51,7 +69,13 @@ public sealed class FinanceShellCapabilityProviderTests
         Assert.Equal([permission], purpose.RequiredPermissions);
         Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, purpose.ContextRequirement);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, purpose.ScopeRequirement);
-        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row => Assert.False(row.ImplementationAvailable));
+        // 1.41 (Q-04, YOL-D93): the credit workspace is published under the existing credit names only.
+        Assert.All(declarations.Where(row => row.CapabilityId.StartsWith("finance.credits.", StringComparison.Ordinal)), row =>
+        {
+            Assert.True(row.ImplementationAvailable);
+            Assert.Contains(ErpPermissions.FinanceCreditsRead, row.RequiredPermissions);
+            Assert.All(row.RequiredPermissions, name => Assert.StartsWith("finance.credits.", name, StringComparison.Ordinal));
+        });
         Assert.Equal([ErpPermissions.FinanceOpeningBalancesRead], Assert.Single(declarations, row => row.CapabilityId == "finance.opening-balances.list").RequiredPermissions);
     }
 
@@ -62,7 +86,7 @@ public sealed class FinanceShellCapabilityProviderTests
         var byId = provider.GetDeclarations().ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
 
         Assert.Equal("CHATGPT-BUSINESS/FINANCE", provider.Owner);
-        Assert.Equal("1.38", provider.ContractVersion);
+        Assert.Equal("1.46", provider.ContractVersion);
         (string Capability, string Route, string Path, string Screen, ShellCapabilityRoutePrecedence Precedence, string[] Permissions)[] expected =
         [
             ("finance.credit-movement.work-decision", "finance-credit-movement-work-decision", "/onaylarim/finance.credit-movement.v1/:approvalId", "F-CREDIT-MOVEMENT-WORK-DECISION",
@@ -81,10 +105,14 @@ public sealed class FinanceShellCapabilityProviderTests
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.PaymentReverseApprove]),
             ("finance.manual-receipt-reversal.work-decision", "finance-manual-receipt-reversal-work-decision", "/onaylarim/finance.manual-receipt-reversal.v1/:approvalId", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReverseApprove]),
+            ("finance.expense-claim.work-decision", "finance-expense-claim-work-decision", "/onaylarim/finance.expense-claim.v1/:approvalId", "F-EXPENSE-CLAIM-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [ErpPermissions.FinanceExpenseClaimsApprove]),
             ("finance.cash-receipt.work-decision", "finance-cash-receipt-work-decision", "/onaylarim/finance.cash-receipt.v1/:approvalId", "F-CASH-RECEIPT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ReceiptApprove]),
             ("finance.recorded-expense-payment.work-decision", "finance-recorded-expense-payment-work-decision", "/onaylarim/finance.recorded-expense-payment.v1/:approvalId", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.ExpensePaymentApprove]),
+            ("finance.cash-transfer.work-decision", "finance-cash-transfer-work-decision", "/onaylarim/finance.cash-transfer.v1/:approvalId", "F-CASH-TRANSFER-WORK-DECISION",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinancePermissionNames.CashTransferApprove]),
             ("finance.official-sales-invoice.work-decision", "finance-official-sales-invoice-work-decision", "/onaylarim/finance.official-sales-invoice.v1/:approvalId", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, [FinanceOfficialSalesInvoicePermissionNamesV1.Approve]),
             ("finance.official-invoice-import.work-decision", "finance-official-invoice-import-work-decision", "/onaylarim/finance.official-invoice-import.v1/:approvalId", "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION",
@@ -188,6 +216,19 @@ public sealed class FinanceShellCapabilityProviderTests
                 "/finans/odemeler/:paymentId", "F-02-PAYMENT-DETAIL", ShellCapabilityRoutePrecedence.ParameterizedAfterStatic,
                 [FinancePermissionNames.ManualBankPaymentDraftRead, FinancePermissionNames.PaymentReverseApprove,
                     ErpPermissions.AccountingPeriodsRead]),
+            // 1.39 (İP-15, FNS-D142): the caller's own expense claims and finance's view of every claim, two routes.
+            ("finance.expense-claims.submit-own", "finance.expense-claims.submit-own", "/finans/masraf-beyanlarim",
+                "F-IP15-EXPENSE-CLAIMS-OWN", ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceExpenseClaimsSubmitOwn]),
+            ("finance.expense-claims.manage", "finance.expense-claims.manage", "/finans/masraf-beyanlari",
+                "F-IP15-EXPENSE-CLAIMS", ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceExpenseClaimsManage]),
+            // 1.41 (İP-15 3b-2, decision (a)): the work advance page, one route per required name set.
+            ("finance.employee-advances.manage", "finance.employee-advances.manage", "/finans/is-avanslari",
+                "F-IP15-EMPLOYEE-ADVANCES", ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceExpenseClaimsManage]),
+            ("finance.employee-advances.approve", "finance.employee-advances.approve", "/finans/is-avanslari/onay",
+                "F-IP15-EMPLOYEE-ADVANCES-APPROVAL", ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceExpenseClaimsApprove]),
+            ("finance.employee-advances.payment-approve", "finance.employee-advances.payment-approve", "/finans/is-avanslari/odeme-onayi",
+                "F-IP15-EMPLOYEE-ADVANCES-PAYMENT-APPROVAL", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceExpensePaymentDraftRead, ErpPermissions.FinanceExpensePaymentApprove]),
             // 1.9 (FNS-D25): the payment not tied to a party; each command is a control of its workspace.
             ("finance.expense-payments.workspace", "finance.expense-payments.workspace", "/finans/masraf-odemeleri",
                 "F-25-EXPENSE-PAYMENTS", ShellCapabilityRoutePrecedence.Static,
@@ -262,6 +303,36 @@ public sealed class FinanceShellCapabilityProviderTests
             // 1.36 (H-2; FNS-D204): the treasury desk under the existing treasury ledger balance read.
             ("finance.treasury-desk.view", "finance.treasury-desk.view", "/finans/hazine-masasi", "F-05-TREASURY-DESK",
                 ShellCapabilityRoutePrecedence.Static, [ErpPermissions.FinanceTreasuryBalanceRead]),
+            // 1.39 (DBS-2; FNS-D201): the DBS workspace and its propose/approve controls under the existing DBS names.
+            ("finance.dbs.workspace", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]),
+            ("finance.dbs.propose", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    ErpPermissions.FinanceDbsPropose]),
+            ("finance.dbs.approve", "finance.dbs.workspace", "/finans/dbs", "F-41-DBS", ShellCapabilityRoutePrecedence.Static,
+                [ErpPermissions.FinanceDbsRead, FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    ErpPermissions.FinanceDbsApprove]),
+            // 1.40 (KK-2; FNS-D201): the company card workspace and its propose/approve/record controls under the existing names.
+            ("finance.company-cards.workspace", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read]),
+            ("finance.company-cards.propose", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Propose]),
+            ("finance.company-cards.approve", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Approve]),
+            ("finance.company-cards.record", "finance.company-cards.workspace", "/finans/sirket-kartlari", "F-42-COMPANY-CARDS",
+                ShellCapabilityRoutePrecedence.Static, [FinanceCompanyCardPermissionsV1.Read, FinanceCompanyCardPermissionsV1.Record]),
+            // 1.44 (AG-043; FNS-D144): the supplier advance workspace and its link / offset-decision controls.
+            ("finance.supplier-advances.workspace", "finance.supplier-advances.workspace", "/finans/tedarikci-avanslari",
+                "F-43-SUPPLIER-ADVANCES", ShellCapabilityRoutePrecedence.Static,
+                [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead]),
+            ("finance.supplier-advances.link", "finance.supplier-advances.workspace", "/finans/tedarikci-avanslari",
+                "F-43-SUPPLIER-ADVANCES", ShellCapabilityRoutePrecedence.Static,
+                [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    FinanceSupplierAdvancePermissionsV1.Link]),
+            ("finance.supplier-advance-offsets.approve", "finance.supplier-advances.workspace", "/finans/tedarikci-avanslari",
+                "F-43-SUPPLIER-ADVANCES", ShellCapabilityRoutePrecedence.Static,
+                [FinancePermissionNames.PartyLedgerRead, FinancePermissionNames.PartyLedgerAmountRead,
+                    FinanceSupplierAdvancePermissionsV1.ApproveOffset]),
         ];
 
         Assert.Equal(expected.Select(item => item.Capability).Order(StringComparer.Ordinal), byId.Keys.Order(StringComparer.Ordinal));
@@ -364,6 +435,12 @@ public sealed class FinanceShellCapabilityProviderTests
                          [FinanceShellCapabilityProvider.OfficialInvoiceWithdrawCapabilityId]),
                      (FinanceShellCapabilityProvider.CollateralListCapabilityId,
                          [FinanceShellCapabilityProvider.CollateralRecordCapabilityId]),
+                     (FinanceShellCapabilityProvider.CompanyCardCapabilityId,
+                         [FinanceShellCapabilityProvider.CompanyCardProposeCapabilityId,
+                             FinanceShellCapabilityProvider.CompanyCardApproveCapabilityId,
+                             FinanceShellCapabilityProvider.CompanyCardRecordCapabilityId]),
+                     (FinanceShellCapabilityProvider.DbsCapabilityId,
+                         [FinanceShellCapabilityProvider.DbsProposeCapabilityId, FinanceShellCapabilityProvider.DbsApproveCapabilityId]),
                      (FinanceShellCapabilityProvider.OpeningBalanceListCapabilityId,
                          [FinanceShellCapabilityProvider.OpeningBalanceProposeCapabilityId,
                              FinanceShellCapabilityProvider.OpeningBalanceApproveCapabilityId]),
@@ -382,7 +459,7 @@ public sealed class FinanceShellCapabilityProviderTests
                     control.RequiredPermissions.ToHashSet(StringComparer.Ordinal));
             }
         }
-        Assert.Equal(25, declarations.Count(item => item.ParentCapabilityId is not null));
+        Assert.Equal(32, declarations.Count(item => item.ParentCapabilityId is not null));
     }
 
     [Fact]
@@ -466,8 +543,8 @@ public sealed class FinanceShellCapabilityProviderTests
                 "F-02-PAYMENTS", "F-02-REVERSAL-APPROVAL", "F-03", "F-03-OPEN-ITEM-DETAIL",
                 "F-03-OPEN-ITEMS", "F-04", "F-04-NEW", "F-05-TREASURY-DESK", "F-13-BANK-STATEMENT", "F-18-COLLATERALS", "F-18-CREDIT-LIMITS", "F-23-OPENING-BALANCES",
                 "F-25-EXPENSE-PAYMENTS", "F-30-CASH-ACCOUNTS", "F-32-CASH-TRANSFERS", "F-32-EXCHANGE-BOOK-APPROVE", "F-32-EXCHANGE-BOOK-PREPARE",
-                "F-32-PARTY-BALANCE-TRANSFER", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
-                "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CASH-RECEIPT-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
+                "F-32-PARTY-BALANCE-TRANSFER", "F-41-DBS", "F-42-COMPANY-CARDS", "F-43-SUPPLIER-ADVANCES", "F-47-CREDITS", "F-BANK-ACCOUNT-IBAN-CHANGE-WORK-DECISION", "F-BANK-ACCOUNT-WORK-DECISION", "F-BANK-CREDIT-LIMIT-WORK-DECISION",
+                "F-CASH-EXCHANGE-BOOK-VALUE-WORK-DECISION", "F-CASH-RECEIPT-WORK-DECISION", "F-CASH-TRANSFER-WORK-DECISION", "F-CREDIT-MOVEMENT-WORK-DECISION", "F-EXPENSE-CLAIM-WORK-DECISION", "F-EXPENSE-PAYMENT-WORK-DECISION", "F-IP15-EMPLOYEE-ADVANCES", "F-IP15-EMPLOYEE-ADVANCES-APPROVAL", "F-IP15-EMPLOYEE-ADVANCES-PAYMENT-APPROVAL", "F-IP15-EXPENSE-CLAIMS", "F-IP15-EXPENSE-CLAIMS-OWN", "F-MANUAL-BANK-PAYMENT-REVERSAL-WORK-DECISION", "F-MANUAL-BANK-PAYMENT-WORK-DECISION", "F-MANUAL-RECEIPT-REVERSAL-WORK-DECISION",
                 "F-OFFICIAL-INVOICE-IMPORT-WORK-DECISION", "F-OFFICIAL-SALES-INVOICE-WORK-DECISION", "F-OPENING-BALANCE-REVERSAL-WORK-DECISION", "F-OPENING-BALANCE-WORK-DECISION", "F-PARTY-CREDIT-LIMIT-WORK-DECISION", "F-RECORDED-EXPENSE-PAYMENT-WORK-DECISION", "M-03", "W-FIN-CASH-ACCOUNT-01",
                 "W-FIN-CASH-ACCOUNT-PASSIVATION-01", "W-FIN-CASH-ACCOUNT-REACTIVATION-01", "W-FIN-CREDIT-ACCOUNT-01"],
             routes.Select(item => item.ScreenId).Order(StringComparer.Ordinal));

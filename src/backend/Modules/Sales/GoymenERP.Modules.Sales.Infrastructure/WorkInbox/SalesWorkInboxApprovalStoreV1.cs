@@ -1,4 +1,5 @@
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.ApprovalRequests;
 using GoymenERP.Modules.Sales.Domain.CustomerReturns;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -86,29 +87,29 @@ internal sealed record SalesWorkInboxOverDeliveryRequestV1(
 /// </summary>
 internal interface ISalesWorkInboxApprovalStoreV1
 {
-    Task<SalesWorkInboxInvoiceDecisionV1?> FindInvoiceDecisionAsync(Guid companyId, Guid invoiceId, CancellationToken cancellationToken)
+    Task<SalesWorkInboxInvoiceDecisionV1?> FindInvoiceDecisionAsync(Guid companyId, Guid invoiceId, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
         => Task.FromResult<SalesWorkInboxInvoiceDecisionV1?>(null);
-    Task<SalesWorkInboxInvoiceDecisionV1?> FindSubcontractInvoiceDecisionAsync(Guid companyId, Guid invoiceId, CancellationToken cancellationToken)
+    Task<SalesWorkInboxInvoiceDecisionV1?> FindSubcontractInvoiceDecisionAsync(Guid companyId, Guid invoiceId, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
         => Task.FromResult<SalesWorkInboxInvoiceDecisionV1?>(null);
-    Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingSubcontractInvoicesAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingSubcontractInvoicesAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 }
 
@@ -128,11 +129,11 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
     /// <summary>The lifecycle envelope's own serializer settings (SalesStore's Web defaults).</summary>
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public async Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxRequestV1>> ListSubmittedRequestsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
-        return await dbContext.Requests.AsNoTracking()
+        return await dbContext.Requests.AsNoTracking().VisibleTo(visibility)
             .Where(request => request.CompanyId == companyId && request.State == RequestSubmitted)
             .OrderBy(request => request.CreatedAtUtc).ThenBy(request => request.Id)
             .Select(request => new SalesWorkInboxRequestV1(request.Id, request.CompanyId, request.DocumentNo, request.CreatedAtUtc))
@@ -140,11 +141,11 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingInvoicesAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
-        return await dbContext.Invoices.AsNoTracking()
+        return await dbContext.Invoices.AsNoTracking().VisibleTo(dbContext, visibility)
             .Where(invoice => invoice.CompanyId == companyId && invoice.State == InvoicePending)
             .OrderBy(invoice => invoice.SubmittedAtUtc).ThenBy(invoice => invoice.Id)
             .Select(invoice => new SalesWorkInboxInvoiceV1(invoice.Id, invoice.CompanyId, invoice.DocumentNo, invoice.CreatedBy,
@@ -153,7 +154,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingSubcontractInvoicesAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxInvoiceV1>> ListPendingSubcontractInvoicesAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
@@ -162,7 +163,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
         // PendingApproval the newest envelope is the submission (approve/reject/cancel leave the state), so its time is the
         // submission time; the order is read for its number and the link (the lifecycle panel is on the order screen).
         var rows = await (
-                from invoice in dbContext.SubcontractServiceInvoices.AsNoTracking()
+                from invoice in dbContext.SubcontractServiceInvoices.AsNoTracking().VisibleTo(dbContext, visibility)
                 where invoice.CompanyId == companyId && invoice.State == SubcontractPending
                 join lifecycle in dbContext.SubcontractInvoiceLifecycles.AsNoTracking()
                     on new { invoice.CompanyId, InvoiceId = invoice.Id } equals new { lifecycle.CompanyId, lifecycle.InvoiceId }
@@ -207,11 +208,11 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
         })];
     }
 
-    public async Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxCustomerReturnV1>> ListPendingCustomerReturnsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
-        return await dbContext.CustomerReturns.AsNoTracking()
+        return await dbContext.CustomerReturns.AsNoTracking().VisibleTo(dbContext, visibility)
             .Where(item => item.CompanyId == companyId && item.State == ReturnPending)
             .OrderBy(item => item.SubmittedAtUtc).ThenBy(item => item.Id)
             .Select(item => new SalesWorkInboxCustomerReturnV1(item.Id, item.CompanyId, item.CustomerDocumentNo,
@@ -220,11 +221,11 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxContractV1>> ListPendingDiscountContractsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
-        var rows = await dbContext.Contracts.AsNoTracking()
+        var rows = await dbContext.Contracts.AsNoTracking().VisibleTo(visibility)
             .Where(contract => contract.CompanyId == companyId && contract.State == ContractPending)
             .OrderBy(contract => contract.CreatedAtUtc).ThenBy(contract => contract.Id)
             .Take(take)
@@ -237,7 +238,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
     }
 
     public async Task<IReadOnlyList<SalesWorkInboxQuoteConversionRequestV1>> ListPendingQuoteConversionRequestsAsync(Guid companyId,
-        int take, CancellationToken cancellationToken)
+        int take, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
 
@@ -246,7 +247,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
         return await (
                 from request in dbContext.ApprovalRequests.AsNoTracking()
                 where request.CompanyId == companyId && request.Kind == QuoteKind && request.State == RequestRequested
-                join quote in dbContext.Quotes.AsNoTracking()
+                join quote in dbContext.Quotes.AsNoTracking().VisibleTo(visibility)
                     on new { request.CompanyId, Id = request.SubjectId } equals new { quote.CompanyId, quote.Id }
                 where quote.CompanyId == companyId && quote.State == QuoteOpen && quote.Revision == request.SubjectRevision
                     && !dbContext.QuoteExpiryApprovals.Any(approval => approval.CompanyId == companyId
@@ -259,7 +260,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
     }
 
     public async Task<IReadOnlyList<SalesWorkInboxOverDeliveryRequestV1>> ListPendingOverDeliveryRequestsAsync(Guid companyId,
-        int take, CancellationToken cancellationToken)
+        int take, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
 
@@ -267,7 +268,7 @@ internal sealed partial class SalesWorkInboxApprovalStoreV1(SalesDbContext dbCon
         return await (
                 from request in dbContext.ApprovalRequests.AsNoTracking()
                 where request.CompanyId == companyId && request.Kind == OverDeliveryKind && request.State == RequestRequested
-                join order in dbContext.Drafts.AsNoTracking()
+                join order in dbContext.Drafts.AsNoTracking().VisibleTo(visibility)
                     on new { request.CompanyId, Id = request.SubjectId } equals new { order.CompanyId, order.Id }
                 where order.CompanyId == companyId && order.State == OrderOpen
                 orderby request.RequestedAtUtc, request.Id

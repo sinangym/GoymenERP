@@ -20,7 +20,8 @@ internal sealed record InventoryLabelTraceMovementLine(
     Guid SourceId,
     Guid? SourceLineId,
     int Direction,
-    decimal QuantityKg);
+    decimal QuantityKg,
+    Guid ProductId);
 
 internal sealed record InventoryLabelTraceLabel(Guid LabelId, string Code);
 
@@ -63,7 +64,8 @@ internal sealed class InventoryLabelTraceService(
     IInventoryLabelTraceProductionSourceV1? production,
     IInventoryLabelTracePartySourceV1? parties,
     IInventoryStockOwnerDisplaySourceV1? partyNames,
-    IInventoryLabelTraceSupplierSearchSourceV1? supplierSearch) : IInventoryLabelTraceV1
+    IInventoryLabelTraceSupplierSearchSourceV1? supplierSearch,
+    IInventoryLabelTraceInvoiceSourceV1? invoices = null) : IInventoryLabelTraceV1
 {
     /// <summary>The party display owner's largest batch.</summary>
     internal const int PartyNameBatchSize = 100;
@@ -103,6 +105,7 @@ internal sealed class InventoryLabelTraceService(
         var (links, productionStatus) = await EnrichProductionAsync(walk.Links, scope, cancellationToken);
         var (tracedEvents, partyStatus) = await EnrichPartiesAsync(events, walk.Nodes, scope, cancellationToken);
         var (partyList, partyNameStatus) = await ResolvePartyNamesAsync(tracedEvents, scope, cancellationToken);
+        var (invoiceList, invoiceStatus) = await ReadInvoicesAsync(lines, tracedEvents, scope, cancellationToken);
 
         await RequireAsync(scope, cancellationToken);
         return new InventoryLabelTraceV1(
@@ -118,7 +121,9 @@ internal sealed class InventoryLabelTraceService(
             productionStatus,
             partyStatus,
             partyNameStatus,
-            windowFull);
+            windowFull,
+            invoiceList,
+            invoiceStatus);
     }
 
     public async Task<InventoryLabelTraceSearchV1> SearchAsync(string text, CancellationToken cancellationToken = default)
@@ -507,6 +512,59 @@ internal sealed class InventoryLabelTraceService(
 
         static (string, Guid, Guid?, Guid) Key(InventoryLabelTracePartySourceV1 source) =>
             (source.SourceKind, source.SourceId, source.SourceLineId, source.LabelId);
+    }
+
+    /// <summary>The sales invoices of the trace's shipments; a shipment without one is not invoiced yet, which is an answer.</summary>
+    private async Task<(IReadOnlyList<InventoryLabelTraceInvoiceV1>, string)> ReadInvoicesAsync(
+        IReadOnlyList<InventoryLabelTraceMovementLine> lines,
+        IReadOnlyList<InventoryLabelTraceEventV1> events,
+        Scope scope,
+        CancellationToken cancellationToken)
+    {
+        var products = lines.ToDictionary(line => (line.MovementId, line.LineNumber), line => line.ProductId);
+        var shipped = events.Where(item => item.Step == InventoryLabelTraceStepsV1.Shipment)
+            .Select(item => (item.MovementId, item.LineNumber,
+                Key: new InventoryLabelTraceShippedProductV1(item.SourceId, products[(item.MovementId, item.LineNumber)])))
+            .ToArray();
+        if (shipped.Length == 0)
+        {
+            return ([], InventoryLabelTraceStatusesV1.Answered);
+        }
+        if (invoices is null)
+        {
+            return ([], InventoryLabelTraceStatusesV1.NotAnswered);
+        }
+
+        IInventoryLabelTraceInvoiceSourceV1 invoiceSource = invoices;
+        var requested = shipped.Select(item => item.Key).Distinct().ToArray();
+        var answer = await SoftAsync(
+            () => invoiceSource.ReadInvoicesAsync(scope.CompanyId, requested, cancellationToken), scope, cancellationToken);
+        if (answer.Failed || answer.Value is null || answer.Value.Answered && answer.Value.Items is null)
+        {
+            return ([], InventoryLabelTraceStatusesV1.Unavailable);
+        }
+        if (!answer.Value.Answered)
+        {
+            return ([], InventoryLabelTraceStatusesV1.NotAnswered);
+        }
+
+        var seen = new HashSet<(Guid, Guid, Guid)>();
+        foreach (var match in answer.Value.Items)
+        {
+            if (match is null || !requested.Contains(new InventoryLabelTraceShippedProductV1(match.ShipmentId, match.ProductId))
+                || match.InvoiceId == Guid.Empty || !ValidText(match.DocumentNo) || match.BusinessDate == default
+                || !seen.Add((match.ShipmentId, match.ProductId, match.InvoiceId)))
+            {
+                return ([], InventoryLabelTraceStatusesV1.Unavailable);
+            }
+        }
+
+        var byShipment = answer.Value.Items.ToLookup(match => new InventoryLabelTraceShippedProductV1(match.ShipmentId, match.ProductId));
+        return ([.. shipped.SelectMany(item => byShipment[item.Key]
+                .OrderBy(match => match.BusinessDate).ThenBy(match => match.DocumentNo, StringComparer.Ordinal).ThenBy(match => match.InvoiceId)
+                .Select(match => new InventoryLabelTraceInvoiceV1(item.MovementId, item.LineNumber, match.InvoiceId,
+                    match.DocumentNo.Trim(), match.BusinessDate, match.IsFinal)))],
+            InventoryLabelTraceStatusesV1.Answered);
     }
 
     private async Task<(IReadOnlyList<InventoryLabelTracePartyV1>, string)> ResolvePartyNamesAsync(

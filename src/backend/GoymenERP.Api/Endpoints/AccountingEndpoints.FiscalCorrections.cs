@@ -82,7 +82,8 @@ public static partial class AccountingEndpoints
             builder.ProducesErpUnprocessableEntity(decision ? [.. monetary,AccountingErrorCodes.InvalidReference,AccountingErrorCodes.CompanyMismatch,
                 AccountingErrorCodes.JournalTooFewLines,AccountingErrorCodes.JournalLineInvalid,AccountingErrorCodes.JournalUnbalanced,
                 AccountingErrorCodes.InvalidDates,AccountingErrorCodes.PeriodClosed,AccountingErrorCodes.PeriodDoesNotCover,
-                AccountingErrorCodes.PeriodInvalid,AccountingErrorCodes.JournalNotFound,AccountingErrorCodes.CorrectionIdentityConflict,AccountingErrorCodes.CorrectionContentConflict] : monetary);
+                AccountingErrorCodes.PeriodInvalid,AccountingErrorCodes.JournalNotFound,AccountingErrorCodes.CorrectionIdentityConflict,AccountingErrorCodes.CorrectionContentConflict,
+                AccountingErrorCodes.ReopenedPeriodGeneralManagerPending] : monetary);
         }
         return notFound ? builder.ProducesErpCodeLessNotFound() : builder;
     }

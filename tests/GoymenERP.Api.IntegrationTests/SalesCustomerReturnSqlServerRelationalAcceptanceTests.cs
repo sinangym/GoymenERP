@@ -139,14 +139,14 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         {
             var store = new SalesWorkInboxApprovalStoreV1(context);
             // A draft return does not wait for approval; a finalised invoice is not a pending invoice.
-            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyA, 10, default));
-            Assert.Empty(await store.ListPendingInvoicesAsync(CompanyA, 10, default));
+            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
+            Assert.Empty(await store.ListPendingInvoicesAsync(CompanyA, 10, RecordVisibilityV1.All, default));
         }
 
         await preparer.SubmitCustomerReturnAsync(id, new SalesDraftStateCommandRequest("1"), Metadata("k-w-submit"));
         await using (var context = run.SalesContext(CompanyA))
         {
-            var pending = Assert.Single(await new SalesWorkInboxApprovalStoreV1(context).ListPendingCustomerReturnsAsync(CompanyA, 10, default));
+            var pending = Assert.Single(await new SalesWorkInboxApprovalStoreV1(context).ListPendingCustomerReturnsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
             Assert.Equal((id, CompanyA, "IADE-SENTETIK-W", invoice.Id, invoice.DocumentNo, Preparer, Preparer),
                 (pending.Id, pending.CompanyId, pending.CustomerDocumentNo, pending.OriginalInvoiceId, pending.OriginalDocumentNo,
                     pending.CreatedBy, pending.SubmittedBy));
@@ -157,15 +157,15 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         await using (var other = run.SalesContext(CompanyB))
         {
             var store = new SalesWorkInboxApprovalStoreV1(other);
-            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyB, 10, default));
-            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyA, 10, default));
+            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyB, 10, RecordVisibilityV1.All, default));
+            Assert.Empty(await store.ListPendingCustomerReturnsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
         }
 
         await run.Service(scope.Store, CompanyA, Approver, null)
             .ApproveCustomerReturnAsync(id, new SalesDraftStateCommandRequest("2"), Metadata("k-w-approve"));
         await using (var context = run.SalesContext(CompanyA))
         {
-            Assert.Empty(await new SalesWorkInboxApprovalStoreV1(context).ListPendingCustomerReturnsAsync(CompanyA, 10, default));
+            Assert.Empty(await new SalesWorkInboxApprovalStoreV1(context).ListPendingCustomerReturnsAsync(CompanyA, 10, RecordVisibilityV1.All, default));
         }
     }
 
@@ -423,18 +423,23 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
     private static string Hash(char fill) => new(fill, 64);
 
     /// <summary>A USD invoice of two 20 % lines (3 kg at 33.33 and 1 kg at 10.01, two shipments) at 34.5678 — SYNTHETIC shares.</summary>
-    private static SalesInvoice Invoice(Guid id, string number, string actor, Guid shipment1, Guid shipment2, Guid company)
+    private static SalesInvoice Invoice(Guid id, string number, string actor, Guid shipment1, Guid shipment2, Guid company,
+        Guid? unit = null, Guid? secondProduct = null)
     {
+        // KT-16 inceleme: a chosen unit (the Settings identity) and, with a second product, both lines on the first shipment.
+        var lineUnit = unit ?? Kg;
         var tax = new SalesLineTaxSnapshot(Product, Day, "Normal", "Steel", "Resolved", null, "Record", Guid.NewGuid(), 1, "Resolved", 20m,
             "NotRequired", null, null, "NotApplied", null, "NotRequired", null, null, null, 0, "Normal", false);
-        SalesInvoiceShareInput Share(Guid shipment, int lineNo, string quantity, string price) => new(Guid.NewGuid(), shipment,
-            Guid.NewGuid(), "IRS-2026-000001", lineNo, Day, Guid.NewGuid(), Guid.NewGuid(), 0, Product, Kg, decimal.Parse(quantity,
-                System.Globalization.CultureInfo.InvariantCulture), quantity, new CommercialDraftFields(price, Kg, null), tax);
+        SalesInvoiceShareInput Share(Guid shipment, int lineNo, string quantity, string price, Guid? product = null) => new(Guid.NewGuid(), shipment,
+            Guid.NewGuid(), "IRS-2026-000001", lineNo, Day, Guid.NewGuid(), Guid.NewGuid(), 0, product ?? Product, lineUnit, decimal.Parse(quantity,
+                System.Globalization.CultureInfo.InvariantCulture), quantity, new CommercialDraftFields(price, lineUnit, null), tax);
         var terms = SalesDueTerms.Create([new SalesDueInstalment(1, SalesDueBasis.OrderDate, 30, "100")]);
         return SalesInvoice.Create(id, company, number,
             new SalesInvoiceHeader(Guid.NewGuid(), Guid.NewGuid(), Usd, Guid.NewGuid(), "1", 2, Day,
                 new SalesInvoiceRateSnapshot(34.5678m, Day, Day.AddDays(-1), Try, 2)),
-            [Share(shipment1, 1, "3", "33.33"), Share(shipment2, 2, "1", "10.01")],
+            secondProduct is { } other
+                ? [Share(shipment1, 1, "3", "33.33"), Share(shipment1, 2, "1", "10.01", other)]
+                : [Share(shipment1, 1, "3", "33.33"), Share(shipment2, 2, "1", "10.01")],
             SalesDueDateCalculator.Compute(terms, Day, Day).DueDates, terms, actor, DateTimeOffset.UtcNow);
     }
 
@@ -461,6 +466,10 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
             Calls++;
             return Task.FromResult(new SalesCustomerReturnFinanceAnswerV1(offer.CustomerReturnId, SalesCustomerReturnFinanceOutcomeV1.Admitted, null));
         }
+
+        public Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SalesCustomerReturnFinanceAcceptedV1(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, null));
 
         public Task<SalesCustomerReturnInstallmentAnswerV1> ReadInstallmentsAsync(SalesCustomerReturnInstallmentQueryV1 query,
             CancellationToken cancellationToken = default) =>
@@ -525,7 +534,8 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         /// An approved, matched and finalised invoice of company A (or the given company) through the real Sales store, and the shipment
         /// of its first line. The official number and ETTN are unique per company, so each run builds one invoice per company.
         /// </summary>
-        public async Task<(SalesInvoice Invoice, Guid Shipment)> FinalizedInvoiceAsync(string prefix, Guid? company = null)
+        public async Task<(SalesInvoice Invoice, Guid Shipment)> FinalizedInvoiceAsync(string prefix, Guid? company = null,
+            Guid? unit = null, Guid? secondProduct = null)
         {
             var owner = company ?? CompanyA;
             var invoiceId = Guid.NewGuid();
@@ -536,7 +546,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
             await using var scope = SalesStore(owner);
             ISalesInvoiceStore invoices = scope.Store;
             await invoices.StoreInvoiceAsync(Envelope(prefix + "-create"), Hash('a'),
-                number => Invoice(invoiceId, number, Actor, shipment, Guid.NewGuid(), owner));
+                number => Invoice(invoiceId, number, Actor, shipment, Guid.NewGuid(), owner, unit, secondProduct));
             await invoices.DecideInvoiceAsync(Envelope(prefix + "-submit"), Hash('b'), SalesInvoiceCommands.SubmitV1, invoiceId,
                 (invoice, now) => invoice.Submit(1, Actor, now), new SalesDraftStateAudit("sales.invoice.submitted.v1", "Submit", "SENTETIK"));
             var approved = (await invoices.DecideInvoiceAsync(Envelope(prefix + "-approve", approver, SalesPermissionManifestV1.InvoicesApprove),
@@ -569,7 +579,7 @@ public sealed partial class SalesCustomerReturnSqlServerRelationalAcceptanceTest
         /// <summary>The REAL customer return service over a real store as the given SYNTHETIC actor, with or without a Finance port.</summary>
         public SalesCustomerReturnService Service(SalesStore store, Guid company, string actor, ISalesCustomerReturnFinancePortV1? finance) =>
             new(Company(company), new FixedUser(actor, company), new Authority(), new FixedCorrelation(Correlation), store, store,
-                TimeProvider.System, finance);
+                TimeProvider.System, finance, acceptedReturns: new WarehouseAccepted(1_000_000m));
 
         public SalesDbContext SalesContext(Guid company) =>
             new(new DbContextOptionsBuilder<SalesDbContext>()

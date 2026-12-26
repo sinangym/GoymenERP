@@ -29,7 +29,9 @@ public static partial class AccountingEndpoints
         InventoryCostProblems(group.MapPost("/{kind}/{proposalId:guid}/approval", async (AccountingInventoryCostKindV1 kind,
             Guid proposalId, ApproveAccountingInventoryCostV1 request, AccountingInventoryCostServiceV1 service,
             HttpContext http, CancellationToken token) => await WriteAsync(http, key => service.ApproveAsync(proposalId, kind, request.ExpectedVersion, key, token))))
-            .WithName("ApproveAccountingInventoryCostProposalV1").Accepts<ApproveAccountingInventoryCostV1>("application/json");
+            .WithName("ApproveAccountingInventoryCostProposalV1").Accepts<ApproveAccountingInventoryCostV1>("application/json")
+            // FNS-D265 GM hold: the user-chosen counter account waits for the General Manager step; no journal until it exists.
+            .ProducesErpUnprocessableEntity(GoymenERP.Modules.Accounting.Domain.AccountingErrorCodes.CostCorrectionGeneralManagerPending);
         InventoryCostProblems(group.MapPost("/{proposalId:guid}/cancellation-reversal-proposals", async (Guid proposalId,
             ProposeAccountingInventoryCostReversalV1 request, AccountingInventoryCostServiceV1 service,
             HttpContext http, CancellationToken token) => await WriteAsync(http, key => service.ProposeReversalAsync(proposalId, request, key, token))))
@@ -52,7 +54,9 @@ public static partial class AccountingEndpoints
             "inventory_cost_preparation_stale", "inventory_cost_source_conflict", "inventory_cost_posting_conflict")
         .ProducesErpUnprocessableEntity("inventory_cost_not_preparable", "inventory_cost_request_invalid", "inventory_cost_open_period_required",
             "inventory_cost_account_plan_missing", "inventory_cost_account_invalid", "inventory_cost_classification_missing", "inventory_cost_mapping_missing",
+            "inventory_cost_stock_account_missing", "inventory_cost_class_undecided", "inventory_cost_zero_total_not_zero", "inventory_cost_stock_account_mismatch",
             "inventory_cost_amount_not_representable", "inventory_cost_amount_unaccepted", "inventory_cost_posting_refused",
-            "inventory_cost_source_cancelled", "inventory_cost_reversal_not_proposable")
+            "inventory_cost_source_cancelled", "inventory_cost_reversal_not_proposable", AccountingStoreCodes.TlEquivalentMissing,
+            GoymenERP.Modules.Accounting.Application.Contracts.AccountingVoucherOwnerRulesV1.CostApprovalRefused)
         .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 }

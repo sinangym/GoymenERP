@@ -1,11 +1,11 @@
 import type { ViewOutcome } from '../shell/uiState'
 import { API_BASE, inventoryHeaders } from './api'
 import {
+  countCostRefusalText,
   decodeLabelStockCounts,
   decodeStockCountView,
   describesDecision,
   describesRecordedCount,
-  STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES,
   type LabelStockCounts,
   type StockCountDecisionRequest,
   type StockCountRequest,
@@ -24,8 +24,8 @@ export function inventoryLabelStockCountsPath(labelId: string): string {
 
 export type StockCountCommandOutcome =
   | { readonly type: 'applied'; readonly response: StockCountView; readonly replayed: boolean }
-  | { readonly type: 'failed'; readonly status: number; readonly code: string | null }
-  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status' }
+  | { readonly type: 'failed'; readonly status: number; readonly code: string | null; readonly detail?: string }
+  | { readonly type: 'unknown'; readonly reason: 'offline' | 'network-error' | 'service-unavailable' | 'undecodable' | 'unexpected-status'; readonly code?: string }
 
 async function bodyOf(response: Response): Promise<unknown> {
   try { return await response.json() } catch { return null }
@@ -40,8 +40,9 @@ function problemCode(body: unknown): string | null {
 /**
  * One command attempt (R19 shape). 201 is a new record; 200 is the stored answer to the same key and content
  * (`Idempotency-Replayed: true` + the original correlation). An answer that does not describe exactly this request,
- * any code-less or other 5xx, and any transport failure, is UNKNOWN: the caller resends with the same key and
- * payload — never a new key. A 503 with one of STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES is raised before any write.
+ * any 5xx (a coded 503 too), and any transport failure, is UNKNOWN: the caller resends with the same key and
+ * payload — never a new key. A coded 503
+ * wrote nothing itself, but an earlier send of the same key may have been saved with its answer lost.
  */
 async function send(
   url: string,
@@ -77,11 +78,12 @@ async function send(
       : { type: 'applied', response: decoded, replayed }
   }
   if ([400, 401, 403, 404, 409, 415, 422].includes(response.status)) {
-    return { type: 'failed', status: response.status, code: problemCode(body) }
+    const detail = response.status === 409 ? countCostRefusalText(body) : null
+    return { type: 'failed', status: response.status, code: problemCode(body), ...(detail === null ? {} : { detail }) }
   }
-  const unavailableCode = problemCode(body)
-  if (response.status === 503 && unavailableCode !== null && STOCK_COUNT_DEFINITE_UNAVAILABLE_CODES.has(unavailableCode)) {
-    return { type: 'failed', status: 503, code: unavailableCode }
+  if (response.status === 503) {
+    const code = problemCode(body)
+    return { type: 'unknown', reason: 'service-unavailable', ...(code === null ? {} : { code }) }
   }
   return response.status >= 500
     ? { type: 'unknown', reason: 'service-unavailable' }

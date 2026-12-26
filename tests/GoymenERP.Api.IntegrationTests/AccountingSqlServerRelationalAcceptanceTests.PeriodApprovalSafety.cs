@@ -193,7 +193,7 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", AccountingDbContext.Schema)).AddInterceptors(new AuditSaveChangesInterceptor(Collector, Company));
             if (save is not null) builder.AddInterceptors(save); Db = new(builder.Options, Company);
             var core = new AccountingStore(Db, Company, Collector, TimeProvider.System, new AccountingAmountScaleVerifier(new SyntheticMoneyProfiles(CompanyA)),
-                AccountingPeriodCarrySqlFixture.Port(Db, Company, Collector, Writer, run.Actor), missingWriter ? null : Writer);
+                AccountingPeriodCarrySqlFixture.Port(Db, Company, Collector, Writer, run.Actor, auditScope.ServiceProvider), missingWriter ? null : Writer);
             var correlation = new CorrelationContext(); correlation.Set(run.Correlation, null, "Web", null, null);
             Service = new(core, core, core, Authority, Company, User, correlation);
         }

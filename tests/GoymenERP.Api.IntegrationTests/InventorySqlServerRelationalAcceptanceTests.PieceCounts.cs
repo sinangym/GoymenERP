@@ -69,10 +69,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(75m, await run.ScalarAsync<decimal>(
             "SELECT QuantityKg FROM inventory.Balances WHERE LabelId = @id", ("@id", counted.Id)));
 
-        // The checks hold in SQL too: pieces without kilograms and negative pieces are refused.
-        var pieceless = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
-            "UPDATE inventory.Balances SET PieceCount = 0 WHERE LabelId = @id", ("@id", counted.Id)));
-        Assert.Equal(547, pieceless.Number);
+        // The checks hold in SQL too: pieces without kilograms and negative pieces are refused. Kilograms without a piece are
+        // stored since SAT-D320 (3) (the last pieces left below the book weight); only that shipment writes them, see WeightResidue.
+        var weightless = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE inventory.Balances SET QuantityKg = 0 WHERE LabelId = @id", ("@id", counted.Id)));
+        Assert.Equal(547, weightless.Number);
+        Assert.Contains("CK_Balances_PieceCount", weightless.Message, StringComparison.Ordinal);
         var negative = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
             "UPDATE inventory.MovementLines SET PieceCount = -1 WHERE LabelId = @id", ("@id", counted.Id)));
         Assert.Equal(547, negative.Number);

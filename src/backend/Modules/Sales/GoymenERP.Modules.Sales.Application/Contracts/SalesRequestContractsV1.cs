@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Requests;
 
@@ -47,7 +48,13 @@ public sealed record SalesRequestResponse(SalesRequestDetailView Detail, bool Is
     public SalesRequestOriginalDecisionReceiptV1? OriginalDecisionReceipt { get; init; }
 }
 
-public sealed record SalesRequestListResponse(IReadOnlyList<SalesRequestSummaryView> Items, string? NextCursor);
+/// <summary>
+/// D list finding: <c>Parties</c> carries the Cari owner's presentation (code, legal name, trade name) of the page's parties it
+/// presents — a party it does not present (inactive or missing) is absent and its row shows the identity — or null when no name
+/// could be read for this caller. Never part of the page itself.
+/// </summary>
+public sealed record SalesRequestListResponse(IReadOnlyList<SalesRequestSummaryView> Items, string? NextCursor,
+    IReadOnlyList<SalesPartyDisplayV1>? Parties = null);
 
 /// <param name="State">An exact state name (<c>Submitted</c>, <c>Approved</c>, <c>Rejected</c>) to narrow the list to, or null.</param>
 public sealed record SalesRequestListQuery(int PageSize = 50, string? Cursor = null, string? State = null);
@@ -176,7 +183,7 @@ public interface ISalesRequestStore
 
     Task<SalesRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default);
 
-    Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state,
+    Task<SalesRequestPage> ListRequestsAsync(int pageSize, string? cursor, SalesRequestState? state, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default);
 }
 

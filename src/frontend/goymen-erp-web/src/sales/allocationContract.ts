@@ -48,6 +48,10 @@ export interface PhysicalAllocation {
   readonly allocatedPieces?: number
   /** KLN-D119: the pieces still reserved; present exactly when `allocatedPieces` is. */
   readonly remainingPieces?: number
+  /** SAT-D564: the product of a reserved label that is not the ordered product; absent for the line's own product. */
+  readonly labelProductId?: string
+  /** SAT-D564: present exactly when `labelProductId` is. */
+  readonly labelProductVersion?: string
 }
 
 export interface PhysicalAllocationItem {
@@ -105,7 +109,7 @@ const exactKeys = (source: Record<string, unknown>, keys: readonly string[], opt
 /** `InventoryPhysicalAllocationViewV1`: required members (sorted) and the members the server may omit. */
 const ALLOCATION_KEYS = ['allocatedKg', 'allocationId', 'companyId', 'createdAtUtc', 'demandId', 'demandKind', 'demandLineId',
   'demandProductVersion', 'labelId', 'productId', 'reason', 'remainingKg', 'reservedUntilUtc', 'status', 'updatedAtUtc', 'version']
-const ALLOCATION_OPTIONAL_KEYS = ['allocatedPieces', 'isSubstitute', 'remainingPieces']
+const ALLOCATION_OPTIONAL_KEYS = ['allocatedPieces', 'isSubstitute', 'labelProductId', 'labelProductVersion', 'remainingPieces']
 const ALLOCATION_PAGE_KEYS = ['items', 'searchWindowFull']
 const ALLOCATION_ITEM_KEYS = ['allocation', 'labelVersion']
 
@@ -144,6 +148,10 @@ export function decodePhysicalAllocation(value: unknown, expected: AllocationSco
   // KLN-D119: both piece figures or neither; the reserved pieces never exceed the allocated ones.
   if ((source.allocatedPieces === undefined) !== (source.remainingPieces === undefined)
     || (source.allocatedPieces !== undefined && source.remainingPieces! > source.allocatedPieces)) return null
+  // SAT-D564: another product of the label is told whole, only on a substitute, and is never the ordered one.
+  if ((source.labelProductId === undefined) !== (source.labelProductVersion === undefined)
+    || (source.labelProductId !== undefined && (!guid(source.labelProductId) || !text(source.labelProductVersion)
+      || source.isSubstitute !== true || source.labelProductId.toLowerCase() === source.productId.toLowerCase()))) return null
 
   if (source.companyId !== expected.companyId || source.demandId !== expected.salesOrderId
     || source.demandLineId !== expected.salesOrderLineId || source.productId !== expected.productId

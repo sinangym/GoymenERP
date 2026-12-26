@@ -9,10 +9,12 @@ import { fetchUnorderedServiceMatchOptions } from './unorderedServiceInvoiceMatc
 import { fetchUnorderedMatchOptions } from './unorderedInvoiceMatchApi'
 import { UNORDERED_MATCH_TEXT as UM } from './unorderedInvoiceMatchText'
 import { IncomingInvoiceDetailPage, IncomingInvoiceListPage } from './IncomingInvoicePages'
-import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, fetchInvoiceDuplicates, submitInvoiceCommand } from './incomingInvoiceApi'
+import { fetchIncomingInvoice, fetchIncomingInvoices, fetchInvoiceReceipts, fetchInvoiceAdditionalCosts, fetchInvoiceClosureOptions, fetchInvoiceCorrection, fetchInvoiceDuplicates, submitInvoiceCommand } from './incomingInvoiceApi'
 import { INVOICE_DUPLICATE_REASON, INVOICE_DUPLICATE_TEXT } from './invoiceDuplicateText'
-import { incomingInvoiceFixture, invoiceReceiptFixture, invoiceTestId as id } from './incomingInvoiceFixtures.testSupport'
-import { INCOMING_INVOICE_PROBLEM_TEXT, INCOMING_INVOICE_TEXT as T } from './incomingInvoiceText'
+import { closedInvoiceFixture, incomingInvoiceFixture, invoiceClosureFixture, invoiceReceiptFixture, invoiceTestId as id, waitingInvoiceFixture } from './incomingInvoiceFixtures.testSupport'
+import { INVOICE_CORRECTION_PROBLEM, INVOICE_CORRECTION_TEXT as CT } from './invoiceCorrectionText'
+import { correctionFixture } from './InvoiceCorrection.testSupport'
+import { INCOMING_INVOICE_CLOSE_PROBLEM, INCOMING_INVOICE_CLOSURE, INCOMING_INVOICE_FINANCE_REFUSAL, INCOMING_INVOICE_FINANCE_REFUSED, INCOMING_INVOICE_FINANCE_WAITING, INCOMING_INVOICE_FINANCE_WAITS, INCOMING_INVOICE_PROBLEM_TEXT, INCOMING_INVOICE_TEXT as T } from './incomingInvoiceText'
 import { PURCHASE_KG_PRICE_UNAVAILABLE_TEXT } from './purchaseOrderDetailText'
 import { currencyShown } from '../finance/currencyCodes'
 import { resetAdjustmentAttemptsForTests } from './useReceiptAdjustmentAttempt'
@@ -23,7 +25,7 @@ vi.mock('../shell/shellContext', () => ({ useShellState: () => currentShell }))
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => auth }))
 vi.mock('./unorderedServiceInvoiceMatchApi', () => ({ fetchUnorderedServiceMatchOptions: vi.fn() }))
 vi.mock('./unorderedInvoiceMatchApi', () => ({ fetchUnorderedMatchOptions: vi.fn() }))
-vi.mock('./incomingInvoiceApi', () => ({ fetchIncomingInvoice: vi.fn(), fetchIncomingInvoices: vi.fn(), fetchInvoiceReceipts: vi.fn(), fetchInvoiceAdditionalCosts: vi.fn(), fetchInvoiceDuplicates: vi.fn(), submitInvoiceCommand: vi.fn() }))
+vi.mock('./incomingInvoiceApi', () => ({ fetchFinancePendingInvoices: vi.fn(() => Promise.resolve({ type: 'ok-single', data: { pageIndex: 0, hasNext: false, items: [] } })), fetchInvoiceCorrection: vi.fn(), fetchInvoiceClosureOptions: vi.fn(), fetchIncomingInvoice: vi.fn(),  fetchPendingInvoiceWeights: vi.fn(() => Promise.resolve({ type: 'ok-single', data: { truncated: false, items: [] } })), fetchIncomingInvoices: vi.fn(), fetchInvoiceReceipts: vi.fn(), fetchInvoiceAdditionalCosts: vi.fn(), fetchInvoiceDuplicates: vi.fn(), submitInvoiceCommand: vi.fn() }))
 const clients: QueryClient[] = []
 function mount(detail = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0, refetchOnWindowFocus: false } } }); clients.push(client)
@@ -47,10 +49,89 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); clients.splice(0).forEach((client) => client.clear()); resetAdjustmentAttemptsForTests() })
 describe('Incoming invoice workspace (synthetic, NOT_ENV)', () => {
+  const reasons = (outcome: string, texts: Readonly<Record<string, string>>, general: string) => [...Object.entries(texts), ['SENTETIK_other_code', general],
+    [undefined, general]].map(([reason, shown]) => [outcome, reason, shown] as const)
+  it.each([...reasons('refused', INCOMING_INVOICE_FINANCE_REFUSAL, INCOMING_INVOICE_FINANCE_REFUSED),
+    ...reasons('unavailable', INCOMING_INVOICE_FINANCE_WAITING, INCOMING_INVOICE_FINANCE_WAITS), ['retry', undefined, INCOMING_INVOICE_FINANCE_WAITS] as const])(
+    'YOL-D259: a finalised invoice Finance did not take says why (%s, %s)', async (financeOutcome, financeReason, shown) => {
+    currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: [...currentShell.activeContext!.capabilities, 'purchasing.invoices.finalize'] } }
+    const invoice = { ...incomingInvoiceFixture(), status: 'FinancePending' as const, version: '3', finalizedVersion: '3' }
+    vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: invoice })
+    vi.mocked(submitInvoiceCommand).mockResolvedValue({ type: 'applied', response: { invoice, isReplay: false, originalCorrelationId: 'SENTETIK',
+      financeOutcome, ...(financeReason === undefined ? {} : { financeReason }) } })
+    mount(true); fireEvent.click(await screen.findByRole('button', { name: T.retryFinance }))
+    expect((await screen.findByRole('alert')).textContent).toBe(shown)
+    expect(screen.queryByText(/finance_invoice|SENTETIK_other/)).toBeNull()
+  })
+  describe('ALS-D157: closing an invoice of returned goods', () => {
+    beforeEach(() => {
+      currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: ['purchasing.invoices.detail', 'purchasing.invoices.approve-variance'] } }
+      vi.mocked(fetchInvoiceClosureOptions).mockResolvedValue({ type: 'ok-single', data: invoiceClosureFixture() })
+    })
+    const form = async () => within(await screen.findByRole('group', { name: T.closeForm }))
+    it('sends the chosen return with a reason and names the refusal, also after the invoice is read again', async () => {
+      vi.mocked(submitInvoiceCommand).mockResolvedValue({ type: 'failed', status: 409, code: 'purchasing_invoice_return_already_used', isReplay: false })
+      mount(true); const closing = await form()
+      await closing.findByText(T.closeHint)
+      fireEvent.click(closing.getByRole('button', { name: T.closeSubmit }))
+      expect(closing.getByRole('alert').textContent).toBe(T.closeInvalid); expect(submitInvoiceCommand).not.toHaveBeenCalled()
+      fireEvent.click(closing.getByRole('checkbox', { name: T.select }))
+      fireEvent.change(closing.getByLabelText(T.closeReason), { target: { value: ' SENTETIK mal geri gitti ' } })
+      fireEvent.click(closing.getByRole('button', { name: T.closeSubmit }))
+      await waitFor(() => expect(fetchIncomingInvoice).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(screen.queryByText(INCOMING_INVOICE_CLOSE_PROBLEM.purchasing_invoice_return_already_used)).not.toBeNull())
+      await waitFor(() => expect(screen.getByRole('button', { name: T.closeSubmit }).closest('fieldset')).toHaveProperty('disabled', false))
+      expect(screen.getByText(INCOMING_INVOICE_CLOSE_PROBLEM.purchasing_invoice_return_already_used)).toBeTruthy()
+      expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'closure', request: { expectedVersion: '1', reason: 'SENTETIK mal geri gitti',
+        returns: [{ purchaseOrderId: id(11), goodsAcceptanceId: id(13), supplierReturnId: id(20) }] } })
+      expect(screen.queryByText(/purchasing_invoice/)).toBeNull()
+    })
+    it('shows a return of unknown goods with its reason, not as a choice', async () => {
+      const page = invoiceClosureFixture()
+      vi.mocked(fetchInvoiceClosureOptions).mockResolvedValue({ type: 'ok-single', data: { ...page,
+        items: [{ ...page.items[0], blockedCode: 'purchasing_invoice_return_source_unknown' }] } })
+      mount(true); const closing = await form()
+      await closing.findByText(INCOMING_INVOICE_PROBLEM_TEXT.purchasing_invoice_return_source_unknown)
+      expect(closing.queryByRole('checkbox')).toBeNull()
+    })
+    it.each([['empty-no-data', { type: 'ok-single', data: { ...invoiceClosureFixture(), items: [] } }], ['service-unavailable', { type: 'http', status: 503 }],
+      ['malformed-response', { type: 'malformed' }]] as const)('has its own %s state and nothing to send', async (state, answer) => {
+      vi.mocked(fetchInvoiceClosureOptions).mockResolvedValue(answer as Awaited<ReturnType<typeof fetchInvoiceClosureOptions>>)
+      mount(true); const group = await screen.findByRole('group', { name: T.closeForm })
+      await waitFor(() => expect(group.querySelector(`[data-state="${state}"]`)).not.toBeNull())
+      expect(within(group).queryByRole('button', { name: T.closeSubmit })).toBeNull()
+    })
+    it('is not offered without the permission or after matching', async () => {
+      vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: { ...incomingInvoiceFixture(), status: 'Matched' } })
+      mount(true); await screen.findByRole('button', { name: T.refresh }); expect(screen.queryByRole('group', { name: T.closeForm })).toBeNull()
+      cleanup(); currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: ['purchasing.invoices.detail'] } }
+      vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: incomingInvoiceFixture() })
+      mount(true); await screen.findByRole('button', { name: T.refresh }); expect(screen.queryByRole('group', { name: T.closeForm })).toBeNull()
+      expect(fetchInvoiceClosureOptions).not.toHaveBeenCalled()
+    })
+  })
+  it('keeps a share as it was typed and refuses one that reads two ways instead of guessing', async () => {
+    mount(true); fireEvent.click(await screen.findByRole('checkbox', { name: T.select }))
+    fireEvent.change(screen.getByLabelText(T.share), { target: { value: '12.500' } }); fireEvent.click(screen.getByRole('button', { name: T.match }))
+    expect(screen.getByRole('alert').textContent).toBe(T.ambiguousNumber); expect(submitInvoiceCommand).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText(T.share), { target: { value: '12,500' } }); expect(screen.getByLabelText(T.share)).toHaveProperty('value', '12,500')
+    fireEvent.click(screen.getByRole('button', { name: T.match })); await screen.findByText(T.unknown)
+    expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toMatchObject({ action: 'matching', request: { receipts: [{ quantity: '12.5' }] } })
+  })
+  it('shows why a receipt with a return of unknown goods cannot be chosen instead of hiding it', async () => {
+    const page = invoiceReceiptFixture()
+    vi.mocked(fetchInvoiceReceipts).mockResolvedValue({ type: 'ok-single', data: { ...page,
+      items: [{ ...page.items[0], blockedCode: 'purchasing_invoice_return_source_unknown' }] } })
+    mount(true)
+    await screen.findByText(INCOMING_INVOICE_PROBLEM_TEXT.purchasing_invoice_return_source_unknown)
+    expect(screen.queryByRole('checkbox', { name: T.select })).toBeNull()
+    expect(screen.queryByText(/purchasing_invoice/)).toBeNull()
+  })
   it('WP15: shows the rule-based duplicate warning without blocking the workspace', async () => {
     vi.mocked(fetchInvoiceDuplicates).mockResolvedValue({ type: 'ok-single', data: { behavior: 'warn', truncated: true, warnings: [
-      { invoiceId: id(70), code: 'purchasing.invoice-duplicate.same-supplier-number', officialNumber: 'sentetik-0001', invoiceDate: '2026-11-20',
-        link: `/satinalma/faturalar/${id(70)}` }] } })
+      { hidden: false, invoiceId: id(70), code: 'purchasing.invoice-duplicate.same-supplier-number', officialNumber: 'sentetik-0001', invoiceDate: '2026-11-20',
+        link: `/satinalma/faturalar/${id(70)}` },
+      { hidden: true, code: 'purchasing.invoice-duplicate.same-ettn' }, { hidden: true, code: 'purchasing.invoice-duplicate.same-supplier-date-amount' }] } })
     mount(true)
     const panel = await screen.findByTestId('invoice-duplicates')
     expect(await within(panel).findByRole('alert')).toHaveProperty('textContent', INVOICE_DUPLICATE_TEXT.warning)
@@ -58,6 +139,11 @@ describe('Incoming invoice workspace (synthetic, NOT_ENV)', () => {
     expect(within(panel).getByText('20.11.2026')).toBeTruthy()
     expect(within(panel).getByText(INVOICE_DUPLICATE_REASON['purchasing.invoice-duplicate.same-supplier-number'])).toBeTruthy()
     expect(within(panel).getByText(INVOICE_DUPLICATE_TEXT.truncated)).toBeTruthy()
+    // A look-alike this person does not see is named by its rule only, and leads nowhere.
+    const reasonBeside = (text: string) => within(panel).getByText(text).nextElementSibling?.textContent
+    expect(reasonBeside('Aynı numaralı kayıt var; yetkili kişiye sorun.')).toBe(INVOICE_DUPLICATE_REASON['purchasing.invoice-duplicate.same-ettn'])
+    expect(reasonBeside('Benzer kayıt var; yetkili kişiye sorun.')).toBe(INVOICE_DUPLICATE_REASON['purchasing.invoice-duplicate.same-supplier-date-amount'])
+    expect(within(panel).getAllByRole('link')).toHaveLength(1)
     expect(vi.mocked(fetchInvoiceDuplicates).mock.calls[0].slice(0, 2)).toEqual([id(2), id(1)])
   })
   it('WP15: no match says so and a failed check is its own retryable state', async () => {
@@ -162,6 +248,48 @@ describe('Incoming invoice workspace (synthetic, NOT_ENV)', () => {
     await screen.findByText((_content, element) => element?.getAttribute('data-state') === state)
     expect(screen.queryByTestId('incoming-invoice-kg-price')).toBeNull()
   })
+  it('ALS-D157: a closed invoice is listed with the others, says why in words and offers no action', async () => {
+    const closed = closedInvoiceFixture(), code = closed.closure!.kind
+    vi.mocked(fetchIncomingInvoices).mockResolvedValue({ type: 'ok-single', data: { pageIndex: 0, hasNext: false, items: [{ ...incomingInvoiceFixture(), id: id(77) }, closed] } })
+    const list = mount(); await screen.findByText(new RegExp('Borçsuz kapatıldı'))
+    expect(screen.getByText(new RegExp('Kaydedildi'))).toBeTruthy()
+    list.unmount()
+    vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: closed })
+    const { container } = mount(true)
+    const section = within(await screen.findByRole('region', { name: T.closureHeading }))
+    expect(section.getByText(INCOMING_INVOICE_CLOSURE[code])).toBeTruthy()
+    expect(section.getByText(`${T.closureReason}: SENTETIK mal geri gitti`)).toBeTruthy()
+    for (const raw of [code, 'SENTETIK-closer', closed.closure!.returns[0].supplierReturnId]) expect(container.textContent).not.toContain(raw)
+    for (const action of [T.match, T.approve, T.finalize]) expect(screen.queryByRole('button', { name: action })).toBeNull()
+  })
+  it('ALS-D168: a waiting invoice is listed as open, sends the link and names its refusal, and closes only with all its returns', async () => {
+    currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: ['purchasing.invoices.detail', 'purchasing.invoices.match', 'purchasing.invoices.approve-variance'] } }
+    const waiting = waitingInvoiceFixture()
+    vi.mocked(fetchIncomingInvoices).mockResolvedValue({ type: 'ok-single', data: { pageIndex: 0, hasNext: false, items: [waiting] } })
+    const list = mount(); await screen.findByText(/Düzeltilmiş fatura bekleniyor/); list.unmount()
+    vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: waiting })
+    vi.mocked(fetchInvoiceClosureOptions).mockResolvedValue({ type: 'ok-single', data: { ...invoiceClosureFixture(), invoiceVersion: '2' } })
+    vi.mocked(fetchInvoiceCorrection).mockResolvedValue({ type: 'ok-single', data: correctionFixture() })
+    vi.mocked(submitInvoiceCommand).mockResolvedValue({ type: 'failed', status: 409, code: 'purchasing_invoice_correction_mismatch', isReplay: false })
+    mount(true)
+    fireEvent.click(await screen.findByRole('button', { name: CT.linkOf('SENTETIK-RIGHT', CT.link) }))
+    expect(await screen.findByText(INVOICE_CORRECTION_PROBLEM.purchasing_invoice_correction_mismatch)).toBeTruthy()
+    expect(vi.mocked(submitInvoiceCommand).mock.calls[0][2]).toEqual({ action: 'correction-link', request: { expectedVersion: '2', correctedInvoiceId: id(41) } })
+    expect(screen.getByText(T.closeRestHint)).toBeTruthy(); expect(screen.queryByText(T.closeHint)).toBeNull()
+    for (const action of [T.match, T.approve, T.finalize]) expect(screen.queryByRole('button', { name: action })).toBeNull()
+  })
+  it('ALS-D157: a closed invoice that corrected an earlier wrong one links to it', async () => {
+    const closed = closedInvoiceFixture()
+    vi.mocked(fetchIncomingInvoice).mockResolvedValue({ type: 'ok-single', data: { ...closed, closure: { ...closed.closure!, kind: 'CorrectedInvoiceExpected', previousInvoiceId: id(78),
+      correction: { correctedInvoiceId: id(79), officialNumber: 'SENTETIK-RIGHT', linkedBy: 'SENTETIK-linker', linkedAtUtc: '2026-12-24T08:00:00+00:00',
+        settlement: { settledBy: 'SENTETIK-checker', reason: 'SENTETIK kontrol', settledAtUtc: '2026-12-24T08:00:00+00:00' } } } } })
+    const { container } = mount(true)
+    expect((await screen.findByRole('link', { name: T.closurePrevious })).getAttribute('href')).toContain(id(78))
+    expect(screen.getByRole('link', { name: CT.corrected('SENTETIK-RIGHT') }).getAttribute('href')).toContain(id(79))
+    expect(screen.getByText(CT.notReopened)).toBeTruthy()
+    expect(screen.getByText(`${CT.settled}: SENTETIK kontrol`)).toBeTruthy(); expect(container.textContent).not.toContain('SENTETIK-checker')
+    expect(fetchInvoiceCorrection).not.toHaveBeenCalled()
+  })
   it('AK-3b: names the whole-piece matching refusal (409) in user words and keeps the conflict state', async () => {
     vi.mocked(submitInvoiceCommand).mockResolvedValue({ type: 'failed', status: 409, code: 'purchasing_invoice_piece_quantity_invalid' })
     mount(true); await screen.findByText(/SENTETIK-PO-01/)
@@ -242,6 +370,9 @@ it('reloads service controls and submits only chosen real control identities and
       acceptedQuantity: '10', availableQuantity: '6', invoiceLineIds: [line.id] }] } })
   mount(true); fireEvent.click(await screen.findByRole('button', { name: UM.serviceOpen }))
   fireEvent.click(await screen.findByRole('checkbox', { name: UM.serviceSelect }))
+  fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '12.500' } })
+  fireEvent.click(screen.getByRole('button', { name: UM.serviceSubmit }))
+  expect(screen.getByRole('alert').textContent).toBe(T.ambiguousNumber); expect(submitInvoiceCommand).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '2,00' } })
   fireEvent.click(screen.getByRole('button', { name: UM.serviceSubmit }))
   await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))
@@ -271,6 +402,9 @@ it('submits mixed genuine material reviews and service controls in one retained 
   expect(submitInvoiceCommand).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: UM.serviceOpen }))
   fireEvent.click(await screen.findByRole('checkbox', { name: UM.serviceSelect }))
+  fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '12.500' } })
+  fireEvent.click(screen.getByRole('button', { name: UM.mixedSubmit }))
+  expect(screen.getByRole('alert').textContent).toBe(T.ambiguousNumber); expect(submitInvoiceCommand).not.toHaveBeenCalled()
   fireEvent.change(screen.getByLabelText(UM.serviceQuantity), { target: { value: '2,00' } })
   fireEvent.click(screen.getByRole('button', { name: UM.mixedSubmit }))
   await waitFor(() => expect(submitInvoiceCommand).toHaveBeenCalledTimes(1))

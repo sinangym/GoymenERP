@@ -53,6 +53,15 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
                 LogisticsCustomerReturnCommandsV1.Approve, reopened);
         });
 
+        // KT-16: the entered return is read back with the customer and product of its instruction line.
+        await run.SerializableAsync(async store =>
+        {
+            var entry = Assert.Single(await store.ListEnteredAsync(10));
+            Assert.Equal((requested.Id, 40m), (entry.Return.Id, entry.Return.Quantity.Value));
+            Assert.NotEqual(Guid.Empty, entry.CustomerPartyId);
+            Assert.NotEqual(Guid.Empty, entry.ProductId);
+        });
+
         await run.SerializableAsync(async store =>
         {
             var reopened = await store.FindAsync(requested.Id);
@@ -339,6 +348,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             return (T)(await command.ExecuteScalarAsync())!;
         }
 
+        public string ConnectionString => factory.DatabaseConnectionString;
         public async Task ExecuteCustomerReturnDownGuardAsync()
         {
             var migration = new AddCustomerReturns();

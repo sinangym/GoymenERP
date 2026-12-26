@@ -9,9 +9,8 @@ export const OUTPUT_PIECE_TEXT = {
   pieceCountHelp: 'Bu ürün adetle izleniyor: sayılan adet zorunludur ve tartılan kg ile birlikte kaydedilir.',
   pieceCountRequired: 'Bu ürün adetle izleniyor; çıktı adedi zorunludur. Adedi girin.',
   sourceMissing:
-    'Bu ürünün kartı adet birimini taşıyor ama teorik kg/adet kaynağı yok (ölçü, ağırlık tablosu veya politika eksik ya ' +
-    'da çelişkili). Ürün kartı düzeltilmeden bu ürünün çıktısı kaydedilemez; başka ürün seçin ya da kartı düzelttirin.',
-  sourceMissingSubmit: 'Seçilen ürünün teorik kg/adet kaynağı yok; çıktı gönderilmedi. Ürün kartı düzeltilmelidir.',
+    'Bu ürünün kartında adet başına kg yok. Çıktı, sayılan adet ve tartılan kg ile kaydedilir; ' +
+    'adet ağırlığı sapması hesaplanamaz.',
   unavailable:
     'Bu ürünün adetle izlenip izlenmediği şu anda okunamadı; adet alanı gösterilmiyor. Çıktıyı gönderebilirsiniz: ' +
     'kararı sunucu verir ve okuyamazsa kaydı geçici olarak reddeder.',
@@ -33,6 +32,8 @@ export const OUTPUT_PIECE_TEXT = {
   deviationKgPerPiece: 'Sapma kg/adet',
   deviationPercent: 'Sapma %',
   noNetPieces: 'Net adet kalmadı',
+  noTheoretical: 'Yok',
+  deviationNotCalculable: 'Hesaplanamadı: kartta adet başına kg yok',
 } as const
 
 /** The domain and command refusals of the piece side, told by their stable code. */
@@ -41,9 +42,6 @@ export const OUTPUT_PIECE_RULE_TEXT: Record<string, string> = {
     'Bu ürün adetle izleniyor; çıktı adet ve tartılan kg ile beyan edilmelidir. Adedi girip yeniden gönderin.',
   manufacturing_output_pieces_not_applicable:
     'Bu çıktı adetle izlenmiyor (ürün kartında adet birimi yok, proses kaybı ya da adetsiz beyan); adet alanını boş bırakın.',
-  manufacturing_output_piece_kg_source_missing:
-    'Ürün kartı adet birimini taşıyor ama teorik kg/adet hesaplanamıyor (ölçü, ağırlık tablosu veya politika eksik ya da ' +
-    'çelişkili). Kart düzeltilmeden adetli çıktı kaydedilmez.',
   manufacturing_output_piece_reversal_exceeds_declared:
     'Düzeltmelerde geri alınan adet, beyan edilen adedi aşamaz.',
   manufacturing_output_piece_reversal_inconsistent:

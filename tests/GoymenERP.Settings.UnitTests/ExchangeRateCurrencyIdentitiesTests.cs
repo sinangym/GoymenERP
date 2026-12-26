@@ -21,6 +21,8 @@ public sealed class ExchangeRateCurrencyIdentitiesTests
         Assert.Equal(usd, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD"));
         Assert.NotEqual(usd, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("EUR"));
         Assert.Equal(5, usd.Version);
+        Assert.Equal("USD", ExchangeRateCurrencyIdentitiesV1.FindIsoCode(usd));
+        Assert.Null(ExchangeRateCurrencyIdentitiesV1.FindIsoCode(Guid.NewGuid()));
     }
 
     [Theory]

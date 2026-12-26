@@ -65,7 +65,8 @@ public sealed partial class InventoryGoodsReceiptParticipant
                         source.UnitProfileId, source.UnitProfileVersion, profile.Scale), request.RequiredDocuments,
                     request.HeatNumber, request.CoilNumber);
             var position = new StockPosition(companyId, new StockOwner(request.OwnerKind, request.OwnerId),
-                new StockCustodian(request.CustodianKind, request.CustodianId), request.LocationId, label, request.InitialBlock);
+                new StockCustodian(request.CustodianKind, request.CustodianId), request.LocationId, label,
+                InventoryGoodsReceiptContractV1.OpeningBlock(request.InitialBlock, request.TraceHold));
             var line = request.BaseQuantity is { } quantity
                 ? StockMovementLine.InBaseUnit(position, StockDirection.In, label.BaseUnitBinding!, quantity)
                 : new StockMovementLine(position, StockDirection.In, Kilograms.Positive(DecimalQuantity(request.QuantityKg!)),
@@ -79,8 +80,11 @@ public sealed partial class InventoryGoodsReceiptParticipant
         {
             // No PO-only receipt price source is consulted for an unordered occurrence. Unknown is never zero.
             store.UseReceiptBusinessDate(request.LabelId, request.MovementId, source.BusinessDate);
+            if (request.CostClass is { } costClass) store.UseCostClass(label.Id, InventoryCostClasses.Of(costClass));
             if (await store.SaveLotAsync(lot, [label], metadata, cancellationToken) != InventoryWriteOutcome.Recorded)
                 throw Refused(409, InventoryGoodsReceiptCodesV1.LabelAlreadyRegistered);
+            await store.StageReceivedLotTraceAsync(lot.Id, label.Id, request.OriginCountryCode, request.DeclaredQuality, request.TraceHold,
+                request.InitialBlock, metadata, cancellationToken);
             if (await store.RecordMovementAsync(movement, metadata, cancellationToken) != InventoryWriteOutcome.Recorded)
                 throw Refused(409, InventoryGoodsReceiptCodesV1.IdempotencyConflict);
         }
@@ -146,7 +150,7 @@ public sealed partial class InventoryGoodsReceiptParticipant
         if (line.Position.LabelId != request.LabelId || line.Position.ProductId != request.Source.ProductId
             || line.Position.LocationId != request.LocationId || line.Position.Owner.Kind != request.OwnerKind || line.Position.Owner.Id != request.OwnerId
             || line.Position.Custodian.Kind != request.CustodianKind || line.Position.Custodian.Id != request.CustodianId
-            || line.Position.Block != request.InitialBlock || line.Direction != StockDirection.In
+            || line.Position.Block != InventoryGoodsReceiptContractV1.OpeningBlock(request.InitialBlock, request.TraceHold) || line.Direction != StockDirection.In
             || line.Pieces?.Value != request.PieceCount || line.PhysicalQuantity.Value != (request.BaseQuantity ?? DecimalQuantity(request.QuantityKg!)))
             throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable);
         return saved;
@@ -197,6 +201,10 @@ public sealed partial class InventoryGoodsReceiptParticipant
             || request.RequiredDocuments is null || string.IsNullOrWhiteSpace(request.LabelCode) || request.LabelCode.Length > 64 || request.LabelCode != request.LabelCode.Trim()
             || request.HeatNumber is { } heat && (heat.Length > 64 || heat != heat.Trim())
             || request.CoilNumber is { } coil && (coil.Length > 64 || coil != coil.Trim())
+            // Goods counted in another unit have one average without a class.
+            || request.CostClass is not null && request.BaseQuantity is not null
+            || !InventoryLotTraceV1.IsValid(request.OriginCountryCode, request.DeclaredQuality, request.TraceHold)
+            || !InventoryGoodsReceiptContractV1.IsReceiptCostClass(request.CostClass, request.OwnerKind, request.OwnerId, companyId)
             || request.RequiredDocuments.Any(value => string.IsNullOrWhiteSpace(value) || value.Length > 64 || value != value.Trim()))
             throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidRequest);
         var accepted = DecimalQuantity(source.AcceptedQuantity);

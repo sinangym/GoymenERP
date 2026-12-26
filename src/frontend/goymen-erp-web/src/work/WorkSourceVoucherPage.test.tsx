@@ -29,6 +29,10 @@ describe('staged source voucher human facts and existing frozen command protocol
   expect(within(region).queryByRole('textbox')).toBeNull();expect(within(region).queryByRole('combobox')).toBeNull()
   for(const privateKey of ['sourceFactsDigest','previewDigest','approvalReceipt','sourceVoucherProof'])expect(region.textContent).not.toContain(privateKey)
  })
+ it('names a customer return as a return, not as a purchase',()=>{
+  const h=sourceVoucherHuman(COMPANY_A);render(<WorkSourceVoucherFacts human={{...h,voucher:{...h.voucher,documentKind:'sales-return-invoice'}}}/>)
+  expect(screen.getByText('Satış iadesi')).toBeTruthy();expect(screen.queryByText('Alış')).toBeNull()
+ })
  it('shows native period waiting without selecting another period or replacing the full source reason',()=>{
   const h=sourceVoucherHuman(COMPANY_A,false);render(<WorkSourceVoucherFacts human={h}/>)
   expect(screen.getByRole('note').textContent).toBe(N.period);expect(screen.getByText(N.statuses.PeriodWaiting)).toBeTruthy()
@@ -166,6 +170,19 @@ describe('published source voucher generic Work page',()=>{
   mount();await screen.findByRole('region',{name:T.title});fireEvent.click(screen.getByRole('button',{name:W.approve}));await screen.findByText(W.unknown)
   cleanup();capabilities.splice(0);mount();await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
   expect(screen.queryByRole('button',{name:W.retry})).toBeNull();expect(calls.filter(c=>c.method==='POST')).toHaveLength(1)
+ })
+ it('inceleme: a decision answered 403 crosses the authority boundary: the not-found state, no outcome and no resend',async()=>{
+  const calls=installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'?problem(403):json(fixture(COMPANY_A)):undefined})
+  mount();await screen.findByRole('region',{name:T.title});fireEvent.click(screen.getByRole('button',{name:W.approve}))
+  await waitFor(()=>expect(document.querySelector('[data-state="not-found"]')).not.toBeNull())
+  expect(screen.queryByRole('region',{name:T.title})).toBeNull();expect(screen.queryByText(W.done)).toBeNull();expect(screen.queryByText(W.unknown)).toBeNull()
+  expect(screen.queryByRole('button',{name:W.retry})).toBeNull();expect(calls.filter(c=>c.method==='POST')).toHaveLength(1)
+ })
+ it('inceleme: a decision answered 503 is an unknown outcome on the voucher with the same-request resend',async()=>{
+  const calls=installFetch({capabilities:[cap],respond:(url,init)=>url.includes(ownerPath)?init?.method==='POST'?problem(503):json(fixture(COMPANY_A)):undefined})
+  mount();await screen.findByRole('region',{name:T.title});fireEvent.click(screen.getByRole('button',{name:W.approve}));await screen.findByText(W.unknown)
+  expect(screen.getByRole('button',{name:W.retry})).toBeTruthy();expect(screen.queryByText(W.done)).toBeNull();expect(screen.queryByText(W.refused)).toBeNull()
+  expect(calls.filter(c=>c.method==='POST')).toHaveLength(1)
  })
  it('does not turn a fresh POST403 into a receipt authority bypass',async()=>{
   const capabilities=[cap],calls=installFetch({capabilities,respond:(url,init)=>{if(!url.includes(ownerPath))return undefined;if(init?.method==='POST'){capabilities.splice(0);return problem(403)}return json(fixture(COMPANY_A))}})

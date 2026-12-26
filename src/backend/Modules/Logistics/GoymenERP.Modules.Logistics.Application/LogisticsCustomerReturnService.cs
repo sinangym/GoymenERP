@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Logistics.Domain;
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Logistics.Application.Contracts;
@@ -17,7 +18,10 @@ public sealed partial class LogisticsCustomerReturnService(
     ILogisticsCustomerReturnTransactionRunnerV1 transactions,
     LogisticsCustomerReturnBindingsV1 bindings,
     ICorrelationContext correlation,
-    TimeProvider timeProvider) : ILogisticsCustomerReturnServiceV1
+    TimeProvider timeProvider,
+    LogisticsRecordVisibilityV1? recordVisibility = null,
+    ILogisticsSalesReturnCreditReadPortV1? salesCredits = null,
+    ILogisticsReturnedStockReadPortV1? returnedStock = null) : ILogisticsCustomerReturnServiceV1
 {
     public async Task<CustomerReturnResponseV1> RequestAsync(Guid instructionId, Guid lineId,
         RequestCustomerReturnV1 request, LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
@@ -30,6 +34,7 @@ public sealed partial class LogisticsCustomerReturnService(
         RequireId(request.SourceDeliveryId);
         var expectedInstructionVersion = ParseVersion(request.ExpectedInstructionVersion);
         var scope = await scopes.RequireAsync(bindings.RequestPermission, cancellationToken);
+        await RequireVisibleInstructionAsync(scope, instructionId, cancellationToken);
         var envelope = Envelope(scope, bindings.RequestPermission, metadata);
         var hash = LogisticsRequestHash.Compute(LogisticsCustomerReturnCommandsV1.Request, instructionId, new { lineId, request });
 
@@ -46,10 +51,21 @@ public sealed partial class LogisticsCustomerReturnService(
                         () => sources.FindDeliveryAsync(instructionId, lineId, request.SourceDeliveryId, token), token);
                     RequireSource(scope.CompanyId, instructionId, lineId, expectedInstructionVersion, source);
                     var quantity = ParseQuantity(request.Quantity, source!.DeliveredQuantity.Unit);
+                    // KIM-D66: pieces go back only on a kg line whose shipment carried them.
+                    var pieceCode = (quantity.Unit == QuantityUnit.Kilogram ? source.ShippedPieces : null, request.PieceCount) switch
+                    {
+                        (null, null) => null,
+                        (null, _) => LogisticsRuleCodes.PieceCountNotTrackedOnShipment,
+                        (_, null) => LogisticsRuleCodes.PieceCountRequiredOnShipment,
+                        ({ } shipped, { } back) when back <= 0 || back > shipped => LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                        _ => null,
+                    };
+                    if (pieceCode is not null)
+                        throw new LogisticsCustomerReturnServiceException(422, "validation_failed", [new("pieceCount", pieceCode)]);
                     var customerReturn = CustomerReturn.Request(request.CustomerReturnId, scope.CompanyId, instructionId, lineId,
                         source.SourceDeliveryId, source.SourceShipmentId, source.SourceOrderId, source.SourceOrderLineId,
                         source.UnitId, quantity, source.DeliveredQuantity, request.Reason, scope.ActorId, request.OccurredAtUtc,
-                        timeProvider.GetUtcNow());
+                        timeProvider.GetUtcNow(), request.PieceCount);
                     var stored = await store.StoreRequestAsync(envelope, hash, customerReturn, token);
                     return Response(stored.Return, stored.Outcome == LogisticsWriteOutcome.Replayed, stored.OriginalCorrelationId);
                 }, token => scopes.RequireStillAsync(scope, bindings.RequestPermission, token), cancellationToken),
@@ -85,8 +101,27 @@ public sealed partial class LogisticsCustomerReturnService(
         LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // SAT-D545 / kural: refused goods are followed by reason, place and responsible person. The rule holds for every
+        // caller: the Work inbox contract has no place fields, so it sends the decider to the return screen.
+        var missing = new (string Field, bool Missing)[]
+            {
+                ("note", string.IsNullOrWhiteSpace(request.Note)),
+                ("heldLocation", string.IsNullOrWhiteSpace(request.HeldLocation)),
+                ("heldResponsible", string.IsNullOrWhiteSpace(request.HeldResponsible)),
+            }
+            .Where(item => item.Missing).Select(item => new LogisticsFieldError(item.Field, "validation_failed")).ToArray();
+        if (missing.Length > 0)
+            throw new LogisticsCustomerReturnServiceException(422, LogisticsCustomerReturnCodesV1.HeldPlaceRequired, missing);
+        var invalid = new (string Field, bool Invalid)[]
+            {
+                ("heldLocation", request.HeldLocation?.Trim().Length > 200),
+                ("heldResponsible", request.HeldResponsible?.Trim().Length > 200),
+            }
+            .Where(item => item.Invalid).Select(item => new LogisticsFieldError(item.Field, "validation_failed")).ToArray();
+        if (invalid.Length > 0)
+            throw new LogisticsCustomerReturnServiceException(422, "validation_failed", invalid);
         return DecideAsync(customerReturnId, request.ExpectedVersion, null, request.Note,
-            false, metadata, cancellationToken);
+            false, metadata, cancellationToken, request.HeldLocation, request.HeldResponsible);
     }
 
     public async Task<CustomerReturnViewV1?> GetAsync(Guid customerReturnId, CancellationToken cancellationToken = default)
@@ -97,7 +132,8 @@ public sealed partial class LogisticsCustomerReturnService(
             () => GuardedAsync(scope, bindings.ReadPermission,
                 () => store.FindAsync(customerReturnId, cancellationToken), cancellationToken),
             () => scopes.RequireStillAsync(scope, bindings.ReadPermission, cancellationToken));
-        return found is null || found.CompanyId != scope.CompanyId ? null : View(found);
+        return found is null || found.CompanyId != scope.CompanyId
+            || (await VisibleAsync(scope, [found], cancellationToken)).Count == 0 ? null : View(found);
     }
 
     public async Task<IReadOnlyList<CustomerReturnViewV1>> ListOrderReturnsAsync(Guid salesOrderId,
@@ -111,12 +147,12 @@ public sealed partial class LogisticsCustomerReturnService(
             () => scopes.RequireStillAsync(scope, bindings.ReadPermission, cancellationToken));
         if (found.Any(item => item.CompanyId != scope.CompanyId || item.SourceOrderId != salesOrderId))
             throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.SourceInvalid);
-        return found.Select(View).ToArray();
+        return (await VisibleAsync(scope, found, cancellationToken)).Select(View).ToArray();
     }
 
     private async Task<CustomerReturnResponseV1> DecideAsync(Guid customerReturnId, string expectedVersionText,
         Guid? inventoryMovementId, string? note, bool approving, LogisticsCommandMetadata metadata,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? heldLocation = null, string? heldResponsible = null)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         RequireId(customerReturnId);
@@ -124,8 +160,11 @@ public sealed partial class LogisticsCustomerReturnService(
         var expectedVersion = ParseVersion(expectedVersionText);
         var command = approving ? LogisticsCustomerReturnCommandsV1.Approve : LogisticsCustomerReturnCommandsV1.Reject;
         var scope = await scopes.RequireAsync(bindings.DecisionPermission, cancellationToken);
+        await RequireVisibleReturnAsync(scope, bindings.DecisionPermission, customerReturnId, cancellationToken);
         var envelope = Envelope(scope, bindings.DecisionPermission, metadata);
-        var hash = LogisticsRequestHash.Compute(command, customerReturnId, new { expectedVersionText, inventoryMovementId, note });
+        var hash = approving
+            ? LogisticsRequestHash.Compute(command, customerReturnId, new { expectedVersionText, inventoryMovementId, note })
+            : LogisticsRequestHash.Compute(command, customerReturnId, new { expectedVersionText, note, heldLocation, heldResponsible });
 
         try
         {
@@ -138,7 +177,7 @@ public sealed partial class LogisticsCustomerReturnService(
                             () => store.FindReplayAsync(envelope, hash, command, token), token);
                         if (replay is not null) return Replayed(replay);
                         var pending = await RequirePendingAsync(scope, bindings.DecisionPermission, customerReturnId, token);
-                        pending.Reject(expectedVersion, scope.ActorId, timeProvider.GetUtcNow(), note);
+                        pending.Reject(expectedVersion, scope.ActorId, timeProvider.GetUtcNow(), note, heldLocation, heldResponsible);
                         var saved = await store.StoreDecisionAsync(envelope, hash, command, pending, token);
                         return Response(saved.Return, saved.Outcome == LogisticsWriteOutcome.Replayed, saved.OriginalCorrelationId);
                     }, token => scopes.RequireStillAsync(scope, bindings.DecisionPermission, token), cancellationToken),
@@ -162,7 +201,7 @@ public sealed partial class LogisticsCustomerReturnService(
                     if (pending.Quantity.Unit == QuantityUnit.Piece && pending.Quantity.Value > int.MaxValue)
                         throw new LogisticsCustomerReturnServiceException(503, LogisticsCustomerReturnCodesV1.InventoryUnavailable);
                     var physicalKg = pending.Weighing?.Net.Value ?? pending.Quantity.Value;
-                    int? pieces = pending.Quantity.Unit == QuantityUnit.Piece ? checked((int)pending.Quantity.Value) : null;
+                    int? pieces = pending.Quantity.Unit == QuantityUnit.Piece ? checked((int)pending.Quantity.Value) : pending.PieceCount;
 
                     var source = await GuardedAsync(scope, bindings.DecisionPermission,
                         () => sources.FindDeliveryAsync(pending.LoadingInstructionId, pending.LoadingInstructionLineId,
@@ -409,7 +448,7 @@ public sealed partial class LogisticsCustomerReturnService(
         item.SourceOrderId, item.SourceOrderLineId, item.UnitId, Text(item.Quantity), Text(item.SourceDeliveredQuantity),
         item.Status.ToString(), item.Version.ToString(CultureInfo.InvariantCulture), item.Reason, item.RequestedBy,
         item.OccurredAtUtc, item.RequestedAtUtc, item.DecidedBy, item.DecidedAtUtc, item.DecisionNote,
-        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing));
+        item.InventoryMovementId, item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing), item.PieceCount, HeldLocation: item.HeldLocation, HeldResponsible: item.HeldResponsible);
 
     private static string Text(Quantity quantity) => quantity.Value.ToString(CultureInfo.InvariantCulture);
 }

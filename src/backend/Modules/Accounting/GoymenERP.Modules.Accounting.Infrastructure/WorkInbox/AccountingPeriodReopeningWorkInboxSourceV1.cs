@@ -20,7 +20,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed partial class AccountingPeriodReopeningWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IAccountingPeriodDecisionReadV1? owner = null) : IWorkInboxSourceV1
+    IAccountingPeriodDecisionReadV1? owner = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.period-reopening.v1";
@@ -44,33 +44,49 @@ internal sealed partial class AccountingPeriodReopeningWorkInboxSourceV1(
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            async token =>
-            {
-                var company = context.CompanyId;
-                var pending = await (
-                        from proposal in dbContext.PeriodReopenings.AsNoTracking()
-                        join close in dbContext.PeriodClosures.AsNoTracking() on proposal.ClosureId equals close.Id
-                        join period in dbContext.Periods.AsNoTracking() on proposal.PeriodId equals period.Id
-                        where proposal.CompanyId == company && close.CompanyId == company && period.CompanyId == company
-                            && proposal.ApprovedBy == null && proposal.ApprovedAtUtc == null
-                            && close.PeriodId == period.Id && close.ReopeningId == null
-                            && period.Status == (int)AccountingPeriodStatus.Closed
-                            && close.ClosedPeriodVersion == period.Version
-                        orderby proposal.ProposedAtUtc, proposal.Id
-                        select new Pending(proposal, period.StartsOn, period.EndsOn))
-                    .Take(maxCount + 1)
-                    .ToListAsync(token);
-                var latestClosedEnd = await (
-                        from close in dbContext.PeriodClosures.AsNoTracking()
-                        join period in dbContext.Periods.AsNoTracking() on close.PeriodId equals period.Id
-                        where close.CompanyId == company && period.CompanyId == company && close.ReopeningId == null
-                        select (DateOnly?)period.EndsOn)
-                    .MaxAsync(token);
-                return (pending, latestClosedEnd);
-            },
-            snapshot => AccountingWorkInboxFence.Page(snapshot.pending, maxCount,
-                row => Item(row, snapshot.latestClosedEnd)),
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
+            snapshot => BuildPendingPage(snapshot, maxCount),
             cancellationToken);
+
+    /// <summary>
+    /// The one pending read of the screen list and the follow-up list: the proposals without an approval whose close is still
+    /// the closed period's current close (oldest first, at most <paramref name="maxCount"/> + 1), and the latest closed end.
+    /// </summary>
+    private async Task<PendingReopenings> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
+    {
+        var pending = await PendingQuery(company)
+            .Take(maxCount + 1)
+            .ToListAsync(token);
+        var latestClosedEnd = await (
+                from close in dbContext.PeriodClosures.AsNoTracking()
+                join period in dbContext.Periods.AsNoTracking() on close.PeriodId equals period.Id
+                where close.CompanyId == company && period.CompanyId == company && close.ReopeningId == null
+                select (DateOnly?)period.EndsOn)
+            .MaxAsync(token);
+        return new PendingReopenings(pending, latestClosedEnd);
+    }
+
+    /// <summary>
+    /// The proposals the approve command still accepts (no approval, the named close is the period's current close), oldest
+    /// first.
+    /// </summary>
+    private IQueryable<Pending> PendingQuery(Guid company) =>
+        from proposal in dbContext.PeriodReopenings.AsNoTracking()
+        join close in dbContext.PeriodClosures.AsNoTracking() on proposal.ClosureId equals close.Id
+        join period in dbContext.Periods.AsNoTracking() on proposal.PeriodId equals period.Id
+        where proposal.CompanyId == company && close.CompanyId == company && period.CompanyId == company
+            && proposal.ApprovedBy == null && proposal.ApprovedAtUtc == null
+            && close.PeriodId == period.Id && close.ReopeningId == null
+            && period.Status == (int)AccountingPeriodStatus.Closed
+            && close.ClosedPeriodVersion == period.Version
+        orderby proposal.ProposedAtUtc, proposal.Id
+        select new Pending(proposal, period.StartsOn, period.EndsOn);
+
+    /// <summary>The one item builder of the screen list and the follow-up list.</summary>
+    private static (IReadOnlyList<WorkInboxItemV1>? Items, bool HasMore) BuildPendingPage(PendingReopenings snapshot, int maxCount) =>
+        AccountingWorkInboxFence.Page(snapshot.Pending, maxCount, row => Item(row, snapshot.LatestClosedEnd));
+
+    private sealed record PendingReopenings(IReadOnlyList<Pending> Pending, DateOnly? LatestClosedEnd);
 
     private static WorkInboxItemV1? Item(Pending row, DateOnly? latestClosedEnd) =>
         Item(row, latestClosedEnd is { } end && end > row.EndsOn);

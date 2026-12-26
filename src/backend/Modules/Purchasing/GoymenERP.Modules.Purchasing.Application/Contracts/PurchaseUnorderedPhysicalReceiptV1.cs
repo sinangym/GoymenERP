@@ -6,12 +6,14 @@ using System.Text.Json.Serialization;
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
 /// <summary>One entire recorded occurrence line. Quantity and source identities come only from its immutable owner.
-/// MeasuredQuantityKg is the separately declared actual measurement, never an inferred conversion or a price.</summary>
+/// MeasuredQuantityKg is the separately declared actual measurement, never an inferred conversion or a price.
+/// URT-D128: CostClass is the class the user picked, absent when not picked; a receipt outside kilograms takes none.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record RecordPurchaseUnorderedPhysicalReceiptV1(Guid ReceiptId, string ExpectedAcceptanceVersion,
     Guid LotId, Guid LabelId, string LabelCode, string? HeatNumber, string? CoilNumber, Guid LocationId,
     Guid MovementId, string? MeasuredQuantityKg, int? PieceCount = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseQuantity = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? BaseQuantity = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CostClass = null);
 
 public sealed record PurchaseUnorderedPhysicalStockResultV1(Guid CompanyId, Guid ReceiptId, Guid AcceptanceId,
     Guid AcceptanceLineId, string AcceptanceVersion, Guid ProductId, string ProductVersion, Guid UnitId,
@@ -49,10 +51,10 @@ public static class PurchaseUnorderedPhysicalReceiptContractV1
         && value.LotId != Guid.Empty && value.LabelId != Guid.Empty && value.LocationId != Guid.Empty && value.MovementId != Guid.Empty
         && Text(value.LabelCode, 64) && Optional(value.HeatNumber) && Optional(value.CoilNumber)
         && (value.BaseQuantity is not null
-            ? value.MeasuredQuantityKg is null && value.PieceCount is null
+            ? value.MeasuredQuantityKg is null && value.PieceCount is null && value.CostClass is null
                 && PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(value.BaseQuantity, false, out _)
             : PurchaseInvoiceAcceptanceSelectionContractV1.TryQuantity(value.MeasuredQuantityKg, false, out _)
-                && (value.PieceCount is null or > 0));
+                && (value.PieceCount is null or > 0) && PurchaseReceiptCostClassV1.Valid(value.CostClass));
     public static string Hash(Guid acceptanceId, Guid acceptanceLineId, RecordPurchaseUnorderedPhysicalReceiptV1 request) =>
         Sha(JsonSerializer.Serialize(new { acceptanceId, acceptanceLineId, request }, PurchasingJson.Options));
     public static string Sha(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();

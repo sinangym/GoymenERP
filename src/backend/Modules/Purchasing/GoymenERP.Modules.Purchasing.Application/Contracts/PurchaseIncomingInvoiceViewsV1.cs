@@ -21,6 +21,16 @@ public sealed record PurchaseInvoiceLineViewV1(Guid Id, int LineNo, Guid Product
     public PurchaseKgPriceView? KgPrice { get; init; }
 }
 public sealed record PurchaseInvoiceVarianceViewV1(Guid InvoiceLineId, string Kind, string Expected, string Actual);
+public sealed record PurchaseInvoiceClosedReturnViewV1(Guid SupplierReturnId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, Guid GoodsAcceptanceId,
+    Guid ProductId, Guid UnitId, string Quantity);
+/// <summary>ALS-D168: the document linked as the corrected invoice, and the check that ended the old one (absent while it still waits).</summary>
+public sealed record PurchaseInvoiceCorrectionStateViewV1(Guid CorrectedInvoiceId, string OfficialNumber, string LinkedBy, DateTimeOffset LinkedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceCorrectionSettlement? Settlement = null);
+/// <summary><see cref="Kind"/>: GoodsReturned or CorrectedInvoiceExpected. <see cref="PreviousInvoiceId"/>: the wrong invoice this one was to correct.</summary>
+public sealed record PurchaseInvoiceClosureViewV1(string Kind, string Reason, string ClosedBy, DateTimeOffset ClosedAtUtc,
+    IReadOnlyList<PurchaseInvoiceClosedReturnViewV1> Returns,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? PreviousInvoiceId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceCorrectionStateViewV1? Correction = null);
 public sealed record PurchaseIncomingInvoiceViewV1(Guid Id, Guid CompanyId, string Version, string Status,
     Guid SupplierPartyId, Guid CompanyAccountId, Guid CurrencyId, Guid FunctionalCurrencyId, int MoneyScale, int FunctionalScale,
     string? OfficialRate, string OfficialNumber, Guid Ettn, DateOnly InvoiceDate, Guid DocumentId, string DocumentVersion,
@@ -34,9 +44,14 @@ public sealed record PurchaseIncomingInvoiceViewV1(Guid Id, Guid CompanyId, stri
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public PurchaseKgPriceView? KgPrice { get; init; }
+
+    /// <summary>ALS-D157: why the invoice makes no debt. Present only while Status is Closed or AwaitingCorrection.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseInvoiceClosureViewV1? Closure { get; init; }
 }
 public sealed record PurchaseIncomingInvoiceCommandResponseV1(PurchaseIncomingInvoiceViewV1 Invoice,
-    bool IsReplay, string OriginalCorrelationId, string? FinanceOutcome);
+    bool IsReplay, string OriginalCorrelationId, string? FinanceOutcome,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? FinanceReason = null);
 
 public static class PurchaseIncomingInvoiceWireV1
 {
@@ -62,6 +77,11 @@ public static class PurchaseIncomingInvoiceWireV1
             invoice.VarianceDecision, invoice.FinalizedVersion is { } version ? Text(version) : null)
         {
             KgPrice = document is { } level ? KgPrice(level.Theoretical, level.Real) : null,
+            Closure = invoice.Closure is { } closure ? new(closure.Kind.ToString(), closure.Reason, closure.ClosedBy, closure.ClosedAtUtc,
+                closure.Returns.Select(item => new PurchaseInvoiceClosedReturnViewV1(item.SupplierReturnId, item.OrderId, item.OrderLineId,
+                    item.AcceptanceId, item.ProductId, item.UnitId, Text(item.Quantity))).ToArray(), closure.PreviousInvoiceId,
+                closure.Correction is { } correction ? new(correction.Current.CorrectedInvoiceId, correction.Current.OfficialNumber, correction.Current.LinkedBy,
+                    correction.Current.LinkedAtUtc, correction.Settlement) : null) : null,
         };
     }
 
@@ -69,7 +89,7 @@ public static class PurchaseIncomingInvoiceWireV1
         PurchaseOrderKgPriceViews.KgPriceText(theoretical.Value), theoretical.UnavailableCode,
         PurchaseOrderKgPriceViews.KgPriceText(real.Value), real.UnavailableCode);
     public static PurchaseIncomingInvoiceCommandResponseV1 Response(PurchaseIncomingInvoiceOperationResultV1 result) =>
-        new(View(result.Invoice), result.IsReplay, result.OriginalCorrelationId, result.FinanceOutcome);
+        new(View(result.Invoice), result.IsReplay, result.OriginalCorrelationId, result.FinanceOutcome, result.FinanceReason);
     public static PurchaseIncomingInvoiceVersionRequestV1 ReadVersion(string json)
     {
         var result = JsonSerializer.Deserialize<PurchaseIncomingInvoiceVersionRequestV1>(json, PurchasingJson.Options)
@@ -82,6 +102,16 @@ public static class PurchaseIncomingInvoiceWireV1
             ?? throw new JsonException("Request is required.");
         Version(result.ExpectedVersion);
         if (string.IsNullOrWhiteSpace(result.Reason) || result.Reason.Length > 2000) throw new JsonException("Reason is required.");
+        return result;
+    }
+    public static PurchaseIncomingInvoiceCloseRequestV1 ReadClose(string json)
+    {
+        var result = JsonSerializer.Deserialize<PurchaseIncomingInvoiceCloseRequestV1>(json, PurchasingJson.Options)
+            ?? throw new JsonException("Request is required.");
+        Version(result.ExpectedVersion);
+        if (string.IsNullOrWhiteSpace(result.Reason) || result.Reason.Length > 2000) throw new JsonException("Reason is required.");
+        if (result.Returns is null || result.Returns.Count == 0) throw new JsonException("Returns are required.");
+        if (result.PreviousInvoiceId == Guid.Empty) throw new JsonException("Previous invoice is invalid.");
         return result;
     }
     public static PurchaseIncomingInvoiceMatchRequestV1 ReadMatch(string json)

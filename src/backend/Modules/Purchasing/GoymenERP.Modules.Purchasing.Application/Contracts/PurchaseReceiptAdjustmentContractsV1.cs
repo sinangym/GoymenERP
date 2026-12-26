@@ -30,7 +30,11 @@ public interface IPurchaseReceiptAdjustmentParticipantV1 : IAsyncDisposable
 
 public sealed record PurchaseReceiptAdjustmentTargetV1(Guid CompanyId, Guid OrderId, Guid AcceptanceId,
     Guid LineId, Guid GeneralLineId, Guid ProductId, string ProductVersion, Guid UnitId, bool UnitIsKilogram,
-    string ObservedOrderVersion, string OriginalAcceptedQuantity, string AlreadyUndoneQuantity);
+    string ObservedOrderVersion, string OriginalAcceptedQuantity, string AlreadyUndoneQuantity)
+{
+    /// <summary>A length/area/volume purchase line: neither its quantity nor its undo is a piece count.</summary>
+    public bool UnitIsMeasure { get; init; }
+}
 
 /// <summary>
 /// UndoQuantity is in the original acceptance's purchase unit. A correction optionally includes its
@@ -63,4 +67,10 @@ public static class PurchaseReceiptAdjustmentCodesV1
     /// of a piece is refused, never converted from kilograms.
     /// </summary>
     public const string PieceCountRequired = "purchasing_receipt_adjustment_piece_count_required";
+
+    /// <summary>KIM-D128 422: a separate piece count where the label was received without one, or on a piece line; never dropped.</summary>
+    public const string PieceCountNotExpected = "purchasing_receipt_adjustment_piece_count_not_expected";
+
+    /// <summary>KIM-D128 422: the pieces do not fit the label (a full undo takes every piece, a partial one leaves at least one).</summary>
+    public const string PieceCountMismatch = "purchasing_receipt_adjustment_piece_count_mismatch";
 }

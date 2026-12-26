@@ -73,6 +73,9 @@ public static class InventoryModuleExtensions
         // F-017 STOK §5.1 (STK-S16): the same read with its kind — physical (kg) and future supply (purchase unit) kept apart.
         // V1 above stays registered and unchanged for every physical-only caller.
         services.AddScoped<ISalesOrderAllocationReadPortV2, InventorySalesOrderAllocationReadPortV2>();
+        // S17: the physical allocations in their own
+        // unit (kg, adet, metre… kept apart, never added) for the order's "hazır". V1 and V2 above stay unchanged.
+        services.AddScoped<ISalesOrderAllocationReadPortV3, InventorySalesOrderAllocationReadPortV3>();
         // SAT-D262: Inventory owns the moving-average purchase cost and answers Sales only through this versioned read port.
         services.AddScoped<IInventoryAverageCostReadPortV1, InventoryAverageCostReadPort>();
         // SAT-D272 / SAT-D347 / SAT-D350 (STK-S35): the company-wide (all locations) average; the aggregation is Inventory's.
@@ -89,14 +92,26 @@ public static class InventoryModuleExtensions
         services.AddScoped<InventoryAverageCostLedgerWriter>();
         services.AddScoped<IInventoryManufacturingPlanAllocationReadPortV1, InventoryManufacturingPlanAllocationReadPort>();
         services.AddScoped<IInventoryLabelDispositionReadPortV1, InventoryLabelDispositionReadPort>();
+        services.AddScoped<IInventoryLabelCodeRegisterReadPortV1, InventoryLabelCodeRegisterReadPort>();
         services.AddScoped<IInventoryFirstReceiptExchangeRateReadPortV1, InventoryFirstReceiptExchangeRateReadPort>();
+        services.AddScoped<IInventoryOpenProductionReadPortV1, InventoryOpenProductionReadPort>();
+        services.AddScoped<IInventoryDayValueReadPortV1, InventoryDayValueReadPort>();
+        services.AddScoped<IInventoryPeriodWaitReadPortV1, InventoryPeriodWaitReadPort>();
         services.AddScoped<IInventoryManufacturingCostReadPortV1, InventoryManufacturingCostReadPort>();
         services.AddScoped<IInventoryManufacturingConsumedCostLineageReadPortV1, InventoryManufacturingConsumedCostLineageReadPort>();
         services.AddScoped<IInventoryShipmentCostReadPortV1, InventoryShipmentCostReadPort>();
+        services.AddScoped<IInventoryCustomerReturnCostReadPortV1, InventoryCustomerReturnCostReadPort>();
+        services.AddScoped<IInventoryWaitingShipmentCostListV1, InventoryWaitingShipmentCostService>();
+        services.AddScoped<IInventoryShipmentShortfallStoreV1>(serviceProvider => serviceProvider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryShipmentShortfallServiceV1, InventoryShipmentShortfallService>();
+        services.AddScoped<IInventoryCustomerReturnStockStoreV1>(serviceProvider => serviceProvider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryCustomerReturnStockServiceV1, InventoryCustomerReturnStockService>();
+        services.AddScoped<IInventoryCustomerReturnStockReadPortV1, InventoryCustomerReturnStockReadPort>();
         services.AddScoped<IInventorySubcontractOrderDeliveryProofReadPortV1, InventorySubcontractOrderDeliveryProofReadPortV1>();
         services.AddScoped<IInventoryFreeQuantityReadPortV1, InventoryFreeQuantityReadPort>();
         // STK-S24: per-product physical kg for the Logistics weighing-difference record (read only; Api host adapter).
         services.AddScoped<IInventoryProductPhysicalStockReadPortV1, InventoryProductPhysicalStockReadPort>();
+        services.AddScoped<IInventoryShipmentWeighingEntryReadPortV1, InventoryShipmentWeighingEntryReadPort>();
         services.TryAddScoped<IInventoryLabelGenealogyReaderV1>(serviceProvider =>
             serviceProvider.GetRequiredService<InventoryStore>());
         // INV-OPEN-1 part 2: the opening-count command; its location and product ports are the host's adapters.
@@ -106,6 +121,8 @@ public static class InventoryModuleExtensions
         // P2-b (YOL-D51): the opening-count file as a hash-bound batch; approval records through the same opening core.
         services.AddScoped<InventoryOpeningBatchService>();
         services.AddScoped<IInventoryOpeningBatchServiceV1>(provider => provider.GetRequiredService<InventoryOpeningBatchService>());
+        // URT-D38 (AG-042): the customer goods receipt; its owner, location and product ports are the opening's host adapters.
+        services.AddScoped<IInventoryCustomerGoodsReceiptServiceV1, InventoryCustomerGoodsReceiptService>();
         services.AddInventoryStockPositions();
         services.AddInventoryLabelDetails();
         services.AddInventoryMovementTimeline();
@@ -131,6 +148,8 @@ public static class InventoryModuleExtensions
                 : new InventoryIdentityFutureUnitConverterV1());
         // F-017 STOK F017-c: the goods receipt host enlists this port in its own transaction (ALS-D84 order).
         services.AddScoped<IInventoryGoodsReceiptFutureSupplyPortV1, InventoryGoodsReceiptFutureSupplyPort>();
+        services.AddScoped<IInventoryLotTracePortV1, InventoryLotTracePort>();
+        services.AddScoped<IInventoryLotTraceReadPortV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.TryAddScoped<IInventoryFutureSupplySourceV1, InventoryUnavailableFutureSupplySourceV1>();
         // KLN-D34/D39/D40/D70 (STK-S30): label suggestions and the substitute ("muadil") check. The Settings tolerance,
         // the Product similarity facts and the AI tool are other owners' answers; the defaults are fail-closed (no
@@ -140,6 +159,8 @@ public static class InventoryModuleExtensions
         services.TryAddSingleton<IInventoryAllocationAiSuggestionToolV1, DisabledInventoryAllocationAiSuggestionToolV1>();
         services.AddScoped<IInventorySubstituteProductVerifierV1, InventorySubstituteProductVerifier>();
         services.AddScoped<IInventoryAllocationSuggestionReaderV1, InventoryAllocationSuggestionReader>();
+        services.AddScoped<IInventoryDifferentProductReaderV1, InventoryAllocationSuggestionReader>();
+        services.TryAddSingleton<IInventoryLoadedProductDocumentV1, InventoryOrderedProductDocumentV1>();
         // WP-A3b: Inventory READ tools over the owner's own authorized reads (registration only; Ai:AllowedTools admits a tool).
         services.AddScoped<IAiOwnerToolV1, InventoryStockPositionsAiTool>();
         services.AddScoped<IAiOwnerToolV1, InventoryNegativeStockAttemptsAiTool>();

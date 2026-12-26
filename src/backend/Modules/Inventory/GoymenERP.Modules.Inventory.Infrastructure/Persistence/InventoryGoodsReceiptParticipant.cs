@@ -152,7 +152,7 @@ public sealed partial class InventoryGoodsReceiptParticipant : IInventoryGoodsRe
                 request.HeatNumber, request.CoilNumber);
             position = new StockPosition(companyId, new StockOwner(request.OwnerKind, request.OwnerId),
                 new StockCustodian(request.CustodianKind, request.CustodianId), request.LocationId,
-                label, request.InitialBlock);
+                label, InventoryGoodsReceiptContractV1.OpeningBlock(request.InitialBlock, request.TraceHold));
             movement = new StockMovement(request.MovementId, companyId, StockMovementKind.Receipt,
                 request.OccurredAtUtc,
                 new StockSourceReference(InventoryGoodsReceiptContractV1.SourceKind, request.AcceptanceId),
@@ -175,11 +175,14 @@ public sealed partial class InventoryGoodsReceiptParticipant : IInventoryGoodsRe
                     throw Refused(503, InventoryGoodsReceiptCodesV1.Unavailable);
                 store.UseReceiptCost(movement.Id, proof);
             }
+            if (request.CostClass is { } costClass) store.UseCostClass(label.Id, InventoryCostClasses.Of(costClass));
             if (await store.SaveLotAsync(lot, [label], metadata, cancellationToken) != InventoryWriteOutcome.Recorded)
             {
                 throw Refused(409, InventoryGoodsReceiptCodesV1.LabelAlreadyRegistered);
             }
 
+            await store.StageReceivedLotTraceAsync(lot.Id, label.Id, request.OriginCountryCode, request.DeclaredQuality, request.TraceHold,
+                request.InitialBlock, metadata, cancellationToken);
             if (await store.RecordMovementAsync(movement, metadata, cancellationToken) != InventoryWriteOutcome.Recorded)
             {
                 throw Refused(409, InventoryGoodsReceiptCodesV1.IdempotencyConflict);
@@ -284,13 +287,14 @@ public sealed partial class InventoryGoodsReceiptParticipant : IInventoryGoodsRe
         }
     }
 
-    /// <summary>KLN-D119: the piece count joins the hash only when given, so every piece-less request keeps its stored hash.</summary>
+    /// <summary>KLN-D119: the piece count, the cost class and the lot's facts join the hash only when given, so a request without them keeps its stored hash.</summary>
     private static string RequestHash(InventoryGoodsReceiptRequestV1 request)
     {
         var core = KilogramRequestContent(request);
-        return Hash(request.PieceCount is { } pieces
-            ? JsonSerializer.Serialize(new { core, pieceCount = pieces }, Json)
-            : JsonSerializer.Serialize(core, Json));
+        var content = request.PieceCount is { } pieces ? JsonSerializer.Serialize(new { core, pieceCount = pieces }, Json) : JsonSerializer.Serialize(core, Json);
+        if (request.CostClass is { } costClass) content = JsonSerializer.Serialize(new { content, costClass }, Json);
+        return Hash(request.OriginCountryCode is null && request.DeclaredQuality is null && request.TraceHold is null ? content
+            : JsonSerializer.Serialize(new { content, request.OriginCountryCode, request.DeclaredQuality, request.TraceHold }, Json));
     }
 
     private static object KilogramRequestContent(InventoryGoodsReceiptRequestV1 request) => new

@@ -37,6 +37,7 @@ public sealed partial class ProductionOrder
         Target = plan.Target;
         _plannedInputs = plan.Inputs.ToList();
         _plannedOutputLines = PlanOutputLineReference.LinesOf(plan.Spec, plan.CutToLengthSpec).ToList();
+        Slitting = PlannedSlittingV1.Of(plan);
         Status = OrderStatus.Open;
         // URT-D66 (3): the order opens with the plan's termin, copied once; from then on each keeps its own.
         DueDate = plan.RequestedDueDate;
@@ -127,6 +128,9 @@ public sealed partial class ProductionOrder
     /// cut lines by id. Empty for a plan without output lines; its outputs bind to their class line.
     /// </summary>
     public IReadOnlyList<PlanOutputLineReference> PlannedOutputLines => _plannedOutputLines.AsReadOnly();
+
+    /// <summary>URT-D124: the widths the plan names, or null for a plan without a slitting spec.</summary>
+    public PlannedSlittingV1? Slitting { get; private set; }
 
     /// <summary>
     /// Opens the order of an approved plan. Üretim U2-a (URT-D1, "tek plan = tek emir"): a plan opens exactly one order —
@@ -220,7 +224,8 @@ public sealed partial class ProductionOrder
         Guid? cancelledByUserId = null,
         DateTimeOffset? cancelledAtUtc = null,
         string? cancellationReason = null,
-        IEnumerable<ProductionOrderReopeningV1>? reopenings = null)
+        IEnumerable<ProductionOrderReopeningV1>? reopenings = null,
+        PlannedSlittingV1? slitting = null)
     {
         ArgumentNullException.ThrowIfNull(issues);
         ArgumentNullException.ThrowIfNull(returns);
@@ -229,7 +234,7 @@ public sealed partial class ProductionOrder
 
         // The plan's own rules decide the snapshot: at least one input, each parent roll once.
         var snapshot = new ProductionPlan(planId, companyId, workCenterId, process, plannedInputs, target);
-        var order = new ProductionOrder(id, snapshot);
+        var order = new ProductionOrder(id, snapshot) { Slitting = slitting };
         if (plannedOutputLines is not null)
         {
             var lines = plannedOutputLines.ToList();
@@ -266,7 +271,7 @@ public sealed partial class ProductionOrder
             }
 
             order.DeclareOutput(order.Version, output.OutputId, output.ParentRollId, output.Class, output.Mass,
-                output.DeclaredAtUtc, output.OutputLine, output.Pieces);
+                output.DeclaredAtUtc, output.OutputLine, output.Pieces, output.WidthMm);
         }
 
         foreach (var reversal in (outputReversals ?? Enumerable.Empty<OutputReversal>()).OrderBy(fact => fact.ReversedAtUtc))
@@ -476,7 +481,7 @@ public sealed partial class ProductionOrder
     /// </summary>
     public OutputDeclaration DeclareOutput(
         long expectedVersion, Guid outputId, Guid parentRollId, OutputClass outputClass, Kilograms mass, DateTimeOffset declaredAt,
-        PlanOutputLineReference? outputLine = null, OutputPieces? pieces = null)
+        PlanOutputLineReference? outputLine = null, OutputPieces? pieces = null, decimal? widthMm = null)
     {
         RequireVersion(expectedVersion);
         RequireOpen();
@@ -504,9 +509,24 @@ public sealed partial class ProductionOrder
                 ManufacturingRuleCodes.OutputPiecesNotApplicable, "Proses kaybı adetle beyan edilmez.");
         }
 
+        if (widthMm is { } width)
+        {
+            if (Process != ManufacturingProcess.Slitting || outputClass is OutputClass.Scrap or OutputClass.ProcessLoss)
+            {
+                throw new ManufacturingRuleException(
+                    ManufacturingRuleCodes.OutputWidthNotApplicable, "Ölçülen en yalnız dilmeden çıkan ruloda kaydedilir.");
+            }
+
+            if (width <= 0m || decimal.Round(width, SlitLine.MillimetreScale) != width)
+            {
+                throw new ArgumentOutOfRangeException(nameof(widthMm), width,
+                    $"Ölçülen en sıfırdan büyük ve en fazla {SlitLine.MillimetreScale} ondalık olmalıdır.");
+            }
+        }
+
         var declaration = new OutputDeclaration(
             outputId, parentRollId, outputClass, mass, declaredAt.ToUniversalTime(), CostResult.NotCalculated, outputLine,
-            pieces);
+            pieces, widthMm);
         _outputs.Add(declaration);
         Version++;
         return declaration;

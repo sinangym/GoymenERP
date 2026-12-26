@@ -15,7 +15,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// <item><b>Open receivables</b> (DEC-FIN-005 / DEC-FIN-007 "açık alacak"): the OUTSTANDING amount of every OPEN Finance open
 /// item of the party's company account, summed per currency as exact decimal text (no conversion, no rounding), LESS the
 /// customer's unallocated payments in that currency, net of refunds paid back to the account (SAT-D52; down to zero, never
-/// below). No customer named is "Unavailable", never a recorded zero. The admitted open
+/// below). 2A: a cash receipt still waiting for its second person (FNS-D207 Pending)
+/// is no payment here — neither its unallocated part nor an item it closed by an allocation (that item counts as open; see
+/// <see cref="OpenReceivableSharesAsync"/>). No customer named is "Unavailable", never a recorded zero. The admitted open
 /// items are approved official invoice installments (<see cref="FinanceOpenItemSourceKinds"/>), so the amounts include taxes. A
 /// stored row that does not parse, or a per-currency sum that does not fit an exact <see cref="decimal"/>, makes the figure
 /// <see cref="SalesPartyRiskFigureStateV1.Unavailable"/> — never a partial sum. No open item is a recorded zero (an empty list).
@@ -53,6 +55,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     public const string CollateralSource = "finance.party-collateral";
     public const string BalanceDeductionsSource = "finance.balance-deductions";
     public const string DocumentaryRiskSource = "finance.customer-instruments";
+    public const string PendingCashReceiptsSource = "finance.pending-cash-receipts";
 
     /// <summary>The stable reason codes of this owner's figures.</summary>
     public const string CreditLimitNotSet = "finance_credit_limit_not_set";
@@ -253,22 +256,129 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         Guid companyId, Guid partyId, Guid companyAccountId, IReadOnlySet<Guid>? excludedItemIds, CancellationToken cancellationToken,
         IDictionary<Guid, FinanceExactDecimalText>? excludedShares = null)
     {
+        if (await OpenReceivableSharesAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken) is not { } items)
+        {
+            return null;
+        }
+
+        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        foreach (var item in items)
+        {
+            // An excluded item is left out of the sums; its share of this account (the same transfer rule) is handed back.
+            if (excludedItemIds?.Contains(item.Id) == true)
+            {
+                excludedShares?.Add(item.Id, item.Outstanding);
+                continue;
+            }
+
+            sums[item.CurrencyId] = sums.TryGetValue(item.CurrencyId, out var sum) ? sum.Add(item.Outstanding) : item.Outstanding;
+        }
+
+        return sums;
+    }
+
+    /// <summary>One open receivable item the risk counts, with this account's share of its outstanding amount.</summary>
+    internal sealed record OpenReceivableShare(Guid Id, Guid CurrencyId, string SourceKind, Guid SourceId, DateOnly? DueOn,
+        FinanceExactDecimalText Outstanding);
+
+    /// <summary>
+    /// The OPEN receivable items the risk counts on the account (its own and those transferred to it), each with the account's
+    /// share of its outstanding amount; null when a row cannot be read (no partial list). Shared by the risk's receivables and
+    /// the cash-cover overdue debt (<see cref="FinancePartyCashCoverReadV1"/>), so both read one rule.
+    /// <para>
+    /// 2A (FNS-D241): a cash receipt still waiting for its
+    /// second person (FNS-D207, <see cref="ReceiptApprovalStatuses.Pending"/>) opens no limit or shipment right — neither
+    /// directly (its unallocated part, <see cref="UnallocatedPaymentsAsync(FinanceDbContext, Guid, Guid, Guid, CancellationToken, SortedDictionary{Guid, FinanceExactDecimalText}?, SortedDictionary{Guid, FinanceExactDecimalText}?, bool)"/>)
+    /// nor through an item it closed. Every ACTIVE receipt allocation (<see cref="FinanceAllocationRow"/>, the only path by which
+    /// a receipt closes an item) whose source is such a receipt is ignored here: its item-side amount is put back on the item
+    /// (on the position the allocation spent: its beneficiary account, or the item's own account), so the item counts as open
+    /// in the risk — a Closed item included. The stored item, the party ledger and the cash book are untouched (FNS-D207: the
+    /// balance changes at once). Once the receipt is approved the allocation counts; a rejected receipt cannot be distributed.
+    /// With <paramref name="pendingAllocated"/> the amounts put back on THIS account are collected per item currency.
+    /// </para>
+    /// </summary>
+    internal static async Task<List<OpenReceivableShare>?> OpenReceivableSharesAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken,
+        SortedDictionary<Guid, FinanceExactDecimalText>? pendingAllocated = null, bool cashCoverVerifiedEndorsementOnly = false)
+    {
         var open = FinanceOpenItemStatuses.Open;
+        var closed = FinanceOpenItemStatuses.Closed;
+        // 2A v3.1: the one approval filter (Pending, and a Rejected one that is never a payment either).
+        var awaiting = FinanceCashReceiptApproval.AwaitingAllocations(dbContext, companyId);
+        // FNS-D276 (kural; replaces SAT-D527 (2)'s interim "ciro sayılmaz"): for the CASH cover alone an ACTIVE
+        // endorsement allocation is a payment of its item only when its instrument is a VERIFIED settlement
+        // (FinanceVerifiedEndorsement); any other one (endorsed, unverified, revoked) is put back, so the item counts as open (in
+        // the overdue debt when due). The credit (Vadeli) risk keeps the P2-f1a rule (the default, false).
+        var uncollectedEndorsements = CashCoverEndorsementAllocations(dbContext, companyId);
         // MOD-15 / ALS-D42: only RECEIVABLE items are the customer's risk. A payable to the same party (it may also be a
         // supplier, DEC-CAR-001) is the company's own debt: it is neither added nor netted off here.
         var receivable = FinanceOpenItemDirectionCodes.Receivable;
         // FNS cari devir (PartyBalanceAssignments): an item transferred to this account counts with its transferred amount;
         // an item of this account transferred away counts only with what stays here. Historical rows are never rewritten.
+        // 2A: a Closed item is read only when a Pending cash receipt's active allocation closed (part of) it.
         var rows = await FinancePartyBalanceAssignment.OpenItemsOf(dbContext, partyId, companyAccountId).AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.Status == open && row.Direction == receivable)
-            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.OutstandingAmountText })
+            .Where(row => row.CompanyId == companyId && row.Direction == receivable
+                && (row.Status == open || row.Status == closed && awaiting.Any(allocation =>
+                    allocation.CompanyId == companyId && allocation.OpenItemId == row.Id)
+                    || row.Status == closed && cashCoverVerifiedEndorsementOnly && uncollectedEndorsements.Any(allocation =>
+                        allocation.CompanyId == companyId && allocation.OpenItemId == row.Id)))
+            .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.SourceKind, row.SourceId, row.DueOn,
+                row.OutstandingAmountText })
             .ToListAsync(cancellationToken);
-        var itemAssignments = await AssignmentsAsync(dbContext, companyId, FinanceBalanceAssignmentKinds.OpenItem,
-            rows.Select(row => row.Id).ToList(), cancellationToken);
+        var itemIds = rows.Select(row => row.Id).ToList();
+        var itemAssignments = await AssignmentsAsync(dbContext, companyId, FinanceBalanceAssignmentKinds.OpenItem, itemIds,
+            cancellationToken);
+        var pendingAllocations = itemIds.Count == 0
+            ? Array.Empty<FinanceAllocationRow>().ToLookup(allocation => allocation.OpenItemId)
+            : (await awaiting.AsNoTracking()
+                .Where(allocation => allocation.CompanyId == companyId && itemIds.Contains(allocation.OpenItemId))
+                .ToListAsync(cancellationToken)).ToLookup(allocation => allocation.OpenItemId);
+        if (cashCoverVerifiedEndorsementOnly && itemIds.Count != 0)
+        {
+            // The endorsement allocation is put back like an awaiting receipt allocation: same item, same position (it has no
+            // beneficiary of its own, so the item's own account). Its source (the instrument) is never a Pending receipt, so it
+            // is not "pending money".
+            var endorsementPutBacks = (await uncollectedEndorsements.AsNoTracking()
+                    .Where(allocation => itemIds.Contains(allocation.OpenItemId))
+                    .ToListAsync(cancellationToken))
+                .Select(allocation => new FinanceAllocationRow
+                {
+                    Id = allocation.Id, CompanyId = allocation.CompanyId, SourceId = allocation.InstrumentId,
+                    OpenItemId = allocation.OpenItemId, CurrencyId = allocation.CurrencyId, AmountText = allocation.AmountText,
+                    ItemCurrencyId = allocation.ItemCurrencyId, ItemAmountText = allocation.ItemAmountText,
+                    Status = allocation.Status,
+                });
+            pendingAllocations = pendingAllocations.SelectMany(group => group).Concat(endorsementPutBacks)
+                .ToLookup(allocation => allocation.OpenItemId);
+        }
 
-        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        // Only a Pending receipt's allocation is "pending money" (information); a Rejected one is put back all the same but shown nowhere.
+        var awaitingSourceIds = pendingAllocations.SelectMany(group => group).Select(allocation => allocation.SourceId).Distinct().ToList();
+        int? pendingStatus = ReceiptApprovalStatuses.Pending;
+        var pendingSources = pendingAllocated is null || awaitingSourceIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await dbContext.ReceiptDrafts.AsNoTracking()
+                .Where(receipt => receipt.CompanyId == companyId && awaitingSourceIds.Contains(receipt.Id)
+                    && receipt.ApprovalStatus == pendingStatus)
+                .Select(receipt => receipt.Id).ToListAsync(cancellationToken)).ToHashSet();
+
+        var items = new List<OpenReceivableShare>(rows.Count);
         foreach (var row in rows)
         {
+            var assignments = itemAssignments[row.Id].ToArray();
+            var basis = row.OutstandingAmountText;
+            if (pendingAllocations[row.Id].Any())
+            {
+                if (!FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out var stored)
+                    || PutBack(row.PartyId, row.CompanyAccountId, row.CurrencyId, stored, assignments, pendingAllocations[row.Id],
+                        partyId, companyAccountId, pendingAllocated, pendingSources) is not { } restored)
+                {
+                    return null;
+                }
+
+                (basis, assignments) = restored;
+            }
+
             // P2-e: a given supplier advance or overpayment (159) is money a supplier owes in goods or refund, not this
             // customer's credit exposure: it is neither added nor netted off (like a payable).
             if (row.SourceKind is FinanceOpenItemSourceKinds.OpeningSupplierAdvance or FinanceOpenItemSourceKinds.OpeningSupplierOverpayment)
@@ -286,25 +396,118 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                     // and (being a receivable still open) also in the covering part, exactly like a dishonour in the ERP, so
                     // Sales takes it out of the balance and adds it back after the floor: the amount is not counted twice.
                     or FinanceOpenItemSourceKinds.OpeningDishonouredInstrumentReceivable)
-                || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out _)
-                || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText,
-                    itemAssignments[row.Id].ToArray(), partyId, companyAccountId) is not { } outstanding)
+                || !FinanceExactDecimalText.TryParseNonNegative(basis, out _)
+                || Share(row.PartyId, row.CompanyAccountId, row.CurrencyId, basis, assignments, partyId, companyAccountId)
+                    is not { } outstanding)
             {
                 // A stored row Finance cannot read (or an open-item source whose tax basis is not known here): no partial sum.
                 return null;
             }
 
-            // An excluded item is left out of the sums; its share of this account (the same transfer rule) is handed back.
-            if (excludedItemIds?.Contains(row.Id) == true)
-            {
-                excludedShares?.Add(row.Id, outstanding);
-                continue;
-            }
-
-            sums[row.CurrencyId] = sums.TryGetValue(row.CurrencyId, out var sum) ? sum.Add(outstanding) : outstanding;
+            items.Add(new OpenReceivableShare(row.Id, row.CurrencyId, row.SourceKind, row.SourceId, row.DueOn, outstanding));
         }
 
-        return sums;
+        return items;
+    }
+
+    /// <summary>
+    /// FNS-D276: every ACTIVE endorsement allocation (F-03) whose instrument is NOT a verified settlement
+    /// (<see cref="FinanceVerifiedEndorsement"/>) is no payment of its item for the cash cover. Company-pinned beside the
+    /// tenant filter.
+    /// </summary>
+    internal static IQueryable<CustomerInstrumentAllocationRow> CashCoverEndorsementAllocations(FinanceDbContext dbContext,
+        Guid companyId)
+    {
+        var active = FinanceAllocationStatuses.Active;
+        var verified = FinanceVerifiedEndorsement.VerifiedSettledIds(dbContext, companyId);
+        return dbContext.CustomerInstrumentAllocations.Where(allocation => allocation.CompanyId == companyId
+            && allocation.Status == active && !verified.Contains(allocation.InstrumentId));
+    }
+
+    /// <summary>
+    /// 2A: the item's outstanding amount and balance-transfer positions as if the Pending cash receipts' active allocations
+    /// had not been made — each allocation's item-side amount (<see cref="FinanceAllocationSides.ItemAmount(FinanceAllocationRow)"/>)
+    /// goes back to the position it spent (its beneficiary account, else the item's own account). The stored rows are not
+    /// changed (copies). An allocation in another currency than the item's, an unreadable amount, or a beneficiary with no
+    /// transfer position on the item → null (Unavailable, never a guess).
+    /// </summary>
+    private static (string Basis, FinancePartyBalanceAssignmentRow[] Assignments)? PutBack(Guid itemPartyId, Guid itemAccountId,
+        Guid currencyId, FinanceExactDecimalText stored, FinancePartyBalanceAssignmentRow[] assignments,
+        IEnumerable<FinanceAllocationRow> allocations, Guid partyId, Guid companyAccountId,
+        SortedDictionary<Guid, FinanceExactDecimalText>? pendingAllocated, IReadOnlySet<Guid> pendingSources)
+    {
+        var total = stored;
+        var copies = assignments.Select(row => new FinancePartyBalanceAssignmentRow
+        {
+            CompanyId = row.CompanyId, Kind = row.Kind, SourceId = row.SourceId, OriginalPartyId = row.OriginalPartyId,
+            OriginalAccountId = row.OriginalAccountId, CurrentPartyId = row.CurrentPartyId, CurrentAccountId = row.CurrentAccountId,
+            CurrencyId = row.CurrencyId, AvailableAmountText = row.AvailableAmountText, LastTransferId = row.LastTransferId,
+            Version = row.Version,
+        }).ToArray();
+        foreach (var allocation in allocations)
+        {
+            if (FinanceAllocationSides.ItemCurrency(allocation) != currencyId
+                || !FinanceExactDecimalText.TryParsePositive(FinanceAllocationSides.ItemAmount(allocation), out var amount)
+                || allocation.AllocationPartyId.HasValue != allocation.AllocationAccountId.HasValue)
+            {
+                return null;
+            }
+
+            total = total.Add(amount);
+            var beneficiaryParty = allocation.AllocationPartyId ?? itemPartyId;
+            var beneficiaryAccount = allocation.AllocationAccountId ?? itemAccountId;
+            if (beneficiaryAccount != itemAccountId)
+            {
+                var position = copies.SingleOrDefault(row => row.CurrentAccountId == beneficiaryAccount);
+                if (position is null || position.CurrentPartyId != beneficiaryParty
+                    || !FinanceExactDecimalText.TryParseNonNegative(position.AvailableAmountText, out var available))
+                {
+                    return null;
+                }
+
+                position.AvailableAmountText = available.Add(amount).Text;
+            }
+
+            if (pendingAllocated is not null && pendingSources.Contains(allocation.SourceId)
+                && beneficiaryParty == partyId && beneficiaryAccount == companyAccountId)
+            {
+                pendingAllocated[currencyId] = pendingAllocated.TryGetValue(currencyId, out var sum) ? sum.Add(amount) : amount;
+            }
+        }
+
+        return (total.Text, copies);
+    }
+
+    /// <summary>
+    /// 2A: per currency, what the account's Pending cash receipts (FNS-D207) would have
+    /// given and the limit does NOT count yet — their unallocated share (<see cref="UnallocatedPaymentsAsync(FinanceDbContext, Guid, Guid, Guid, CancellationToken, SortedDictionary{Guid, FinanceExactDecimalText}?, SortedDictionary{Guid, FinanceExactDecimalText}?, bool)"/>)
+    /// plus what they allocated to this account's items (put back by <see cref="OpenReceivableSharesAsync"/>, in the item's
+    /// currency). Information only (the credit panel shows it); nothing is netted here. A row Finance cannot read → Unavailable.
+    /// </summary>
+    internal async Task<SalesPartyRiskFigureV1> PendingCashReceiptsAsync(Guid companyId, Guid partyId, Guid companyAccountId,
+        CancellationToken cancellationToken)
+    {
+        var pending = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        var allocated = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        if (await UnallocatedPaymentsAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken,
+                new SortedDictionary<Guid, FinanceExactDecimalText>(), pending) is null
+            || await OpenReceivableSharesAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken, allocated) is null)
+        {
+            return Unavailable(OpenItemUnreadable) with { Source = PendingCashReceiptsSource };
+        }
+
+        foreach (var (currencyId, amount) in allocated)
+        {
+            pending[currencyId] = pending.TryGetValue(currencyId, out var sum) ? sum.Add(amount) : amount;
+        }
+
+        // A currency whose pending receipts are wholly allocated to items of another currency (FX-D) holds nothing here.
+        foreach (var currencyId in pending.Where(pair => pair.Value.IsZero).Select(pair => pair.Key).ToList())
+        {
+            pending.Remove(currencyId);
+        }
+
+        return Figure(pending, PendingCashReceiptsSource, OpenItemUnreadable);
     }
 
     /// <summary>
@@ -694,12 +897,102 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
     /// (refunds; <c>OutgoingMoneyEventRow</c>): without <paramref name="refunds"/> (the credit panel) the whole payment is netted
     /// off the result per currency, down to zero; with it (SAT-D492, the risk port) only the part not linked to a supplier invoice
     /// (review A P1-2) is collected into <paramref name="refunds"/> per currency and the result is not netted (review A P1-1).
-    /// Allocation itself is not touched here.
+    /// Allocation itself is not touched here. 2A: a recorded cash
+    /// receipt still waiting for its second person (FNS-D207, <see cref="ReceiptApprovalStatuses.Pending"/>) is NEVER in the
+    /// result, whoever reads (the risk port, the credit panel, the cash cover <see cref="FinancePartyCashCoverReadV1"/>); with
+    /// <paramref name="pendingCash"/> its unallocated share is collected there per currency (shown apart, information only).
+    /// What such a receipt already allocated is put back on its items by <see cref="OpenReceivableSharesAsync"/>.
     /// </summary>
-    private async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedPaymentsAsync(Guid companyId, Guid partyId,
-        Guid companyAccountId, CancellationToken cancellationToken, SortedDictionary<Guid, FinanceExactDecimalText>? refunds = null)
+    internal Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedPaymentsAsync(Guid companyId, Guid partyId,
+        Guid companyAccountId, CancellationToken cancellationToken, SortedDictionary<Guid, FinanceExactDecimalText>? refunds = null,
+        SortedDictionary<Guid, FinanceExactDecimalText>? pendingCash = null) =>
+        UnallocatedPaymentsAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken, refunds, pendingCash);
+
+    /// <inheritdoc cref="UnallocatedPaymentsAsync(Guid, Guid, Guid, CancellationToken, SortedDictionary{Guid, FinanceExactDecimalText}?, SortedDictionary{Guid, FinanceExactDecimalText}?)"/>
+    internal static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedPaymentsAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken,
+        SortedDictionary<Guid, FinanceExactDecimalText>? refunds, SortedDictionary<Guid, FinanceExactDecimalText>? pendingCash,
+        bool cashCoverVerifiedEndorsementOnly = false)
     {
         var unlinkedOutgoingOnly = refunds is not null;
+        if (await UnallocatedReceiptCreditAsync(dbContext, companyId, partyId, companyAccountId, includeEndorsements: true,
+                cancellationToken, pendingCash, cashCoverVerifiedEndorsementOnly) is not { } sums)
+        {
+            return null;
+        }
+
+        // P2-e SAT-D486 (SAT-D52): an opening customer advance or overpayment counts like an unallocated payment
+        // (OpeningCustomerAdvancesAsync, the one reading the refundable advance shares). Any row Finance cannot read → null.
+        if (await OpeningCustomerAdvancesAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken)
+            is not { } openingAdvances)
+        {
+            return null;
+        }
+
+        foreach (var (currencyId, credit) in openingAdvances)
+        {
+            sums[currencyId] = sums.TryGetValue(currencyId, out var sum) ? sum.Add(credit) : credit;
+        }
+
+        // S41: a FINALIZED customer return credit counts ONCE. Its applied part already lowered the
+        // original invoice's open items (the receivables, the overdue debt, the cash cover's per-invoice ReturnedAmount); its
+        // ADVANCE part — what the items no longer held because the customer had already paid them (SAT-D294) — is money the
+        // customer has, so it counts here like an opening customer advance, for every caller (the Sales risk / limit, the credit
+        // panel, the cash cover). A refund of it is an outgoing payment netted below (SAT-D492): never both refunded and used.
+        // FNS-D241: while an allocation of a cash receipt still awaiting its second person sits on the same invoice, that much of
+        // the advance is withheld (the receipt, not yet money, may be what "paid" the items). Any unreadable row → null.
+        if (await ReturnCreditAdvancesAsync(dbContext, companyId, partyId, companyAccountId, cancellationToken,
+                cashCoverVerifiedEndorsementOnly) is not { } returnAdvances)
+        {
+            return null;
+        }
+
+        foreach (var (currencyId, advanceShare) in returnAdvances)
+        {
+            sums[currencyId] = sums.TryGetValue(currencyId, out var sum) ? sum.Add(advanceShare) : advanceShare;
+        }
+
+        // inceleme: recorded refunds to the same customer account give that money back (RecordedRefundsAsync): the credit
+        // panel nets them off the unallocated credit per currency, down to zero (netting the sum once equals netting each row
+        // down to zero); the risk port collects their unlinked part into `refunds` for the receivable side (SAT-D492).
+        if (await RecordedRefundsAsync(dbContext, companyId, partyId, companyAccountId, unlinkedOutgoingOnly, cancellationToken)
+            is not { } paidOutByCurrency)
+        {
+            return null;
+        }
+
+        foreach (var (currencyId, paidOut) in paidOutByCurrency)
+        {
+            if (refunds is not null)
+            {
+                refunds[currencyId] = refunds.TryGetValue(currencyId, out var given) ? given.Add(paidOut) : paidOut;
+            }
+            else if (sums.TryGetValue(currencyId, out var credit))
+            {
+                sums[currencyId] = credit.CompareTo(paidOut) > 0 ? credit.Subtract(paidOut) : credit.Subtract(credit);
+            }
+        }
+
+        return sums;
+    }
+
+    /// <summary>
+    /// The unallocated credit of the read account per currency: recorded receipts and collections (their unallocated part;
+    /// an approved reversal or a rejected cash receipt has none), held where the explicit balance transfers
+    /// (PartyBalanceAssignments, KLN-D38) put it now — the original account keeps what was not moved, a successor holds what
+    /// was assigned to it — and, with <paramref name="includeEndorsements"/>, the unallocated part of this customer's endorsed
+    /// instruments by the same rule. One reading for the risk port, the credit panel and the passive party gate (inceleme
+    /// P2-1). 2A: a recorded cash receipt still waiting for its second person (FNS-D207,
+    /// <see cref="ReceiptApprovalStatuses.Pending"/>) is never in the result, whoever reads; with <paramref name="pendingCash"/>
+    /// its unallocated share is collected there per currency (information only). With <paramref name="cashCoverVerifiedEndorsementOnly"/>
+    /// (FNS-D276, replacing SAT-D527 (2)) an endorsed instrument counts only once its collection is verified. Any row Finance
+    /// cannot reconcile → null.
+    /// </summary>
+    internal static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> UnallocatedReceiptCreditAsync(
+        FinanceDbContext dbContext, Guid companyId, Guid partyId, Guid companyAccountId, bool includeEndorsements,
+        CancellationToken cancellationToken, SortedDictionary<Guid, FinanceExactDecimalText>? pendingCash = null,
+        bool cashCoverVerifiedEndorsementOnly = false)
+    {
         var receipt = MoneyEventKinds.ManualBankReceiptRecorded;
         var collected = MoneyEventKinds.CustomerInstrumentCollected;
         const int receiptAssignment = FinanceBalanceAssignmentKinds.Receipt;
@@ -729,8 +1022,20 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 .Select(row => new { row.SourceId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
                 .ToListAsync(cancellationToken);
         var stateBySource = states.ToDictionary(row => row.SourceId);
-        var receiptAssignments = await AssignmentsAsync(companyId, receiptAssignment,
+        // FNS-D263 / FNS-D312: money a supplier paid back out of an advance or for a return is no customer payment and lowers no receivable.
+        var refundParts = sourceIds.Count == 0
+            ? []
+            : (await dbContext.ReceiptDrafts.AsNoTracking()
+                .Where(row => row.CompanyId == companyId && (row.RefundsAdvanceId != null || row.RefundsReturnId != null) && sourceIds.Contains(row.Id))
+                .Select(row => new { row.Id, row.Purpose, row.AdvanceAmountText })
+                .ToListAsync(cancellationToken)).ToDictionary(row => row.Id);
+        var receiptAssignments = await AssignmentsAsync(dbContext, companyId, receiptAssignment,
             payments.Where(row => row.Kind == receipt).Select(row => row.SourceId).ToList(), cancellationToken);
+        // 2A: read for every caller now (the risk port, the credit panel and the cash cover alike).
+        var pendingSourceIds = sourceIds.Count == 0
+            ? new Dictionary<Guid, int?>()
+            : await PendingCashReceiptIdsAsync(dbContext, companyId,
+                payments.Where(row => row.Kind == receipt).Select(row => row.SourceId).ToList(), cancellationToken);
 
         var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var payment in payments)
@@ -767,8 +1072,34 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 return null;
             }
 
+            if (refundParts.TryGetValue(payment.SourceId, out var marked))
+            {
+                if (FinanceAdvanceRefundsV1.RefundPart(marked.Purpose, marked.AdvanceAmountText) is not { } part)
+                {
+                    return null;
+                }
+
+                share = share.CompareTo(part) <= 0 ? part.Subtract(part) : share.Subtract(part);
+            }
+
+            if (payment.Kind == receipt && pendingSourceIds.TryGetValue(payment.SourceId, out var approval))
+            {
+                // FNS-D207 + 2A: a cash receipt still waiting for its second person is
+                // not yet collected money — for the cash cover, the Sales risk (limit and shipment) and the credit panel alike.
+                // The party ledger and the cash book still move at once; only this credit is withheld until approval.
+                // A rejected one (normally already out as reversed) is not pending money either: it is shown nowhere.
+                if (pendingCash is not null && approval == ReceiptApprovalStatuses.Pending)
+                {
+                    pendingCash[payment.CurrencyId] = pendingCash.TryGetValue(payment.CurrencyId, out var waiting) ? waiting.Add(share) : share;
+                }
+
+                continue;
+            }
+
             sums[payment.CurrencyId] = sums.TryGetValue(payment.CurrencyId, out var sum) ? sum.Add(share) : share;
         }
+
+        if (!includeEndorsements) return sums;
 
         // P2-f1a (SINAN-CEVAP 7555933914 item 1): an instrument endorsed to a supplier closed the customer's receivable as if it
         // had been collected — like a collected cheque's money event, its face value is customer credit. P2-f1c (SINAN-CEVAP
@@ -788,8 +1119,15 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
         // Mikro) carries no endorsement credit here.
         const int openingInPortfolio = (int)CustomerInstrumentStatus.InPortfolio;
         const int openingAtBank = (int)CustomerInstrumentStatus.AtBankForCollection;
+        // FNS-D276 (kural; replaces SAT-D527 (2)'s interim "ciro sayılmaz"): for the CASH cover alone
+        // (cashCoverVerifiedEndorsementOnly, FinancePartyCashCoverReadV1, and so the S10 refundable measure) an endorsed cheque is
+        // money only as a VERIFIED settlement (FinanceVerifiedEndorsement), its unallocated part only. The credit (Vadeli) risk,
+        // the credit panel and every other caller keep the P2-f1a rule (Endorsed and EndorsementSettled).
+        var endorsedCounts = !cashCoverVerifiedEndorsementOnly;
+        var verifiedSettled = FinanceVerifiedEndorsement.VerifiedSettledIds(dbContext, companyId);
         var endorsedInstruments = await dbContext.CustomerInstruments.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && (row.Status == endorsedStatus || row.Status == settledStatus)
+            .Where(row => row.CompanyId == companyId && (endorsedCounts ? (row.Status == settledStatus || row.Status == endorsedStatus)
+                    : verifiedSettled.Contains(row.Id))
                 && (row.OpeningStatus == null || (row.OpeningStatus != openingInPortfolio && row.OpeningStatus != openingAtBank
                     && row.OpeningStatus != endorsedStatus))
                 && (row.PartyId == partyId && row.CompanyAccountId == companyAccountId
@@ -804,7 +1142,7 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 .Where(row => row.CompanyId == companyId && endorsedIds.Contains(row.InstrumentId))
                 .Select(row => new { row.InstrumentId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
                 .ToListAsync(cancellationToken)).ToDictionary(row => row.InstrumentId);
-        var endorsementAssignments = await AssignmentsAsync(companyId, endorsementAssignment, endorsedIds, cancellationToken);
+        var endorsementAssignments = await AssignmentsAsync(dbContext, companyId, endorsementAssignment, endorsedIds, cancellationToken);
         foreach (var endorsedInstrument in endorsedInstruments)
         {
             if (endorsedInstrument.CurrencyId == Guid.Empty
@@ -837,10 +1175,21 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 ? sum.Add(endorsedShare) : endorsedShare;
         }
 
-        // P2-e SAT-D486 (SAT-D52; down to zero is the implementation detail): an opening customer advance or overpayment (Mikro 340 at 31.12, an open
-        // payable item until it is offset) is money the customer has already paid, so it counts like an unallocated payment:
-        // its open amount is deducted from the same currency's open receivables, down to zero. Any row Finance cannot read →
-        // null (Unavailable).
+        return sums;
+    }
+
+    /// <summary>
+    /// P2-e SAT-D486 (SAT-D52; down to zero is the implementation detail): per currency, the open amount of the account's
+    /// opening customer advances and overpayments (<see cref="FinanceOpenItemSourceKinds.OpeningCustomerAdvance"/>,
+    /// <see cref="FinanceOpenItemSourceKinds.OpeningCustomerOverpayment"/>: Mikro 340 at 31.12, an open payable item until it
+    /// is offset). That is money the customer has already paid, so it counts like an unallocated payment; balance transfers
+    /// are followed (the item's share held by the read account now). One reading for the risk port, the credit panel and the
+    /// cash cover (<see cref="FinancePartyCashCoverReadV1"/>, the refundable-money measure's collected figure). Any row Finance
+    /// cannot read → null (Unavailable), never a partial sum.
+    /// </summary>
+    internal static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> OpeningCustomerAdvancesAsync(
+        FinanceDbContext dbContext, Guid companyId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+    {
         const string advance = FinanceOpenItemSourceKinds.OpeningCustomerAdvance;
         const string overpayment = FinanceOpenItemSourceKinds.OpeningCustomerOverpayment;
         var open = FinanceOpenItemStatuses.Open;
@@ -850,8 +1199,9 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 && (row.SourceKind == advance || row.SourceKind == overpayment))
             .Select(row => new { row.Id, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.OutstandingAmountText })
             .ToListAsync(cancellationToken);
-        var advanceAssignments = await AssignmentsAsync(companyId, FinanceBalanceAssignmentKinds.OpenItem,
+        var advanceAssignments = await AssignmentsAsync(dbContext, companyId, FinanceBalanceAssignmentKinds.OpenItem,
             advances.Select(row => row.Id).ToList(), cancellationToken);
+        var sums = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var prepaid in advances)
         {
             if (prepaid.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParseNonNegative(prepaid.OutstandingAmountText, out _)
@@ -864,13 +1214,25 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
             sums[prepaid.CurrencyId] = sums.TryGetValue(prepaid.CurrencyId, out var sum) ? sum.Add(credit) : credit;
         }
 
-        // Review A P2-1: a recorded R47 outgoing payment to the same customer account (e.g. an advance refunded) gives that money
-        // back: the credit panel nets it off the unallocated credit per currency, down to zero; the risk port collects it into
-        // `refunds` for the receivable side (SAT-D492, one TL pool). SINAN-CEVAP 7545246157: a payment recorded as a supplier
-        // payment is not a refund — its unlinked part is an advance given to the supplier, which does not change the customer's
-        // risk (SAT-D494) — so it is left out here; a customer advance refund, or a payment recorded before the purpose existed
-        // (null, the conservative reading), is a refund. Any outgoing row Finance cannot read → null (Unavailable), never a
-        // partial netting. API-23: an outgoing payment with an approved reversal gave nothing back, so it is not netted.
+        return sums;
+    }
+
+    /// <summary>
+    /// Per currency, the recorded R47 outgoing payments that gave customer credit back to the read account (refunds), held
+    /// where the explicit balance transfers put them now. inceleme: a recorded outgoing payment to the same customer
+    /// account (e.g. an advance refunded) gives that money back. kural: a payment recorded as a supplier
+    /// payment is not a refund — its unlinked part is an advance given to the supplier, which does not change the customer's
+    /// risk (SAT-D494) — so it is left out; a customer advance refund, or a payment recorded before the purpose existed
+    /// (null, the conservative reading), is a refund. API-23: an outgoing payment with an approved reversal gave nothing
+    /// back, so it is not counted. With <paramref name="unlinkedOnly"/> (SAT-D492, the risk port; kural, the customer's
+    /// refundable money, through the cash cover) only the part not linked to an open payable item counts — its allocation
+    /// state's unallocated amount; without it the whole payment counts (the credit panel). One reading for the
+    /// risk port, the credit panel and the cash cover.
+    /// Any outgoing row Finance cannot read → null (Unavailable), never a partial sum.
+    /// </summary>
+    internal static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> RecordedRefundsAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid partyId, Guid companyAccountId, bool unlinkedOnly, CancellationToken cancellationToken)
+    {
         const int paymentAssignment = FinanceBalanceAssignmentKinds.Payment;
         const int supplierPayment = (int)ManualBankPaymentPurpose.SupplierPayment;
         var outgoing = await dbContext.OutgoingMoneyEvents.AsNoTracking()
@@ -883,15 +1245,16 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 && (row.Purpose == null || row.Purpose != supplierPayment))
             .Select(row => new { row.PaymentId, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.AmountText })
             .ToListAsync(cancellationToken);
-        var paymentAssignments = await AssignmentsAsync(companyId, paymentAssignment,
+        var paymentAssignments = await AssignmentsAsync(dbContext, companyId, paymentAssignment,
             outgoing.Select(row => row.PaymentId).ToList(), cancellationToken);
         var outgoingIds = outgoing.Select(row => row.PaymentId).ToList();
-        var outgoingStates = !unlinkedOutgoingOnly || outgoingIds.Count == 0
+        var outgoingStates = !unlinkedOnly || outgoingIds.Count == 0
             ? []
             : (await dbContext.PaymentAllocationStates.AsNoTracking()
                 .Where(row => row.CompanyId == companyId && outgoingIds.Contains(row.PaymentId))
                 .Select(row => new { row.PaymentId, row.CurrencyId, row.OriginalAmountText, row.UnallocatedAmountText })
                 .ToListAsync(cancellationToken)).ToDictionary(row => row.PaymentId);
+        var paid = new SortedDictionary<Guid, FinanceExactDecimalText>();
         foreach (var refund in outgoing)
         {
             if (refund.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParsePositive(refund.AmountText, out var whole))
@@ -920,17 +1283,104 @@ internal sealed partial class FinanceSalesPartyRiskReadPortV1(FinanceDbContext d
                 return null;
             }
 
-            if (refunds is not null)
-            {
-                refunds[refund.CurrencyId] = refunds.TryGetValue(refund.CurrencyId, out var given) ? given.Add(paidOut) : paidOut;
-            }
-            else if (sums.TryGetValue(refund.CurrencyId, out var credit))
-            {
-                sums[refund.CurrencyId] = credit.CompareTo(paidOut) > 0 ? credit.Subtract(paidOut) : credit.Subtract(credit);
-            }
+            paid[refund.CurrencyId] = paid.TryGetValue(refund.CurrencyId, out var given) ? given.Add(paidOut) : paidOut;
         }
 
-        return sums;
+        return paid;
+    }
+
+    /// <summary>
+    /// S41: per currency, the advance part of the account's finalized customer return credits (the credit's own party and
+    /// account), less — per original invoice — the item-side amounts of ACTIVE allocations of cash receipts still awaiting their
+    /// second person on that invoice's receivable items (FNS-D241), never below zero; with <paramref name="cashCover"/> also never
+    /// above what the ACTIVE allocations on those items really collected (<see cref="FinanceEndorsementCollectionEvidence"/>;
+    /// S10 inceleme, inceleme). Null
+    /// when a stored amount is unreadable.
+    /// </summary>
+    internal static async Task<SortedDictionary<Guid, FinanceExactDecimalText>?> ReturnCreditAdvancesAsync(FinanceDbContext dbContext,
+        Guid companyId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken, bool cashCover = false)
+    {
+        const string customerReturn = FinanceCustomerReturnCreditRules.SourceKind;
+        var result = new SortedDictionary<Guid, FinanceExactDecimalText>();
+        var credits = await dbContext.CustomerReturnCredits.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.SourceKind == customerReturn && row.PartyId == partyId
+                && row.CompanyAccountId == companyAccountId)
+            .Select(row => new { row.Id, row.OriginalInvoiceId, row.CurrencyId, row.AdvanceAmountText })
+            .ToListAsync(cancellationToken);
+        var advances = new Dictionary<(Guid Invoice, Guid Currency), FinanceExactDecimalText>();
+        foreach (var credit in credits.OrderBy(row => row.Id))
+        {
+            if (credit.CurrencyId == Guid.Empty || !FinanceExactDecimalText.TryParseNonNegative(credit.AdvanceAmountText, out var advance))
+            {
+                return null;
+            }
+
+            if (advance.IsZero) continue;
+            var key = (credit.OriginalInvoiceId, credit.CurrencyId);
+            advances[key] = advances.TryGetValue(key, out var sum) ? sum.Add(advance) : advance;
+        }
+
+        if (advances.Count == 0) return result;
+        var invoiceIds = advances.Keys.Select(key => key.Invoice).Distinct().ToList();
+        const string installment = FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment;
+        var receivable = FinanceOpenItemDirectionCodes.Receivable;
+        var items = await dbContext.OpenItems.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.SourceKind == installment && row.Direction == receivable
+                && invoiceIds.Contains(row.SourceId))
+            .Select(row => new { row.Id, row.SourceId, row.CurrencyId })
+            .ToListAsync(cancellationToken);
+        var awaiting = await FinanceCashReceiptApproval.AwaitingItemAmountsAsync(dbContext, items.Select(row => row.Id).ToList(),
+            cancellationToken);
+        // S10 inceleme + A P2: for the CASH cover alone (refund cap, cash-shipment gate) the advance is also capped by what
+        // the ACTIVE allocations on the invoice really collected (FinanceEndorsementCollectionEvidence: approved receipts and
+        // collected endorsements; a released allocation is neither counted nor deducted). The credit (Vadeli) risk keeps P2-f1a.
+        var collected = cashCover
+            ? await FinanceEndorsementCollectionEvidence.CollectedItemAmountsAsync(dbContext, companyId,
+                items.Select(row => row.Id).ToList(), cancellationToken)
+            : null;
+        foreach (var ((invoiceId, currencyId), advance) in advances.OrderBy(pair => pair.Key.Invoice).ThenBy(pair => pair.Key.Currency))
+        {
+            var withheld = new FinanceExactDecimalText(0, 0);
+            var paid = new FinanceExactDecimalText(0, 0);
+            foreach (var item in items.Where(row => row.SourceId == invoiceId && row.CurrencyId == currencyId))
+            {
+                foreach (var text in awaiting[item.Id])
+                {
+                    if (!FinanceExactDecimalText.TryParsePositive(text, out var amount)) return null;
+                    withheld = withheld.Add(amount);
+                }
+
+                foreach (var text in collected?[item.Id] ?? Enumerable.Empty<string>())
+                {
+                    if (!FinanceExactDecimalText.TryParsePositive(text, out var amount)) return null;
+                    paid = paid.Add(amount);
+                }
+            }
+
+            var counted = FinanceEndorsementCollectionEvidence.CountedAdvance(advance, withheld, collected is null ? null : paid);
+            if (counted.IsZero) continue;
+            result[currencyId] = result.TryGetValue(currencyId, out var sum) ? sum.Add(counted) : counted;
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// FNS-D207: the recorded cash receipts among <paramref name="receiptIds"/> whose second-person approval is not given, with
+    /// their status. 2A v3.1: the one approval filter
+    /// (<see cref="FinanceCashReceiptApproval.AwaitingReceipts"/>, Pending AND Rejected) — neither is collected money.
+    /// </summary>
+    private static async Task<Dictionary<Guid, int?>> PendingCashReceiptIdsAsync(FinanceDbContext dbContext, Guid companyId,
+        IReadOnlyList<Guid> receiptIds, CancellationToken cancellationToken)
+    {
+        if (receiptIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await FinanceCashReceiptApproval.AwaitingReceipts(dbContext).AsNoTracking()
+            .Where(row => row.CompanyId == companyId && receiptIds.Contains(row.Id))
+            .ToDictionaryAsync(row => row.Id, row => row.ApprovalStatus, cancellationToken);
     }
 
     private Task<ILookup<Guid, FinancePartyBalanceAssignmentRow>> AssignmentsAsync(Guid companyId, int kind,

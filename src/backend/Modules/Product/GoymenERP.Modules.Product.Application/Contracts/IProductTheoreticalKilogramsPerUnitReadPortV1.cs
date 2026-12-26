@@ -35,7 +35,11 @@ public enum ProductTheoreticalKilogramsPerUnitOutcomeV1
 /// <see cref="ProductTheoreticalKilogramsPerUnitOutcomeV1.Refused"/>).</summary>
 public static class ProductTheoreticalKilogramsPerUnitCodesV1
 {
-    /// <summary>The unit is not one of the card's unit references (stock, purchase, sales, price, production, package).</summary>
+    /// <summary>
+    /// The unit is not one of the card's unit references (stock, purchase, sales, price, production, package). AG-020: the standard
+    /// piece unit is answered all the same when the card's own dimensions and table give its figure
+    /// (<see cref="ProductTheoreticalKilogramsPerUnitAnswerV1.UnitOnCard"/> is then false).
+    /// </summary>
     public const string UnitNotOnCard = "product_kg_per_unit_unit_not_on_card";
 
     /// <summary>The unit is on the card, but its dimensions, weight table, unit profile or policy give no figure.</summary>
@@ -105,6 +109,12 @@ public sealed record ProductTheoreticalKilogramsPerUnitAnswerV1
     public ProductTheoreticalKilogramsPerUnitEvidenceV1? Evidence { get; }
 
     public string? Code { get; }
+
+    /// <summary>AG-020: false when the found figure is for the standard piece unit the card itself does not name.</summary>
+    public bool UnitOnCard { get; init; } = true;
+
+    /// <summary>AG-020: the product's family is counted in kilograms and pieces, whatever units the card names.</summary>
+    public bool TracksPieces { get; init; }
 
     /// <summary>
     /// SAT-D477: on a <see cref="ProductTheoreticalKilogramsPerUnitCodesV1.WeightConflict"/> refusal whose two table directions

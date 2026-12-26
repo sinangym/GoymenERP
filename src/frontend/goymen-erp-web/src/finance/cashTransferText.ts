@@ -82,6 +82,17 @@ export const CASH_TRANSFER_TEXT = {
   commitNeedsConfirm: 'Kesin kayıt için aktarımın gerçekleştiğini onaylayın.',
   balanceNote: 'Kesin kayıtta kaynak hesabın güncel bakiyesi sunucuda denetlenir; bakiye yetmiyorsa veya okunamıyorsa kayıt reddedilir.',
   recordedBy: 'Kaydeden',
+  // FNS-D208/D213/D215: the virman is recorded first; a different person approves or rejects it afterwards.
+  columnApproval: 'Onay durumu',
+  approvalStatus: { Pending: 'Onay bekliyor', Approved: 'Onaylandı', Rejected: 'Reddedildi (ters kayıt yapıldı)' },
+  // FNS-D222: a virman recorded before the approval rule needs no decision and counts as approved.
+  approvalNotRequired: 'Kural öncesi, onaylı sayılır',
+  approvalMeaning: 'Onay',
+  approvalPendingMeaning: 'Para hesaplar arasında aktarıldı; kaydedenden farklı bir kişi Onaylarım ekranında onaylayacak ya da reddedecek. Ret, ret gününün tarihiyle ters kayıt yazar.',
+  decidedBy: 'Karar veren',
+  decidedAt: 'Karar zamanı',
+  rejectionReason: 'Ret gerekçesi',
+  reversalOccurredOn: 'Ters kayıt tarihi',
   recordedAt: 'Kayıt',
   noValue: '—',
   applied: 'Kayıt tamamlandı.',

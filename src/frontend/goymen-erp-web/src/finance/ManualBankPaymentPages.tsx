@@ -1,5 +1,5 @@
 import { FinanceDocumentNumberFacts } from './FinanceDocumentNumberFacts'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useShellState } from '../shell/shellContext'
 import { isDateOnly } from './dateOnly'
 import { amountInputFromWire, parseAmountInput } from './decimalText'
@@ -8,8 +8,8 @@ import { useFinancePort, useFinanceRead } from './financePort'
 import { formatDecimalTextTr } from './decimalText'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import { BANK_NAME_UNAVAILABLE } from './financeText'
-import { MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL } from './manualBankPaymentText'
-import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT } from './financeText'
+import { MANUAL_BANK_PAYMENT_CLOSURE_TEXT as CLOSURE, MANUAL_BANK_PAYMENT_LIST_TEXT as LIST, MANUAL_BANK_PAYMENT_STATUS_LABEL, MANUAL_BANK_PAYMENT_SUPPLIER_RETURN_TEXT as SUPPLIER_RETURN } from './manualBankPaymentText'
+import { issueText, MANUAL_BANK_PAYMENT_PURPOSE_TEXT, MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT, SUPPLIER_REFUND_DEBT_TEXT } from './financeText'
 import {
   decodeManualBankPaymentCommandResult,
   decodeManualBankPaymentPage,
@@ -20,9 +20,13 @@ import {
   type ManualBankPaymentDraftSaveRequest,
   type ManualBankPaymentPurpose,
   type ManualBankPaymentView,
+  CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE,
+  type SupplierRefundDebt,
   MANUAL_BANK_PAYMENT_PURPOSES,
 } from './manualBankPaymentContract'
 import { PaymentReversalPanel } from './PaymentReversalPanel'
+import { ManualBankPaymentClosurePanel } from './ManualBankPaymentClosurePanel'
+import { ReservedRefundsPanel } from './ReservedRefundsPanel'
 import { PaymentAllocationPanel } from './PaymentAllocationPanel'
 import { RecordNotesSection } from '../work/RecordNotesSection'
 import { CASH_PAYMENT_TITLE } from './cashTreasuryText'
@@ -48,10 +52,29 @@ function key(): string {
 
 /**
  * The platform's 503 as the HTTP port restates it: `Unavailable` with no issue code. It states nothing about the
- * attempt (the command may or may not have been admitted), so it is an unknown outcome, never a decided refusal.
+ * attempt (the command may or may not have been admitted), so it is an unknown outcome, never a decided refusal. The one
+ * coded 503 (`finance_customer_refund_cash_use_unavailable`) arrives with its issue and is a definite refusal.
  */
 function isCodeLessUnavailable(result: ManualBankPaymentCommandResult): boolean {
   return result.outcome === 'Unavailable' && result.issues.length === 0
+}
+
+/**
+ * Refusal codes the payment screens explain in the user's words: the treasury balance at the final record (FNS-D87) and a
+ * customer's advance refund refused while the shipped prepayment use cannot be read (FNS-D245, coded 503: nothing written;
+ * a new send is a new attempt).
+ */
+const EXPLAINED_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  'finance_treasury_balance_unavailable',
+  'finance_treasury_balance_insufficient',
+  CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE,
+  'supplier_refund_debt_requires_order',
+  'supplier_refund_debt_unavailable',
+])
+
+function explainedRefusal(result: ManualBankPaymentCommandResult): string | undefined {
+  const issue = result.issues.find((candidate) => EXPLAINED_REFUSAL_CODES.has(candidate.code))
+  return issue === undefined ? undefined : issueText(issue.code)
 }
 
 function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) {
@@ -68,7 +91,34 @@ function PaymentFacts({ payment }: { readonly payment: ManualBankPaymentView }) 
       <dt>Hazırlayan</dt><dd>{payment.preparedBy}</dd>
       <dt>Onaylayan</dt><dd>{payment.approvedBy ?? 'Bekliyor'}</dd>
       <dt>Kesin kaydeden</dt><dd>{payment.recordedBy ?? 'Bekliyor'}</dd>
+      {payment.closure === undefined ? null : <>
+        <dt>{CLOSURE.closedBy}</dt><dd>{payment.closure.closedBy}</dd>
+        <dt>{CLOSURE.closedAt}</dt><dd>{payment.closure.closedAtUtc}</dd>
+        <dt>{CLOSURE.closedReason}</dt><dd>{payment.closure.reason ?? 'Yok'}</dd>
+      </>}
     </dl>
+  )
+}
+
+/** FNS-D253: shown to whoever decides, before the decision. Figures are the server's, per currency, never added up here. */
+function SupplierRefundDebtFacts({ debt }: { readonly debt: SupplierRefundDebt | undefined }) {
+  if (debt === undefined) return null
+  if (!debt.readable) return <p role="alert">{SUPPLIER_REFUND_DEBT_TEXT.unreadable}</p>
+  const owes = debt.currencies.some((line) => /[1-9]/.test(line.total))
+  return (
+    <WithCurrencyCodes>{(codes) => <section aria-label={SUPPLIER_REFUND_DEBT_TEXT.title}>
+      <h2>{SUPPLIER_REFUND_DEBT_TEXT.title}</h2>
+      {owes && <p role="alert">{SUPPLIER_REFUND_DEBT_TEXT.warning}</p>}
+      {debt.currencies.map((line) => (
+        <dl key={line.currencyId}>
+          {(['total', 'returns', 'cancelledOrders', 'openOrderAdvance', 'closedOrderAdvance'] as const).map((key) => (
+            <Fragment key={key}>
+              <dt>{SUPPLIER_REFUND_DEBT_TEXT[key]}</dt><dd>{line[key]} {currencyShown(line.currencyId, codes)}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      ))}
+    </section>}</WithCurrencyCodes>
   )
 }
 
@@ -132,7 +182,13 @@ export function ManualBankPaymentCreatePage({
     }
     const decoded = decodeManualBankPaymentCommandResult(reply.body, companyId)
     if (!decoded.ok || decoded.value.outcome !== 'Succeeded') {
-      setMessage(decoded.ok && decoded.value.outcome === 'Denied' ? 'Bu işlem için yetkiniz yok.' : 'Taslak kaydedilemedi.')
+      // The cash-use refusal is definite (nothing recorded): its key is dropped, a new send is a new attempt.
+      if (decoded.ok && decoded.value.issues.some((issue) => issue.code === CUSTOMER_REFUND_CASH_USE_UNAVAILABLE_CODE)) {
+        attemptKey.current = key()
+      }
+      setMessage(decoded.ok && decoded.value.outcome === 'Denied'
+        ? 'Bu işlem için yetkiniz yok.'
+        : (decoded.ok ? explainedRefusal(decoded.value) : undefined) ?? 'Taslak kaydedilemedi.')
       return
     }
     setSaved(decoded.value.resource)
@@ -410,7 +466,7 @@ function ManualBankPaymentDetailContent({
       || decoded.value.resource.id !== payment.id || decoded.value.resource.status !== 'Draft') {
       setMessage(decoded.ok && decoded.value.outcome === 'Denied'
         ? 'Bu işlem için yetkiniz yok.'
-        : 'Taslak güncellenemedi.')
+        : (decoded.ok ? explainedRefusal(decoded.value) : undefined) ?? 'Taslak güncellenemedi.')
       return
     }
     setPayment(decoded.value.resource)
@@ -462,21 +518,25 @@ function ManualBankPaymentDetailContent({
     settlementAttempt.current = null
     setUnknownSettlement(false)
     if (decoded.value.outcome !== 'Succeeded') {
-      const balanceIssue = decoded.value.issues.find((issue) =>
-        issue.code === 'finance_treasury_balance_unavailable' || issue.code === 'finance_treasury_balance_insufficient')
-      setMessage(balanceIssue === undefined ? 'İşlem tamamlanamadı.' : issueText(balanceIssue.code))
+      setMessage(explainedRefusal(decoded.value) ?? 'İşlem tamamlanamadı.')
       return
     }
-    setPayment(decoded.value.resource)
+    // The command's answer carries no refund debt (it is a read of the detail): what the approver saw stays on the page.
+    const { resource } = decoded.value
+    setPayment(operation === 'approve' && payment.supplierRefundDebt !== undefined
+      ? { ...resource, supplierRefundDebt: payment.supplierRefundDebt } : resource)
     setMessage(operation === 'approve' ? 'Ödeme onaylandı.' : 'Giden ödeme kesin kaydedildi.')
   }
 
   const pendingSettlement = settlementAttempt.current
   if (payment === null) return <section><h1>Giden banka ödemesi</h1><p role="status">{message}</p></section>
+  // AG-080: the pending supplier return limit is the server's; the screen only says when it is measured.
+  const supplierSide = payment.preparation.purpose !== 'CustomerAdvanceRefund'
   return (
     <section>
       <h1>Giden banka ödemesi</h1>
       <PaymentFacts payment={payment} />
+      <SupplierRefundDebtFacts debt={payment.supplierRefundDebt} />
       <RecordNotesSection recordType="finance-manual-bank-payment" recordId={payment.id} />
       {editing && payment.status === 'Draft' && canEdit ? <form onSubmit={saveEdit}>
         <label>Tutar<input aria-label="Tutar" disabled={busy || unknownEdit} value={amount}
@@ -508,8 +568,12 @@ function ManualBankPaymentDetailContent({
       {!editing && canEdit && payment.status === 'Draft'
         ? <button type="button" disabled={busy || pendingSettlement !== null} onClick={beginEdit}>Düzenle</button> : null}
       {!editing && !unknownSettlement && canApprove && payment.status === 'Draft' && payment.preparedBy !== actorId
-        ? <button type="button" disabled={busy} onClick={() => void settle('approve')}>Onayla</button> : null}
+        ? <>
+          {supplierSide ? <p role="note">{SUPPLIER_RETURN.approvalNote}</p> : null}
+          <button type="button" disabled={busy} onClick={() => void settle('approve')}>Onayla</button>
+        </> : null}
       {!unknownSettlement && canRecord && payment.status === 'Approved' ? <>
+        {supplierSide ? <p role="note">{SUPPLIER_RETURN.recordNote}</p> : null}
         <label><input type="checkbox" checked={confirmed} disabled={busy || pendingSettlement !== null} onChange={(event) => setConfirmed(event.target.checked)} />Banka sonucu gerçekleşti</label>
         <button type="button" disabled={busy || !confirmed} onClick={() => void settle('record')}>Kesin kaydet</button>
       </> : null}
@@ -518,6 +582,11 @@ function ManualBankPaymentDetailContent({
         ? <button type="button" disabled={busy} onClick={() => void settle(pendingSettlement.operation)}>
           {busy ? MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.busy : MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT.retry}
         </button> : null}
+      {!editing && !unknownSettlement && pendingSettlement === null
+        ? <ManualBankPaymentClosurePanel companyId={companyId} actorId={actorId} payment={payment} canCancel={canEdit}
+          canReject={canApprove} onClosed={(view) => setPayment(view)} /> : null}
+      {payment.preparation.purpose === 'CustomerAdvanceRefund' && (payment.status === 'Draft' || payment.status === 'Approved')
+        ? <ReservedRefundsPanel companyId={companyId} payment={payment} /> : null}
       {payment.status === 'Recorded'
         ? <button type="button" onClick={() => onOpen(payment.id)}>Kesin kaydı yeniden aç</button> : null}
       {payment.status === 'Recorded' && canReadAllocations

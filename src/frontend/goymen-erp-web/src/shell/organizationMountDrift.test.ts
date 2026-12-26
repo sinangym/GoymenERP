@@ -30,13 +30,15 @@ import {
 } from '../organization/capabilities'
 
 describe('shell ↔ Organization lane capability ids', () => {
-  it('declares the same six route ids the lane does', () => {
+  it('declares the same seven route ids the lane does', () => {
     expect(CAPABILITY.organizationSitesList).toBe(ORGANIZATION_CAPABILITY.settingsList)
     expect(CAPABILITY.organizationLocationsDetail).toBe(ORGANIZATION_CAPABILITY.locationDetail)
     expect(CAPABILITY.organizationWorkCentersList).toBe(ORGANIZATION_CAPABILITY.workCentersList)
     expect(CAPABILITY.organizationWorkCentersDetail).toBe(ORGANIZATION_CAPABILITY.workCenterDetail)
     expect(CAPABILITY.organizationCompanyTaxId).toBe(ORGANIZATION_CAPABILITY.companyTaxId)
     expect(CAPABILITY.organizationCompanyTaxIdWorkDecision).toBe(ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision)
+    expect(CAPABILITY.organizationFixedAssets).toBe(ORGANIZATION_CAPABILITY.fixedAssets)
+    expect(CAPABILITY.organizationEmployees).toBe(ORGANIZATION_CAPABILITY.employees)
   })
 
   it('mounts every ROUTE the lane declares, and nothing that is only a control', () => {
@@ -76,6 +78,8 @@ describe('shell ↔ Organization lane capability ids', () => {
       [CAPABILITY.organizationWorkCentersDetail, ORGANIZATION_CAPABILITY.workCenterDetail],
       [CAPABILITY.organizationCompanyTaxId, ORGANIZATION_CAPABILITY.companyTaxId],
       [CAPABILITY.organizationCompanyTaxIdWorkDecision, ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision],
+      [CAPABILITY.organizationFixedAssets, ORGANIZATION_CAPABILITY.fixedAssets],
+      [CAPABILITY.organizationEmployees, ORGANIZATION_CAPABILITY.employees],
     ] as const) {
       expect(CAPABILITY_ROUTE[shellId]).toBe(ORGANIZATION_ROUTE[laneId])
       expect(CAPABILITY_NAV_LABEL[shellId]).toBe(ORGANIZATION_NAV_LABEL[laneId])
@@ -140,7 +144,7 @@ it('pairs exactly one organization VKN purpose without a duplicate inbox row or 
  expect(cap).toBe('organization.company-tax-id-change.work-decision');expect(CAPABILITY_ROUTE[cap]).toBe(path)
  expect(ORGANIZATION_ROUTE[ORGANIZATION_CAPABILITY.companyTaxIdWorkDecision]).toBe(path);expect(CAPABILITY_NAV_LABEL[cap]).toBe('')
  expect(WORK_INBOX_KINDS.filter(row=>row.kind===kind)).toEqual([{kind,module:'organization',capability:cap}])
- expect(WORK_INBOX_KINDS).toHaveLength(73);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(73)
+ expect(WORK_INBOX_KINDS).toHaveLength(84);expect(new Set(WORK_INBOX_KINDS.map(row=>row.kind)).size).toBe(84)
  const routes=workRoutes.filter(route=>route.path===path.slice(1));expect(routes).toHaveLength(1)
  expect(matchRoutes(shellRoutes,path.replace(':approvalId','ac590000-0000-4000-8000-000000000001'))?.at(-1)?.route).toBe(routes[0])
  expect(ORGANIZATION_ROUTE[ORGANIZATION_CAPABILITY.companyTaxId]).toBe('/ayarlar/organizasyon/sirket-vergi-no')

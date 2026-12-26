@@ -1,0 +1,20 @@
+[
+  {"purpose": "sales-invoice", "mappingKey": "receivable", "account": "120", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "revenue", "account": "600", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "revenue", "account": "602", "itemType": "Scrap", "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "vat-output", "account": "391", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "vat-output", "account": "391", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": "10"},
+  {"purpose": "sales-invoice", "mappingKey": "withholding-receivable", "account": "360", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "receivable", "account": "120", "itemType": null, "linePurpose": "sales-return", "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "revenue", "account": "610", "itemType": null, "linePurpose": "sales-return", "isExport": null, "vatRateCode": null},
+  {"purpose": "sales-invoice", "mappingKey": "vat-output", "account": "191", "itemType": null, "linePurpose": "sales-return", "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "payable", "account": "320", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "inventory", "account": "150", "itemType": null, "linePurpose": "production-input", "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "inventory", "account": "153", "itemType": null, "linePurpose": "resale", "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "expense", "account": "770", "itemType": null, "linePurpose": "service", "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "expense", "account": "770", "itemType": null, "linePurpose": "expense", "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "vat-input", "account": "191", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "purchase-invoice", "mappingKey": "withholding-payable", "account": "360", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "cost-of-goods-sold", "mappingKey": "trade-goods", "account": "621", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null},
+  {"purpose": "cost-of-goods-sold", "mappingKey": "manufactured", "account": "620", "itemType": null, "linePurpose": null, "isExport": null, "vatRateCode": null}
+]

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
@@ -47,7 +48,10 @@ public sealed partial class SalesStore(
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider,
     ISalesSubcontractWeighingCommitReadPortV1? subcontractWeighingCommitRead = null,
-    IAuditTransactionWriterV1? officialCancellationAuditWriter = null) : ISalesOrderDraftStore, ISalesRequestStore, ISalesQuoteStore
+    IAuditTransactionWriterV1? officialCancellationAuditWriter = null,
+    // S16: the host's sales order line lock (KLN-D65 pattern), resolved by DI from Program.cs when registered.
+    GoymenERP.BuildingBlocks.Concurrency.ISalesOrderLineSerializationLockBinderV1? salesLineLocks = null,
+    ISalesInvoiceShipmentCommitReadPortV1? invoiceShipmentCommitRead = null) : ISalesShipmentInvoiceReadV1, ISalesOrderDraftStore, ISalesRequestStore, ISalesQuoteStore
 {
     // Receipt joins share the owner's binary identity contract across Audit and Sales columns.
     private const string ReceiptIdentityCollation = SalesDbContext.IdentityCollation;
@@ -437,6 +441,17 @@ public sealed partial class SalesStore(
 
         AppendMarginCosts(draft, marginCostsBefore);
         AppendKilogramsPerUnit(draft, kilogramsPerUnitBefore);
+        // YOL-D259: a withdrawn draft is terminal, so it frees the old order lines it carried over in this same save
+        // (IsActive 1 → 0, the trigger's only allowed change) — a corrected order may claim them, as after a cancellation.
+        if (commandName == SalesDraftCommands.WithdrawV1 && draft.ApprovalState == InternalApprovalState.Withdrawn)
+        {
+            foreach (var claim in await dbContext.DraftLegacyLineClaims
+                         .Where(candidate => candidate.DraftId == draftId && candidate.IsActive).ToListAsync(cancellationToken))
+            {
+                claim.IsActive = false;
+            }
+        }
+
         row.ApprovalState = (int)draft.ApprovalState;
         row.SubmittedBy = draft.Approval.SubmittedBy;
         row.SubmittedAtUtc = draft.Approval.SubmittedAtUtc;
@@ -552,7 +567,7 @@ public sealed partial class SalesStore(
         }
 
         return ReviseLinesAsync(envelope, requestHash, commandName, draftId, mutate, audit,
-            (_, writeCancellationToken) => beforeWrite(writeCancellationToken), Commercial,
+            (_, writeCancellationToken) => beforeWrite(writeCancellationToken), CommercialPicture,
             replayResult ?? (static _ => null), cancellationToken);
     }
 
@@ -574,7 +589,7 @@ public sealed partial class SalesStore(
             throw new ArgumentException("Yalnız miktar revizyonu komutu satırların miktarını değiştirir.", nameof(commandName));
         }
 
-        return ReviseLinesAsync(envelope, requestHash, commandName, draftId, mutate, audit, beforeWrite, Quantities,
+        return ReviseLinesAsync(envelope, requestHash, commandName, draftId, mutate, audit, beforeWrite, QuantityPicture,
             static _ => null, cancellationToken);
     }
 
@@ -668,6 +683,13 @@ public sealed partial class SalesStore(
         await ContractDiscountDecisionFenceAsync(cancellationToken);
         await RemainderDecisionReadFenceAsync(cancellationToken);
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
+        // SAT-D553 / ASSUMPTION-SATD553-1: the discount and price-floor approvals read the order's writers in this command.
+        if (commandName is SalesDraftCommands.ApproveDiscountExceptionsV1 or SalesDraftCommands.ApprovePriceFloorExceptionsV1)
+        {
+            var history = await ReadExceptionHistoryAsync(row, draft, cancellationToken);
+            draft.UseOrderWriters([.. await OrderWritersAsync(row, cancellationToken), .. history.OrderWide], history.ByLine);
+        }
+
         await beforeWrite(draft, cancellationToken);
         await DiscountApprovalFenceAsync(cancellationToken);
         await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
@@ -681,6 +703,7 @@ public sealed partial class SalesStore(
         var linesBefore = LineRevisionStates(draft);
         var commercialById = draft.AllLines.ToDictionary(line => line.Id, line => line.Commercial);
         var quantityById = draft.AllLines.ToDictionary(line => line.Id, line => line.QuantityText);
+        var certificateById = draft.AllLines.ToDictionary(line => line.Id, line => line.CertificateRequest);
         var serviceBefore = draft.Lines.Where(line => line.IsServiceLine).ToDictionary(line => line.Id, line => line.Quantity.Value);
         var now = timeProvider.GetUtcNow();
         var archived = mutate(draft, now);
@@ -709,9 +732,13 @@ public sealed partial class SalesStore(
                             || !Equals(was.Tax, line.Tax)))
                     || added.Any(line => line.IsRemoved || line.AddedInRevision != draft.Revision)
                     || added.Length + changed.Count == 0
-                : quantityCommand ? draft.AllLines.Any(line => commercialById.TryGetValue(line.Id, out var was) && was != line.Commercial) || added.Length > 0
+                : quantityCommand ? draft.AllLines.Any(line => commercialById.TryGetValue(line.Id, out var was) && was != line.Commercial
+                        && !DropsDiscountApprovalOnIncrease(was, line, quantityById[line.Id])) || added.Length > 0
                 : draft.AllLines.Any(line => quantityById.TryGetValue(line.Id, out var was) && !string.Equals(was, line.QuantityText, StringComparison.Ordinal))
-                    || added.Length > 0)
+                    || added.Length > 0
+            // SAT-D556: only a quantity revision moves a stored line's certificate request.
+            || !quantityCommand && draft.AllLines.Any(line => certificateById.TryGetValue(line.Id, out var was)
+                && !string.Equals(was, line.CertificateRequest, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException("Satır revizyonu yalnız kendi komutunun alanlarını değiştirir.");
         }
@@ -751,6 +778,18 @@ public sealed partial class SalesStore(
                 {
                     lineRow.Quantity = line.Quantity.Value;
                     lineRow.QuantityText = line.QuantityText;
+                }
+
+                // SAT-D553 (a): an increase dropped the line's discount approval (checked above): only the pricing detail moves.
+                if (commercialById[line.Id] != line.Commercial)
+                {
+                    lineRow.PricingJson = SalesLinePricingJson.Serialize(line.Commercial);
+                }
+
+                // SAT-D556: the certificate request the revision changed (assigned only when it moved).
+                if (!string.Equals(lineRow.CertificateRequest, line.CertificateRequest, StringComparison.Ordinal))
+                {
+                    lineRow.CertificateRequest = line.CertificateRequest;
                 }
             }
             else
@@ -846,6 +885,16 @@ public sealed partial class SalesStore(
         return changed;
     }
 
+    /// <summary>
+    /// SAT-D553 (a): the one commercial change a quantity revision may carry — a grown line's discount and floor approvals dropped, its price,
+    /// discount and the check itself (who wrote it, when, against which limit) unchanged.
+    /// </summary>
+    private static bool DropsDiscountApprovalOnIncrease(CommercialDraftFields was, SalesOrderDraftLine line, string quantityBefore) =>
+        (was.DiscountCheck is { IsApproved: true } || was.FloorException is { IsApproved: true })
+        && line.Commercial == SalesOrderDraft.WithoutExceptionApprovals(was)
+        && decimal.TryParse(quantityBefore, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var before)
+        && line.Quantity.Value > before;
+
     /// <summary>SAT-D167 / SAT-D211: writes each tracked line row's revision columns where the aggregate moved them (the guard checks).</summary>
     private static void WriteLineRevisionColumns(SalesOrderDraft draft, IEnumerable<DraftLineRow> lineRows)
     {
@@ -869,8 +918,34 @@ public sealed partial class SalesStore(
         }
     }
 
+    /// <summary>
+    /// SAT-D562: the people excluded on every line of this order: its preparer (the actors of its successful create) and, for an order
+    /// converted from a quote, the quote's author and everyone who revised it up to the converted revision. A source quote that cannot
+    /// be read refuses the approval (never a silent empty list). Price writers and quantity raisers are per line, from the history
+    /// (<see cref="ReadExceptionHistoryAsync"/>).
+    /// </summary>
+    private async Task<IReadOnlyList<string>> OrderWritersAsync(DraftRow row, CancellationToken cancellationToken)
+    {
+        var writers = await dbContext.DraftAttempts.AsNoTracking()
+            .Where(attempt => attempt.DraftId == row.Id && attempt.Outcome == AttemptOutcomeRecorded && attempt.CommandName == SalesDraftCommands.CreateV1)
+            .Select(attempt => attempt.ActorId).Distinct().ToListAsync(cancellationToken);
+        if (row.SourceQuoteId is { } quoteId)
+        {
+            var quote = await dbContext.Quotes.AsNoTracking().Where(candidate => candidate.Id == quoteId)
+                .Select(candidate => new { candidate.CreatedBy }).SingleOrDefaultAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Siparişin kaynak teklifi okunamadı; iskonto ve fiyat onayı yazanları bilmeden verilmez.");
+            var upTo = row.SourceQuoteRevision ?? int.MaxValue;
+            writers.Add(quote.CreatedBy);
+            writers.AddRange(await dbContext.QuoteRevisions.AsNoTracking()
+                .Where(revision => revision.QuoteId == quoteId && revision.Revision <= upTo).Select(revision => revision.RevisedBy)
+                .ToListAsync(cancellationToken));
+        }
+
+        return writers.AsReadOnly();
+    }
+
     /// <summary>SAT-D167: the audit picture of a line revision — revision, approval axis, every line (active and passive) and the reason.</summary>
-    private static object LineRevisionPicture(SalesOrderDraft draft) => new
+    internal static object LineRevisionPicture(SalesOrderDraft draft) => new
     {
         revision = draft.Revision,
         state = draft.ApprovalState.ToString(),
@@ -926,6 +1001,7 @@ public sealed partial class SalesStore(
                 DiscountPercent = line.Commercial.DiscountPercent,
                 PricingJson = SalesLinePricingJson.Serialize(line.Commercial),
                 TaxJson = SalesTaxJson.SerializeLine(line.Tax),
+                CertificateRequest = line.CertificateRequest ?? GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified,
             });
         }
 
@@ -1369,6 +1445,14 @@ public sealed partial class SalesStore(
             }
         }
 
+        // YOL-D259: the cancelled order frees the old order lines it carried over (IsActive 1 → 0, the trigger's only allowed
+        // change) in this same save, so a corrected order may claim them.
+        foreach (var claim in await dbContext.DraftLegacyLineClaims
+                     .Where(candidate => candidate.DraftId == row.Id && candidate.IsActive).ToListAsync(cancellationToken))
+        {
+            claim.IsActive = false;
+        }
+
         dbContext.DraftAttempts.Add(new DraftAttemptRow
         {
             CompanyId = companyId,
@@ -1443,11 +1527,13 @@ public sealed partial class SalesStore(
     /// the domain decides (version, state, reason, the closed remainders) and returns the facts. The closure row is APPENDED
     /// beside the header's lifecycle state and version, the attempt record and the audit event (the facts, the impact and every
     /// line's closed remainder) — or nothing at all. No line, revision, schedule or approval column changes (checked); no stock
-    /// or money event and no other module's record is written.
+    /// or money event and no other module's record is written. The order's line locks (ascending) are taken BEFORE the impact is
+    /// read and held to the commit, as for the user closure.
     /// </summary>
     public async Task<SalesDraftStateResult?> ForceCloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, SalesForceClosurePlan, DateTimeOffset, ForceClosureFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default)
+        Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -1504,8 +1590,15 @@ public sealed partial class SalesStore(
         }
 
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
+        await using var endTransaction = await BeginLineLockedAsync(draft.AllLines.Select(line => line.Id), cancellationToken);
         var plan = await beforeWrite(draft, cancellationToken)
             ?? throw new InvalidOperationException("Zorla kapatma, kullanıcının gördüğü etki önizlemesi olmadan kaydedilmez.");
+        if (withinTransaction is not null)
+        {
+            // A11: the bound shares go back in this command's own transaction.
+            await withinTransaction(draft, cancellationToken);
+        }
+
         var before = new { state = draft.State.ToString(), approvalState = draft.ApprovalState.ToString(), revision = draft.Revision, version = draft.Version };
         var versionBefore = draft.Version;
         var revisionBefore = draft.Revision;
@@ -1593,6 +1686,10 @@ public sealed partial class SalesStore(
             envelope.CausationId,
             envelope.IdempotencyKey));
         await SaveAsync(cancellationToken);
+        if (endTransaction is not null)
+        {
+            await endTransaction.CommitAsync(cancellationToken);
+        }
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 
@@ -1746,7 +1843,8 @@ public sealed partial class SalesStore(
     public async Task<SalesDraftStateResult?> CloseLineAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, LineClosureInput, DateTimeOffset, LineClosureFacts> mutate,
         SalesDraftStateAudit audit, Func<SalesOrderDraft, CancellationToken, Task<LineClosureInput>> beforeWrite,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
@@ -1805,6 +1903,14 @@ public sealed partial class SalesStore(
         var draft = (await RestoreAsync([row], cancellationToken)).Single();
         var input = await beforeWrite(draft, cancellationToken)
             ?? throw new InvalidOperationException("Satır kapatma, sahibinden yeniden okunan sevk toplamı olmadan kaydedilmez.");
+
+        // A11: the bound shares go back in this command's own transaction (the cancellation's ReadCommitted transaction shape).
+        await using var endTransaction = withinTransaction is null ? null : await BeginCancellationTransactionAsync(cancellationToken);
+        if (endTransaction is not null)
+        {
+            await withinTransaction!(draft, cancellationToken);
+        }
+
         var versionBefore = draft.Version;
         var stateBefore = (draft.State, draft.Revision, draft.ApprovalState, draft.Approval);
         var closuresBefore = draft.LineClosures.Count;
@@ -1888,6 +1994,10 @@ public sealed partial class SalesStore(
             envelope.CausationId,
             envelope.IdempotencyKey));
         await SaveAsync(cancellationToken);
+        if (endTransaction is not null)
+        {
+            await endTransaction.CommitAsync(cancellationToken);
+        }
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
     }
 
@@ -1901,12 +2011,15 @@ public sealed partial class SalesStore(
     /// </summary>
     public async Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null)
     {
         RequireNoForeignReturnOrSelectedReadMutation();
         ArgumentNullException.ThrowIfNull(mutate);
         ArgumentNullException.ThrowIfNull(audit);
         ArgumentNullException.ThrowIfNull(beforeWrite);
+        if (withinTransaction is not null && commandName != SalesDraftCommands.ApproveRemainderChangeV1)
+            throw new ArgumentException("Only an approved remainder change releases future demand.", nameof(withinTransaction));
         RequireEnvelope(envelope);
         RequireHash(requestHash);
         if (ownedCustomerReturnDecision is not null || contractDiscountDecisionReadFence is not null)
@@ -1998,6 +2111,58 @@ public sealed partial class SalesStore(
         if (!consistent)
         {
             throw new InvalidOperationException("Kalan değişikliği tam olarak bir sürüm ilerletir; onay eksenini, revizyonu ve başka satırı değiştirmez.");
+        }
+
+        // S15: the owner's release in the same SQL transaction, after the domain decided and before anything is staged.
+        await using var ownTransaction = withinTransaction is null || ownedRemainderDecision is not null
+            ? null : await BeginCancellationTransactionAsync(cancellationToken);
+        if (withinTransaction is not null)
+        {
+            if (ownTransaction is not null)
+            {
+                await withinTransaction(draft, ownTransaction.GetDbTransaction(), cancellationToken);
+            }
+            else
+            {
+                await RemainderDecisionReadFenceAsync(cancellationToken);
+                var boundary = dbContext.Database.CurrentTransaction
+                    ?? throw new InvalidOperationException("Satır kalanı kararı sınırı açık bir SQL işlemi taşımıyor; hiçbir şey kaydedilmedi.");
+                // The boundary commits a recorded terminal answer: a refused release is rolled back to here first, so no owner
+                // write of this attempt survives beside it.
+                await boundary.CreateSavepointAsync(RemainderReleaseSavepoint, cancellationToken);
+                try
+                {
+                    await withinTransaction(draft, boundary.GetDbTransaction(), cancellationToken);
+                }
+                catch (Exception failure)
+                {
+                    // A13: a deadlock victim (1205) or a doomed transaction has no savepoint left to return to. The original
+                    // failure goes to the boundary's own retry / 409 / 503 path unchanged — never hidden behind a rollback error.
+                    if (DeadlockIn(failure) is { } deadlock)
+                    {
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(deadlock).Throw();
+                    }
+
+                    if (boundary.GetDbTransaction() is { Connection: null })
+                    {
+                        throw;
+                    }
+
+                    try
+                    {
+                        await boundary.RollbackToSavepointAsync(RemainderReleaseSavepoint, CancellationToken.None);
+                    }
+                    catch (Exception rollback) when (rollback is not OperationCanceledException)
+                    {
+                        // The transaction can no longer roll back to the savepoint (doomed): the original failure is the answer.
+                        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
+                    }
+
+                    throw;
+                }
+
+                await RemainderDecisionReadFenceAsync(cancellationToken);
+            }
         }
 
         var request = facts!.Request;
@@ -2093,7 +2258,46 @@ public sealed partial class SalesStore(
             envelope.IdempotencyKey));
         if (ownedRemainderDecision is not null) await SaveRemainderDecisionAsync(cancellationToken);
         else await SaveAsync(cancellationToken);
+        if (ownTransaction is not null) await ownTransaction.CommitAsync(cancellationToken);
         return new SalesDraftStateResult(draft, SalesDraftWriteOutcome.Recorded, envelope.CorrelationId.Trim());
+    }
+
+    /// <summary>S15: the savepoint a remainder approval's future-supply release rolls back to inside the decision boundary.</summary>
+    private const string RemainderReleaseSavepoint = "SalesRemainderRelease";
+
+    /// <summary>A13: the deadlock-victim SqlException (1205) anywhere in <paramref name="failure"/>'s chain, wrapped or aggregated.</summary>
+    /// Every wrapper depth is walked (the raw SqlException, the save's DbUpdateException and either one inside EF Core's
+    /// InvalidOperationException), at most 16 deep; the boundary then reads the raw 1205 as a lost race (retry / 409 / 503).
+    internal static Microsoft.Data.SqlClient.SqlException? DeadlockIn(Exception? failure)
+    {
+        var depth = 0;
+        for (Exception? current = failure; current is not null; current = current.InnerException)
+        {
+            if (++depth > 16)
+            {
+                return null;
+            }
+
+            if (current is Microsoft.Data.SqlClient.SqlException { Number: 1205 } sql)
+            {
+                return sql;
+            }
+
+            if (current is AggregateException aggregate)
+            {
+                foreach (var inner in aggregate.InnerExceptions)
+                {
+                    if (DeadlockIn(inner) is { } found)
+                    {
+                        return found;
+                    }
+                }
+
+                return null;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The audit picture of the lines' remainders: every line's quantity text and remainder state, and the version.</summary>
@@ -2140,7 +2344,7 @@ public sealed partial class SalesStore(
     /// DEC-SAL-002: the audit picture of a draft's ordered quantities — revision, approval axis, every line's quantity text and,
     /// after an archive, the reason the last approved revision was superseded.
     /// </summary>
-    private static object Quantities(SalesOrderDraft draft) => new
+    internal static object QuantityPicture(SalesOrderDraft draft) => new
     {
         revision = draft.Revision,
         state = draft.ApprovalState.ToString(),
@@ -2150,7 +2354,7 @@ public sealed partial class SalesStore(
     };
 
     /// <summary>The audit picture of a draft's commercial surface: revision, approval axis and every line's fields.</summary>
-    private static object Commercial(SalesOrderDraft draft) => new
+    internal static object CommercialPicture(SalesOrderDraft draft) => new
     {
         revision = draft.Revision,
         state = draft.ApprovalState.ToString(),
@@ -2188,7 +2392,7 @@ public sealed partial class SalesStore(
         return row is null ? null : (await RestoreAsync([row], cancellationToken)).Single();
     }
 
-    public async Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+    public async Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
         InternalApprovalState? approvalState = null)
     {
         var companyId = RequireResolvedCompany();
@@ -2197,7 +2401,7 @@ public sealed partial class SalesStore(
             throw new ArgumentOutOfRangeException(nameof(pageSize), $"Sayfa boyutu 1–{MaximumPageSize} olmalıdır (varsayılan {DefaultPageSize}).");
         }
 
-        var query = dbContext.Drafts.AsNoTracking();
+        var query = dbContext.Drafts.AsNoTracking().VisibleTo(visibility);
         if (approvalState is { } state)
         {
             if (!Enum.IsDefined(state))
@@ -2359,6 +2563,16 @@ public sealed partial class SalesStore(
         await RiskExceptionDecisionFenceAsync(cancellationToken);
         await ContractDiscountDecisionFenceAsync(cancellationToken);
         await RemainderDecisionReadFenceAsync(cancellationToken);
+        // SAT-D538: the recorded conversions to cash (at most one per draft), under the same fences.
+        var cashConversions = await dbContext.DraftCashConversions.AsNoTracking().Where(conversion => ids.Contains(conversion.DraftId)).ToListAsync(cancellationToken);
+        // YOL-D259: the old order lines each order carries over (active or released by a cancellation), in the same read.
+        var legacyClaims = await dbContext.DraftLegacyLineClaims.AsNoTracking().Where(claim => ids.Contains(claim.DraftId)).ToListAsync(cancellationToken);
+        await PriceFloorApprovalFenceAsync(cancellationToken);
+        await DiscountApprovalFenceAsync(cancellationToken);
+        await OverDeliveryRequestApprovalFenceAsync(cancellationToken);
+        await RiskExceptionDecisionFenceAsync(cancellationToken);
+        await ContractDiscountDecisionFenceAsync(cancellationToken);
+        await RemainderDecisionReadFenceAsync(cancellationToken);
         var remainderChanges = await dbContext.DraftRemainderChanges.AsNoTracking().Where(change => ids.Contains(change.DraftId)).ToListAsync(cancellationToken);
         await PriceFloorApprovalFenceAsync(cancellationToken);
         await DiscountApprovalFenceAsync(cancellationToken);
@@ -2409,6 +2623,8 @@ public sealed partial class SalesStore(
                 row.MoneyScale);
             var draft = SalesOrderDraft.Create(row.Id, row.CompanyId, row.DocumentNo, header, money, row.CreatedAtUtc,
                 row.CustomerAcceptanceRequired);
+            // SAT-D541 (a): the kilogram identity (Settings unit contract), as on create — not persisted.
+            draft.UseKilogramUnit(GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram);
             foreach (var line in lines.Where(line => line.DraftId == row.Id).OrderBy(line => line.LineNo))
             {
                 var lineSlices = slices.Where(slice => slice.DraftId == row.Id && slice.LineNo == line.LineNo)
@@ -2431,11 +2647,11 @@ public sealed partial class SalesStore(
                     line.RequestedDeliveryDate,
                     line.Note,
                     SalesLinePricingJson.Restore(line.UnitPrice, line.PriceUnitId, line.DiscountPercent, line.PricingJson),
-                    lineSlices, SalesTaxJson.RestoreLine(line.TaxJson), line.ItemType);
+                    lineSlices, SalesTaxJson.RestoreLine(line.TaxJson), line.ItemType, line.CertificateRequest);
                 // SAT-D167 (EK24): a line a line revision added is rebuilt without a version step (the revision was one step).
                 var restored = line.AddedInRevision is { } addedIn
                     ? draft.RestoreAddedLine(input, addedIn)
-                    : draft.AddLine(draft.Version, input, row.UpdatedAtUtc);
+                    : draft.RestoreLine(draft.Version, input, row.UpdatedAtUtc);
                 if (restored.LineNo != line.LineNo)
                 {
                     throw new InvalidOperationException("Kayıtlı satır numaraları taslağın satır sırasıyla uyuşmuyor.");
@@ -2473,7 +2689,7 @@ public sealed partial class SalesStore(
                     [.. revisionLines.Where(line => line.DraftId == row.Id && line.Revision == archived.Revision).OrderBy(line => line.LineNo)
                         .Select(line => new RevisionLineSnapshot(line.LineId, line.LineNo, line.ProductId, line.ProductVersion, line.OrderUnitId,
                             line.QuantityText, SalesLinePricingJson.Restore(line.UnitPrice, line.PriceUnitId, line.DiscountPercent, line.PricingJson),
-                            SalesTaxJson.RestoreLine(line.TaxJson)))],
+                            SalesTaxJson.RestoreLine(line.TaxJson), line.CertificateRequest))],
                     archived.Reason,
                     // API-04: every archive has its header row (AddDraftHeaderRevisions backfilled the older ones); none is refused.
                     RevisionHeader(revisionHeaders.SingleOrDefault(header => header.DraftId == row.Id && header.Revision == archived.Revision)
@@ -2566,6 +2782,26 @@ public sealed partial class SalesStore(
             {
                 // SAT-D32: the recorded user closure, BEFORE the approval axis (its version floor counts the closed lifecycle once).
                 draft.RestoreUserClosure(new UserClosureFacts(userClosure.Revision, userClosure.ClosedBy, userClosure.ClosedAtUtc));
+            }
+
+            var claims = legacyClaims.Where(claim => claim.DraftId == row.Id).ToList();
+            if (claims.Count > 0 || row.LegacyOrderNo is not null)
+            {
+                // YOL-D259: the header number and every claim name the same old order; a row that disagrees is refused, not repaired.
+                if (row.LegacyOrderNo is null || claims.Count == 0 || claims.Any(claim => claim.LegacyOrderNo != row.LegacyOrderNo))
+                {
+                    throw new InvalidOperationException("Kayıtlı eski sipariş numarası ile eski satır bağları uyuşmuyor.");
+                }
+
+                draft.RestoreLegacyReference(new LegacyOrderReference(row.LegacyOrderNo,
+                    claims.ToDictionary(claim => claim.LineId, claim => claim.LegacyLineNo)));
+            }
+
+            if (cashConversions.SingleOrDefault(candidate => candidate.DraftId == row.Id) is { } cashConversion)
+            {
+                // SAT-D538: the recorded conversion to cash, BEFORE the approval axis (its version floor counts it once).
+                draft.RestoreCashConversion(new CashConversionFacts(cashConversion.Revision, cashConversion.ConvertedBy,
+                    cashConversion.ConvertedAtUtc, cashConversion.Reason));
             }
 
             draft.RestoreCustomerAcceptance(row.CustomerAcceptedRevision is null
@@ -2693,6 +2929,15 @@ public sealed partial class SalesStore(
             throw Refused(SalesDraftStoreCodes.ConcurrentChange,
                 "Şirketin numara sayacı ya da taslağı başka bir yazmayla değişti; hiçbir şey kaydedilmedi.", exception);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+                                                   && sql.Message.Contains(SalesDbContext.ActiveLegacyLineClaimIndex, StringComparison.Ordinal))
+        {
+            // YOL-D259: an old order line is already on another open order (a create that lost or never had the race): a
+            // business refusal, not a retryable collision. Nothing of this write stays.
+            dbContext.ChangeTracker.Clear();
+            throw Refused(SalesDraftStoreCodes.LegacyOrderLineTaken,
+                "Bu eski sipariş satırı başka bir açık siparişe bağlı; hiçbir şey kaydedilmedi.", exception);
+        }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             // Only unique-key violations are recognised here (the Idempotency / Inventory / Accounting pattern):
@@ -2780,8 +3025,9 @@ public sealed partial class SalesStore(
     {
         if (commandName is not (SalesDraftCommands.CreateV1 or SalesDraftCommands.SubmitV1 or SalesDraftCommands.ApproveV1
             or SalesDraftCommands.RejectV1 or SalesDraftCommands.ReviseCommercialV1 or SalesDraftCommands.ReviseSubcontractTaxV1 or SalesDraftCommands.WithdrawV1
+            or SalesDraftCommands.WithdrawRevisionV1
             or SalesDraftCommands.RescheduleDeliveryV1 or SalesDraftCommands.CancelV1 or SalesDraftCommands.ForceCloseV1
-            or SalesDraftCommands.CloseV1
+            or SalesDraftCommands.CloseV1 or SalesDraftCommands.ConvertToCashV1
             or SalesDraftCommands.ApproveOverDeliveryV1 or SalesDraftCommands.CloseLineV1 or SalesDraftCommands.RecordSourcePlanV1
             or SalesDraftCommands.ReviseQuantityV1 or SalesDraftCommands.ReviseHeaderV1 or SalesDraftCommands.ReviseLinesV1
             or SalesDraftCommands.RequestRemainderChangeV1 or SalesDraftCommands.ApproveRemainderChangeV1
@@ -2870,6 +3116,9 @@ public sealed partial class SalesStore(
 
         /// <summary>API-32: the sales invoice list's ordering label (no other list's cursor pages the invoices).</summary>
         public const string InvoiceOrdering = "invoices: createdAtUtc desc, id desc";
+
+        /// <summary>D list finding: the customer return list's ordering label (no other list's cursor pages the returns).</summary>
+        public const string CustomerReturnOrdering = "customer-returns: createdAtUtc desc, id desc";
 
         public static string Encode(Guid companyId, DateTimeOffset createdAtUtc, Guid id, string ordering = Ordering) =>
             Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(

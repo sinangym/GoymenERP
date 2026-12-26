@@ -58,6 +58,9 @@ export const PRODUCT_ACTIVATE_CAPABILITY = 'product.items.activate'
 export const PRODUCT_DEACTIVATE_CAPABILITY = 'product.items.deactivate'
 export const PRODUCT_REACTIVATE_CAPABILITY = 'product.items.reactivate'
 export const PRODUCT_SET_COGS_CLASSIFICATION_CAPABILITY = 'product.items.set-cogs-classification'
+/** Z-01: the card purpose profile — one person proposes, another decides (global ops 8/9). */
+export const PRODUCT_PROPOSE_PURPOSE_PROFILE_CAPABILITY = 'product.items.propose-purpose-profile'
+export const PRODUCT_DECIDE_PURPOSE_PROFILE_CAPABILITY = 'product.items.decide-purpose-profile'
 
 export type ProductCapabilityId = (typeof PRODUCT_CAPABILITY)[keyof typeof PRODUCT_CAPABILITY]
 

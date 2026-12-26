@@ -24,6 +24,17 @@ public sealed class SalesCustomerReturnTests
         SalesCustomerReturn.Create(ReturnId, Company, invoice, shipment, " IADE-SENTETIK-1 ", Day, lines, NoPriors, Preparer, Now);
 
     [Fact]
+    public void SAT_D541_a_a_line_invoiced_per_kg_on_a_piece_share_waits_for_the_returned_goods_weighing()
+    {
+        // 10 sheets invoiced on 792 kg at 25 TL/kg: the stored net unit price is per kg; 2 sheets × 25 would be a wrong credit.
+        var kilogram = Guid.Parse("66666666-6666-4666-8666-666666666602");
+        var invoice = TlInvoice(new StoredLine(10m, 19800.00m, 3960.00m, 0m, NetUnitPrice: 25m, PriceUnitId: kilogram));
+
+        var refused = Assert.Throws<SalesRuleException>(() => Create(invoice, ShipmentOf(1), new SalesCustomerReturnLineInput(LineId(1), 2m)));
+        Assert.Equal((SalesRuleCodes.CustomerReturnWeighingMissing, LineId(1)), (refused.Code, refused.LineId));
+    }
+
+    [Fact]
     public void A_linked_return_copies_the_original_line_and_its_totals_are_the_sums_of_the_lines()
     {
         var invoice = TwoLineInvoice();
@@ -192,6 +203,55 @@ public sealed class SalesCustomerReturnTests
         Assert.Throws<InvalidOperationException>(() => SalesCustomerReturn.Restore(created.Id, created.CompanyId, created.Header,
             ShipmentOf(2), created.CustomerDocumentNo, created.CustomerDocumentDate, created.State, created.Facts, created.CreatedBy,
             created.CreatedAtUtc, created.Version, created.UpdatedAtUtc, created.Lines));
+    }
+
+    [Fact]
+    public void KT16_an_approved_return_Finance_refused_for_good_is_closed_by_a_second_person_with_a_reason_and_nothing_else_moves()
+    {
+        const string closer = "SENTETIK-finance-closer";
+        var refusal = new SalesCustomerReturnFinanceRefusal(Guid.Parse("f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1"), "finance_original_invoice_cancelled", 3);
+        var item = Approved(Create(TwoLineInvoice(), ShipmentOf(1), new SalesCustomerReturnLineInput(LineId(1), 1m)));
+        var totals = item.Totals;
+
+        // The reason is required; the preparer, the submitter and the approver never close; the refusal must be of this version.
+        Assert.Equal(SalesRuleCodes.CustomerReturnFinanceClosureReasonRequired, Refused(() => item.CloseAfterFinanceRefusal(3, closer, "  ", refusal, Now)));
+        Assert.Equal(SalesRuleCodes.CustomerReturnSelfApproval, Refused(() => item.CloseAfterFinanceRefusal(3, Preparer, "neden", refusal, Now)));
+        Assert.Equal(SalesRuleCodes.CustomerReturnSelfApproval, Refused(() => item.CloseAfterFinanceRefusal(3, Approver, "neden", refusal, Now)));
+        Assert.Equal(SalesRuleCodes.CustomerReturnFinanceRefusalNotPermanent,
+            Refused(() => item.CloseAfterFinanceRefusal(3, closer, "neden", refusal with { ReturnVersion = 2 }, Now)));
+        Assert.Throws<SalesVersionConflictException>(() => item.CloseAfterFinanceRefusal(2, closer, "neden", refusal, Now));
+        Assert.Equal((SalesCustomerReturnState.Approved, 3L), (item.State, item.Version));
+
+        item.CloseAfterFinanceRefusal(3, closer, " Finans orijinal faturayı iptal etti ", refusal, Now);
+
+        Assert.Equal((SalesCustomerReturnState.FinanceRefusedClosed, 4L), (item.State, item.Version));
+        Assert.Equal((closer, "Finans orijinal faturayı iptal etti", refusal.RefusalId, refusal.Code),
+            (item.Facts.FinanceClosedBy, item.Facts.FinanceClosureReason, item.Facts.FinanceRefusalId, item.Facts.FinanceRefusalCode));
+        Assert.Equal(totals, item.Totals);
+        Assert.Null(item.Facts.FinalizedBy);
+        // Terminal: no finalisation and no second closure.
+        Assert.Equal(SalesRuleCodes.StateConflict, Refused(() => item.CloseAfterFinanceRefusal(4, "SENTETIK-other", "neden", refusal, Now)));
+        Assert.Equal(SalesRuleCodes.StateConflict, Refused(() => item.Cancel(4, Preparer, null, Now)));
+
+        // Only an approved return closes this way.
+        var pending = Create(TwoLineInvoice(), ShipmentOf(1), new SalesCustomerReturnLineInput(LineId(1), 1m));
+        pending.Submit(1, Preparer, Now);
+        Assert.Equal(SalesRuleCodes.StateConflict, Refused(() => pending.CloseAfterFinanceRefusal(2, closer, "neden", refusal with { ReturnVersion = 2 }, Now)));
+
+        // Restored only with its own closure facts and at least version 4.
+        SalesCustomerReturn Restore(SalesCustomerReturnFacts facts, long version) =>
+            SalesCustomerReturn.Restore(item.Id, item.CompanyId, item.Header, item.ShipmentId, item.CustomerDocumentNo,
+                item.CustomerDocumentDate, item.State, facts, item.CreatedBy, item.CreatedAtUtc, version, item.UpdatedAtUtc, item.Lines);
+        Assert.Equal(SalesCustomerReturnState.FinanceRefusedClosed, Restore(item.Facts, 4).State);
+        Assert.Throws<InvalidOperationException>(() => Restore(item.Facts, 3));
+        Assert.Throws<InvalidOperationException>(() => Restore(item.Facts with { FinanceClosedBy = Approver }, 4));
+        Assert.Throws<InvalidOperationException>(() => Restore(item.Facts with { FinanceClosureReason = null }, 4));
+        Assert.Throws<InvalidOperationException>(() => Restore(item.Facts with { FinanceRefusalId = Guid.Empty }, 4));
+        Assert.Throws<InvalidOperationException>(() => Restore(item.Facts with { FinanceRefusalCode = "" }, 4));
+        // An approved return carrying closure facts is corrupt.
+        Assert.Throws<InvalidOperationException>(() => SalesCustomerReturn.Restore(item.Id, item.CompanyId, item.Header, item.ShipmentId,
+            item.CustomerDocumentNo, item.CustomerDocumentDate, SalesCustomerReturnState.Approved, item.Facts, item.CreatedBy,
+            item.CreatedAtUtc, 4, item.UpdatedAtUtc, item.Lines));
     }
 
     private static SalesCustomerReturn Approved(SalesCustomerReturn created)

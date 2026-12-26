@@ -184,6 +184,9 @@ public sealed partial class AccountingPostingAccountMappingLifecycleV1Tests
                 linePurpose == AccountingPurchaseLinePurposesV1.Resale ? Inventory153 : Inventory150,
                 reads > ChangeAfterReads ? 2 : 1));
         }
+        public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(Guid companyId, string purpose, DateOnly businessDate,
+            string mappingKey, string linePurpose, string? itemType, bool? isExport, string? vatRateCode,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException("Only a customer return asks this question.");
     }
 
     private sealed class FiscalOwner(AccountingFiscalClassificationSourceV1 snapshot) : IAccountingFiscalClassificationSourceReaderV1

@@ -5,6 +5,7 @@ using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Logistics.Application.Contracts;
+using GoymenERP.Modules.Logistics.Domain.Returns;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GoymenERP.Api.Endpoints;
@@ -30,6 +31,15 @@ public static class LogisticsCustomerReturnEndpoints
             catch (LogisticsCustomerReturnServiceException exception) { return Problem(exception, correlation, context.Response); }
         }).WithName("GetLogisticsCustomerReturnV1")
             .Produces<CustomerReturnViewV1>().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+
+        group.MapGet("/customer-returns/uncredited", async (HttpContext context,
+            [FromServices] ILogisticsCustomerReturnServiceV1 service, ICorrelationContext correlation, CancellationToken token) =>
+        {
+            NoStore(context.Response);
+            try { return Results.Json(await service.ListUncreditedEntriesAsync(token), LogisticsJson.Options); }
+            catch (LogisticsCustomerReturnServiceException exception) { return Problem(exception, correlation, context.Response); }
+        }).WithName("GetLogisticsUncreditedCustomerReturnsV1")
+            .Produces<UncreditedReturnEntriesViewV1>().ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 
         group.MapGet("/orders/{salesOrderId:guid}/customer-returns", async (Guid salesOrderId, HttpContext context,
             [FromServices] ILogisticsCustomerReturnServiceV1 service, ICorrelationContext correlation, CancellationToken token) =>
@@ -91,12 +101,57 @@ public static class LogisticsCustomerReturnEndpoints
             .ProducesErpConflict(LogisticsCustomerReturnCodesV1.VersionConflict,
                 LogisticsCustomerReturnCodesV1.NotPending, LogisticsCustomerReturnCodesV1.OwnDecision,
                 "same_key_payload_mismatch", "concurrent_change")
+            .ProducesErpUnprocessableEntity("validation_failed", LogisticsCustomerReturnCodesV1.HeldPlaceRequired).ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+        group.MapGet("/customer-returns/{customerReturnId:guid}/send-backs", async (Guid customerReturnId, HttpContext context,
+            [FromServices] ILogisticsCustomerReturnSendBackServiceV1 service, ICorrelationContext correlation, CancellationToken token) =>
+        {
+            NoStore(context.Response);
+            try { return Results.Json(await service.ListAsync(customerReturnId, token), LogisticsJson.Options); }
+            catch (LogisticsCustomerReturnServiceException exception) { return Problem(exception, correlation, context.Response); }
+        }).WithName("GetLogisticsCustomerReturnSendBacksV1")
+            .Produces<CustomerReturnSendBackListViewV1>().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/customer-returns/{customerReturnId:guid}/send-backs",
+            (Guid customerReturnId, HttpContext context, [FromServices] ILogisticsCustomerReturnSendBackServiceV1 service,
+                ICorrelationContext correlation, CancellationToken token) => CommandAsync<RecordCustomerReturnSendBackV1, CustomerReturnSendBackResponseV1>(
+                context, correlation, (request, metadata) => service.RecordAsync(customerReturnId, request, metadata, token),
+                response => (response.IsReplay, response.OriginalCorrelationId), 201, token))
+            .WithName("RecordLogisticsCustomerReturnSendBackV1").WithIdempotencyContract(201)
+            .Accepts<RecordCustomerReturnSendBackV1>("application/json").Produces<CustomerReturnSendBackResponseV1>(201)
+            .ProducesErpBadRequest("validation_failed", "command_metadata_invalid").AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(CustomerReturnSendBackRuleCodesV1.ReturnNotRejected, CustomerReturnSendBackRuleCodesV1.ExceedsRejected,
+                InventoryCustomerReturnSendBackCodesV1.NotRejected, InventoryCustomerReturnSendBackCodesV1.ExceedsRejected,
+                InventoryCustomerReturnSendBackCodesV1.StockMissing, InventoryCustomerReturnSendBackCodesV1.IdempotencyConflict,
+                InventoryCustomerReturnSendBackCodesV1.ConcurrentChange, "same_key_payload_mismatch", "concurrent_change")
+            .ProducesErpUnprocessableEntity("validation_failed").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
+
+        group.MapPost("/customer-return-send-backs/{sendBackId:guid}/cancel",
+            (Guid sendBackId, HttpContext context, [FromServices] ILogisticsCustomerReturnSendBackServiceV1 service,
+                ICorrelationContext correlation, CancellationToken token) => CommandAsync<CancelCustomerReturnSendBackV1, CustomerReturnSendBackResponseV1>(
+                context, correlation, (request, metadata) => service.CancelAsync(sendBackId, request, metadata, token),
+                response => (response.IsReplay, response.OriginalCorrelationId), 200, token))
+            .WithName("CancelLogisticsCustomerReturnSendBackV1").WithIdempotencyContract(200)
+            .Accepts<CancelCustomerReturnSendBackV1>("application/json").Produces<CustomerReturnSendBackResponseV1>(200)
+            .ProducesErpBadRequest("validation_failed", "command_metadata_invalid").AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(LogisticsCustomerReturnCodesV1.VersionConflict, CustomerReturnSendBackRuleCodesV1.AlreadyCancelled,
+                InventoryCustomerReturnSendBackCodesV1.AlreadyCancelled, InventoryCustomerReturnSendBackCodesV1.ReturnedAgain,
+                InventoryCustomerReturnSendBackCodesV1.IdempotencyConflict, InventoryCustomerReturnSendBackCodesV1.ConcurrentChange,
+                "same_key_payload_mismatch", "concurrent_change")
             .ProducesErpUnprocessableEntity("validation_failed").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
         return endpoints;
     }
 
-    private static async Task<IResult> CommandAsync<T>(HttpContext context, ICorrelationContext correlation,
-        Func<T, LogisticsCommandMetadata, Task<CustomerReturnResponseV1>> command, int status, CancellationToken token)
+    private static Task<IResult> CommandAsync<T>(HttpContext context, ICorrelationContext correlation,
+        Func<T, LogisticsCommandMetadata, Task<CustomerReturnResponseV1>> command, int status, CancellationToken token) =>
+        CommandAsync<T, CustomerReturnResponseV1>(context, correlation, command,
+            response => (response.IsReplay, response.OriginalCorrelationId), status, token);
+
+    private static async Task<IResult> CommandAsync<T, TResponse>(HttpContext context, ICorrelationContext correlation,
+        Func<T, LogisticsCommandMetadata, Task<TResponse>> command, Func<TResponse, (bool IsReplay, string CorrelationId)> replay,
+        int status, CancellationToken token)
     {
         NoStore(context.Response);
         if (!TryKey(context.Request.Headers, out var key) || !correlation.IsResolved)
@@ -114,10 +169,11 @@ public static class LogisticsCustomerReturnEndpoints
         try
         {
             var response = await command(request, new(key, correlation.CorrelationId, correlation.CausationId, DateTimeOffset.UtcNow));
-            if (response.IsReplay)
+            var (isReplay, originalCorrelationId) = replay(response);
+            if (isReplay)
             {
                 context.Response.Headers["Idempotency-Replayed"] = "true";
-                context.Response.Headers["Idempotency-Original-Correlation-Id"] = response.OriginalCorrelationId;
+                context.Response.Headers["Idempotency-Original-Correlation-Id"] = originalCorrelationId;
             }
             return Results.Json(response, LogisticsJson.Options, statusCode: status);
         }

@@ -41,6 +41,8 @@ export const SUPPLIER_RETURN_TEXT = {
   partUnitCost: 'Birim maliyet (TRY/kg)',
   /** SAT-D454/SAT-D455: a quantity return's supplier price, amount and document pieces, exactly as the server answered. */
   partSupplierPrice: 'Tedarikçi net fiyatı (TRY)',
+  partSupplierPriceSource: 'Fiyat',
+  partSupplierPriceSourceUnknown: 'Kayıtlı değil',
   partSupplierAmount: 'Belge tutarı (TRY)',
   partSupplierPieces: 'Belgedeki iade adedi',
   partNoSupplierFigure: '—',
@@ -48,6 +50,12 @@ export const SUPPLIER_RETURN_TEXT = {
   partChoiceImplied: 'Tek açık pay',
   partPending: (kg: string) => `Fatura bekleyen ${kg} kg`,
   partInvoiced: (kg: string) => `Faturalı ${kg} kg`,
+} as const
+
+/** SAT-D536: which document the billed price came from. */
+export const SUPPLIER_RETURN_PRICE_SOURCE_TEXT = {
+  PurchaseInvoice: 'Alış faturasından',
+  PurchaseOrder: 'Siparişten',
 } as const
 
 export const SUPPLIER_RETURN_LINEAGE_MODE_TEXT: Readonly<Record<string, string>> = {

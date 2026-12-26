@@ -50,6 +50,23 @@ describe('Transferred payment allocation workflow', () => {
     expect(JSON.parse(posts[0].body)).toMatchObject({ allocationPartyId: successor, allocationAccountId: successorAccount,
       paymentId: payment, expectedPaymentVersion: '3', openItemId: item, expectedOpenItemVersion: '4', amount: '10.0001', economicDate: '2026-11-30' })
   })
+  it('FNS-D253: a linked advance refused for older debt says why and how it is freed', async () => {
+    const own = id(22)
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/candidates/')) return new Response(JSON.stringify(candidate(own)))
+      return new Response(JSON.stringify({ outcome: 'ValidationFailed', resource: null, isReplay: false,
+        originalCorrelationId: 'sentetik-correlation',
+        issues: [{ field: 'openItemId', code: 'supplier_advance_linked_to_open_order' }] }), { status: 422 })
+    }))
+    renderFinance(<PaymentAllocationPanel paymentId={own} canWrite />, { port: null, shell: shellFor(COMPANY_A), router: true })
+    fireEvent.change(await screen.findByLabelText(T.account), { target: { value: successorAccount } })
+    fireEvent.change(screen.getByLabelText(T.item), { target: { value: item } })
+    fireEvent.change(screen.getByLabelText(T.amount), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(T.reason), { target: { value: 'SENTETIK allocation' } })
+    fireEvent.click(screen.getByRole('button', { name: T.submit }))
+    expect(await screen.findByText(T.codes.supplier_advance_linked_to_open_order)).toBeTruthy()
+    expect(screen.queryByText(T.refused)).toBeNull()
+  })
   it('K3 P2-1: leaves an unknown attempt only through an explicit same-key final check that gets a decided answer', async () => {
     const own = id(21)
     const posts: { body: string; key: string }[] = []

@@ -9,6 +9,9 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// </summary>
 internal sealed class FinanceAllocationRow : IFinanceTenantRow
 {
+    /// <summary>FNS-D150: the part of this allocation taken out of the source's advance (published as applied); null none.</summary>
+    public string? AdvanceAmountText { get; set; }
+
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public Guid SourceId { get; set; }

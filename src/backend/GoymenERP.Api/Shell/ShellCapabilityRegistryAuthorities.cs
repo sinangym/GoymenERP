@@ -3,6 +3,11 @@ namespace GoymenERP.Api.Shell;
 /// <summary>
 /// Accepted registry revisions, one per provider set the host or a test builds.
 ///
+/// NOTE: seventeen revisions (thirteen host rows, Counterparty, Counterparty+Organization, and both C01 envelopes: AG-034 and KLN-D158 each moved Counterparty to 1.12 on its own line, merged 1.13) re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+///
+/// NOTE (İP-15 over #1441+C 30d2e316): Finance 1.42 (1.39 virman + İP-15 1.40–1.42) and Settings 1.26 (1.23 GM limit + İP-15
+/// 1.24–1.26) move thirteen host revisions; the rows were re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+///
 /// ORG-03 moved Organization's contract version 1.0 → 1.1, which changes every revision containing
 /// it: EIGHT constants were re-derived and renamed <c>OrganizationV10</c> → <c>OrganizationV11</c>.
 /// The name states which provider versions the value is for, so leaving a 1.1 hash under a
@@ -50,12 +55,17 @@ namespace GoymenERP.Api.Shell;
 // Completion train: seven active provider tuple pins re-derived by the native registry producer; no grants or activation.
 // B3: Purchasing 1.27 supplier-confirmation control; affected normal-host revisions measured from native providers.
 // P2-b (YOL-D51): Inventory 1.23 adds the opening batch approval route; the six host rows containing it re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+// AG-042 (URT-D38): Inventory 1.24 adds the customer goods receipt route and its record/reverse controls (registered, ungranted);
+// the six host rows containing it re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 // P2-c (YOL-D51): Counterparty 1.10 adds the Cari opening batch prepare and approve routes; every live row carrying Counterparty,
 // including the two disposable C-01 envelopes (both screens stay closed there), re-derived in place by
 // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 // P2-c2 (KIM-D72): Counterparty 1.11 adds the integration code control of the C-03 detail; every live row carrying
 // Counterparty, including the two disposable C-01 envelopes (the control stays closed there), re-derived in place by
 // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+// AG-034 (KIM-D64): Counterparty 1.12 adds the IBAN request decision control of the C-03 detail (cari.party-ibans.approve,
+// existing-style registered-only name, ungranted); every live row carrying Counterparty, including the two disposable C-01
+// envelopes (the control stays closed there), re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
 internal static class ShellCapabilityRegistryAuthorities
 {
     // Produced by the exact actual-host tuple test, including STK-S13's separate provider.
@@ -75,7 +85,10 @@ internal static class ShellCapabilityRegistryAuthorities
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:pEKcdxDIHhC7Y6j4R2030iUGi9cOjUtr8tE3BGWh9Hs";
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9b merge: virman Finance 1.39 and S26a Settings 1.23 together; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    internal const string FullNormalHostWithSettingsAndPaintMemberships = "sha256:y3gyThuONvH2ht3alk9LQ_hDS-4t5rII9JRebVzLUZ8";
     // WP9: the actual host adds Work 1.0 (work.tasks.mine route + work.tasks.assign control); produced by
     // ShellCapabilityRegistry.ComputeCandidateRevision over the actual providers.
     // WP2: Work 1.1 adds the work.approvals.follow-up route; re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
@@ -84,7 +97,10 @@ internal static class ShellCapabilityRegistryAuthorities
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
-    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:0mJHtQABps_gdcDAqKfXhW5hZyByVbL20N09JbcU4xY";
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9b merge: virman Finance 1.39 and S26a Settings 1.23 together; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    internal const string FullNormalHostWithSettingsPaintMembershipsAndWork = "sha256:esPKnTBiVU46UqKeyOK6n2FqvNZxh0YUGbM64v8nnFs";
     // Tren-1 wave 7: Settings 1.11 and Inventory 1.9; active authority rows re-derived in place
     // by ShellCapabilityRegistry.ComputeCandidateRevision over actual providers; historical rows preserved.
     // Tren-1 wave 6: Manufacturing 1.11, Inventory 1.8, Identity 1.2 and Settings 1.9; active authority rows
@@ -104,7 +120,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // and Organization 1.5 provider bumps combined; rows re-derived in place by
     // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
     internal const string CounterpartyV15PublishedListCreateAndDetailAndOrganizationV13 =
-        "sha256:l7s71NIMab1U_a67KZOju9666paAahREFCNqqJQd4ro";
+        "sha256:xBUDD6fVj0Bjf092GFzzvx1n0YOZKXiOihWgcBeOoNA";
 
     // Counterparty 1.5 + Organization 1.1 + Product 1.1 (U-01-360): the normal host's set once Product
     // publishes its four screens.
@@ -120,7 +136,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // W8 SAT-D419/D422: Counterparty 1.5 + Organization 1.5 + Product 1.3 (COGS control); the missed reduced-host row
     // is re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision's real provider test. No grant or flag changes.
     internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13AndProductV12 =
-        "sha256:TzjFpJiYqc7RH0qLQdT81nx5ubgVohh6eCsdgRzGQgM";
+        "sha256:57WGn9xAhPhiSflGfLVtYIP3i9W0_DV7fJziCplt-aI";
 
     // Counterparty 1.5 + Organization 1.0 + Product 1.0 + Sales 1.0 (#321): the normal host while Sales'
     // draft screens were staged. Superseded by the published set below (#328); no host serves it now.
@@ -175,7 +191,7 @@ internal static class ShellCapabilityRegistryAuthorities
     // and Organization 1.5 provider bumps combined; rows re-derived in place by
     // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12AndPublishedSalesV15 =
-        "sha256:nAxgqcWYtVUXPdkZVyGjuT-WOlPeEeHiKqHAaSqco5s";
+        "sha256:7R90oD2r9y4sxnod1x2o4vbQoqxSZwITi0mpPmV63BE";
 
     // ... + Finance 1.0 (#325, FIN-UI-1a) beside the STAGED Sales screens. Superseded when Sales was published
     // (#328, below); no host serves it now. Computed by the ComputeRevision reproduction and,
@@ -253,8 +269,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15AndPublishedFinanceV15 =
-        "sha256:3UVxDPJI49Pn4MOMzS5GrZcU098XaLMm-vv43i6a7Ko";
+        "sha256:PSp64HZlRPBWoqoZ3ms_lvhRai1yKCFKMGys8rCTAxA";
 
     // FIN-UI-1c: ... + Manufacturing 1.0 staged: the normal host (C+O+P+S(published)+F(published)+M(staged)).
     // Computed by the ComputeRevision reproduction and, independently, by ORG (DATA ONLY); pinned by test.
@@ -319,8 +336,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV15PublishedFinanceV15AndPublishedManufacturingV15 =
-        "sha256:Q-SIsEIwt-MvhZR9g7TEUaX4TPPFkbj01vvjgi-FHMo";
+        "sha256:eZaXRmGpNqqSS1MRvpZH8N0v1eVv8raTPXH6MOnX5Eo";
 
     // LOG-PUBLISH: ... + Logistics 1.1 PUBLISHED (the loading-instruction routes plus shipment/delivery actions,
     // master v3 §27.8): the normal host (C+O+P+S(published)+F(published)+M(published)+L(published)). Computed by
@@ -544,6 +562,11 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     internal const string FullNormalHostWithProductPriceListsAndSalesQuoteExpiryApproval =
         "sha256:iV9yyfVzb9_f8rToJkaPVkYkgbF939T-TUhlY5xfegI";
 
+    // NOTE (Z-01, KIM-D152/D153): Product 1.4 adds product.items.propose-purpose-profile / decide-purpose-profile (global ops 8/9,
+    // ungranted); the 13 live rows carrying Product were re-derived IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // NOTE (API-11, satın alma şeridi): Purchasing 1.32 adds the line closure / reopening and allocation-releasing closure controls of
+    // the order detail (existing names; no grant). Live rows carrying Purchasing were re-derived IN PLACE by
+    // ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical. The train re-derives them (GOV-D9).
     // NOTE (SAT-D238, EK48): Sales 1.20 drops sales.orders.price.read from the S-09 invoice list (sales.invoices.list now on
     // sales.invoices.read alone; the list read withholds the amounts). No new name, no grant, no control. The ten live rows carrying
     // Sales were re-derived IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:"); names stay historical.
@@ -606,8 +629,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15AndPublishedLogisticsV13 =
-        "sha256:KKkWCX33aOKGATCRSJZ_JeXEgzDPn7ibEEUNxrjSgD4";
+        "sha256:qIXc8pGizFyQIcgk3P8McZWeRAkRE3gxBVPJ9pEqsKg";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -640,8 +664,9 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13AndPublishedPurchasingV14 =
-        "sha256:tPXn0BHT6cvhZy3uUrT-1sDOXn4t2ZPqaW1irzVi_lo";
+        "sha256:3bXhUuFUlIzDbJ9LgVKkoDHlg_OJ30TZcTI4mNs_9JA";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -674,8 +699,10 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14AndPublishedAccountingV13 =
-        "sha256:qjeKjCWZY5F2s6aGhu9fS7dz7U4bJUzagavQ8_ujNMQ";
+        "sha256:pzN9du8TcWNbUY6OKfkUWc28kIgDsjaqztUzyfdctrs";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -708,8 +735,10 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13AndPublishedInventoryV17 =
-        "sha256:y20Z87zjVacxg_1gs2gW2k74Wp3hEy6t1BBjmqNbp74";
+        "sha256:QYTKtc3z7qLqzp_Ln0cxYwlqtcm1_AKWoJn6qB-yYdc";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -745,8 +774,10 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13ProductV12PublishedSalesV21PublishedFinanceV15PublishedManufacturingV15PublishedLogisticsV13PublishedPurchasingV14PublishedAccountingV13PublishedInventoryV17AndPublishedIdentityV10 =
-        "sha256:3IpG4SN50sh57ES3YOWxet_BpEhsL8mbuRuLzgZ3HrU";
+        "sha256:WBPxDNfyZhrxsc4mOeouaZDJ_cG2wu8ZERjZw4gXIDQ";
     // API-04 merged over UI-80: Sales 1.12 (the header-revision control of the S-04 detail beside the 1.11 reports screen)
     // re-derived this live row IN PLACE by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
     // SAT-D30: Sales 1.14 (the over-delivery approval control of the S-04 detail, beside 1.13 user closure) re-derived this row
@@ -782,8 +813,10 @@ internal const string CounterpartyV15PublishedListCreateAndDetailOrganizationV13
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string FullNormalHostWithProductPriceListsAndSalesReports =
-        "sha256:3ZGwb6JGak04Jk3gEArA1fBJyX9hV9Mr5EZ_-aBOwpA";
+        "sha256:7W5Jyo9ePMEW1jyQ5sniLvWkKa5FthQ8BOoS4b3VCB0";
     internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV10 =
         "sha256:CosLQ4Vlzw2OXN6VA89loeIwQJUX0gJR2KITZaVuNMs";
     // Merged over MOD-03 (#866, Settings 1.1): the full normal host with Sales 1.11 and the Settings 1.1 provider, derived by
@@ -832,20 +865,25 @@ internal const string FullNormalHostWithProductPriceListsAndSalesReports =
     // H-2 (FNS-D204): Finance 1.36 adds the treasury desk route (existing finance.treasury-balance.read, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // E-35 (FNS-D210, FNS-D214): Finance 1.37 adds the cash receipt Onaylarım purpose (finance.cash-receipt.work-decision, finance.manual-receipt.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     // FNS-D208/D210: Finance 1.38 adds the recorded expense payment Onaylarım purpose (finance.recorded-expense-payment.work-decision, finance.expense-payment.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // Virman approval (FNS-D208, FNS-D210): Finance 1.39 adds the virman Onaylarım purpose (finance.cash-transfer.work-decision, finance.cash-transfers.approve, registered, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
+    // S9b merge: virman Finance 1.39 and S26a Settings 1.23 together; row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
+    // S9a/S9b/S26b UX: Accounting 1.24 adds the Finance rejection list route (accounting.finance-rejections.list, existing accounting.journals.read), its S9a-2 proposal control (existing accounting.journal.reverse.propose) and the General Manager reversal list route (existing accounting.journal.gm-approve, ungranted); row re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision (drift-test "Actual:").
 internal const string FullNormalHostWithProductPriceListsSalesReportsAndSettingsV11 =
-        "sha256:_5jUq1F0-adBpc2eyv8bVlbqJnrXO3cdqzLXFMlcvG8"; // WP15: Settings 1.22, re-derived in place.
+        "sha256:oNn7RvDPexlwMxGVRMg-97PMhdDaeftpLIyiJYz09uI"; // WP15: Settings 1.22, re-derived in place.
 
+    // NOTE KIM-D63: Counterparty 1.12 adds the closed cari.parties.activate control (also closed in both C-01 envelopes);
+    // this row, the Organization pair and the two C-01 envelope rows re-derived in place by ShellCapabilityRegistry.ComputeCandidateRevision.
     internal const string CounterpartyV15PublishedListCreateAndDetail =
-        "sha256:JHrcJa51sixijqN_80MC9HWzUcno2dOVwegxFMuKyvk";
+        "sha256:6xZ5xuYPZP-yK8QSP_-9z_UA3lFpfKl9QFxNhZzdNho";
 
     internal const string C01DisposableListOnlyV1 =
-        "sha256:eHQwnjWiJuaY7AZy3GGVvGdg_0bvGzOhJEx35I36JKI";
+        "sha256:pJ0X8hGYBk3Tb36ymKugLRlrFnf_Uzg5iTO8cGk5zrU";
 
     // The disposable "cari-list-detail" profile (BROWSER-CI stage 2, C-03): Counterparty 1.5 with
     // list (as C-01) and detail available. Computed by reproducing ComputeRevision (which yields the
     // three accepted constants exactly) and pinned by a test against ComputeCandidateRevision.
     internal const string C01DisposableCariListDetailV1 =
-        "sha256:Pbkgf0r6LZKNxr4zVVE5kJi-6SuNvc378zvM4KyN8_c";
+        "sha256:l2K1zXsX5nRepUNnnPCpyvJvrhk9DXmJIg86kAqvr9I";
 
     // The disposable "logistics-instructions" profile (log-staged, LOG-4b, sha256:G6ic5Cbh...) is
     // retired: Logistics is published on the normal host and l04 runs there.

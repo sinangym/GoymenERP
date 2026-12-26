@@ -52,6 +52,11 @@ internal static class SettingsBusinessDate
     public static DateOnly Today(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
+        return Of(timeProvider.GetUtcNow());
+    }
+
+    public static DateOnly Of(DateTimeOffset instant)
+    {
         TimeZoneInfo zone;
         try
         {
@@ -63,6 +68,6 @@ internal static class SettingsBusinessDate
             throw new SettingsPrerequisiteException(SalesDiscountLimitProblemCodesV1.ProviderUnavailable);
         }
 
-        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
     }
 }

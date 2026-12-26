@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { CostScopeEntry } from './CostScope'
 import { MANUFACTURING_BASE, devHeaders } from './api'
 import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
@@ -62,7 +63,7 @@ export function OrderUsdCostPanel({ namespace, routeEntryGeneration, companyId, 
   return <section className={styles.section} aria-label={USD_COST_TEXT.heading}><h2>{USD_COST_TEXT.heading}</h2><p>{USD_COST_TEXT.help}</p>
     {state.kind !== 'ready' ? <StateBlock state={state} subject={USD_COST_TEXT.subject} onRetry={() => void query.refetch()} />
       : state.data.status !== 'available' ? <p role="status">{USD_COST_TEXT.missing}</p> : <>
-        <dl><dt>{USD_COST_TEXT.unit}</dt><dd>{state.data.costPerKgUsd}</dd><dt>{USD_COST_TEXT.input}</dt><dd>{state.data.inputTotalUsd}</dd><dt>{USD_COST_TEXT.total}</dt><dd>{state.data.distributedTotalUsd}</dd></dl>
+        <dl><CostScopeEntry /><dt>{USD_COST_TEXT.unit}</dt><dd>{state.data.costPerKgUsd}</dd><dt>{USD_COST_TEXT.input}</dt><dd>{state.data.inputTotalUsd}</dd><dt>{USD_COST_TEXT.total}</dt><dd>{state.data.distributedTotalUsd}</dd></dl>
         <div className={styles.tableWrap}><table className={styles.table}><caption>{USD_COST_TEXT.lines}</caption><thead><tr><th scope="col">{USD_COST_TEXT.output}</th><th scope="col">{USD_COST_TEXT.mass}</th><th scope="col">{USD_COST_TEXT.unit}</th><th scope="col">{USD_COST_TEXT.amount}</th></tr></thead>
           <tbody>{state.data.lines.map(row => <tr key={row.outputLabelId}><th scope="row">{row.outputLabelId}</th><td>{row.kilograms}</td><td>{row.unitCostPerKgUsd ?? USD_COST_TEXT.missing}</td><td>{row.amountUsd ?? USD_COST_TEXT.missing}</td></tr>)}</tbody></table></div>
         {state.data.scrapRates.length === 0 ? null : <div><h3>{USD_COST_TEXT.rates}</h3><ul>{state.data.scrapRates.map((rate, index) => <li key={`${rate.recordId}:${index}`}>{USD_COST_TEXT.day}: {rate.weighingDay} · {USD_COST_TEXT.bulletin}: {rate.bulletinDay} · {USD_COST_TEXT.rate}: {rate.tryPerUsd}</li>)}</ul></div>}

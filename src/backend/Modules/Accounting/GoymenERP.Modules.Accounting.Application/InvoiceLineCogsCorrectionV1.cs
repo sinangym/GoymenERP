@@ -152,6 +152,7 @@ public static class InvoiceLineCogsCorrectionCodesV1
     public const string NotPrepared = "accounting_invoice_line_cogs_correction_not_prepared";
     public const string OpenPeriodRequired = "accounting_invoice_line_cogs_correction_open_period_required";
     public const string AccountPlanUnavailable = "accounting_invoice_line_cogs_correction_account_plan_unavailable";
+    public const string AccountClosed = "accounting_invoice_line_cogs_correction_account_closed";
     public const string AccountNotInActivePlan = "accounting_invoice_line_cogs_correction_account_not_in_active_plan";
     public const string PostingEvidenceInvalid = "accounting_invoice_line_cogs_correction_posting_evidence_invalid";
 }

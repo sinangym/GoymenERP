@@ -43,7 +43,7 @@ export const PURCHASE_ORDER_DETAIL_TEXT = {
   committed: 'Taahhüt',
   accepted: 'Kabul',
   remaining: 'Kalan',
-  cancelledShare: 'İptal',
+  cancelledShare: 'İptal', certificateFromRequest: 'talepten geldi',
   // A2a-1 (TEK-01, API-20, PRS-02): the line's price as the server computed it; the screen never recomputes it.
   currency: 'Para birimi',
   currencyNone: 'Para birimi yok (fiyatsız sipariş)',
@@ -100,6 +100,18 @@ export const PURCHASE_ORDER_DETAIL_TEXT = {
   approvalSending: 'Gönderiliyor…',
   approvalRetry: 'Aynı onayı yeniden gönder',
   approve: 'Onayla',
+  // AG-045: the detail's tabs.
+  tabsLabel: 'Sipariş bölümleri',
+  tab: {
+    ozet: 'Özet',
+    satirlar: 'Satırlar',
+    kabul: 'Kabul',
+    'iade-fatura': 'İade ve fatura',
+    belgeler: 'Belgeler ve notlar',
+    islemler: 'İşlemler',
+  },
+  tabUnsaved: ' (kaydedilmemiş)',
+  decisionLink: 'Onaylarım\'da aç',
 } as const
 
 /** A2a-5a (ALS-D3): known order-approval refusals in user words; any other code keeps the generic text with the code. */
@@ -108,6 +120,8 @@ export const ORDER_APPROVAL_PROBLEM_TEXT: Readonly<Record<string, string>> = {
   purchasing_order_maker_unknown: 'Siparişi hazırlayan bilinmiyor; görev ayrılığı doğrulanamadığından onay verilemez.',
   // KLN-D130: a rejected Draft waits for its preparer's change or resubmission before it can be decided again.
   purchasing_order_rejected: 'Sipariş reddedildi ve hazırlayana döndü; hazırlayan değiştirene ya da yeniden gönderene kadar onaylanamaz.',
+  // AG-031: with line approvals on, the whole order is approved only once every line is decided.
+  purchasing_order_line_approval_required: 'Bu şirkette sipariş satır satır onaylanır; önce "Satır onayları" bölümünde her satır karara bağlanmalıdır.',
   // AK-3 (SAT-D437): a piece line's product has no theoretical kg per piece on its card; fail-closed until the card has one.
   purchasing_theoretical_kilograms_missing: 'Adetli satırın ürün kartında teorik kg/adet kaynağı yok; kart tamamlanmadan sipariş onaylanamaz.',
 }

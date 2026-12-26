@@ -1,4 +1,5 @@
 using System.Globalization;
+using GoymenERP.BuildingBlocks.Certificates;
 using GoymenERP.DocumentGeneration.Pdf;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
@@ -130,6 +131,19 @@ public sealed class PurchaseOrderPdfComposer(IStringLocalizer<PurchaseOrderPdfCo
         return fields;
     }
 
+    /// <summary>
+    /// ALS-D169: the supplier reads under the product which certificate the line asks for; nothing is printed while nobody chose, and an
+    /// unknown code stops the document instead of leaving the request out.
+    /// </summary>
+    private string ProductText(string name, string certificateRequest) => certificateRequest switch
+    {
+        MaterialCertificateRequestsV1.NotSpecified => name,
+        MaterialCertificateRequestsV1.NotRequired => Format("ProductWithCertificate", name, T("CertificateNotRequired")),
+        MaterialCertificateRequestsV1.Type31 => Format("ProductWithCertificate", name, T("CertificateType31")),
+        MaterialCertificateRequestsV1.Type32 => Format("ProductWithCertificate", name, T("CertificateType32")),
+        _ => throw new InvalidOperationException("The line asks for an unknown certificate."),
+    };
+
     private DocumentPdfTable LineTable(IReadOnlyList<PurchaseOrderLineView> lines,
         IReadOnlyDictionary<Guid, ProductPurchasingDocumentDisplayV1> products, IReadOnlyDictionary<Guid, string> unitCodes,
         IReadOnlyDictionary<Guid, PurchaseOrderLineTotalView>? lineTotals, string? currency)
@@ -164,7 +178,7 @@ public sealed class PurchaseOrderPdfComposer(IStringLocalizer<PurchaseOrderPdfCo
             {
                 line.LineNo.ToString(CultureInfo.InvariantCulture),
                 product.Code,
-                product.Name,
+                ProductText(product.Name, line.CertificateRequest),
                 line.Ordered,
                 Unit(unitCodes, line.UnitId),
                 line.DeliverySchedule.Count == 0

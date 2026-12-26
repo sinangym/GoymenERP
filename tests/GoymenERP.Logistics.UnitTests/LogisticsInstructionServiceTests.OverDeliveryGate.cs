@@ -25,6 +25,7 @@ public sealed partial class LogisticsInstructionServiceTests
         Assert.Empty(runner.Stock.Requests);
         var question = Assert.Single(world.OverDeliveryGate.Requests);
         Assert.Equal((3m, 2m, id, Actor), (question.ShippedBefore, question.Quantity, question.LoadingInstructionId, question.Envelope.ActorId));
+        Assert.Equal(0m, question.LoadApprovedExcess);
         Assert.NotEqual(Guid.Empty, question.ShipmentId);
 
         // The same key replays the recorded refusal without asking the gate again.
@@ -79,6 +80,66 @@ public sealed partial class LogisticsInstructionServiceTests
         Assert.Empty(world.Store.Refusals);
         Assert.Empty(runner.Stock.Requests);
         Assert.Equal(0, runner.Commits);
+    }
+
+    [Theory]
+    // SAT-D543: two sales managers close it with one approval; a plan-excess-only approver, the shipper's own approval or an
+    // unregistered reading leaves the Sales question as it was.
+    [InlineData("holds", 25)]
+    [InlineData("plan-excess-only", 0)]
+    [InlineData("shipper-approved", 0)]
+    [InlineData("unreadable", 0)]
+    // SAT-D216: an approver who shipped this order line earlier, or a shipment with no named actor.
+    [InlineData("earlier-shipper", 0)]
+    [InlineData("unknown-shipper", 0)]
+    [InlineData("other-earlier-shipper", 25)]
+    public async Task The_loads_plan_excess_passes_to_the_sales_gate_only_from_an_approver_who_may_approve_over_delivery(
+        string mode, int expected)
+    {
+        var (world, runner, id, line) = await LoadedWorldAsync();
+        world.Store.Instruction(id).Lines[0].RestoreApprovedPlanExcessCapacity(
+            GoymenERP.BuildingBlocks.Quantities.Quantity<GoymenERP.Modules.Logistics.Domain.Quantities.LogisticsQuantityRefusals>
+                .Positive(25m, world.Store.Instruction(id).Lines[0].InstructedQuantity.Unit));
+        IReadOnlyList<LogisticsPlanExcessUseV1> uses = [new(Guid.NewGuid(), "2", "25")];
+        await world.Service(runner).RecordLoadAsync(id, line, new("4", Guid.NewGuid(), "30", "Measured", PlanExcessUses: uses), Metadata("load-excess"));
+        var approver = mode == "shipper-approved" ? Actor : "SENTETIK-approver";
+        var at = DateTimeOffset.UtcNow;
+        world.Store.PlanExcessItems = [new(Company, Guid.NewGuid(), id, line, Order, OrderLine, KgUnit, "2", "3", "Approved", "10", "25",
+            "25", "0", "SENTETIK", "SENTETIK-proposer", at, approver, at, "0", "25")];
+        world.OverDeliveryGate = new FakeOverDeliveryGate();
+        world.OverDeliveryApprovers = mode == "unreadable" ? null : new FakeApprovers(mode != "plan-excess-only");
+        if (mode.EndsWith("shipper", StringComparison.Ordinal))
+        {
+            world.OrderDeliveries.Lines = [new(OrderLine, KgUnit, 1m, 0m, mode switch
+            {
+                "earlier-shipper" => ["SENTETIK-approver"],
+                "other-earlier-shipper" => ["SENTETIK-other"],
+                _ => null,
+            })];
+        }
+
+        await world.Service(runner).RecordShipmentAsync(id, line, Shipment() with
+        {
+            ExpectedVersion = "5", Quantity = "35", PlanExcessUses = uses,
+        }, Metadata("ship-excess"));
+
+        // Instructed 10, shipped 35: the 25 another person approved.
+        Assert.Equal((35m, (decimal)expected),
+            (world.OverDeliveryGate.Requests[0].Quantity, world.OverDeliveryGate.Requests[0].LoadApprovedExcess));
+    }
+
+    private sealed class FakeOrderDeliveries : ISalesOrderDeliveryReadPortV1
+    {
+        public IReadOnlyList<SalesOrderLineDeliveryV1> Lines { get; set; } = [];
+
+        public Task<SalesOrderDeliveryReadAnswerV1> ReadOrderDeliveriesAsync(Guid orderId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SalesOrderDeliveryReadAnswerV1(Company, orderId, Lines));
+    }
+
+    private sealed class FakeApprovers(bool holds) : ILogisticsSalesOverDeliveryApproverPortV1
+    {
+        public Task<bool> MayApproveOverDeliveryAsync(Guid companyId, string actorId, string approverId,
+            CancellationToken cancellationToken) => Task.FromResult(holds);
     }
 
     /// <summary>The Sales owner's over-delivery gate answer for the asked line unless a test plants another.</summary>

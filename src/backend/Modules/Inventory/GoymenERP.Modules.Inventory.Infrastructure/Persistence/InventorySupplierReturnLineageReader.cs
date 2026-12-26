@@ -58,7 +58,7 @@ public sealed class InventorySupplierReturnLineageReader(InventoryDbContext db, 
                 .Select(row => row.LocationId).Distinct().ToArray();
             var averageReadable = locations.Length == 1 && stocked.All(row => row.OwnerKind == (int)StockPartyKind.Company)
                 && await InventorySupplierReturnReceiptStates.ReadAverageAsync(db, companyId, lineage.ProductId, locations[0],
-                    cancellationToken) is not null;
+                    labelId, cancellationToken) is not null;
             var purchase = lineage.Roots.Where(root => root.Kind == InventorySupplierReturnLineageRootKindV1.PurchaseReceipt).ToArray();
             IReadOnlyList<SupplierReturnLineagePart>? parts = null;
             if (purchase.Length == lineage.Roots.Count)

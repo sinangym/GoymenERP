@@ -38,7 +38,7 @@ public sealed partial class SalesDraftService
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {

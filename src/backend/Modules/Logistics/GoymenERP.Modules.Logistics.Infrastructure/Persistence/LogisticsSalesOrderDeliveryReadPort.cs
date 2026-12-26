@@ -55,11 +55,11 @@ internal sealed class LogisticsSalesOrderDeliveryReadPort(LogisticsDbContext dbC
                 })
                 .ToListAsync(cancellationToken);
         var shippers = await ReadShippersAsync(ids, cancellationToken);
+        var links = await LogisticsShipmentRequestLinks.ReadAsync(dbContext, ids, cancellationToken);
         return [.. orderIds.Distinct().Select(orderId => new SalesOrderDeliveryReadAnswerV1(companyId, orderId,
             [.. totals.Where(total => total.SourceOrderId == orderId)
                 .OrderBy(total => total.SourceOrderLineId).ThenBy(total => total.UnitId)
-                .Select(total => new SalesOrderLineDeliveryV1(total.SourceOrderLineId, total.UnitId, total.Shipped, total.Delivered,
-                    ShippedByOf(shippers, orderId, total.SourceOrderLineId, total.UnitId)))]))];
+                .Select(total => Line(orderId, total.SourceOrderLineId, total.UnitId, total.Shipped, total.Delivered, shippers, links))]))];
     }
 
     private Guid RequireCompany()
@@ -94,12 +94,20 @@ internal sealed class LogisticsSalesOrderDeliveryReadPort(LogisticsDbContext dbC
             })
             .ToListAsync(cancellationToken);
         var shippers = await ReadShippersAsync([orderId], cancellationToken);
+        var links = await LogisticsShipmentRequestLinks.ReadAsync(dbContext, [orderId], cancellationToken);
 
         return new SalesOrderDeliveryReadAnswerV1(companyId, orderId,
             [.. totals.OrderBy(total => total.SourceOrderLineId).ThenBy(total => total.UnitId)
-                .Select(total => new SalesOrderLineDeliveryV1(total.SourceOrderLineId, total.UnitId, total.Shipped, total.Delivered,
-                    ShippedByOf(shippers, orderId, total.SourceOrderLineId, total.UnitId)))]);
+                .Select(total => Line(orderId, total.SourceOrderLineId, total.UnitId, total.Shipped, total.Delivered, shippers, links))]);
     }
+
+    /// <summary>One line's answer; S29: with the per-request shipped part and the part of lines older than the link.</summary>
+    private static SalesOrderLineDeliveryV1 Line(Guid orderId, Guid lineId, Guid unitId, decimal shipped, decimal delivered,
+        Dictionary<(Guid OrderId, Guid LineId, Guid UnitId), IReadOnlyList<string>?> shippers,
+        Dictionary<(Guid OrderId, Guid LineId, Guid UnitId), LogisticsShipmentRequestLinks.Answer> links) =>
+        new(lineId, unitId, shipped, delivered, ShippedByOf(shippers, orderId, lineId, unitId),
+            LogisticsShipmentRequestLinks.ByRequestOf(links, orderId, lineId, unitId),
+            LogisticsShipmentRequestLinks.UnmarkedOf(links, orderId, lineId, unitId));
 
     /// <summary>
     /// SAT-D216 / SAT-D222: the distinct actors who recorded the SHIPMENT shares (kind 2) of each (order, order line, unit), from the

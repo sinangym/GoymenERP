@@ -78,6 +78,28 @@ public sealed partial class ProductPurchaseUnitConversionSourceTests
         Assert.Equal((11L, "SENTETIK-table"), (result.Source!.WeightTableVersion, result.Source.WeightTableSource));
     }
 
+    /// <summary>AG-020: a bar, an angle and a rebar have a piece weight only through the company's table row.</summary>
+    [Theory]
+    [InlineData("FlatBar", true)]
+    [InlineData("NarrowFlatBar", true)]
+    [InlineData("SquareBar", true)]
+    [InlineData("EqualAngle", true)]
+    [InlineData("UnequalAngle", true)]
+    [InlineData("Rebar", true)]
+    [InlineData("RoundBar", false)]
+    [InlineData("WeldedMesh", false)]
+    public async Task A_bar_angle_or_rebar_is_weighed_by_its_table_row_and_never_without_one(string section, bool served)
+    {
+        var world = new World();
+        world.Dimension.Value = new(ProductDimensionOutcomeV1.Found, section, 5m, 40m, 6000m, null, null, null, 1.57m, 9, "SENTETIK-table", 11);
+        var weighed = await world.Service().ConvertAsync(new(ProductId, 1m, SalesUnitId, null, On));
+        Assert.Equal(served ? (ProductPurchaseUnitConversionOutcomeV1.Available, 9.42m) : (ProductPurchaseUnitConversionOutcomeV1.NoSource, null),
+            (weighed.Outcome, weighed.Quantity));
+        world.Dimension.Value = world.Dimension.Value with { KgPerMetre = null, KgPerMetreTableVersion = null, KgPerMetreSourceLabel = null };
+        Assert.Equal(ProductPurchaseUnitConversionOutcomeV1.NoSource,
+            (await world.Service().ConvertAsync(new(ProductId, 1m, SalesUnitId, null, On))).Outcome);
+    }
+
     [Fact]
     public async Task Coil_converts_metres_with_the_shared_coefficient_and_never_coating_or_trim_guesses()
     {
@@ -243,6 +265,32 @@ public sealed partial class ProductPurchaseUnitConversionSourceTests
         Assert.Equal(ProductPurchaseUnitConversionOutcomeV1.Unavailable, (await source.ReadAsync(ProductId, On)).Outcome);
     }
 
+    [Theory]
+    [InlineData("60", "3", null, "25.200")] // 4.2 kg/m x 6 m: the row of a tube has no length, the card's 6000 mm completes it.
+    [InlineData("60", "3", "6000", "25.200")]
+    [InlineData("60", "3", "4000", null)] // A row of another length, diameter or wall is not this card: no figure, never a guess.
+    [InlineData("60", "2", null, null)]
+    [InlineData("48", "3", null, null)]
+    public async Task A_long_card_gives_the_length_and_a_row_that_contradicts_it_gives_no_piece_figure(string diameter, string wall, string? length, string? kilograms)
+    {
+        static decimal? Number(string? text) => text is null ? null : decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+        var world = new World { Definitions = new Release() };
+        var references = ProductReleasedTechnicalDefinitionTests.References("erw-round-tube",
+            "outer-diameter=60;wall-thickness=3;length=6000;steel-grade=S235JRH;coating=uncoated", StockUnitId, SalesUnitId);
+        world.Record.Value = world.Record.Value with { FamilyId = ProductReleasedTechnicalDefinitionTests.Family("erw-round-tube").Id,
+            ReferencesJson = System.Text.Json.JsonSerializer.Serialize(references, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) };
+        world.Dimension.Value = new(ProductDimensionOutcomeV1.Found, ProductDimensionSectionKindsV1.RoundTube, null, null, Number(length), null, Number(diameter), Number(wall), 4.2m, 9, "SENTETIK-table", 11);
+
+        var source = (await world.Service().ReadAsync(ProductId, On)).Source!;
+
+        Assert.Equal(Number(kilograms), source.Units.Single(unit => unit.UnitId == SalesUnitId).KgPerUnit);
+    }
+
+    private sealed class Release : GoymenERP.Modules.Product.Application.Contracts.IProductFamilyDefinitionSourceV2
+    {
+        public Task<ProductFamilyDefinitionV2> GetAsync(CancellationToken cancellationToken) => Task.FromResult(ProductReleasedTechnicalDefinitionV1.Definition());
+    }
+
     private static ProductDimensionReadV1 Sheet(decimal thickness = 2m, decimal width = 1000m, decimal length = 2000m) =>
         new(ProductDimensionOutcomeV1.Found, ProductDimensionSectionKindsV1.Sheet, thickness, width, length, null, null, null, null, 9);
 
@@ -257,7 +305,8 @@ public sealed partial class ProductPurchaseUnitConversionSourceTests
         public Policy Policy { get; } = new();
         public World() => Profiles = new(Company);
         public ProductPurchaseUnitConversionService Service() => new(Company, User, Record, Dimension, Semantics,
-            new(Profiles, Company), Policy);
+            new(Profiles, Company), Policy, Definitions);
+        public IProductFamilyDefinitionSourceV2? Definitions { get; init; }
     }
     private sealed class Records : IProductPurchaseRecordReader
     {

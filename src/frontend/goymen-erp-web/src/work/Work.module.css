@@ -569,3 +569,24 @@
     gap: 2px;
   }
 }
+
+/* AG-064 "Takılan teslimler": the single-row requeue form, stacked and full width at every size. */
+.requeueForm fieldset {
+  display: grid;
+  gap: 0.5rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.requeueForm textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .requeueForm textarea {
+    font-size: 16px;
+  }
+}

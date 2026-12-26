@@ -52,6 +52,7 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
             if (row.CompanyId != company || snapshot.CompanyId != company || snapshot.Id != row.InvoiceId || snapshot.Version != row.Version
                 || (int)snapshot.Status != row.Status)
                 throw new InvalidOperationException("Fatura geçmişi şirket ve sürüm kaydıyla uyuşmuyor.");
+            snapshot = await WithWeightsAsync(snapshot, cancellationToken); // ALS-D162: the real kg follow the weight decisions.
             shares.AddRange(PurchaseOrderRealizations.SharesOf(snapshot.Restore(), orderId));
         }
 
@@ -307,7 +308,13 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
                 .SumAsync(row => (decimal?)row.UndoQuantity, token) ?? 0m;
             var billed = await dbContext.InvoiceReceiptBindings.AsNoTracking().Where(row => row.AcceptanceId == match.AcceptanceId)
                 .SumAsync(row => (decimal?)row.Quantity, token) ?? 0m;
-            if (match.Quantity > receipt.Quantity - undone - billed)
+            // Returned goods an invoice had billed do not use up the invoice of the goods that stayed.
+            var returned = await PurchaseReturnedGoodsSource.ReadAsync(dbContext, [match.AcceptanceId], token);
+            var open = receipt.Quantity - undone - billed + returned.Sum(item => item.Invoiced ?? 0m);
+            if (match.Quantity > open && match.Quantity <= open + returned.Sum(item => item.Uninvoiced is null ? item.Quantity : 0m))
+                throw new PurchasingRuleException(PurchaseIncomingInvoice.ReturnedGoodsSourceUnknown,
+                    "Bu kabulden yapılan iadenin faturalı mı faturasız mı maldan olduğu kayıtta yok.");
+            if (match.Quantity > open)
                 throw new PurchasingRuleException(PurchaseIncomingInvoice.SourceMismatch, "Kabulün faturalanabilir payı aşıldı.");
             receipts.Add(new()
             {
@@ -385,6 +392,11 @@ public sealed partial class PurchasingStore : IPurchasingIncomingInvoiceStoreV1
         PurchaseIncomingInvoiceCommandsV1.ApproveVariance => before == PurchaseIncomingInvoiceStatus.Matched && after == before,
         PurchaseIncomingInvoiceCommandsV1.Finalize => before == PurchaseIncomingInvoiceStatus.Matched && after == PurchaseIncomingInvoiceStatus.FinancePending,
         PurchaseIncomingInvoiceCommandsV1.AcknowledgeFinance => before == PurchaseIncomingInvoiceStatus.FinancePending && after == PurchaseIncomingInvoiceStatus.FinanceAccepted,
+        PurchaseIncomingInvoiceCommandsV1.Close => before == PurchaseIncomingInvoiceStatus.Recorded
+            ? after is PurchaseIncomingInvoiceStatus.Closed or PurchaseIncomingInvoiceStatus.AwaitingCorrection
+            : before == PurchaseIncomingInvoiceStatus.AwaitingCorrection && after == PurchaseIncomingInvoiceStatus.Closed,
+        PurchaseIncomingInvoiceCommandsV1.LinkCorrection => before == PurchaseIncomingInvoiceStatus.AwaitingCorrection && after == before,
+        PurchaseIncomingInvoiceCommandsV1.SettleCorrection => before == PurchaseIncomingInvoiceStatus.AwaitingCorrection && after == PurchaseIncomingInvoiceStatus.Closed,
         _ => false,
     };
 }

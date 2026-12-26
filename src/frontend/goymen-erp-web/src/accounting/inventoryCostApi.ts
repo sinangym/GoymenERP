@@ -26,6 +26,8 @@ export interface InventoryCostProposal {
   readonly officialInvoiceNumber: string | null; readonly version: number; readonly status: string; readonly sourceOccurredAtUtc: string; readonly exactTlAmount: string
   readonly staleClosure?: InventoryCostStaleClosure; readonly renewedFrom?: InventoryCostRenewal
   readonly unpostedTlAmountText?: string
+  /** On the list only: Mikro makes this cost's voucher, or nobody recorded who does; never both. */
+  readonly mikroOwned?: true; readonly ownerUnknown?: true
   readonly component: { readonly componentKey: string; readonly productId: string; readonly invoiceLineId: string | null
     readonly invoiceLineNumber: number | null; readonly locationId: string | null
     readonly signedTlAmount: { readonly numerator: string; readonly denominator: string }; readonly sourceProofSha256: string
@@ -33,6 +35,8 @@ export interface InventoryCostProposal {
     readonly alreadyPostedPurchaseComponents?: readonly PostedPurchaseCostShare[]
     readonly unpostedTlAmount?: { readonly numerator: string; readonly denominator: string }
     readonly claimSuccession?: InventoryCostClaimSuccession
+    /** The purpose class of the goods; absent when nobody chose one. 'Mixed' is Accounting's own word. */
+    readonly costClass?: string
     readonly recordedRounding?: { readonly currencyId: string; readonly moneyProfileId: string; readonly moneyProfileVersion: number
       readonly moneyScale: number; readonly rounding: InventoryCostRounding } }
   readonly preparation: { readonly periodId: string; readonly accountingDate: string; readonly transactionDate: string
@@ -40,6 +44,8 @@ export interface InventoryCostProposal {
     readonly preparedBy: string; readonly preparedAtUtc: string; readonly reason: string
     readonly classification: { readonly classification: 1 | 2; readonly accountId: string; readonly origin: 'Product' | 'InvoiceLine'
       readonly productVersion: string | null; readonly classificationVersion: string | null; readonly mappingVersion: number | null; readonly invoiceLineRevision: number }
+    readonly stockAccount?: { readonly role: '152' | '153'; readonly basis: 'product-rule' | 'group-template'; readonly ruleId: string | null
+      readonly ruleVersion: number; readonly accountVerified: boolean } | null
     readonly counterAccount: InventoryCostAccount; readonly accountPlanPackageId: string; readonly accountPlanPackageVersion: number
     readonly accountPlanCatalogVersion: number | null; readonly accountPlanSourceVersion: string; readonly accountPlanSha256: string
     readonly rounding?: InventoryCostRounding | null } | null
@@ -78,11 +84,12 @@ const LIST_KEYS = ['companyId', 'items'] as const
 const PROPOSAL_KEYS = ['proposalId', 'companyId', 'eventId', 'kind', 'invoiceId', 'invoiceVersion', 'admissionId', 'invoiceDate',
   'officialInvoiceNumber', 'component', 'version', 'status', 'sourceOccurredAtUtc'] as const
 const PROPOSAL_OPTIONAL_KEYS = ['preparation', 'approvedBy', 'approvedAtUtc', 'journalId', 'cancellationId', 'reversalProposal',
-  'currentPostedJournalId', 'componentCancellation', 'exactTlAmount', 'unpostedTlAmountText', 'staleClosure', 'renewedFrom'] as const
+  'currentPostedJournalId', 'componentCancellation', 'exactTlAmount', 'unpostedTlAmountText', 'staleClosure', 'renewedFrom',
+  'mikroOwned', 'ownerUnknown'] as const
 const COMPONENT_KEYS = ['componentKey', 'productId', 'invoiceLineId', 'invoiceLineNumber', 'locationId', 'signedTlAmount',
   'sourceProofJson', 'sourceProofSha256'] as const
 const COMPONENT_OPTIONAL_KEYS = ['salesPhysicalClaims', 'alreadyPostedComponents', 'recordedRounding', 'unpostedTlAmount',
-  'alreadyPostedPurchaseComponents', 'claimSuccession'] as const
+  'alreadyPostedPurchaseComponents', 'claimSuccession', 'costClass'] as const
 const RATIO_KEYS = ['numerator', 'denominator'] as const
 const RECORDED_ROUNDING_KEYS = ['currencyId', 'moneyProfileId', 'moneyProfileVersion', 'moneyScale', 'rounding'] as const
 const ROUNDING_KEYS = ['exactSignedAmount', 'roundedSignedAmount', 'exactSignedResidue', 'ruleVersion'] as const
@@ -90,7 +97,8 @@ const ROUNDING_OPTIONAL_KEYS = ['exactSignedAmountText', 'exactSignedResidueText
 const PREPARATION_KEYS = ['periodId', 'accountingDate', 'transactionDate', 'currencyId', 'signedAmount', 'moneyProfileId',
   'moneyProfileVersion', 'moneyScale', 'classification', 'counterAccount', 'accountPlanPackageId', 'accountPlanPackageVersion',
   'accountPlanCatalogVersion', 'accountPlanSourceVersion', 'accountPlanSha256', 'preparedBy', 'preparedAtUtc', 'reason'] as const
-const PREPARATION_OPTIONAL_KEYS = ['rounding'] as const
+const PREPARATION_OPTIONAL_KEYS = ['rounding', 'stockAccount'] as const
+const STOCK_ACCOUNT_KEYS = ['role', 'basis', 'ruleId', 'ruleVersion', 'accountVerified'] as const
 const CLASSIFICATION_KEYS = ['classification', 'accountId', 'origin', 'productVersion', 'classificationVersion', 'mappingVersion',
   'invoiceLineRevision'] as const
 const ACCOUNT_KEYS = ['accountId', 'code', 'name'] as const
@@ -141,6 +149,7 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
     || !text(c.componentKey) || !guid(c.productId) || !hash(c.sourceProofSha256) || !rec(c.signedTlAmount) || !exactKeys(c.signedTlAmount, RATIO_KEYS)
     || typeof c.signedTlAmount.numerator !== 'string' || !/^-?(0|[1-9][0-9]*)$/.test(c.signedTlAmount.numerator)
     || typeof c.signedTlAmount.denominator !== 'string' || !/^[1-9][0-9]*$/.test(c.signedTlAmount.denominator)) return null
+  if ('costClass' in c && (kind !== 2 || typeof c.costClass !== 'string' || !/^[A-Za-z0-9]{1,32}$/.test(c.costClass))) return null
   if (c.claimSuccession != null && (kind !== 1 || decodeInventoryCostSuccession(c.claimSuccession, body, c) === null)) return null
   const firstParts = c.componentKey.split('/')
   const firstLine = firstParts.length === 2 && firstParts[0] === 'purchase-first-line' && guid(firstParts[1])
@@ -157,7 +166,7 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
   if (kind === 1 ? !guid(c.invoiceLineId) || !version(c.invoiceLineNumber) || c.locationId !== null
     || c.componentKey !== `invoice-line:${(c.invoiceLineId as string).toLowerCase()}` || c.signedTlAmount.numerator.startsWith('-')
     : c.invoiceLineId !== null || c.invoiceLineNumber !== null || (firstLine ? c.locationId !== null : !guid(c.locationId))
-      || !firstPurchase && c.componentKey !== `product-location:${c.productId.toLowerCase()}:${(c.locationId as string).toLowerCase()}`) return null
+      || !firstPurchase && c.componentKey !== `product-location:${c.productId.toLowerCase()}:${(c.locationId as string).toLowerCase()}${c.costClass === undefined ? '' : `:${c.costClass as string}`}`) return null
   // Validate the server's lossless display shape; never calculate or round an amount in the browser.
   if (!canonicalDecimal(body.exactTlAmount)
     && body.exactTlAmount !== `${c.signedTlAmount.numerator} / ${c.signedTlAmount.denominator}`) return null
@@ -204,6 +213,10 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
       || cl.origin === 'Product' && (!text(cl.productVersion) || !text(cl.classificationVersion) || !version(cl.mappingVersion) || cl.invoiceLineRevision !== 0)
       || cl.origin === 'InvoiceLine' && (!version(cl.invoiceLineRevision) || cl.productVersion !== null || cl.classificationVersion !== null || cl.mappingVersion !== null)
       || cl.origin !== 'Product' && cl.origin !== 'InvoiceLine') return null
+    const stock = p.stockAccount
+    if (stock !== undefined && stock !== null && (!rec(stock) || !exactKeys(stock, STOCK_ACCOUNT_KEYS)
+      || stock.role !== (cl.classification === 1 ? '153' : '152') || !version(stock.ruleVersion) || typeof stock.accountVerified !== 'boolean'
+      || !(stock.basis === 'product-rule' && guid(stock.ruleId) || stock.basis === 'group-template' && stock.ruleId === null))) return null
   }
   if (['Stale', 'Prepared', 'Posted', 'CancellationReversalPending', 'CancelledByReversal', 'RoundedNoCost', 'RoundedNoCostCancelled'].includes(body.status as string) && p === null) return null
   if ((['AwaitingPreparation', 'NoCost'].includes(body.status as string) || attributed) && p !== null) return null
@@ -229,6 +242,8 @@ export function decodeInventoryCost(body: unknown, company: string, kind: Invent
   if (body.reversalProposal !== null && reversal === null) return null
   if (reversal !== null && (typeof currentJournal !== 'string' || !same(reversal.sourceJournalId, currentJournal)
     || !['CancellationReversalPending', 'CancelledByReversal'].includes(body.status as string))) return null
+  if (['mikroOwned', 'ownerUnknown'].some(key => key in body && (body[key] !== true || !['AwaitingPreparation', 'Prepared', 'Stale'].includes(body.status as string)))
+    || 'mikroOwned' in body && 'ownerUnknown' in body) return null
   if (!validInventoryCostStaleEvidence(body)) return null
   return { ...body, currentPostedJournalId: currentJournal, reversalProposal: reversal } as unknown as InventoryCostProposal
 }
@@ -253,10 +268,11 @@ export const fetchInventoryCostOptions = (company: string, kind: InventoryCostKi
   return body as unknown as InventoryCostOptions
 }, signal)
 const definitive = new Set(['idempotency_conflict', 'accounting_version_conflict', 'accounting_concurrent_change',
-  'inventory_cost_preparation_stale', 'inventory_cost_source_conflict', 'inventory_cost_posting_conflict', 'inventory_cost_not_preparable',
+  'accounting_cost_voucher_owner_not_erp', 'inventory_cost_preparation_stale', 'inventory_cost_source_conflict', 'inventory_cost_posting_conflict', 'inventory_cost_not_preparable',
   'inventory_cost_request_invalid', 'inventory_cost_open_period_required', 'inventory_cost_account_plan_missing', 'inventory_cost_account_invalid',
-  'inventory_cost_classification_missing', 'inventory_cost_mapping_missing', 'inventory_cost_amount_not_representable',
-  'inventory_cost_amount_unaccepted', 'inventory_cost_source_money_profile_changed', 'inventory_cost_posting_refused', 'inventory_cost_source_cancelled', 'inventory_cost_reversal_not_proposable'])
+  'inventory_cost_classification_missing', 'inventory_cost_mapping_missing', 'inventory_cost_stock_account_missing', 'inventory_cost_class_undecided', 'inventory_cost_zero_total_not_zero', 'inventory_cost_stock_account_mismatch', 'inventory_cost_amount_not_representable',
+  'inventory_cost_amount_unaccepted', 'inventory_cost_source_money_profile_changed', 'inventory_cost_posting_refused', 'inventory_cost_source_cancelled', 'inventory_cost_reversal_not_proposable',
+  'accounting_cost_correction_general_manager_pending', 'accounting_journal_tl_equivalent_missing'])
 export async function sendInventoryCost(company: string, attempt: InventoryCostAttempt): Promise<InventoryCostOutcome> {
   const path = attempt.operation === 'reverse' ? `${base}/${attempt.id}/cancellation-reversal-proposals`
     : attempt.operation === 'approve-cancellation' ? `${base}/${attempt.id}/component-cancellation-approval`

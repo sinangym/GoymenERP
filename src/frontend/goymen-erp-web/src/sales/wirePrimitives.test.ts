@@ -56,9 +56,12 @@ describe('parseQuantityInput', () => {
     expect(parseQuantityInput('   ')).toEqual({ ok: false, error: 'required' })
     expect(parseQuantityInput('0')).toEqual({ ok: false, error: 'not-positive' })
     expect(parseQuantityInput('0,000')).toEqual({ ok: false, error: 'not-positive' })
-    for (const bad of ['-1', '+1', '1e3', '1 000', '1.000,5', '1,2,3', 'Infinity', 'NaN', '٣']) {
+    for (const bad of ['-1', '+1', '1e3', '1 000', '1,2,3', 'Infinity', 'NaN', '٣']) {
       expect(parseQuantityInput(bad)).toEqual({ ok: false, error: 'invalid' })
     }
+    // proje kuralı: a full Turkish number ("1.000,5") is read as written; dots alone stay ambiguous.
+    expect(parseQuantityInput('1.000,5')).toEqual({ ok: true, value: '1000.5' })
+    expect(parseQuantityInput('1.000.000')).toEqual({ ok: false, error: 'ambiguous-separator' })
   })
 })
 

@@ -197,8 +197,8 @@ public sealed class InventoryCostWorkDecisionHostTests
             Company.Set(InventoryCostWorkDecisionHostTests.Company);correlation.Set(Correlation,null,"Web",null,null);authority=new(Authority,execution);
             Port=new(NewFacts(native,status));Owner=new(Port,Port,authority,Company,User,correlation);Delegations=new(Permission);
             db=new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("inventory-cost-host-"+Guid.NewGuid()).Options,Company);
-            IWorkApprovalDecisionSourceV1 source=purchase?new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db,new(Company,User,authority),Owner)
-                :new AccountingInvoicedShipmentCostWorkInboxSourceV1(db,new(Company,User,authority),Owner);
+            IWorkApprovalDecisionSourceV1 source=purchase?new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db,new(Company,User,authority),Owner, voucherOwners: new SyntheticVoucherOwner())
+                :new AccountingInvoicedShipmentCostWorkInboxSourceV1(db,new(Company,User,authority),Owner, voucherOwners: new SyntheticVoucherOwner());
             Source=new(source);Host=new(Company,User,correlation,authority,[Source],Delegations,execution,null!,null!,inventoryCosts:inject?Owner:null, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }
         public WorkDecisionRequestV1 Request=>new("7",true,null);

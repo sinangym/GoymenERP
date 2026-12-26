@@ -101,6 +101,38 @@ public enum StockMovementKind
 
     /// <summary>ALS-D86: a linked physical undo of one original Purchasing acceptance; the original receipt remains immutable.</summary>
     PurchaseAcceptanceReversal = 16,
+
+    /// <summary>
+    /// AG-081: the approved full cancellation of one uninvoiced definite shipment. Exactly one In line that restores the
+    /// shipped kilograms (and pieces) on the position the shipment left; the shipment's Issue movement stays as history.
+    /// </summary>
+    DefiniteShipmentReversal = 17,
+
+    /// <summary>
+    /// URT-D38 (AG-042): the undo of one line of a customer goods receipt (müşteri malı kabulünün geri alınması). Exactly
+    /// one Out line of the whole received piece from the Free bucket the receipt stocked. The original
+    /// <see cref="Receipt"/> stays as the history; this is the new, linked movement that corrects it.
+    /// </summary>
+    CustomerGoodsReceiptReversal = 18,
+
+    /// <summary>
+    /// SAT-D322: the weighing difference (kantar farkı) of a definite shipment that weighed more than its label's live stock.
+    /// Exactly one In line on the label's own Free position, recorded with the shipment's <see cref="Issue"/> in one transaction;
+    /// it adds kilograms only, never a piece.
+    /// </summary>
+    WeighingDifferenceEntry = 19,
+
+    /// <summary>The cancelled shipment's weighing difference leaves again: exactly one Out line of the entry's kilograms.</summary>
+    WeighingDifferenceEntryReversal = 20,
+
+    /// <summary>
+    /// SAT-D546: rejected goods of a customer return go back to that customer. Exactly one Out line from the blocked stock; it is
+    /// neither a sale nor a supplier return and never passes the free stock.
+    /// </summary>
+    CustomerReturnSendBack = 21,
+
+    /// <summary>The dispatch was cancelled: the same goods come back into the blocked stock, exactly one In line.</summary>
+    CustomerReturnSendBackCancellation = 22,
 }
 
 public enum StockDirection
@@ -118,6 +150,19 @@ public enum StockSourceGrain
 {
     Whole = 1,
     Line = 2,
+}
+
+/// <summary>The source kind tokens a stock rule itself depends on.</summary>
+public static class StockMovementSourceKinds
+{
+    /// <summary>The Issue of a definite shipment line (KLN-D119 / SAT-D320 (3)).</summary>
+    public const string DefiniteShipment = "logistics.definite-shipment";
+
+    /// <summary>The weighing difference of a definite shipment line; the source is that shipment line.</summary>
+    public const string WeighingDifference = "inventory.weighing-difference";
+
+    /// <summary>The reversal of one weighing difference; the source is the entry movement.</summary>
+    public const string WeighingDifferenceReversal = "inventory.weighing-difference-reversal";
 }
 
 /// <summary>
@@ -348,11 +393,44 @@ public sealed class StockMovement
             case StockMovementKind.TransferTransitLoss:
                 RequireNetZeroPairs();
                 break;
+            case StockMovementKind.DefiniteShipmentReversal:
+                if (lines.Length != 1 || lines[0].Direction != StockDirection.In)
+                {
+                    throw Invalid("Sevk iptali ters hareketi tek satırdır: sevkin çıktığı pozisyona giriş.");
+                }
+
+                break;
+            case StockMovementKind.WeighingDifferenceEntry:
+            case StockMovementKind.WeighingDifferenceEntryReversal:
+                var expected = Kind == StockMovementKind.WeighingDifferenceEntry ? StockDirection.In : StockDirection.Out;
+                if (lines.Length != 1 || lines[0].Direction != expected || lines[0].Position.Block != BlockState.Free
+                    || lines[0].Pieces is { Value: not 0 })
+                {
+                    throw Invalid("Kantar farkı tek satırdır: serbest pozisyona adetsiz giriş, geri alınırken çıkış.");
+                }
+
+                break;
+            case StockMovementKind.CustomerReturnSendBack:
+            case StockMovementKind.CustomerReturnSendBackCancellation:
+                var way = Kind == StockMovementKind.CustomerReturnSendBack ? StockDirection.Out : StockDirection.In;
+                if (lines.Length != 1 || lines[0].Direction != way || lines[0].Position.Block != BlockState.Blocked)
+                {
+                    throw Invalid("Müşteriye geri gönderme tek satırdır: bloke stoktan çıkış, iptalinde bloke stoka giriş.");
+                }
+
+                break;
             case StockMovementKind.PurchaseAcceptanceReversal:
             case StockMovementKind.SupplierReturnExit:
                 if (lines.Length != 1 || lines[0].Direction != StockDirection.Out)
                 {
                     throw Invalid("Tedarikçi iadesi çıkışı tek satırdır: iade edilen pozisyondan çıkış.");
+                }
+
+                break;
+            case StockMovementKind.CustomerGoodsReceiptReversal:
+                if (lines.Length != 1 || lines[0].Direction != StockDirection.Out || lines[0].Position.Block != BlockState.Free)
+                {
+                    throw Invalid("Müşteri malı kabulünün geri alınması tek satırdır: kabul edilen serbest pozisyondan çıkış.");
                 }
 
                 break;

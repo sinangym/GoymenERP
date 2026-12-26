@@ -27,6 +27,16 @@ internal interface IInventoryPhysicalAllocationReader
         Guid salesOrderId,
         Guid salesOrderLineId,
         int limit,
+        bool activeOnly,
+        Guid? afterAllocationId,
+        CancellationToken cancellationToken);
+
+    /// <summary>Null when the line holds no such allocation in the company.</summary>
+    Task<InventoryPhysicalAllocationReadRecord?> FindAsync(
+        Guid companyId,
+        Guid salesOrderId,
+        Guid salesOrderLineId,
+        Guid allocationId,
         CancellationToken cancellationToken);
 
     /// <summary>Null when the label is unknown in the company.</summary>
@@ -49,7 +59,7 @@ internal sealed partial class InventoryPhysicalAllocationReadService(
     {
         var scope = await RequireAsync(null, cancellationToken);
         if (query is null || query.SalesOrderId == Guid.Empty || query.SalesOrderLineId == Guid.Empty
-            || query.Limit is < 1 or > 100)
+            || query.Limit is < 1 or > 100 || query.AfterAllocationId == Guid.Empty)
         {
             throw Error(400, InventoryPhysicalAllocationReadCodesV1.InvalidQuery);
         }
@@ -61,6 +71,8 @@ internal sealed partial class InventoryPhysicalAllocationReadService(
                 query.SalesOrderId,
                 query.SalesOrderLineId,
                 query.Limit,
+                query.ActiveOnly,
+                query.AfterAllocationId,
                 cancellationToken),
             scope,
             cancellationToken);
@@ -68,6 +80,36 @@ internal sealed partial class InventoryPhysicalAllocationReadService(
         return new InventoryPhysicalAllocationReadsV1(
             [.. window.Records.Select(record => Item(record, scope.CompanyId, query))],
             window.HasMore);
+    }
+
+    public async Task<InventoryPhysicalAllocationReadItemV1?> FindAsync(
+        Guid salesOrderId,
+        Guid salesOrderLineId,
+        Guid allocationId,
+        CancellationToken cancellationToken = default)
+    {
+        var scope = await RequireAsync(null, cancellationToken);
+        if (salesOrderId == Guid.Empty || salesOrderLineId == Guid.Empty || allocationId == Guid.Empty)
+        {
+            throw Error(400, InventoryPhysicalAllocationReadCodesV1.InvalidQuery);
+        }
+
+        var source = reader ?? throw Error(503, InventoryPhysicalAllocationReadCodesV1.Unavailable);
+        var record = await FencedAsync(
+            () => source.FindAsync(scope.CompanyId, salesOrderId, salesOrderLineId, allocationId, cancellationToken),
+            scope,
+            cancellationToken);
+        if (record is null)
+        {
+            return null;
+        }
+
+        if (record.Allocation.AllocationId != allocationId)
+        {
+            throw Error(503, InventoryPhysicalAllocationReadCodesV1.Unavailable);
+        }
+
+        return Item(record, scope.CompanyId, new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId));
     }
 
     /// <summary>The label's newest allocations (at most <see cref="LabelWindow"/>) with release facts and change history.</summary>

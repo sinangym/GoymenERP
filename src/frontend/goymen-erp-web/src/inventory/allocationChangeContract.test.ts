@@ -162,3 +162,26 @@ describe('KLN-D119 allocation pieces in the change contract', () => {
     expect(text).not.toContain(code)
   })
 })
+
+describe('SAT-D564 the product of a label that is not the ordered one', () => {
+  const OTHER_PRODUCT = '40000000-0000-4000-8000-0000000000ff'
+  const read1 = (overrides: Record<string, unknown>) => decodeLabelAllocations(
+    read([{ allocation: allocation(overrides), releasedAtUtc: null, releaseReason: null, changes: [] }]))
+
+  it('reads the similar product a reservation holds, and a reservation of the ordered product without it', () => {
+    expect(read1({ isSubstitute: true, labelProductId: OTHER_PRODUCT, labelProductVersion: '3' })?.items[0].allocation)
+      .toMatchObject({ labelProductId: OTHER_PRODUCT, labelProductVersion: '3' })
+    expect(read1({ isSubstitute: true })).not.toBeNull()
+  })
+
+  it.each([
+    ['only the product', { isSubstitute: true, labelProductId: OTHER_PRODUCT }],
+    ['only the version', { isSubstitute: true, labelProductVersion: '3' }],
+    ['a null product', { isSubstitute: true, labelProductId: null, labelProductVersion: null }],
+    ['an empty version', { isSubstitute: true, labelProductId: OTHER_PRODUCT, labelProductVersion: '' }],
+    ['no substitute flag', { labelProductId: OTHER_PRODUCT, labelProductVersion: '3' }],
+    ['the ordered product itself', { isSubstitute: true, labelProductId: PRODUCT, labelProductVersion: '7' }],
+  ])('fails closed on %s', (_name, overrides) => {
+    expect(read1(overrides)).toBeNull()
+  })
+})

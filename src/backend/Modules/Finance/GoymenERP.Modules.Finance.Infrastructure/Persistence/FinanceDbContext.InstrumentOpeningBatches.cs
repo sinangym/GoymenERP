@@ -5,7 +5,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// <summary>
 /// P2-f2 (YOL-D51, YOL-D53, DEC-MIG-001): one <c>Cek_Senet</c> file submitted as a hash-bound batch and decided by a separate
 /// approver. Status 1 = submitted, 2 = approved (its instruments recorded line by line), 3 = rejected. Append-only apart
-/// from the single decision and the application outcome; nothing is deleted.
+/// from the single decision and the application outcome; nothing is deleted. Status 4 (YOL-D264) = a late batch
+/// approved while the opening journal's period is not open: decided with its reason, no instrument recorded, its lines held.
 /// </summary>
 internal sealed class FinanceInstrumentOpeningBatchRow : IFinanceTenantRow
 {
@@ -86,6 +87,23 @@ internal sealed class FinanceInstrumentOpeningBatchLineRow : IFinanceTenantRow
 
     /// <summary>Set by a rejection or a YOL-D55 exclusion: the line no longer holds its source record or serial.</summary>
     public bool Released { get; set; }
+
+    /// <summary>
+    /// kural, FNS-D310: the approved late-day decision this line was recorded with: who approved it, when and why. Copied
+    /// once when the line is recorded; the three are present together or not at all.
+    /// </summary>
+    public string? LateAcceptedBy { get; set; }
+
+    /// <inheritdoc cref="LateAcceptedBy"/>
+    public DateTimeOffset? LateAcceptedAtUtc { get; set; }
+
+    /// <inheritdoc cref="LateAcceptedBy"/>
+    public string? LateAcceptanceReason { get; set; }
+
+    /// <summary>Why, by whom and when an exclusion took the line out; null on a rejection, a reversal or a line excluded before.</summary>
+    public string? ExcludedReason { get; set; }
+    public string? ExcludedBy { get; set; }
+    public DateTimeOffset? ExcludedAtUtc { get; set; }
 }
 
 /// <summary>One accepted batch command attempt (ADR-011); only the key's SHA-256 is kept. Append-only.</summary>
@@ -105,10 +123,19 @@ internal sealed class FinanceInstrumentOpeningBatchCommandRow : IFinanceTenantRo
 public sealed partial class FinanceDbContext
 {
     internal const string InstrumentOpeningBatchStateCheck =
-        "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [LineCount] > 0 AND [WarningCount] >= 0 "
+        "[Version] >= 1 AND [Status] IN (1, 2, 3, 4) AND [LineCount] > 0 AND [WarningCount] >= 0 "
         + "AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL) "
-        + "OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy])) "
+        + "OR ([Status] IN (2, 3) AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy]) "
+        // kural, YOL-D264 item 4: a late batch waiting for a period decision is decided with its reason.
+        + "OR ([Status] = 4 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy] "
+        + "AND [DecisionReason] IS NOT NULL AND LEN(LTRIM(RTRIM([DecisionReason]))) > 0)) "
         + "AND ([ApplyFailureCode] IS NULL OR [Status] = 2)";
+
+    /// <summary>YOL-D264 item 3: a late acceptance carries who, when and a reason (all three or none).</summary>
+    internal const string InstrumentOpeningLineLateCheck =
+        "([LateAcceptedBy] IS NULL AND [LateAcceptedAtUtc] IS NULL AND [LateAcceptanceReason] IS NULL) "
+        + "OR ([LateAcceptedBy] IS NOT NULL AND [LateAcceptedAtUtc] IS NOT NULL AND [LateAcceptanceReason] IS NOT NULL "
+        + "AND LEN(LTRIM(RTRIM([LateAcceptedBy]))) > 0 AND LEN(LTRIM(RTRIM([LateAcceptanceReason]))) > 0)";
 
     /// <summary>
     /// The line's facts: a received line (1) names its drawer, a received cheque its bank, an endorsed one (status
@@ -175,6 +202,8 @@ public sealed partial class FinanceDbContext
         {
             table.HasCheckConstraint("CK_InstrumentOpeningBatchLines_Facts", InstrumentOpeningLineCheck);
             table.HasCheckConstraint("CK_InstrumentOpeningBatchLines_Exchange", InstrumentOpeningLineExchangeCheck);
+            table.HasCheckConstraint("CK_InstrumentOpeningBatchLines_Late", InstrumentOpeningLineLateCheck);
+            table.HasCheckConstraint("CK_InstrumentOpeningBatchLines_Exclusion", OpeningLineExclusionCheck);
         });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
         line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
@@ -204,6 +233,10 @@ public sealed partial class FinanceDbContext
         line.Property(x => x.EndorseeLegalName).HasMaxLength(300);
         line.Property(x => x.SerialKey).HasMaxLength(64).IsUnicode(false).IsFixedLength().IsRequired();
         line.Property(x => x.Warnings).HasMaxLength(200).IsUnicode(false).IsRequired();
+        line.Property(x => x.LateAcceptedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        line.Property(x => x.LateAcceptanceReason).HasMaxLength(1000);
+        line.Property(x => x.ExcludedReason).HasMaxLength(1000);
+        line.Property(x => x.ExcludedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         // DEC-MIG-001: a source record enters a company once; item 8: an instrument (its serial key) likewise. A rejected
         // batch's (or an excluded line's) released lines hold neither, so a corrected file can carry them again.
         line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")

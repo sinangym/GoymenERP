@@ -55,10 +55,15 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
                 on new { parent.CompanyId, parent.OrderId, parent.Version }
                 equals new { revision.CompanyId, revision.OrderId, revision.Version }
             select revision).SingleOrDefaultAsync(cancellationToken);
+        var authors = row is null ? null : (await AuthorsAsync(context.CompanyId, [Restore(context.CompanyId, row)], cancellationToken)).GetValueOrDefault(row.OrderId);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null || row is null) return null;
+        // AG-006: a hidden order is no order here.
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility) throw new InvalidOperationException("Kayıt kapsamı ölçülemedi.");
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility) && !(await new PurchasingDocumentVisibilityStoreV1(dbContext)
+            .ServiceOrdersAsync([itemId], visibility, cancellationToken)).Contains(itemId)) return null;
         var value = Restore(context.CompanyId, row);
         PurchaseServiceOrder.Validate(value);
-        if (string.IsNullOrWhiteSpace(value.DocumentNumber) || value.DocumentNumber.Length > 64 || !TryItem(value, out var item))
+        if (string.IsNullOrWhiteSpace(value.DocumentNumber) || value.DocumentNumber.Length > 64 || !TryItem(value, authors, out var item))
             throw new InvalidOperationException("Hizmet siparişi karar kaynağı geçersiz.");
         return new(context.CompanyId, item, value.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),
             value.Status == PurchaseServiceOrderStatus.Draft);
@@ -77,9 +82,17 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<PurchaseServiceOrderState> drafts;
+        Dictionary<Guid, string[]> authors;
         try
         {
+            var visible = PurchasingRecordVisibilityQueries.SeesAll(visibility) ? null
+                : await new PurchasingDocumentVisibilityStoreV1(dbContext).ServiceOrdersAsync(null, visibility, cancellationToken);
             var current = await (
                     from parent in dbContext.ServiceOrders.AsNoTracking()
                     where parent.CompanyId == context.CompanyId
@@ -91,9 +104,10 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
                     select revision)
                 .ToListAsync(cancellationToken);
             drafts = current.Select(revision => Restore(context.CompanyId, revision))
-                .Where(value => value.Status == PurchaseServiceOrderStatus.Draft)
+                .Where(value => value.Status == PurchaseServiceOrderStatus.Draft && (visible is null || visible.Contains(value.OrderId)))
                 .OrderBy(value => value.UpdatedAtUtc).ThenBy(value => value.OrderId)
                 .ToList();
+            authors = await AuthorsAsync(context.CompanyId, [.. drafts.Take(maxCount)], cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -106,10 +120,16 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
             return afterRead;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var items = new List<WorkInboxItemV1>(Math.Min(drafts.Count, maxCount));
         foreach (var draft in drafts.Take(maxCount))
         {
-            if (!TryItem(draft, out var item))
+            if (!TryItem(draft, authors.GetValueOrDefault(draft.OrderId), out var item))
             {
                 return WorkInboxSourceResultV1.Unavailable();
             }
@@ -118,6 +138,19 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
         }
 
         return WorkInboxSourceResultV1.Found(context.CompanyId, items, drafts.Count > maxCount);
+    }
+
+    /// <summary>ASSUMPTION-ALSD165-1: who besides the preparer prepared or priced an earlier version and so does not approve this one.</summary>
+    private async Task<Dictionary<Guid, string[]>> AuthorsAsync(Guid companyId, IReadOnlyCollection<PurchaseServiceOrderState> drafts, CancellationToken cancellationToken)
+    {
+        var revised = drafts.Where(draft => draft.Version > 1).ToDictionary(draft => draft.OrderId, draft => draft.PreparedBy);
+        if (revised.Count == 0) return [];
+        var ids = revised.Keys.ToArray();
+        var versions = await dbContext.ServiceOrderRevisions.AsNoTracking().Where(row => row.CompanyId == companyId && ids.Contains(row.OrderId))
+            .ToListAsync(cancellationToken);
+        return versions.GroupBy(row => row.OrderId).Select(group => (Id: group.Key, People: PurchaseServiceOrder.AuthorsOf(group.Select(row => Restore(companyId, row)))
+                .Where(person => person != revised[group.Key]).Take(WorkInboxRulesV1.MaxExcludedDecidersPerItem).ToArray()))
+            .Where(item => item.People.Length > 0).ToDictionary(item => item.Id, item => item.People);
     }
 
     /// <summary>The store's own reading rule (PurchaseServiceOrderStoreV1.ReadAsync): an inconsistent snapshot throws.</summary>
@@ -133,7 +166,7 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
         return value;
     }
 
-    private static bool TryItem(PurchaseServiceOrderState value, out WorkInboxItemV1 item)
+    private static bool TryItem(PurchaseServiceOrderState value, string[]? authors, out WorkInboxItemV1 item)
     {
         item = null!;
         var label = value.DocumentNumber;
@@ -162,7 +195,7 @@ internal sealed class PurchaseServiceOrderWorkInboxSourceV1(
         };
         item = new WorkInboxItemV1(ModuleName, KindName, value.OrderId, label, value.UpdatedAtUtc.ToUniversalTime(),
             $"/onaylarim/{KindName}/{value.OrderId:D}", value.PreparedBy,
-            rules, references);
+            rules, references, authors);
         return true;
     }
 }

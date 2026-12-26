@@ -19,7 +19,12 @@ internal sealed record InventoryCostLineageReturnSnapshot(Guid ReturnId, Guid Mo
 internal sealed record InventoryCostLineageShipmentSnapshot(Guid ShipmentId, Guid MovementId, int LineNumber,
     Guid LoadingInstructionLineId, Guid LabelId, Guid ProductId, string ProductVersion, StockOwner Owner,
     StockCustodian Custodian, Guid LocationId, BlockState Block, decimal QuantityKg, ExactCostRatio RootShare,
-    ExactCostRatio NetRootQuantityKg, IReadOnlyList<InventoryCostLineageReturnSnapshot> Returns, DateTimeOffset RecordedAtUtc);
+    ExactCostRatio NetRootQuantityKg, IReadOnlyList<InventoryCostLineageReturnSnapshot> Returns, DateTimeOffset RecordedAtUtc,
+    decimal? WeighingEntryKg);
+
+/// <summary>What one production order still holds of an issue: the issue less its returns, on the label and as the root's kilograms.</summary>
+internal sealed record InventoryCostLineageProductionSnapshot(Guid IssueMovementId, Guid ManufacturingOrderId, Guid LabelId,
+    decimal NetQuantityKg, ExactCostRatio NetRootQuantityKg);
 
 internal sealed class InventoryCostLineageLabelSnapshot
 {
@@ -44,7 +49,8 @@ internal sealed class InventoryCostLineageSnapshot
 {
     internal InventoryCostLineageSnapshot(InventoryCostLineageOutcome outcome, Guid companyId, Guid productId, Guid rootLabelId,
         IEnumerable<InventoryCostLineageLabelSnapshot> labels, ExactCostRatio? remainingKg, ExactCostRatio? shippedKg,
-        ExactCostRatio? customerReturnedKg, string? reason, IEnumerable<InventoryCostLineageShipmentSnapshot>? shipments = null)
+        ExactCostRatio? customerReturnedKg, string? reason, IEnumerable<InventoryCostLineageShipmentSnapshot>? shipments = null,
+        IEnumerable<InventoryCostLineageProductionSnapshot>? productionIssues = null)
     {
         Outcome = outcome;
         CompanyId = companyId;
@@ -56,6 +62,7 @@ internal sealed class InventoryCostLineageSnapshot
         CustomerReturnedKg = customerReturnedKg;
         Reason = reason;
         Shipments = Array.AsReadOnly((shipments ?? []).ToArray());
+        ProductionIssues = productionIssues is null ? null : Array.AsReadOnly(productionIssues.ToArray());
     }
 
     public InventoryCostLineageOutcome Outcome { get; }
@@ -70,6 +77,10 @@ internal sealed class InventoryCostLineageSnapshot
         ? ShippedKg.Subtract(CustomerReturnedKg) : null;
     public string? Reason { get; }
     public IReadOnlyList<InventoryCostLineageShipmentSnapshot> Shipments { get; }
+
+    /// <summary>What production orders still hold; null when a return exceeds what its order took.</summary>
+    public IReadOnlyList<InventoryCostLineageProductionSnapshot>? ProductionIssues { get; }
+    public ExactCostRatio? NetProductionKg => ProductionIssues?.Aggregate(ExactCostRatio.Of(0m), (sum, issue) => sum.Add(issue.NetRootQuantityKg));
 }
 
 /// <summary>
@@ -229,9 +240,22 @@ internal static class InventoryCostLineageReader
                 movements.AddRange(found);
             }
 
+            var returnIds = movements.Where(row => row.SourceKind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind)
+                .Select(row => row.MovementId).Order().ToArray();
+            var returnedIssues = new Dictionary<Guid, Guid>();
+            foreach (var batch in returnIds.Chunk(QueryBatchSize))
+            {
+                foreach (var stamp in await context.MovementCostStamps.AsNoTracking().Where(row => row.CompanyId == companyId
+                        && batch.Contains(row.MovementId) && row.SourceIssueMovementId != null)
+                    .Select(row => new { row.MovementId, Issue = row.SourceIssueMovementId!.Value }).Distinct().ToListAsync(cancellationToken))
+                {
+                    if (!returnedIssues.TryAdd(stamp.MovementId, stamp.Issue)) return Failed(InventoryCostLineageOutcome.Unreadable, companyId, productId, rootLabelId);
+                }
+            }
+
             cancellationToken.ThrowIfCancellationRequested();
             return Compute(companyId, productId, rootLabelId, labels.Values.ToArray(), headers, inputs, outputs,
-                movements, lines, balances, cancellationToken);
+                movements, lines, balances, returnedIssues, cancellationToken);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -249,7 +273,8 @@ internal static class InventoryCostLineageReader
         IReadOnlyList<InventoryCostLineageLabelFact> labelFacts, IReadOnlyList<InventoryCostLineageTransformationFact> headers,
         IReadOnlyList<InventoryCostLineageEdgeFact> inputs, IReadOnlyList<InventoryCostLineageEdgeFact> outputs,
         IReadOnlyList<InventoryCostLineageMovementFact> movementFacts, IReadOnlyList<InventoryCostLineageMovementLineFact> lines,
-        IReadOnlyList<InventoryCostLineageBalanceFact> balances, CancellationToken cancellationToken = default)
+        IReadOnlyList<InventoryCostLineageBalanceFact> balances, IReadOnlyDictionary<Guid, Guid>? returnedIssues = null,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         InventoryCostLineageSnapshot Fault() => Failed(InventoryCostLineageOutcome.Unreadable, companyId, productId, rootLabelId);
@@ -346,6 +371,29 @@ internal static class InventoryCostLineageReader
             }
         }
         if (referenced.Count != movements.Count) return Fault();
+        // AG-081: a cancelled shipment is not a shipment. Its Issue and reversal both stay in the physical sums above.
+        foreach (var reversal in movements.Values.Where(row => row.Kind == (int)StockMovementKind.DefiniteShipmentReversal))
+        {
+            if (!shipments.Remove(reversal.SourceId, out var cancelled)) return Fault();
+            shippedByLabel[cancelled.LabelId] = shippedByLabel[cancelled.LabelId].Subtract(ExactCostRatio.Of(cancelled.QuantityKg));
+        }
+        // SAT-D546: returned goods that were rejected and sent back are with the customer again, unless that sending was cancelled.
+        var sendings = lines.Where(row => movements[row.MovementId].Kind is (int)StockMovementKind.CustomerReturnSendBack
+            or (int)StockMovementKind.CustomerReturnSendBackCancellation).ToDictionary(row => row.MovementId);
+        foreach (var line in sendings.Values)
+        {
+            var movement = movements[line.MovementId];
+            var cancelled = movement.Kind == (int)StockMovementKind.CustomerReturnSendBackCancellation;
+            if (cancelled && !sendings.ContainsKey(movement.SourceId)) return Fault();
+            var returnId = cancelled ? movements[movement.SourceId].SourceId : movement.SourceId;
+            var index = returns.FindIndex(row => row.MovementId == returnId && row.LabelId == line.LabelId);
+            if (index < 0) return Fault();
+            var change = cancelled ? line.QuantityKg : -line.QuantityKg;
+            returns[index] = returns[index] with { QuantityKg = returns[index].QuantityKg + change };
+            returnsByLabel[line.LabelId] = returnsByLabel[line.LabelId].Add(ExactCostRatio.Of(change));
+        }
+        if (returns.Any(row => row.QuantityKg < 0m)) return Fault();
+        returns.RemoveAll(row => row.QuantityKg == 0m);
         var returnedByIssue = new Dictionary<Guid, ExactCostRatio>();
         foreach (var returned in returns)
         {
@@ -355,6 +403,21 @@ internal static class InventoryCostLineageReader
             var total = already.Add(ExactCostRatio.Of(returned.QuantityKg));
             if (total.CompareTo(ExactCostRatio.Of(issue.QuantityKg)) > 0) return Fault();
             returnedByIssue[issueId] = total;
+        }
+        // SAT-D530: the kilograms that entered with a shipment because the scale read more than the label held were never bought or
+        // produced. They leave with the shipment again, so its source quantity is what the label itself gave.
+        var enteredByIssue = new Dictionary<Guid, decimal>();
+        foreach (var line in lines.Where(row => movements[row.MovementId].Kind == (int)StockMovementKind.WeighingDifferenceEntry))
+        {
+            var entry = movements[line.MovementId];
+            var issue = shipments.Values.SingleOrDefault(row => row.LabelId == line.LabelId
+                && movements[row.MovementId].SourceId == entry.SourceId && movements[row.MovementId].SourceLineId == entry.SourceLineId);
+            if (issue is null) continue; // The shipment was cancelled and its entry went back with it.
+            if (!enteredByIssue.TryAdd(issue.MovementId, line.QuantityKg) || line.QuantityKg >= issue.QuantityKg) return Fault();
+            // Goods that came back are physically here again, the entered kilograms among them.
+            var stillOut = issue.QuantityKg - returns.Where(row => movements[row.MovementId].SourceId == issue.MovementId).Sum(row => row.QuantityKg);
+            enteredByIssue[issue.MovementId] = Math.Min(line.QuantityKg, stillOut);
+            shippedByLabel[line.LabelId] = shippedByLabel[line.LabelId].Subtract(ExactCostRatio.Of(enteredByIssue[issue.MovementId]));
         }
 
         var actual = labels.Keys.ToDictionary(id => id, _ => ExactCostRatio.Of(0m));
@@ -400,6 +463,8 @@ internal static class InventoryCostLineageReader
             {
                 var movement = movements[issue.MovementId];
                 var share = coefficients[issue.LabelId];
+                var enteredKg = enteredByIssue.GetValueOrDefault(issue.MovementId);
+                var sourceKg = issue.QuantityKg - enteredKg;
                 var returned = returnedByIssue.GetValueOrDefault(issue.MovementId) ?? ExactCostRatio.Of(0m);
                 var returnSnapshots = returns.Where(row => movements[row.MovementId].SourceId == issue.MovementId)
                     .OrderBy(row => row.MovementId).ThenBy(row => row.LineNumber)
@@ -408,11 +473,39 @@ internal static class InventoryCostLineageReader
                 return new InventoryCostLineageShipmentSnapshot(movement.SourceId, issue.MovementId, issue.LineNumber,
                     movement.SourceLineId!.Value, issue.LabelId, issue.ProductId, labels[issue.LabelId].ProductVersion!,
                     new StockOwner((StockPartyKind)issue.OwnerKind, issue.OwnerId), new StockCustodian((StockPartyKind)issue.CustodianKind, issue.CustodianId),
-                    issue.LocationId, (BlockState)issue.Block, issue.QuantityKg, share,
-                    ExactCostRatio.Of(issue.QuantityKg).Subtract(returned).Multiply(share), Array.AsReadOnly(returnSnapshots), movement.RecordedAtUtc);
+                    issue.LocationId, (BlockState)issue.Block, sourceKg, share,
+                    ExactCostRatio.Of(sourceKg).Subtract(returned).Multiply(share), Array.AsReadOnly(returnSnapshots), movement.RecordedAtUtc,
+                    enteredKg > 0m ? enteredKg : null);
             }).ToArray();
         return new InventoryCostLineageSnapshot(InventoryCostLineageOutcome.Value, companyId, productId, rootLabelId, snapshots, remainingKg, shippedKg, returnedKg,
-            null, shipmentSnapshots);
+            null, shipmentSnapshots, ProductionIssues());
+
+        InventoryCostLineageProductionSnapshot[]? ProductionIssues()
+        {
+            var held = lines.Where(row => movements[row.MovementId].SourceKind == InventoryManufacturingRealizationContractV1.InputIssueSourceKind)
+                .OrderBy(row => movements[row.MovementId].RecordedAtUtc).ThenBy(row => row.MovementId)
+                .Select(row => (Line: row, Order: movements[row.MovementId].SourceId)).ToArray();
+            var net = held.ToDictionary(row => row.Line.MovementId, row => row.Line.QuantityKg);
+            foreach (var back in lines.Where(row => movements[row.MovementId].SourceKind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind))
+            {
+                // A return that does not name its issue takes back from the same order's issues of the label, oldest first; the sum is the same.
+                var left = back.QuantityKg;
+                var named = returnedIssues?.GetValueOrDefault(back.MovementId) is { } id && id != Guid.Empty ? id : (Guid?)null;
+                foreach (var issue in held.Where(row => row.Line.LabelId == back.LabelId && row.Order == movements[back.MovementId].SourceId
+                    && (named is null || row.Line.MovementId == named)))
+                {
+                    var taken = Math.Min(left, net[issue.Line.MovementId]);
+                    net[issue.Line.MovementId] -= taken;
+                    left -= taken;
+                }
+
+                if (left > 0m) return null;
+            }
+
+            return [.. held.Where(row => net[row.Line.MovementId] > 0m && coefficients.GetValueOrDefault(row.Line.LabelId) is { Sign: > 0 })
+                .Select(row => new InventoryCostLineageProductionSnapshot(row.Line.MovementId, row.Order, row.Line.LabelId, net[row.Line.MovementId],
+                    ExactCostRatio.Of(net[row.Line.MovementId]).Multiply(coefficients[row.Line.LabelId])))];
+        }
     }
 
     private static bool Consecutive(InventoryCostLineageEdgeFact[] edges) =>
@@ -431,10 +524,15 @@ internal static class InventoryCostLineageReader
         && ((StockMovementKind)kind switch
         {
             StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
-                or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage => direction == (int)StockDirection.In,
+                or StockMovementKind.TransferDispatchCancellation or StockMovementKind.TransferReceiptOverage
+                or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.WeighingDifferenceEntry
+                or StockMovementKind.CustomerReturnSendBackCancellation => direction == (int)StockDirection.In,
             StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
                 or StockMovementKind.ManufacturingOutputReversal or StockMovementKind.TransferReceiptShortage
-                or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal => direction == (int)StockDirection.Out,
+                or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
+                or StockMovementKind.CustomerGoodsReceiptReversal
+                or StockMovementKind.CustomerReturnSendBack
+                or StockMovementKind.WeighingDifferenceEntryReversal => direction == (int)StockDirection.Out,
             _ => true,
         });
     private static InventoryCostLineageSnapshot Failed(InventoryCostLineageOutcome outcome, Guid company, Guid product, Guid root) =>

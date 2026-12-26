@@ -10,6 +10,7 @@
  * A body that does not match is `null`: the caller treats it as a malformed answer, never as data.
  */
 
+import { isForeignLineAmount, type ForeignLineAmount } from './foreignLine'
 import { isNonNegativeDecimalText, isPositiveDecimalText } from '../finance/decimalText'
 import { isDateOnly } from '../finance/dateOnly'
 
@@ -97,7 +98,7 @@ export interface PostingQueues {
   readonly pending: readonly PendingValuationView[]
 }
 
-export const NORMAL_JOURNAL_DRAFT_STATUSES = ['Draft', 'Approved'] as const
+export const NORMAL_JOURNAL_DRAFT_STATUSES = ['Draft', 'Approved', 'Rejected', 'AwaitingGeneralManager'] as const
 export type NormalJournalDraftStatus = (typeof NORMAL_JOURNAL_DRAFT_STATUSES)[number]
 export type NormalJournalSide = 'Debit' | 'Credit'
 
@@ -107,6 +108,7 @@ export interface NormalJournalDraftLine {
   readonly side: NormalJournalSide
   readonly accountId: string
   readonly amount: string
+  readonly foreign?: ForeignLineAmount
 }
 
 export interface NormalJournalDraft {
@@ -130,12 +132,27 @@ export interface NormalJournalDraft {
   readonly accountingDate: string
   readonly valueDate: string | null
   readonly lines: readonly NormalJournalDraftLine[]
+  /** FNS-D264: the preparer's reason; the server leaves the key out when there is none. */
+  readonly reason?: string
 }
 
 export interface CreateNormalJournalDraftLine {
   readonly accountId: string
   readonly side: NormalJournalSide
+  /** The line's TL amount. */
   readonly amount: string
+  /** Only on a line of the TL opening: the foreign amount and the invoice's own rate behind it. */
+  readonly foreign?: OpeningForeignPart
+}
+
+export interface OpeningForeignPart { readonly currencyId: string; readonly amount: string; readonly exchangeRate: string }
+
+/** The opening's foreign open items as Finance states them, one per currency, rate and side. */
+export interface OpeningForeignItem extends OpeningForeignPart { readonly side: NormalJournalSide; readonly localAmount: string }
+export interface OpeningForeignItems {
+  readonly status: 'Read' | 'Denied' | 'Unavailable'
+  readonly items: readonly OpeningForeignItem[]
+  readonly itemsWithoutRate: number
 }
 
 export interface CreateNormalJournalDraftRequest {
@@ -146,6 +163,8 @@ export interface CreateNormalJournalDraftRequest {
   readonly valueDate: string | null
   readonly expectedPreparationVersion: string
   readonly lines: readonly CreateNormalJournalDraftLine[]
+  /** FNS-D264: left out when empty; the server says when it is required. */
+  readonly reason?: string
 }
 
 export interface NormalJournalDraftSourceMapping {
@@ -170,6 +189,7 @@ export interface NormalJournalDraftSourcePreparation {
   readonly accountPlanSourceSha256: string
   readonly mappings: readonly NormalJournalDraftSourceMapping[]
   readonly exactSourceLines?: readonly { mappingKey: string; side: NormalJournalSide; amount: string }[]
+  readonly openingForeignItems?: OpeningForeignItems
 }
 
 // ---------------------------------------------------------------------------------
@@ -218,6 +238,26 @@ function isSha256(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)
 }
 
+const isPositiveText = (value: unknown): value is string =>
+  typeof value === 'string' && /^[0-9]+(?:\.[0-9]+)?$/.test(value) && /[1-9]/.test(value)
+
+function decodeOpeningForeignItems(value: unknown): OpeningForeignItems | null {
+  const v = record(value)
+  if (v === null || !hasExactKeys(v, ['status', 'items', 'itemsWithoutRate']) || !Array.isArray(v.items) || !isCount(v.itemsWithoutRate, 0)
+    || (v.status !== 'Read' && v.status !== 'Denied' && v.status !== 'Unavailable')
+    || v.status !== 'Read' && (v.items.length > 0 || v.itemsWithoutRate > 0)) return null
+  const items: OpeningForeignItem[] = []
+  for (const entry of v.items) {
+    const item = record(entry)
+    if (item === null || !hasExactKeys(item, ['side', 'currencyId', 'exchangeRate', 'amount', 'localAmount'])
+      || (item.side !== 'Debit' && item.side !== 'Credit') || !isGuid(item.currencyId) || !isPositiveText(item.exchangeRate)
+      || !isPositiveText(item.amount) || !isPositiveText(item.localAmount)) return null
+    items.push({ side: item.side, currencyId: item.currencyId, exchangeRate: item.exchangeRate, amount: item.amount, localAmount: item.localAmount })
+  }
+  return new Set(items.map(item => `${item.currencyId}:${item.exchangeRate}:${item.side}`)).size === items.length
+    ? { status: v.status, items, itemsWithoutRate: v.itemsWithoutRate } : null
+}
+
 export function decodeNormalJournalDraftSourcePreparation(
   value: unknown,
   companyId: string,
@@ -229,7 +269,8 @@ export function decodeNormalJournalDraftSourcePreparation(
     'ownerProfileVersion', 'currencyId', 'postingPurpose', 'postingRuleVersion',
     'accountPlanSourceVersion', 'accountPlanSourceSha256', 'mappings',
   ] as const
-  if (v === null || !hasExactKeys(v, [...keys, ...('exactSourceLines' in v ? ['exactSourceLines'] : [])]) || !Array.isArray(v.mappings)
+  if (v === null || !hasExactKeys(v, [...keys, ...('exactSourceLines' in v ? ['exactSourceLines'] : []),
+    ...('openingForeignItems' in v ? ['openingForeignItems'] : [])]) || !Array.isArray(v.mappings)
       || v.companyId !== companyId || v.sourceId !== sourceId
       || !isSha256(v.preparationVersion) || !isText(v.sourceVersion)
       || !isText(v.ownerProfileId) || !isText(v.ownerProfileVersion)
@@ -267,6 +308,8 @@ export function decodeNormalJournalDraftSourcePreparation(
     if (new Set(decoded.map(line => `${line.mappingKey}:${line.side}`)).size !== decoded.length) return null
     exactSourceLines = decoded
   }
+  const openingForeignItems = 'openingForeignItems' in v ? decodeOpeningForeignItems(v.openingForeignItems) : undefined
+  if (openingForeignItems === null) return null
   return {
     companyId, sourceId, preparationVersion: v.preparationVersion, sourceVersion: v.sourceVersion,
     ownerProfileId: v.ownerProfileId, ownerProfileVersion: v.ownerProfileVersion,
@@ -274,6 +317,7 @@ export function decodeNormalJournalDraftSourcePreparation(
     postingRuleVersion: v.postingRuleVersion, accountPlanSourceVersion: v.accountPlanSourceVersion,
     accountPlanSourceSha256: v.accountPlanSourceSha256, mappings,
     ...(exactSourceLines === undefined ? {} : { exactSourceLines }),
+    ...(openingForeignItems === undefined ? {} : { openingForeignItems }),
   }
 }
 
@@ -368,7 +412,8 @@ export function decodeNormalJournalDraft<T>(value: unknown, companyId: string, v
 export function decodeNormalJournalDraft(value: unknown, companyId: string, versionReader?: (value: unknown) => unknown,
   dateValidator: (value: unknown) => value is string = isDate): (Omit<NormalJournalDraft, 'version'> & { readonly version: unknown }) | null {
   const v = record(value)
-  if (v === null || !hasExactKeys(v, NORMAL_DRAFT_KEYS) || !Array.isArray(v.lines)) return null
+  if (v === null || !hasExactKeys(v, 'reason' in v ? [...NORMAL_DRAFT_KEYS, 'reason'] : NORMAL_DRAFT_KEYS) || !Array.isArray(v.lines)) return null
+  if ('reason' in v && !isText(v.reason)) return null
   const draftVersion = versionReader ? versionReader(v.version) : isCount(v.version, 1) ? v.version : null
   if (!isGuid(v.draftId) || v.companyId !== companyId || draftVersion === null || draftVersion === undefined) return null
   if (typeof v.status !== 'string' || !(NORMAL_JOURNAL_DRAFT_STATUSES as readonly string[]).includes(v.status)) return null
@@ -384,21 +429,24 @@ export function decodeNormalJournalDraft(value: unknown, companyId: string, vers
   const unapproved = v.approvedByUserId === null && v.approvedAtUtc === null && v.periodId === null && v.postedJournalId === null
   const approved = isGuid(v.approvedByUserId) && isInstant(v.approvedAtUtc) && isGuid(v.periodId)
     && v.postedJournalId === v.draftId
-  if ((status === 'Draft' && !unapproved) || (status === 'Approved' && !approved)) return null
+  // Nothing is posted while the General Manager is awaited or after a rejection; only an approved draft names its journal.
+  if (status === 'Approved' ? !approved : !unapproved) return null
 
   const lines: NormalJournalDraftLine[] = []
   for (let index = 0; index < v.lines.length; index += 1) {
     const line = record(v.lines[index])
-    if (line === null || !hasExactKeys(line, ['lineNumber', 'mappingKey', 'side', 'accountId', 'amount'])) return null
+    if (line === null || !hasExactKeys(line, ['lineNumber', 'mappingKey', 'side', 'accountId', 'amount', ...('foreign' in line ? ['foreign'] : [])])) return null
     if (line.lineNumber !== index + 1 || !isText(line.mappingKey)
         || (line.side !== 'Debit' && line.side !== 'Credit') || !isGuid(line.accountId)
-        || !isPositiveDecimalText(line.amount)) return null
+        || !isPositiveDecimalText(line.amount)
+        || 'foreign' in line && !isForeignLineAmount(line.foreign)) return null
     lines.push({
       lineNumber: line.lineNumber,
       mappingKey: line.mappingKey,
       side: line.side,
       accountId: line.accountId,
       amount: line.amount,
+      ...('foreign' in line ? { foreign: line.foreign as ForeignLineAmount } : {}),
     })
   }
   if (lines.length < 2) return null
@@ -424,6 +472,7 @@ export function decodeNormalJournalDraft(value: unknown, companyId: string, vers
     accountingDate: v.accountingDate,
     valueDate: v.valueDate,
     lines,
+    ...(isText(v.reason) ? { reason: v.reason } : {}),
   }
 }
 

@@ -26,6 +26,8 @@ const panel = (over: Record<string, unknown> = {}) => ({
   weightedCollateral: notShown('Unavailable', 'finance_collateral_type_rate_unavailable'),
   collateralUtilization: notShown('Unavailable', 'finance_collateral_utilization_source_unavailable'),
   documentaryRisk: available(),
+  workingTerms: { state: 'Available', terms: 'Credit', revision: '1', reasonCode: null },
+  pendingCashReceipts: available(),
   ...over,
 })
 
@@ -42,6 +44,29 @@ describe('decodeCreditPanel', () => {
       { state: 'Unavailable', amounts: [], reasonCode: 'finance_collateral_type_rate_unavailable' })
     expect(decoded.value.documentaryRisk).toEqual({ state: 'Available', amounts: [], reasonCode: null })
     expect(decoded.value.asOf).toBe('2026-11-15')
+  })
+
+  it('decodes the working terms: NotSelected stays NotSelected (no default) and withheld discloses nothing', () => {
+    const notSelected = decode(panel({ workingTerms: { state: 'Available', terms: 'NotSelected', revision: '0', reasonCode: null } }))
+    expect(notSelected.ok && notSelected.value.workingTerms).toEqual(
+      { state: 'Available', terms: 'NotSelected', revision: '0', reasonCode: null })
+    const withheld = decode(panel({
+      workingTerms: { state: 'Withheld', terms: null, revision: null, reasonCode: 'finance_working_terms_withheld' },
+    }))
+    expect(withheld.ok && withheld.value.workingTerms.state).toBe('Withheld')
+  })
+
+  it('2A: decodes the pending cash receipts figure and refuses an answer without it or with it "not set"', () => {
+    const decoded = decode(panel({ pendingCashReceipts: available([TRY, '100000']) }))
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.value.pendingCashReceipts).toEqual(
+      { state: 'Available', amounts: [{ currencyId: TRY, amount: '100000' }], reasonCode: null })
+    expect(decode(panel({ pendingCashReceipts: undefined })).ok).toBe(false)
+    const { pendingCashReceipts: _omitted, ...older } = panel()
+    expect(decode(older).ok).toBe(false)
+    expect(decode(panel({ pendingCashReceipts: notShown('NotSet', 'finance_credit_limit_not_set') })).ok).toBe(false)
+    expect(decode(panel({ pendingCashReceipts: notShown('Withheld', 'finance_pending_cash_receipts_withheld') })).ok).toBe(true)
   })
 
   it('accepts a not-set credit limit and withheld figures', () => {
@@ -75,6 +100,12 @@ describe('decodeCreditPanel', () => {
       openReceivables: { state: 'Available', amounts: [{ currencyId: TRY, amount: '1', rate: '1' }], reasonCode: null },
     }],
     ['an extra figure member', { openReceivables: { ...available(), total: '0' } }],
+    ['missing working terms', { workingTerms: undefined }],
+    ['working terms defaulted to Vadeli text', { workingTerms: { state: 'Available', terms: 'Vadeli', revision: '1', reasonCode: null } }],
+    ['working terms with a non-canonical revision', { workingTerms: { state: 'Available', terms: 'Cash', revision: '01', reasonCode: null } }],
+    ['withheld working terms that disclose a value', { workingTerms: { state: 'Withheld', terms: 'Cash', revision: null, reasonCode: 'r' } }],
+    ['NotSet working terms', { workingTerms: { state: 'NotSet', terms: null, revision: null, reasonCode: 'r' } }],
+    ['an extra working terms member', { workingTerms: { state: 'Available', terms: 'Cash', revision: '2', reasonCode: null, limit: '0' } }],
   ])('refuses %s', (_name, over) => {
     const value: Record<string, unknown> = panel(over)
     for (const [key, member] of Object.entries(over)) if (member === undefined) delete value[key]

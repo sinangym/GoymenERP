@@ -10,12 +10,28 @@ public static class AccountingJournalReversalPermissionNamesV1
 {
     public const string Propose = "accounting.journal.reverse.propose";
     public const string Approve = "accounting.journal.reverse.approve";
+
+    /// <summary>
+    /// FNS-D136 (S26a): the General Manager approval a journal needs beside the Accounting Manager's when no TL limit is
+    /// recorded or the total debit in TL is strictly above it. Registered only; granted to no role (human gate). Used by the
+    /// General Manager approval and rejection of Finance-rejection reversals (S26b, FNS-D238).
+    /// </summary>
+    public const string GeneralManagerApprove = "accounting.journal.gm-approve";
 }
 
 public static class AccountingJournalReversalCommandNamesV1
 {
     public const string Propose = "accounting.journal-reversal.propose.v1";
     public const string Approve = "accounting.journal-reversal.approve.v1";
+
+    /// <summary>FNS-D238 (S26b): the General Manager's approval of a reversal waiting for one.</summary>
+    public const string GeneralManagerApprove = "accounting.journal-reversal.general-manager-approve.v1";
+
+    /// <summary>FNS-D238 (S26b): the General Manager's rejection of a reversal waiting for one.</summary>
+    public const string GeneralManagerReject = "accounting.journal-reversal.general-manager-reject.v1";
+
+    /// <summary>proje item A: the first approver's (Accounting Manager's) rejection of a pending reversal proposal.</summary>
+    public const string Reject = "accounting.journal-reversal.reject.v1";
 }
 
 public static class AccountingJournalReversalStoreCodesV1
@@ -25,11 +41,31 @@ public static class AccountingJournalReversalStoreCodesV1
     public const string PeriodNotFound = "accounting_journal_reversal_period_not_found";
     public const string ContentConflict = "accounting_journal_reversal_proposal_content_conflict";
     public const string PostingConflict = "accounting_journal_reversal_posting_conflict";
+
+    /// <summary>FNS-D249: a receivable already closes this expense voucher; reversing it as well would undo the expense twice.</summary>
+    public const string ClosedByReceivable = "accounting_journal_reversal_closed_by_receivable";
+
+    /// <summary>FNS-D238 (S26b): the proposal already has the Accounting Manager's approval and waits for the General Manager (409).</summary>
+    public const string AwaitingGeneralManager = "accounting_journal_reversal_awaiting_general_manager";
+
+    /// <summary>
+    /// FNS-D238 (S26b): the General Manager rule cannot be answered (Settings limit or currency unreadable, no single TRY,
+    /// inconsistent step facts). Fail-closed: nothing is posted or decided (503, code-less on the wire).
+    /// </summary>
+    public const string GeneralManagerRuleUnavailable = "accounting_journal_reversal_gm_rule_unavailable";
+
+    /// <summary>
+    /// Q-19 P2-1 (OPEN-ACF-1): the opening journal (normal journal, purpose
+    /// <see cref="AccountingOpeningJournalV1.PostingPurpose"/>) is not reversed on the general reversal route while its
+    /// policy waits for a decision; a correction journal corrects it.
+    /// </summary>
+    public const string OpeningJournalReversalClosed = "accounting_journal_reversal_opening_journal_closed";
 }
 
 /// <summary>
 /// Owner catalog of the 422 codes each reversal route can actually answer. The host publishes exactly these
-/// per route: propose never reaches the approval-time posting refusals, and approval never re-admits the source.
+/// per route: propose never reaches the approval-time posting refusals; approval re-checks only the opening journal's
+/// closed reversal (P3-3).
 /// </summary>
 public static class AccountingJournalReversalUnprocessableCodesV1
 {
@@ -38,6 +74,8 @@ public static class AccountingJournalReversalUnprocessableCodesV1
     [
         AccountingJournalReversalStoreCodesV1.SourceJournalNotFound,
         AccountingJournalReversalStoreCodesV1.PeriodNotFound,
+        AccountingJournalReversalStoreCodesV1.ClosedByReceivable,
+        AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
     ];
 
     /// <summary>
@@ -54,7 +92,18 @@ public static class AccountingJournalReversalUnprocessableCodesV1
         AccountingErrorCodes.PeriodDoesNotCover,
         AccountingErrorCodes.PeriodNotOpen,
         AccountingStoreCodes.PeriodNotFound,
+        AccountingJournalReversalStoreCodesV1.ClosedByReceivable,
+        AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired,
+        // FNS-D264 A2 (safe hold): a reversal into a closed-then-reopened period is written only on a General Manager's decision.
+        AccountingErrorCodes.ReopenedPeriodGeneralManagerPending,
+        // Q-19 inceleme: a proposal of the opening journal staged before P2-1 is refused at approval too.
+        AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+        // kural: the reversed journal is not in TL and its lines state no rate.
+        AccountingStoreCodes.TlEquivalentMissing,
     ];
+
+    /// <summary>S9p lockout: the rejections (manager and General Manager) answer only the excluded actor's coded refusal.</summary>
+    public static IReadOnlyList<string> Reject { get; } = [AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired];
 }
 
 public sealed record AccountingJournalReversalProposalViewV1(
@@ -134,7 +183,9 @@ public sealed partial class AccountingJournalReversalServiceV1(
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     ICorrelationContext correlation,
-    TimeProvider timeProvider) : IAccountingJournalReversalLifecycleV1
+    TimeProvider timeProvider,
+    IAccountingJournalReversalGeneralManagerStoreV1? generalManagerSteps = null,
+    IAccountingDecisionHolderReadV1? decisionHolders = null) : IAccountingJournalReversalLifecycleV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -211,11 +262,10 @@ public sealed partial class AccountingJournalReversalServiceV1(
                         boundCompany, actor, boundActorId, token),
                     metadata,
                     cancellationToken);
-                return new AccountingApiResult<AccountingJournalReversalProposalViewV1>(
-                    AccountingApiStatus.Ok, View(stored), false, null);
+                return ApprovalAnswer(View(stored));
             },
             stored => View((AccountingJournalReversalProposalV1)stored),
-            cancellationToken, capturedCompany, capturedActor, capturedActorId, replayOnly);
+            cancellationToken, capturedCompany, capturedActor, capturedActorId, replayOnly, ApprovalAnswer);
                 return await AttachJournalReversalReceiptAsync(answer, proposalId, expectedVersion, idempotencyKey,
                     capturedCompany, capturedActor, capturedActorId, cancellationToken);
             }
@@ -237,7 +287,7 @@ public sealed partial class AccountingJournalReversalServiceV1(
         Func<AccountingCommandMetadata, Guid, Guid, string, Task<AccountingApiResult<T>>> write,
         Func<object, T> view,
         CancellationToken cancellationToken, Guid? approvalCompany = null, Guid? approvalActor = null,
-        string? approvalActorId = null, bool replayOnly = false)
+        string? approvalActorId = null, bool replayOnly = false, Func<T, AccountingApiResult<T>>? answer = null)
         where T : class
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -294,7 +344,7 @@ public sealed partial class AccountingJournalReversalServiceV1(
         AccountingApiResult<T>? completed = null;
         AccountingCommandRecord Complete(object stored)
         {
-            completed = new AccountingApiResult<T>(successStatus, view(stored), false, null);
+            completed = answer?.Invoke(view(stored)) ?? new AccountingApiResult<T>(successStatus, view(stored), false, null);
             return Record(commandName, keyHash, actorId, requestHash, completed);
         }
 
@@ -333,8 +383,14 @@ public sealed partial class AccountingJournalReversalServiceV1(
         {
             result = exception.Code switch
             {
+                // S9p lockout: an excluded actor of a Finance-rejection reversal gets a coded 422 naming the excluded role;
+                // every other maker/checker refusal keeps the one code-less 403.
+                AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired when exception.Field.StartsWith(
+                    AccountingJournalReversalDecisionEligibilityV1.ExcludedActorPrefix, StringComparison.Ordinal) =>
+                    new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false, exception.Code, exception.Field),
                 AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired => Denied<T>(),
                 AccountingJournalReversalPolicyCodesV1.NotPending or
+                    AccountingJournalReversalPolicyCodesV1.NotAwaitingGeneralManager or
                     AccountingJournalReversalPolicyCodesV1.VersionConflict =>
                     new AccountingApiResult<T>(AccountingApiStatus.Conflict, null, false,
                         exception.Code, exception.Field),
@@ -350,7 +406,8 @@ public sealed partial class AccountingJournalReversalServiceV1(
             AccountingErrorCodes.ReversalOfReversal or
             AccountingErrorCodes.PeriodClosed or
             AccountingErrorCodes.PeriodDoesNotCover or
-            AccountingErrorCodes.PeriodNotOpen)
+            AccountingErrorCodes.PeriodNotOpen or
+            AccountingErrorCodes.ReopenedPeriodGeneralManagerPending)
         {
             result = new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false, exception.Code);
         }
@@ -382,8 +439,11 @@ public sealed partial class AccountingJournalReversalServiceV1(
                     new AccountingApiResult<T>(AccountingApiStatus.NotFound, null, false, null),
                 AccountingStoreCodes.CompanyContextMismatch => Denied<T>(),
                 AccountingJournalReversalStoreCodesV1.ContentConflict or
-                    AccountingJournalReversalStoreCodesV1.PostingConflict =>
+                    AccountingJournalReversalStoreCodesV1.PostingConflict or
+                    AccountingJournalReversalStoreCodesV1.AwaitingGeneralManager =>
                     new AccountingApiResult<T>(AccountingApiStatus.Conflict, null, false, exception.Code),
+                AccountingJournalReversalStoreCodesV1.GeneralManagerRuleUnavailable =>
+                    new AccountingApiResult<T>(AccountingApiStatus.Unavailable, null, false, null),
                 _ => new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false, exception.Code),
             };
         }
@@ -394,6 +454,12 @@ public sealed partial class AccountingJournalReversalServiceV1(
         }
 
         if (completed is not null && result.Status == successStatus)
+        {
+            return result;
+        }
+
+        // A recorded closure (the store saved the state change and this answer together) is already durable.
+        if (completed is not null && result == completed)
         {
             return result;
         }
@@ -498,6 +564,17 @@ public sealed partial class AccountingJournalReversalServiceV1(
         proposal.DecidedAtUtc,
         proposal.DecisionReason,
         proposal.Version);
+
+    /// <summary>
+    /// An approval (Accounting Manager or General Manager) answers 200 with the decided proposal, except when the store
+    /// closed the proposal instead of posting because a correction journal is now linked to the journal a Finance rejection
+    /// wanted reversed: the proposal is Rejected by the system, no journal is written, and the answer is a recorded 409.
+    /// </summary>
+    private static AccountingApiResult<AccountingJournalReversalProposalViewV1> ApprovalAnswer(
+        AccountingJournalReversalProposalViewV1 view) =>
+        view.Status == nameof(AccountingJournalReversalProposalStatusV1.Rejected)
+            ? new(AccountingApiStatus.Conflict, null, false, AccountingFinanceRejectionCodesV1.CorrectionLinked, "proposalId")
+            : new(AccountingApiStatus.Ok, view, false, null);
 
     private static AccountingApiResult<AccountingJournalReversalProposalViewV1> Invalid(string field) =>
         new(AccountingApiStatus.Invalid, null, false, AccountingApiCodes.RequestInvalid, field);

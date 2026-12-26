@@ -16,6 +16,26 @@ internal static class ProductProfileWeightFile
     internal const int FieldCount = 6;
     private const int ExtendedFieldCount = 8;
 
+    /// <summary>AG-020: the measures of one bar, angle or rebar row; the thickness stands in the file's wall thickness field.</summary>
+    private sealed record Solid(string SectionKind, bool Width, bool Height, bool Diameter, bool Thickness, string Fields,
+        Func<decimal?, decimal?, decimal?, bool> Fits, string FitRefusal);
+
+    private static readonly Solid[] Solids =
+    [
+        new(ProductDimensionSectionKindsV1.FlatBar, true, false, false, true, "lama için en ve kalınlık",
+            (width, _, thickness) => thickness <= width, "kalınlık enden büyük olamaz."),
+        new(ProductDimensionSectionKindsV1.SquareBar, true, false, false, false, "kare demir için kenar (en)",
+            (_, _, _) => true, string.Empty),
+        new(ProductDimensionSectionKindsV1.EqualAngle, true, false, false, true, "eşit kollu köşebent için kol (en) ve kalınlık",
+            (width, _, thickness) => thickness < width, "kalınlık kol ölçüsünden küçük olmalıdır."),
+        new(ProductDimensionSectionKindsV1.UnequalAngle, true, true, false, true,
+            "farklı kollu köşebent için iki kol (en, yükseklik) ve kalınlık",
+            (width, height, thickness) => thickness < width && thickness < height && width != height,
+            "kollar farklı, kalınlık iki koldan da küçük olmalıdır."),
+        new(ProductDimensionSectionKindsV1.Rebar, false, false, true, false, "inşaat demiri için çap (dış çap alanı)",
+            (_, _, _) => true, string.Empty),
+    ];
+
     /// <summary>Null when the CSV file is a valid table; otherwise the reason. <paramref name="rows"/> keep the file order.</summary>
     internal static string? Refusal(byte[] content, out IReadOnlyList<ProductProfileWeightRowV1> rows) =>
         Refusal(ProductProfileWeightFileKindV1.Csv, content, out rows);
@@ -170,11 +190,14 @@ internal static class ProductProfileWeightFile
 
         var kind = fields[0].Trim();
         var structural = fieldCount == ExtendedFieldCount && kind == ProductDimensionSectionKindsV1.StructuralProfile;
-        if (!structural && kind is not (ProductDimensionSectionKindsV1.Profile or ProductDimensionSectionKindsV1.RoundTube))
+        var solid = Solids.SingleOrDefault(candidate => candidate.SectionKind == kind);
+        if (!structural && solid is null
+            && kind is not (ProductDimensionSectionKindsV1.Profile or ProductDimensionSectionKindsV1.RoundTube))
         {
+            var known = string.Join(", ", Solids.Select(candidate => candidate.SectionKind));
             return fieldCount == ExtendedFieldCount
-                ? $"Satır {lineNo}: kesit türü Profile, RoundTube veya StructuralProfile olmalıdır."
-                : $"Satır {lineNo}: kesit türü Profile veya RoundTube olmalıdır.";
+                ? $"Satır {lineNo}: kesit türü Profile, RoundTube, {known} veya StructuralProfile olmalıdır."
+                : $"Satır {lineNo}: kesit türü Profile, RoundTube veya şunlardan biri olmalıdır: {known}.";
         }
 
         var series = fieldCount == ExtendedFieldCount ? fields[6].Trim() : string.Empty;
@@ -224,6 +247,25 @@ internal static class ProductProfileWeightFile
 
             row = new ProductProfileWeightRowV1(kind, null, null, null, null, ProductDimensionShape.Canonical(kg)!.Value, series,
                 size);
+            return null;
+        }
+
+        if (solid is not null)
+        {
+            if ((width is not null) != solid.Width || (height is not null) != solid.Height
+                || (diameter is not null) != solid.Diameter || (wall is not null) != solid.Thickness)
+            {
+                return $"Satır {lineNo}: {solid.Fields} girilir; diğer ölçüler boş kalır.";
+            }
+
+            if (!solid.Fits(width, height, wall))
+            {
+                return $"Satır {lineNo}: {solid.FitRefusal}";
+            }
+
+            row = new ProductProfileWeightRowV1(kind, ProductDimensionShape.Canonical(width), ProductDimensionShape.Canonical(height),
+                ProductDimensionShape.Canonical(diameter), ProductDimensionShape.Canonical(wall),
+                ProductDimensionShape.Canonical(kg)!.Value);
             return null;
         }
 

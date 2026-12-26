@@ -20,14 +20,21 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext db, ICompanyContext company,
     ICurrentUser user, IErpAuthorityRevalidationService authority, ICorrelationContext correlation,
     ISettingsPrerequisiteProvider profiles, IAuditEventCollector audit,
-    IAuditTransactionWriterV1 auditWriter, TimeProvider clock) : IPurchaseUnorderedServiceControlV1
+    IAuditTransactionWriterV1 auditWriter, TimeProvider clock, IPurchasingRecordGateV1? records = null) : IPurchaseUnorderedServiceControlV1
 {
     public async Task<PurchaseUnorderedServiceControlWriteV1> RecordAsync(RecordPurchaseUnorderedServiceControlV1 request,
         PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        await RequireVisibleAsync(scope, request?.Subject.AcceptanceId, cancellationToken);
         return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
-            () => RecordCoreAsync(scope, request, metadata, cancellationToken), token => Fence(scope, token), cancellationToken);
+            () => RecordCoreAsync(scope, request!, metadata, cancellationToken), token => Fence(scope, token), cancellationToken);
+    }
+
+    /// <summary>ROL-D60: a control belongs to a receipt without an order; whoever does not see the receipt does not see that it is there.</summary>
+    private async Task RequireVisibleAsync(Scope scope, Guid? acceptanceId, CancellationToken token)
+    {
+        if (acceptanceId is { } id) await records.RequireVisibleAsync(PurchasingRecordKindV1.UnorderedAcceptance, scope.Company, scope.Actor, id, token);
     }
 
     private async Task<PurchaseUnorderedServiceControlWriteV1> RecordCoreAsync(Scope scope,
@@ -96,6 +103,7 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        await RequireVisibleAsync(scope, acceptanceId, cancellationToken);
         return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
             () => ReadRecordedCoreAsync(scope, acceptanceId, acceptanceLineId, cancellationToken), token => Fence(scope, token), cancellationToken);
     }
@@ -128,8 +136,9 @@ public sealed class PurchaseUnorderedServiceControlServiceV1(PurchasingDbContext
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        await RequireVisibleAsync(scope, subject?.AcceptanceId, cancellationToken);
         return await PurchaseUnorderedCommercialReviewServiceV1.ReleaseAfterTransactionAsync(
-            () => ReadPreviewCoreAsync(scope, subject, cancellationToken), token => Fence(scope, token), cancellationToken);
+            () => ReadPreviewCoreAsync(scope, subject!, cancellationToken), token => Fence(scope, token), cancellationToken);
     }
 
     private async Task<PurchaseUnorderedServiceControlFactsV1> ReadPreviewCoreAsync(Scope scope,

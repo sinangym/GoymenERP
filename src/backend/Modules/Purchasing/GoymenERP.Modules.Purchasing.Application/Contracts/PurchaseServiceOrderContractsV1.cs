@@ -21,7 +21,9 @@ public sealed record AcceptPurchaseServiceV1(string ExpectedVersion, Guid Accept
 public sealed record PurchaseServiceOrderResponseV1(PurchaseServiceOrderViewV1 Order, bool IsReplay, string OriginalCorrelationId);
 public sealed record PurchaseServiceLineViewV1(Guid LineId, Guid ServiceTypeId, string ServiceTypeVersion, string ServiceName,
     Guid UnitId, string UnitCode, string Quantity, string AcceptedQuantity, string? UnitPrice, string? Amount,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTaxViewV1? Tax = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTaxViewV1? Tax = null,
+    // ALS-D167: the part closed without delivery; absent while nothing is closed.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ClosedQuantity = null);
 public sealed record PurchaseServiceTaxViewV1(bool VatApplies, string? VatPercent, string? ExemptionCode,
     bool WithholdingApplies, string? WithholdingPercent, string? WithholdingCode, string SettingsVersion,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseServiceTaxChange? Change = null);
@@ -91,7 +93,10 @@ public interface IPurchaseServiceOrderStoreV1
     Task<PurchaseServiceOrderState?> ReadForApprovalPreparationAsync(Guid orderId,
         Func<CancellationToken, Task> freshFence, CancellationToken token) =>
         Task.FromException<PurchaseServiceOrderState?>(new PurchasingServiceException(503, "service_unavailable"));
-    Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(CancellationToken token);
+    Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken token);
+    /// <summary>Every recorded version of one service order: who prepared and priced it (ASSUMPTION-ALSD165-1).</summary>
+    Task<IReadOnlyList<PurchaseServiceOrderState>> ReadVersionsAsync(Guid orderId, CancellationToken token) =>
+        Task.FromException<IReadOnlyList<PurchaseServiceOrderState>>(new PurchasingServiceException(503, "service_unavailable"));
     Task<bool> HasApprovedPhysicalReferencesAsync(PurchaseServiceOrderState order, CancellationToken token) => Task.FromResult(false);
     Task<bool> HasApprovedTaxSnapshotAsync(PurchaseServiceOrderState order, Guid lineId, CancellationToken token) => Task.FromResult(false);
     Task<PurchaseServiceOrderWriteV1?> ReplayAsync(string command, PurchasingWriteEnvelope envelope, string hash, CancellationToken token);

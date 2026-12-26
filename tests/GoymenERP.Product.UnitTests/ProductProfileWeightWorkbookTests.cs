@@ -74,7 +74,7 @@ public sealed class ProductProfileWeightWorkbookTests
     {
         // The standard header does not admit a structural profile row.
         var standard = SyntheticWorkbook.Build([HeaderCells, ["StructuralProfile", null, null, null, null, "#22.4"]]);
-        Assert.Contains("Profile veya RoundTube",
+        Assert.Contains("Satır 2: kesit türü",
             ProductProfileWeightFile.Refusal(ProductProfileWeightFileKindV1.Xlsx, standard, out var none), StringComparison.Ordinal);
         Assert.Empty(none);
 

@@ -26,4 +26,7 @@ public sealed record InventoryDefiniteShipmentRecordedV1(
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
     string CorrelationId,
-    string? CausationId);
+    string? CausationId,
+    // KLN-D39: what really leaves when a substitute label is shipped; the demand keeps the ordered product. Omitted when they are the same.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Guid? LabelProductId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? LabelProductVersion = null);

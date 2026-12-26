@@ -32,6 +32,8 @@ import { ProductEditPage } from './ProductEditPage'
 import { ProductImportPage } from './ProductImportPage'
 import { priceListRoutes } from './priceLists/priceListRoutes'
 import { paintMembershipRoutes } from './paintMemberships/paintMembershipRoutes'
+import { PurposeMappingPage } from './purposeMapping/PurposeMappingPage'
+import { PURPOSE_MAPPING_ROUTE } from './purposeMapping/route'
 
 /**
  * `CapabilityRoute` types its prop as the shell's `CapabilityId` union, which does
@@ -111,6 +113,14 @@ export const productRoutes: RouteObject[] = [
         {gate(PRODUCT_CAPABILITY.productsDetail, <ProductDetailPage />)}
       </ActivationPendingAttemptScope>
     ),
+  },
+  {
+    /**
+     * Z-01 bulk mapping / capacity list (V6 2.3). Gated on the list capability (it is a list of cards); its write actions
+     * are gated inside on the card panel's own propose/decide capabilities. No new shell capability.
+     */
+    path: PURPOSE_MAPPING_ROUTE.slice(1),
+    element: gate(PRODUCT_CAPABILITY.productsList, <PurposeMappingPage />),
   },
   /**
    * AT-018 U-05 price lists (company-scoped, their own capability ids and routes under `/fiyat-listeleri`, see

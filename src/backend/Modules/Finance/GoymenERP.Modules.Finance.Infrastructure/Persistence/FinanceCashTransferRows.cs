@@ -35,6 +35,14 @@ internal sealed class CashTransferRow : IFinanceNumberedSource
     public bool TransferConfirmed { get; set; }
     public string RecordedBy { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
+
+    /// <summary>
+    /// FNS-D208/D221: true for every virman recorded under the record-then-approve rule, same currency or currency exchange;
+    /// it then waits for one <see cref="CashTransferDecisionRow"/> by another person. False for a virman recorded before the
+    /// rule (FNS-D222, the migration's default: treated as already approved, it never waits and has no approver). Set once
+    /// at insert, like every column.
+    /// </summary>
+    public bool RequiresApproval { get; set; }
 }
 
 internal static class CashTransferKinds
@@ -66,4 +74,34 @@ internal sealed class CashTransferCommandRow : IFinanceTenantRow
     public string ResultJson { get; set; } = string.Empty;
     public string CorrelationId { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
+}
+
+/// <summary>
+/// FNS-D208/D213/D215: the one decision on a recorded virman by a person other than its recorder. An approval moves no money.
+/// A rejection IS the virman's own reversal ("ret ters kaydı"): dated <see cref="ReversalOccurredOn"/>, the company business
+/// day of the rejection, it brings the source leg's amount back to the source account and takes the target leg's amount out
+/// of the target account in the treasury ledger (the legs are the transfer's own, read by join; nothing is copied). One per
+/// transfer (unique), never updated or deleted: the transfer row stays the immutable record of what was done.
+/// </summary>
+internal sealed class CashTransferDecisionRow : IFinanceTenantRow
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+    public Guid TransferId { get; set; }
+    public int Decision { get; set; }
+    public string RecordedBy { get; set; } = string.Empty;
+    public string DecidedBy { get; set; } = string.Empty;
+    public DateTimeOffset DecidedAtUtc { get; set; }
+    public DateOnly? ReversalOccurredOn { get; set; }
+    public string? Reason { get; set; }
+    public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>Always true: part of the composite key to the transfer, so only a transfer under the rule is decided.</summary>
+    public bool TransferRequiresApproval { get; set; } = true;
+}
+
+internal static class CashTransferDecisions
+{
+    public const int Approved = 2;
+    public const int Rejected = 3;
 }

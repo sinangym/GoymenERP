@@ -56,7 +56,7 @@ internal sealed class PurchaseSalesLinkedSupplyReadPort(PurchasingDbContext dbCo
             select new PurchaseSalesLinkedSupplyRow(
                 orderLine.CompanyId, orderLine.OrderId, orderLine.LineId, orderLine.LineNo, orderLine.Kind, orderLine.ParentLineId,
                 requestLine.SourceDocumentLineId, orderLine.UnitId, orderLine.UnitIsKilogram,
-                orderLine.Ordered, orderLine.Technical, orderLine.Accepted, orderLine.Cancelled, orderLine.Closed, orderLine.DefinitiveReturned))
+                orderLine.Ordered, orderLine.Technical, orderLine.Accepted, orderLine.Cancelled, orderLine.Closed, orderLine.DefinitiveReturned, orderLine.AcceptedExcess))
             .ToListAsync(cancellationToken);
 
         return PurchaseSalesLinkedSupplyComposer.Compose(rows, companyId);
@@ -67,10 +67,10 @@ internal sealed class PurchaseSalesLinkedSupplyReadPort(PurchasingDbContext dbCo
 internal sealed record PurchaseSalesLinkedSupplyRow(
     Guid CompanyId, Guid OrderId, Guid LineId, int LineNo, int Kind, Guid? ParentLineId, Guid? SalesOrderLineId, Guid UnitId,
     bool UnitIsKilogram, decimal Ordered, decimal Technical, decimal Accepted, decimal Cancelled, decimal Closed = 0m,
-    decimal DefinitiveReturned = 0m);
+    decimal DefinitiveReturned = 0m, decimal AcceptedExcess = 0m);
 
 /// <summary>
-/// The one rule of "open": per GENERAL line, committed (ordered − technical) − accepted − cancelled − closed − definitive returned,
+/// The one rule of "open": per GENERAL line, committed (ordered − technical; AG-177: plus the accepted excess, so an overdelivered line is simply not open) − accepted − cancelled − closed − definitive returned,
 /// plus every technical slice of it with the same deductions. API-11 / ALS-D87: a short-delivery closed remainder is not open;
 /// ALC-S6: a supplier return without replacement does not reopen supply. A technical line carries its general line's request source, so it is reached by the same
 /// index; it is folded into its general line and never listed or counted a second time. A commitment with nothing left is closed
@@ -117,10 +117,10 @@ internal static class PurchaseSalesLinkedSupplyComposer
         var lines = new List<PurchaseSalesLinkedSupplyLineV1>();
         foreach (var line in general.OrderBy(line => line.OrderId).ThenBy(line => line.LineNo))
         {
-            var open = line.Ordered - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned;
+            var open = line.Ordered + line.AcceptedExcess - line.Technical - line.Accepted - line.Cancelled - line.Closed - line.DefinitiveReturned;
             if (slices.TryGetValue(line.LineId, out var own))
             {
-                open += own.Sum(slice => slice.Ordered - slice.Accepted - slice.Cancelled - slice.Closed - slice.DefinitiveReturned);
+                open += own.Sum(slice => slice.Ordered + slice.AcceptedExcess - slice.Accepted - slice.Cancelled - slice.Closed - slice.DefinitiveReturned);
             }
 
             if (open < 0m)

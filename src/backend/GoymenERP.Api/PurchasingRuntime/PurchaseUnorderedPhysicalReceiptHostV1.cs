@@ -26,13 +26,14 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
     PurchaseUnorderedPhysicalReceiptStoreV1 owner, IPurchaseUnorderedAcceptancePrerequisitesV1 prerequisites,
     ISettingsPrerequisiteProvider settings, IOrganizationLocationStatusReaderV1 locations,
     IOrganizationLocationCandidatesV1 locationCandidates, IAuditTransactionWriterV1 auditWriter, TimeProvider clock,
-    IProductUnorderedAcceptanceSelectionV1? productOwner = null)
+    IProductUnorderedAcceptanceSelectionV1? productOwner = null, IPurchasingRecordGateV1? records = null)
     : IPurchaseUnorderedPhysicalReceiptServiceV1
 {
     public async Task<PurchaseUnorderedPhysicalReceiptOptionsV1> GetOptionsAsync(Guid acceptanceId, Guid acceptanceLineId,
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.UnorderedAcceptance, scope.Company, scope.Actor, acceptanceId, cancellationToken);
         var answer = await GetOptionsCoreAsync(scope, acceptanceId, acceptanceLineId, cancellationToken);
         await Fence(scope, cancellationToken);
         return answer;
@@ -74,6 +75,7 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
         RecordPurchaseUnorderedPhysicalReceiptV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(cancellationToken);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.UnorderedAcceptance, scope.Company, scope.Actor, acceptanceId, cancellationToken);
         var answer = await RecordCoreAsync(scope, acceptanceId, acceptanceLineId, request, metadata, cancellationToken);
         await Fence(scope, cancellationToken);
         return answer;
@@ -161,6 +163,7 @@ public sealed class PurchaseUnorderedPhysicalReceiptHostV1(PurchasingDbContext d
     internal static InventoryUnorderedGoodsReceiptRequestV2 StockRequest(PurchaseUnorderedAcceptanceRecordV1 occurrence,
         RecordPurchaseUnorderedPhysicalReceiptV1 request)
     {
+        PurchaseReceiptCostClassCarrier.RequireNone(request.CostClass);
         var source = occurrence.Source; var goods = (PurchaseUnorderedGoodsSubjectV1)source.Subject;
         var frozen = new InventoryUnorderedAcceptanceReceiptSourceV2(source.CompanyId, source.AcceptanceId, source.AcceptanceLineId,
             source.Version.ToString(CultureInfo.InvariantCulture), goods.ProductId, goods.ProductVersion, source.UnitId,

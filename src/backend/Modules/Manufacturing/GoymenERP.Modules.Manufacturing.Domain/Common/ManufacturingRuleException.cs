@@ -104,6 +104,9 @@ public static class ManufacturingRuleCodes
     /// <summary>Üretim U2-a: the plan is cancelled; it is kept (never deleted) and takes no further decision.</summary>
     public const string PlanCancelled = "manufacturing_plan_cancelled";
 
+    /// <summary>URT-D113: the plan's sales order was cancelled and its production, not started yet, waits for the planner's decision.</summary>
+    public const string PlanSalesCancellationUndecided = "manufacturing_plan_sales_cancellation_undecided";
+
     /// <summary>
     /// Üretim U2-b / API-16 (SAT-D219): the plan's sales order link moved since the caller read it (its link revision
     /// differs); the caller reads the plan again. Answered as a conflict.
@@ -223,6 +226,12 @@ public static class ManufacturingRuleCodes
     /// whose card does not name the piece unit, or a correction of a declaration recorded without pieces.
     /// </summary>
     public const string OutputPiecesNotApplicable = "manufacturing_output_pieces_not_applicable";
+
+    /// <summary>
+    /// URT-D124: a measured width was given for an output that has none to measure — scrap, process loss, or an output of a
+    /// process other than slitting.
+    /// </summary>
+    public const string OutputWidthNotApplicable = "manufacturing_output_width_not_applicable";
 
     /// <summary>AK-7 (URT-D112): the corrections of one counted output would take back more pieces than were declared.</summary>
     public const string OutputPieceReversalExceedsDeclared = "manufacturing_output_piece_reversal_exceeds_declared";

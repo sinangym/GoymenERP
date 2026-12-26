@@ -123,6 +123,50 @@ public sealed class NormalJournalDraftV1 : INormalJournalDraftApprovalSnapshotV1
     public PostingRequest Request { get; }
     public NormalJournalPostingRuleV1 Rule { get; }
     public IReadOnlyList<JournalLine> Lines { get; }
+    /// <summary>FNS-D264 A4: the optional supporting document, part of the draft's immutable content.</summary>
+    public NormalJournalSupportingDocumentV1? SupportingDocument { get; private set; }
+
+    /// <summary>FNS-D264 A4: the same draft carrying <paramref name="supportingDocument"/> (null keeps this draft).</summary>
+    public NormalJournalDraftV1 WithSupportingDocument(NormalJournalSupportingDocumentV1? supportingDocument) =>
+        supportingDocument is null
+            ? this
+            : new NormalJournalDraftV1(Request, Version, PreparedByUserId, Rule, [.. Lines])
+            {
+                SupportingDocument = supportingDocument,
+                Reason = Reason,
+                Foreign = Foreign,
+            };
+
+    /// <summary>FNS-D264 C: the preparer's normalized reason, part of the draft's immutable content (null: none).</summary>
+    public string? Reason { get; private set; }
+
+    /// <summary>FNS-D264 C: the same draft carrying <paramref name="reason"/> (null keeps this draft).</summary>
+    public NormalJournalDraftV1 WithReason(string? reason) =>
+        reason is null
+            ? this
+            : new NormalJournalDraftV1(Request, Version, PreparedByUserId, Rule, [.. Lines])
+            {
+                SupportingDocument = SupportingDocument,
+                Reason = reason,
+                Foreign = Foreign,
+            };
+
+    /// <summary>The foreign amount behind each line in line order, for a single TL opening; null when no line has one.</summary>
+    public IReadOnlyList<AccountingForeignAmountV1?>? Foreign { get; private set; }
+
+    /// <summary>The same draft carrying the foreign part of each line (null keeps this draft).</summary>
+    public NormalJournalDraftV1 WithForeign(IReadOnlyList<AccountingForeignAmountV1?>? foreign)
+    {
+        if (foreign is null) return this;
+        if (foreign.Count != Lines.Count) throw new ArgumentException("One foreign part per line is expected.", nameof(foreign));
+        return new NormalJournalDraftV1(Request, Version, PreparedByUserId, Rule, [.. Lines])
+        {
+            SupportingDocument = SupportingDocument,
+            Reason = Reason,
+            Foreign = Array.AsReadOnly([.. foreign]),
+        };
+    }
+
     public decimal TotalDebit => Lines.Sum(line => line.Debit);
     public decimal TotalCredit => Lines.Sum(line => line.Credit);
 
@@ -278,7 +322,8 @@ public sealed class NormalJournalPermissionBindingV1
 
 /// <summary>
 /// Read-only eligibility check on a supplied owner snapshot, NOT an approval command or a durable
-/// approval receipt. Normal self-approval is permitted ONLY with the actual narrow approval grant.
+/// approval receipt. The approver needs the actual narrow approval grant and must not be the draft's preparer
+/// (ROL-D14, FNS-D136).
 /// No period/reversal/money operation is accepted or delegated here.
 /// The future handler must load the current draft, enforce its version atomically, validate the open
 /// period and amount scale, revalidate authority after awaited dependencies, and use the existing
@@ -332,7 +377,15 @@ public sealed class NormalJournalDraftApprovalPolicyV1(
             return Denied<TDraft>();
         }
 
-        // Deliberately no preparer != actor rule: Business permits normal self-approval with this grant.
+        // ROL-D14 / FNS-D136 (S25, 20 Dec 2026): whoever prepared the draft may not approve it, whatever grants they
+        // hold. The store refuses the same inside its transaction; this answers it before any write. The one-step party
+        // balance transfer (KLN-D72, EK8 29.3) is a Finance command and never reaches this policy.
+        if (draft.PreparedByUserId == actor)
+        {
+            return new AccountingApiResult<TDraft>(AccountingApiStatus.Denied, null, false,
+                NormalJournalDraftStoreCodesV1.SelfApproval);
+        }
+
         return new AccountingApiResult<TDraft>(AccountingApiStatus.Ok, draft, false, null);
     }
 

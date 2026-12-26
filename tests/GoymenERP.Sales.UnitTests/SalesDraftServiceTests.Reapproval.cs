@@ -297,11 +297,12 @@ public sealed partial class SalesDraftServiceTests
                 barred.Any(word => property.Name.Contains(word, StringComparison.OrdinalIgnoreCase)));
         }
 
-        // The contract delta (EK13): the three new members, defaulting to the current revision for an older producer.
+        // The contract delta (EK13): the three new members, defaulting to the current revision for an older producer; SAT-D556
+        // adds the certificate request after them ("NotSpecified" for an older producer).
         foreach (var type in new[] { typeof(SalesOrderLineReferenceV1), typeof(SalesApprovedLineReferenceV1) })
         {
             var names = type.GetProperties().Select(property => property.Name).ToArray();
-            Assert.Equal(["RevisionBasis", "PendingApprovalState", "ShippingCapQuantityText"], names[^3..]);
+            Assert.Equal(["RevisionBasis", "PendingApprovalState", "ShippingCapQuantityText", "CertificateRequest"], names[^4..]);
         }
 
         Assert.Equal(SalesOrderLineRevisionBasisV1.CurrentRevision,

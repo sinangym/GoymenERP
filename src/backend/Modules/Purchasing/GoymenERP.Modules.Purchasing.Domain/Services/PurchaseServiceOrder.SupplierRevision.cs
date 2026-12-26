@@ -39,7 +39,8 @@ public static partial class PurchaseServiceOrder
         if (prices.Count == 0 || prices.Any(x => value.Lines.All(line => line.LineId != x.Key))) throw new ArgumentException("Fiyat satırı geçersiz.");
         if (prices.All(x => value.Lines.Single(line => line.LineId == x.Key).UnitPrice == x.Value)) throw new PurchaseServiceOrderException(StateConflict);
         var result = value with { Version = checked(value.Version + 1), UpdatedAtUtc = at,
-            Lines = value.Lines.Select(line => prices.TryGetValue(line.LineId, out var price) ? line with { UnitPrice = price } : line).ToArray() };
+            Lines = value.Lines.Select(line => prices.TryGetValue(line.LineId, out var price) && price != line.UnitPrice
+                ? line with { UnitPrice = price, PricedBy = actor } : line).ToArray() };
         Validate(result); return result;
     }
 }

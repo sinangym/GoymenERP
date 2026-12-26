@@ -100,12 +100,15 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             new[] { "SENTETIK20260001", Guid.NewGuid().ToString("D"), "2026-11-17", "SATIS", "TRY", "0123456789", "VKN", "9876543210", "VKN",
                 "001", "SENTETIK mal", "KGM", "2.5", "100", "100", "100", "120", "120", "20", "0015", "20", "0015", "20", "20" }));
         public int DocumentReads { get; private set; }
+        public bool Passive { get; init; }
+        public (Guid Party, Guid Account)? Supplier { get; init; }
         public PurchaseInvoiceImport Imports(object store) => new(this, this, this, this, (IPurchaseInvoiceImportReservationStoreV1)store, this, new PurchaseInvoiceFileReader());
-        public PurchaseInvoiceImportAdmission Admission(IPurchaseInvoiceImportV1 imports, object store) => new(this, this, this, this, imports,
+        public PurchaseInvoiceImportAdmission Admission(IPurchaseInvoiceImportV1 imports, object store,
+            IPurchaseEarlierDocumentReadPortV1? earlier = null) => new(this, this, this, this, imports,
             (IPurchasingIncomingInvoiceStoreV1)store, this, this, this, this, TimeProvider.System, this, this, itemTypes: this,
-            duplicates: (IPurchasingInvoiceDuplicateCandidateSourceV1)store);
+            duplicates: (IPurchasingInvoiceDuplicateCandidateSourceV1)store, earlierDocuments: earlier);
         public PurchaseInvoiceImportAdmissionRequestV1 Request() => new(new("1", documentId, 1, Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(),
-            new(PurchaseInvoiceFileFormatV1.Csv, Columns: Columns.ToDictionary(x => x, x => x), Delimiter: ';')), "0", partyId, accountId, "1", "1",
+            new(PurchaseInvoiceFileFormatV1.Csv, Columns: Columns.ToDictionary(x => x, x => x), Delimiter: ';')), "0", Supplier?.Party ?? partyId, Supplier?.Account ?? accountId, "1", "1",
             SettingsCurrencyIdentitiesV1.TurkishLira, [new("001", lineId, productId, "1", UnitId, "Steel", "resale", "0015", ExpectedItemTypeVersion: "7")],
             [new(installmentId, openItemId, 1, new(2026, 12, 17), "120", null)]);
         public Task<PurchaseInvoiceImportDocumentV1> ReadAsync(Guid importId, Guid id, int version, CancellationToken token = default)
@@ -119,7 +122,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public string? ClientIpAddress => null; public string? UserAgent => null;
         public void Set(string id, string? cause, string channel, string? ip, string? agent) => throw new NotSupportedException();
         public Task<PurchasingPartyAccountAnswerV2> GetAuthorizedAsync(Guid party, Guid account, CancellationToken token = default)
-            => Task.FromResult(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.Found, new(partyId, accountId, companyId, true, true, true, false, "1", "1")));
+            => Task.FromResult(new PurchasingPartyAccountAnswerV2(PurchasingPartyAccountOutcomeV1.Found, new(Supplier?.Party ?? partyId, Supplier?.Account ?? accountId,
+                companyId, !Passive, true, true, false, "1", "1")));
         public Task<ProductPurchaseEligibilityAnswerV1> EvaluateAsync(ProductPurchaseSelectionV1 selection, CancellationToken token = default)
             => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Eligible, "1", []));
         public Task<PurchasingProductItemTypeSourceV1> GetAsync(Guid id, CancellationToken token = default)

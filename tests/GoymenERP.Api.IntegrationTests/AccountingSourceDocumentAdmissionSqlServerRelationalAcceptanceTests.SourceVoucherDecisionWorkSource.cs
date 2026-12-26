@@ -12,7 +12,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
     {
         await using var run=await Run.StartAsync(true);var admission=await run.AdmitAsync(CompanyA,Request(CompanyA));var id=admission.VoucherDraftId!.Value;
         await using var owner=new VoucherApprovalScope(run);var context=new WorkInboxSourceContextV1(CompanyA,owner.User.UserId,"SENTETIK-work",null);
-        var source=new AccountingSourceVoucherWorkInboxSourceV1(owner.Db,new(owner.Company,owner.User,owner.Authority),owner.Service);
+        var source=new AccountingSourceVoucherWorkInboxSourceV1(owner.Db,new(owner.Company,owner.User,owner.Authority),owner.Service, voucherOwners: new SyntheticVoucherOwner());
         var before=await VoucherSafetyCounts(run);var page=await source.ListPendingAsync(context,10,default);var listed=Assert.Single(page.Items!);
         var snapshot=Assert.IsType<WorkApprovalDecisionSnapshotV1>(await source.ReadDecisionAsync(context,id,default));
         Assert.Equal(JsonSerializer.Serialize(listed),JsonSerializer.Serialize(snapshot.Item));Assert.Equal("1",snapshot.SourceVersion);Assert.True(snapshot.Pending);

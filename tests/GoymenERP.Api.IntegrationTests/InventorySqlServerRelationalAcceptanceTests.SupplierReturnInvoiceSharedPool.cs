@@ -36,7 +36,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var failure = await Assert.ThrowsAsync<InventorySupplierReturnExitException>(() => ReturnSourcesAsync(run, receipt));
             Assert.Equal((503, InventorySupplierReturnExitCodesV1.ReceiptTraceInvalid), (failure.Status, failure.Code));
             var pool = await InventoryStore.ReadCostPoolAsync(read, Company(CompanyA), receipt.LocationId,
-                receipt.ProductId, SettingsCurrencyIdentitiesV1.TurkishLira, default);
+                receipt.ProductId, SettingsCurrencyIdentitiesV1.TurkishLira, 0, default);
             Assert.False(pool.SourceReadable);
             Assert.False(pool.IsConsistent);
         }
@@ -113,7 +113,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             (sum, x) => sum.Add(x.InvoicedPhysicalKg.Value())).CompareTo(ExactCostRatio.Of(6m)));
         Assert.All(result.InitialRecognitions, x => Assert.Equal(0, x.ConsumedQuantityKg.Value().Sign));
         var exact = await InventoryStore.ReadCostPoolAsync(verify, Company(CompanyA), first.LocationId,
-            first.ProductId, SettingsCurrencyIdentitiesV1.TurkishLira, default);
+            first.ProductId, SettingsCurrencyIdentitiesV1.TurkishLira, 0, default);
         Assert.True(exact.IsConsistent);
         Assert.True(exact.IsComplete);
         Assert.Equal(0, exact.ExactPosition!.QuantityKg.CompareTo(ExactCostRatio.Of(7m)));

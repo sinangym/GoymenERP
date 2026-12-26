@@ -9,6 +9,9 @@ namespace GoymenERP.Api.OpenApi;
 
 public static partial class ErpOpenApiContract
 {
+    /// <summary>The 503 reason every Product write publishes through its Product contract instead of a per-endpoint list.</summary>
+    private const string ProductWriteContention = "product_write_contention";
+
     public static RouteHandlerBuilder WithProductRuntimeContract(this RouteHandlerBuilder builder,
         bool mutation = false, bool notFound = false, bool primitiveBinding = false,
         bool activationValidation = false)
@@ -74,7 +77,7 @@ public static partial class ErpOpenApiContract
                     : versioned ? ["idempotency_conflict", "lifecycle_conflict", "organization.company.setup_pending", "version_conflict"]
                     : ["idempotency_conflict", "organization.company.setup_pending"],
                 "500" => ["internal_error"],
-                "503" => productContract.Mutation ? ["product_write_contention", ErpProblemCodes.ServiceUnavailable]
+                "503" => productContract.Mutation ? [ProductWriteContention, ErpProblemCodes.ServiceUnavailable]
                     : [ErpProblemCodes.ServiceUnavailable],
                 "422" => ["validation_failed"],
                 _ => [],

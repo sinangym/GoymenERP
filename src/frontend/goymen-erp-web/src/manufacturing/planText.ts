@@ -1,4 +1,5 @@
 import { paintSelectionFailureText } from './paintSelectionText'
+import { SALES_CANCELLATION_UNDECIDED_CODE, SALES_CANCELLATION_UNDECIDED_TEXT } from './salesCancellationText'
 /**
  * MFG-PLAN create and detail screen text, in Turkish and in its own file. The edit form's own words and the plan
  * history stay in `./planEditText.ts`; the preview's in `./planPreviewText.ts`. `PLAN_FORM_TEXT` is what the create
@@ -211,6 +212,9 @@ export function lifecycleFailureText(kind: LifecycleKind, status: number, code: 
   if (status === 409 && code === 'inventory_manufacturing_allocation_insufficient_free_stock') {
     return 'Plan girdileri için stokta yeterli serbest miktar yok; plan onaylanmadı.'
   }
+  if (status === 409 && code === 'inventory_manufacturing_allocation_owner_mismatch') {
+    return 'Plandaki rulolardan birinin sahibi plandakinden veya diğer rulolardan farklı; plan onaylanmadı. Farklı sahiplerin ruloları aynı üretim emrine alınamaz.'
+  }
   if (status === 409 && code === 'inventory_manufacturing_parent_label_version_conflict') {
     return 'Girdi etiketi onay sırasında değişti; plan onaylanmadı. Yeniden deneyin.'
   }
@@ -230,6 +234,8 @@ export function lifecycleFailureText(kind: LifecycleKind, status: number, code: 
   if (status === 422 && code === 'manufacturing_due_date_in_past' && kind === 'create-order') {
     return 'Planın termini bugünden önce; üretim emri açılmadı. Önce planın terminini bugün veya sonrasına taşıyın.'
   }
+  // URT-D113: the plan's sales order was cancelled and nobody decided what its production is for.
+  if (status === 422 && code === SALES_CANCELLATION_UNDECIDED_CODE) return `${subject} uygulanmadı. ${SALES_CANCELLATION_UNDECIDED_TEXT}`
   if (status === 422 && code === 'manufacturing_plan_has_order') {
     return 'Bu plandan üretim emri açıldığı için plan iptal edilemez.'
   }

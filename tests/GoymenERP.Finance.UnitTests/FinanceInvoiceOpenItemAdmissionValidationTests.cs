@@ -26,6 +26,34 @@ public sealed class FinanceInvoiceOpenItemAdmissionValidationTests
         Assert.Equal(direction, actualDirection);
     }
 
+    [Theory]
+    [InlineData(FinanceInvoiceProducerV1.Purchasing, " abc 12 ", "ABC12", false)]
+    [InlineData(FinanceInvoiceProducerV1.Sales, null, null, false)]
+    [InlineData(FinanceInvoiceProducerV1.Purchasing, "   ", null, true)]
+    [InlineData(FinanceInvoiceProducerV1.Purchasing, "A\u0001B", null, true)]
+    [InlineData(FinanceInvoiceProducerV1.Sales, "SNT-0123456789012345678901234567890123456789012345678901234567890", null, true)]
+    public void A_source_document_number_is_at_most_64_characters_not_blank_and_stored_normalised(FinanceInvoiceProducerV1 producer,
+        string? number, string? stored, bool refused)
+    {
+        var invoice = Invoice(producer) with { SourceDocumentNo = number };
+        var issues = FinanceInvoiceOpenItemAdmissionService.Validate(invoice, out _, out _);
+        Assert.Equal(refused, issues.Any(issue => issue.Code == FinanceInvoiceOpenItemAdmissionService.SourceDocumentNoInvalidCode));
+        if (!refused) Assert.Equal(stored, FinanceInvoiceDocumentNumber.ForAdmission(invoice));
+        // Purchasing may carry it (it is not the Sales official identity, which stays Sales-only).
+        Assert.Empty(FinanceInvoiceOpenItemAdmissionService.OfficialIdentity(invoice, out _));
+    }
+
+    [Fact]
+    public void A_sales_invoice_without_a_source_number_stores_its_official_number_normalised()
+    {
+        var invoice = Invoice(FinanceInvoiceProducerV1.Sales) with { OfficialInvoiceNo = "snt2026000000001" };
+        Assert.Equal("SNT2026000000001", FinanceInvoiceDocumentNumber.ForAdmission(invoice));
+        Assert.Equal("SUP-9", FinanceInvoiceDocumentNumber.ForAdmission(invoice with { SourceDocumentNo = "sup-9" }));
+        Assert.Null(FinanceInvoiceDocumentNumber.ForAdmission(Invoice(FinanceInvoiceProducerV1.Purchasing) with { OfficialInvoiceNo = "X1" }));
+        Assert.Contains(FinanceInvoiceOpenItemAdmissionService.Validate(Invoice(FinanceInvoiceProducerV1.Sales) with { DocumentDate = default(DateOnly) },
+            out _, out _), issue => issue.Code == FinanceInvoiceOpenItemAdmissionService.DocumentDateInvalidCode);
+    }
+
     [Fact]
     public void An_unknown_producer_is_refused()
     {

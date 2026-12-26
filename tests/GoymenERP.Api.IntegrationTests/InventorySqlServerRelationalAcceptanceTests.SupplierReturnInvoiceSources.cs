@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -72,12 +73,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     public Task Explicit_invoiced_supplier_return_preserves_the_pending_cohort_and_later_invoice_basis() =>
         ExplicitReturnSourceAsync(true, "0.5", 3m, 60m, 3.5m, 18.5714m);
 
+    /// <summary>100 received, 80 invoiced, 20 of the invoiced goods returned: the second invoice of the last 20 is still taken in full.</summary>
+    [SqlServerFact]
+    public Task A_return_out_of_the_invoiced_goods_leaves_the_uninvoiced_rest_for_the_second_invoice() =>
+        ExplicitReturnSourceAsync(true, "20", 20m, 400m, 80m, 12.5m, "100", 80m, 800m);
+
     private static async Task ExplicitReturnSourceAsync(
-        bool invoiced, string returnedKg, decimal nextMatched, decimal nextValue, decimal finalKg, decimal finalAverage)
+        bool invoiced, string returnedKg, decimal nextMatched, decimal nextValue, decimal finalKg, decimal finalAverage,
+        string receivedKg = "4", decimal firstMatched = 1m, decimal firstValue = 10m)
     {
         await using var run = await Run.StartAsync();
-        var receipt = await SeedInvoiceCostReceipt(run, null);
-        var initial = InvoiceCostEvent(receipt, 1m, 10m);
+        var receipt = await SeedInvoiceCostReceipt(run, null, quantity: receivedKg);
+        var initial = InvoiceCostEvent(receipt, firstMatched, firstValue);
         await ApplyInvoiceCostCore(run, initial, new FirstCostPrerequisites());
         var preview = await ReturnSourcesAsync(run, receipt);
         var allocation = new PurchaseSupplierReturnCostAllocationV1(preview.SourceVersion,
@@ -87,8 +94,10 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             CostAllocation = allocation, Request = CombinedReversalWrite(receipt).Request with { UndoQuantity = returnedKg, MeasuredUndoQuantityKg = returnedKg } };
         await RunCombinedReversalHostAsync(run, write, GoodsReceiptPurchaseEnvelope(run, "B2-explicit", "B2-explicit"));
         var afterReturn = await ReturnSourcesAsync(run, receipt);
-        Assert.Equal(0, afterReturn.PendingQuantityKg.Value().CompareTo(ExactCostRatio.Of(invoiced ? 3m : 2m)));
-        Assert.Equal(0, Assert.Single(afterReturn.InvoicedSources).AvailableQuantityKg.Value().CompareTo(ExactCostRatio.Of(invoiced ? .5m : 1m)));
+        Assert.Equal(0, afterReturn.PendingQuantityKg.Value().CompareTo(ExactCostRatio.Of(
+            decimal.Parse(receivedKg, CultureInfo.InvariantCulture) - firstMatched - (invoiced ? 0m : decimal.Parse(returnedKg, CultureInfo.InvariantCulture)))));
+        Assert.Equal(0, Assert.Single(afterReturn.InvoicedSources).AvailableQuantityKg.Value().CompareTo(ExactCostRatio.Of(
+            firstMatched - (invoiced ? decimal.Parse(returnedKg, CultureInfo.InvariantCulture) : 0m))));
         var history = await FirstCostZeroHistoryAsync(run, receipt.ProductId);
         var later = await InvoiceWithCurrentReturnEvidenceAsync(run, receipt, nextMatched, nextValue);
         await ApplyInvoiceCostCore(run, later, new FirstCostPrerequisites());

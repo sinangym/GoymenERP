@@ -16,6 +16,7 @@
  * as the current one. The address only selects among verified rows: it never adds or reads a record.
  */
 
+import { mergeUnreadable, type UnreadableApprovalItem } from '../work/approvalInboxContract'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
@@ -64,6 +65,7 @@ function ApprovalQueue({ namespace }: { readonly namespace: string | null }) {
   })
 
   const [more, setMore] = useState<readonly SalesApprovalItem[]>([])
+  const [moreUnreadable, setMoreUnreadable] = useState<readonly UnreadableApprovalItem[]>([])
   const [cursor, setCursor] = useState<string | null | undefined>(undefined)
   const [continuation, setContinuation] = useState<'idle' | 'loading' | RemoteViewState<unknown>>('idle')
   const loadingRef = useRef(false)
@@ -85,6 +87,7 @@ function ApprovalQueue({ namespace }: { readonly namespace: string | null }) {
         const seen = new Set([...(firstPage?.items ?? []), ...rows].map((row) => row.approvalId.toLowerCase()))
         return [...rows, ...outcome.data.items.filter((row) => !seen.has(row.approvalId.toLowerCase()))]
       })
+      setMoreUnreadable((rows) => mergeUnreadable([...(firstPage?.unreadable ?? []), ...rows], outcome.data.unreadable).slice(firstPage?.unreadable.length ?? 0))
       setCursor(outcome.data.nextCursor)
       setContinuation('idle')
       return
@@ -94,6 +97,7 @@ function ApprovalQueue({ namespace }: { readonly namespace: string | null }) {
 
   const startOver = () => {
     setMore([])
+    setMoreUnreadable([])
     setCursor(undefined)
     setContinuation('idle')
     setRestart((value) => value + 1)
@@ -136,7 +140,8 @@ function ApprovalQueue({ namespace }: { readonly namespace: string | null }) {
     )
   } else {
     const rows = [...firstPage.items, ...more]
-    body = rows.length === 0 ? (
+    const unreadable = firstPage.unreadable.length + moreUnreadable.length
+    body = rows.length === 0 && unreadable === 0 ? (
       <StateBlock state={{ kind: 'empty-no-data' }} subject={T.stateSubject} />
     ) : (
       <>
@@ -174,6 +179,15 @@ function ApprovalQueue({ namespace }: { readonly namespace: string | null }) {
                 </tr>
               ))}
             </tbody>
+            {unreadable === 0 ? null : (
+              <tbody data-testid="sales-approvals-unreadable">
+                {Array.from({ length: unreadable }, (_, index) => (
+                  <tr key={`unreadable-${index}`} data-unreadable="true">
+                    <td colSpan={canOpen ? 6 : 5} className={styles.muted}>{T.unreadableRow}</td>
+                  </tr>
+                ))}
+              </tbody>
+            )}
           </table>
         </div>
         <div className={styles.continuation}>

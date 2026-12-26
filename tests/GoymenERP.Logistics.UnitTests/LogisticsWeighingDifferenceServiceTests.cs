@@ -9,7 +9,7 @@ namespace GoymenERP.Logistics.UnitTests;
 /// STK-S24 owner service: permission fence, fail-closed Settings and stock reads, replay and the final authority fence. The rate
 /// and bands are synthetic Settings answers of a fake port. SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class LogisticsWeighingDifferenceServiceTests
+public sealed partial class LogisticsWeighingDifferenceServiceTests
 {
     private static readonly Guid Company = Guid.Parse("24200000-0000-4000-8000-000000000001");
     private static readonly Guid Record = Guid.Parse("24200000-0000-4000-8000-000000000002");
@@ -38,7 +38,7 @@ public sealed class LogisticsWeighingDifferenceServiceTests
         Assert.Equal(1, view.Products.Single().TargetLineNo);
         Assert.Equal(["actor", "shipper"], view.EnteredBy.ToArray());
         Assert.Equal([LogisticsPermissionManifestV1.WeighingDifferencesRecord], scope.InitialPermissions);
-        Assert.Equal(4, scope.FreshPermissions.Count);
+        Assert.Equal(5, scope.FreshPermissions.Count);
         Assert.All(scope.FreshPermissions, permission => Assert.Equal(LogisticsPermissionManifestV1.WeighingDifferencesRecord, permission));
         Assert.Equal([Product], stock.RequestedProducts.ToArray());
         Assert.Same(store.Source, store.ExpectedSource);
@@ -257,11 +257,11 @@ public sealed class LogisticsWeighingDifferenceServiceTests
 
     private static LogisticsWeighingDifferenceService Create(FakeScope scope, FakeStore store,
         ILogisticsWeighingDifferencePolicyReadPortV1 policies, ILogisticsWeighingDifferenceStockReadPortV1 stock,
-        IDispatchKilogramDocumentReadPortV1? documents = null) => new(
+        IDispatchKilogramDocumentReadPortV1? documents = null, LogisticsRecordVisibilityV1? visibility = null) => new(
         scope, store,
         new(LogisticsPermissionManifestV1.WeighingDifferencesRecord, LogisticsPermissionManifestV1.WeighingDifferencesApprove,
             LogisticsPermissionManifestV1.WeighingDifferencesRead),
-        policies, stock, new FixedCorrelation(), new FixedTimeProvider(Now), documents);
+        policies, stock, new FixedCorrelation(), new FixedTimeProvider(Now), documents, visibility);
 
     [Fact]
     public async Task Issued_document_quantities_are_pinned_to_the_actual_document_version_and_never_reallocated()
@@ -407,6 +407,12 @@ public sealed class LogisticsWeighingDifferenceServiceTests
 
     private sealed class FakeStock(LogisticsWeighingDifferenceStockReadV1 read) : ILogisticsWeighingDifferenceStockReadPortV1
     {
+        public IReadOnlyDictionary<Guid, decimal> Entered { get; set; } = new Dictionary<Guid, decimal>();
+
+        public Task<LogisticsWeighingDifferenceStockReadV1> ReadEnteredAsync(Guid companyId,
+            IReadOnlyCollection<Guid> shipmentIds, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new LogisticsWeighingDifferenceStockReadV1(true, Entered));
+
         public List<Guid> RequestedProducts { get; } = [];
 
         public Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId, IReadOnlyCollection<Guid> productIds,

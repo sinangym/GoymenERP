@@ -19,6 +19,31 @@ namespace GoymenERP.Api.IntegrationTests;
 /// </summary>
 public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
 {
+    /// <summary>FNS-D263: the open advances read asks the party master; a hidden party and a foreign account are 404.</summary>
+    [SqlServerFact]
+    public async Task Open_advances_of_a_party_the_reader_may_not_see_are_404_over_HTTP()
+    {
+        await using var run = await Run.StartAsync(services =>
+        {
+            services.RemoveAll<IFinancePartyAccountPort>();
+            services.AddSingleton<SyntheticGate>();
+            services.AddScoped<IFinancePartyAccountPort, SyntheticParties>();
+        });
+        await run.GrantAsync(Proposer, CompanyA, FinancePermissionNames.DraftSave, FinancePermissionNames.AmountRead);
+        using var cashier = run.Client(Proposer, CompanyA);
+        async Task<HttpStatusCode> ReadAsync(string party, Guid account)
+        {
+            using var answer = await cashier.GetAsync($"{FinanceEndpoints.ManualReceiptsPath}/open-advances?{party}"
+                + $"companyAccountId={account:D}&currencyId={Lira:D}");
+            return answer.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.OK, await ReadAsync($"partyId={Party:D}&", PartyAccount));
+        Assert.Equal(HttpStatusCode.NotFound, await ReadAsync($"partyId={Guid.NewGuid():D}&", PartyAccount));
+        Assert.Equal(HttpStatusCode.NotFound, await ReadAsync($"partyId={Party:D}&", Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, await ReadAsync($"partyId={UnavailableParty:D}&", PartyAccount));
+        Assert.Equal(HttpStatusCode.BadRequest, await ReadAsync(string.Empty, PartyAccount));
+    }
+
     [SqlServerFact]
     public async Task A_cash_receipt_is_recorded_then_approved_or_rejected_by_another_user_over_HTTP()
     {
@@ -107,6 +132,24 @@ public sealed partial class FinanceCommandApiSqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM finance.MoneyEvents WHERE TreasuryKind = 1 AND TreasuryAccountId = @c AND Kind = 2",
             ("@c", cash)));
+        // AG-078: each cash receipt published one receipt event in cash on its own day; the rejection one counter event in the
+        // same cash account on the rejection's business day, naming the receipt at the version it reversed. Nothing else.
+        foreach (var id in new[] { approvedId, rejectedId })
+        {
+            Assert.Equal(1, await run.ScalarAsync<int>(
+                "SELECT COUNT(*) FROM finance.OutboxMessages WHERE AggregateId = @id AND EventType = 'finance.party-receipt.recorded.v1'"
+                + " AND JSON_VALUE(PayloadJson, '$.treasury.kind') = 'Cash' AND JSON_VALUE(PayloadJson, '$.treasury.accountId') = @c"
+                + " AND JSON_VALUE(PayloadJson, '$.economicDay') = '2026-09-18'", ("@id", id), ("@c", cash.ToString("D"))));
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.OutboxMessages m JOIN finance.ReceiptRejections r ON r.ReversalSourceId = m.AggregateId"
+            + " WHERE r.OriginalSourceId = @o AND m.EventType = 'finance.party-receipt.reversed.v1'"
+            + " AND JSON_VALUE(m.PayloadJson, '$.treasury.kind') = 'Cash' AND JSON_VALUE(m.PayloadJson, '$.treasury.accountId') = @c"
+            + " AND JSON_VALUE(m.PayloadJson, '$.economicDay') = @day AND JSON_VALUE(m.PayloadJson, '$.reversesSourceId') = @o"
+            + " AND JSON_VALUE(m.PayloadJson, '$.reversesSourceVersion') = @v",
+            ("@o", rejectedId.ToString("D")), ("@c", cash.ToString("D")), ("@day", businessDay.ToString("yyyy-MM-dd")), ("@v", rejectedVersion)));
+        Assert.Equal(3, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType LIKE 'finance.party-receipt.%'"));
+
         Assert.Equal(1, await run.ScalarAsync<int>(
             // ApprovedBy is BIN2 and RecordedBy has the database collation: compared as CK_ReceiptDrafts_Approval does.
             "SELECT COUNT(*) FROM finance.ReceiptDrafts WHERE Id = @a AND ApprovalStatus = 2 "

@@ -87,7 +87,8 @@ public sealed partial class PurchasingServiceTests
     private static MixedPreviewCase MixedPreviewFixture()
     {
         var world = new World(); world.User.CurrentActor = Approver;
-        var at = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero); var currency = Guid.NewGuid();
+        var at = new DateTimeOffset(2026, 11, 28, 10, 0, 0, TimeSpan.Zero);
+        var currency = GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira;
         var money = PurchaseOrderMoney.Of(currency, "TRY", Guid.NewGuid(), 1, 2, 4);
         var parent = PurchaseOrder.Create(Guid.NewGuid(), Company, Party, money, at, Actor);
         parent.AddLine(1, Guid.NewGuid(), Product, KgUnit, Quantity.Of(4m, QuantityUnit.Kilogram), at);
@@ -105,7 +106,7 @@ public sealed partial class PurchasingServiceTests
     }
     private static PurchasingService MixedPreviewService(World w, IPurchaseServiceOrderApprovalPreparationV1 preparation) =>
         new(w.Company, w.User, w.Authority, new FixedCorrelation(), w.Accounts, w.Products, new PurchaseUnitVerifier(w.Settings),
-            w.Store, w.Bindings, TimeProvider.System, serviceApprovalPreparation: preparation);
+            w.Store, w.Bindings, TimeProvider.System, serviceApprovalPreparation: preparation, lineApprovalPolicies: w.LineApprovals);
     private sealed class MixedPreparation(PurchaseServiceOrderState child) : IPurchaseServiceOrderApprovalPreparationV1
     {
         internal string? Fault; internal List<(Guid, string)> Reads = [];

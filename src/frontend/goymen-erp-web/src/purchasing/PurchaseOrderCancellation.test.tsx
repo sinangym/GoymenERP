@@ -85,6 +85,7 @@ describe('P-03-DETAIL order remainder cancellation (A1-3, plan API-10/UI-05; No.
 
   it.each([
     ['purchasing_order_nothing_to_cancel', 'Siparişin tamamı kabul edilmiş; iptal edilecek kalan yok.'],
+    ['purchasing_order_receipt_pending', 'Bu siparişte onay bekleyen mal kabul var. Önce kabulü onaylayın ya da reddedin.'],
     ['purchasing_order_not_cancellable', 'Yalnız onaylı siparişin kalanı iptal edilir.'],
   ])('names the blocker %s and offers no cancel button', async (blocker, text) => {
     vi.mocked(fetchPurchaseOrderCancelImpact).mockResolvedValue({ type: 'ok-single', data: impact({ cancellable: false, blocker }) })
@@ -157,6 +158,7 @@ describe('P-03-DETAIL order remainder cancellation (A1-3, plan API-10/UI-05; No.
 
   it.each([
     ['purchasing_order_nothing_to_cancel', 'Siparişin tamamı kabul edilmiş; iptal edilecek kalan yok.'],
+    ['purchasing_order_receipt_pending', 'Bu siparişte onay bekleyen mal kabul var. Önce kabulü onaylayın ya da reddedin.'],
     ['purchasing_order_state', 'Yalnız onaylı siparişin kalanı iptal edilir.'],
     ['version_conflict', 'Sipariş bu sırada değişti; güncel sürüm yeniden okundu.'],
   ])('explains the 409 %s and re-reads the order and the preview', async (code, text) => {

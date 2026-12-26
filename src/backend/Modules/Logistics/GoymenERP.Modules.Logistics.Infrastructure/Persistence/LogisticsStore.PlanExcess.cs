@@ -58,7 +58,8 @@ public sealed partial class LogisticsStore : ILogisticsPlanExcessStoreV1
             ?? throw new LogisticsInstructionServiceException(404, "not_found");
         var line = await dbContext.Lines.SingleOrDefaultAsync(row => row.CompanyId == companyId && row.InstructionId == instructionId && row.LineId == lineId, token)
             ?? throw new LogisticsInstructionServiceException(404, "not_found");
-        if (instruction.Status != (int)LoadingInstructionStatus.Issued || instruction.Version.ToString(CultureInfo.InvariantCulture) != request.ExpectedInstructionVersion
+        if (instruction.Status != (int)LoadingInstructionStatus.Issued || instruction.ClosedAtUtc != null
+            || instruction.Version.ToString(CultureInfo.InvariantCulture) != request.ExpectedInstructionVersion
             || line.IsBlocked) throw new LogisticsInstructionServiceException(409, LogisticsPlanExcessV1.Conflict);
         var amount = decimal.Parse(request.Quantity, CultureInfo.InvariantCulture);
         if (amount <= 0 || amount >= ColumnBound || line.UnitIsKilogram && decimal.Round(amount, 3) != amount
@@ -109,16 +110,17 @@ public sealed partial class LogisticsStore : ILogisticsPlanExcessStoreV1
         var line = await dbContext.Lines.AsNoTracking().SingleAsync(line => line.CompanyId == row.CompanyId
             && line.InstructionId == row.InstructionId && line.LineId == row.LineId, token);
         var instruction = await dbContext.Instructions.AsNoTracking().SingleAsync(item => item.CompanyId == row.CompanyId && item.Id == row.InstructionId, token);
-        var loaded = await dbContext.PlanExcessUsages.Where(use => use.ExceptionId == row.ExceptionId && use.Kind == 1).SumAsync(use => (decimal?)use.Quantity, token) ?? 0m;
-        var shipped = await dbContext.PlanExcessUsages.Where(use => use.ExceptionId == row.ExceptionId && use.Kind == 2).SumAsync(use => (decimal?)use.Quantity, token) ?? 0m;
-        if (loaded < 0m || loaded > row.Quantity || shipped < 0m || shipped > loaded)
+        var ledger = await ReadPlanExcessLedgerAsync(row.CompanyId, row.InstructionId, row.LineId, token);
+        var loaded = ledger.Loaded(row.ExceptionId);
+        var shipped = ledger.Shipped(row.ExceptionId);
+        if (loaded < 0m || loaded > row.Quantity || shipped < 0m || shipped > row.Quantity)
             throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable);
         return new(row.CompanyId, row.ExceptionId, row.InstructionId, row.LineId, line.SourceOrderId, line.SourceOrderLineId, line.UnitId,
             row.Version.ToString(CultureInfo.InvariantCulture), instruction.Version.ToString(CultureInfo.InvariantCulture), row.Status == 1 ? "Pending" : "Approved",
             PlanExcessQuantity(line.Instructed), PlanExcessQuantity(row.Quantity), PlanExcessQuantity(loaded),
             PlanExcessQuantity(shipped), row.Reason, row.ProposedBy, row.ProposedAtUtc, row.ApprovedBy, row.ApprovedAtUtc,
-            PlanExcessQuantity(row.Status == 2 ? row.Quantity - loaded : 0m),
-            PlanExcessQuantity(row.Status == 2 ? loaded - shipped : 0m));
+            PlanExcessQuantity(row.Status == 2 ? ledger.AvailableToLoad(row) : 0m),
+            PlanExcessQuantity(row.Status == 2 ? ledger.AvailableToShip(row, ledger.Returned) : 0m));
     }
     internal static string PlanExcessQuantity(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     private void RequirePlanExcessTransaction()

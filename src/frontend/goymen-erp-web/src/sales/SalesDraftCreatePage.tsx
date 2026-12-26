@@ -38,7 +38,7 @@ import { CariQuickCreate } from '../cari/CariQuickCreate'
 import { findQuickCreatedOffer } from '../cari/quickCreateSelection'
 import { PARTY_ROLE_FLAG } from '../cari/contract'
 import { createDraft, fetchAccountOptions, type AccountOption, type ProductOffer, type ProductOption } from './api'
-import { SALES_DRAFT_PATH, SALES_PROBLEM_CODE } from './contract'
+import { LEGACY_LINE_NO_MAX, LEGACY_ORDER_NO_MAX, SALES_DRAFT_PATH, SALES_PROBLEM_CODE } from './contract'
 import {
   abandon,
   applyOutcome,
@@ -89,6 +89,7 @@ import {
 } from './referenceSource'
 import { SALES_CAPABILITY, SALES_PRICE_WRITE_CAPABILITY, SALES_ROUTE, salesDetailPath } from './capabilities'
 import { contactLabel, formatBusinessDate } from './format'
+import { pieceUnitNote } from './pieceUnitText'
 import { ORDER_CREATE_LAYOUT_TEXT as PAGE, ORDER_DRAFT_TEXT as T, createFieldErrorText } from './salesText'
 import { useAccountCurrencyDefault } from './accountDefaultCurrency'
 import type { DraftCreateRequest, DraftMutation } from './contract'
@@ -99,8 +100,11 @@ import { useCompanyDirectory } from '../shell/useShellOrchestrator'
 import { Button } from '../ui/Button'
 import { HelpTip } from '../ui/HelpTip'
 import { Field } from '../ui/Field'
+import { CertificateRequestSelect } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { SearchPicker } from '../ui/SearchPicker'
 import { StatusIndicator } from '../ui/StatusIndicator'
+import { SupportDetail } from '../ui/SupportDetail'
 import { SalesDueTermsEditor } from './SalesDueTermsEditor'
 import { BuyerTaxFields } from './SalesTaxFields'
 import { EMPTY_BUYER_TAX_INPUT, readOptions, situationOf } from './orderTax'
@@ -461,8 +465,9 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
   const errorEntries = useMemo(() => Object.entries(errors), [errors])
 
   // The optional header details stay closed until asked for — unless they already hold a value or an error.
-  const headerMoreIds = [ORDER_FIELD.requestedDeliveryDate, ORDER_FIELD.note]
-  const [headerMoreAsked, setHeaderMoreAsked] = useState(() => values.requestedDeliveryDate !== '' || values.note !== '')
+  const headerMoreIds = [ORDER_FIELD.requestedDeliveryDate, ORDER_FIELD.note, ORDER_FIELD.legacyOrderNo]
+  const [headerMoreAsked, setHeaderMoreAsked] = useState(() => values.requestedDeliveryDate !== '' || values.note !== ''
+    || (values.legacyOrderNo ?? '') !== '')
   const headerMoreOpen = headerMoreAsked || headerMoreIds.some((id) => errors[id] !== undefined)
 
   if (attempt.phase === 'completed') {
@@ -508,6 +513,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
         <h1 id="sales-create-heading" className={styles.title}>
           {T.heading}
         </h1>
+        <StatusIndicator tone="warning">{T.statusNew}</StatusIndicator>
         {hasCapability(shell, SALES_CAPABILITY.draftsList) ? (
           <Link className={styles.backLink} to={SALES_ROUTE.list}>
             ← {PAGE.list}
@@ -556,7 +562,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
         <div role="status" className={styles.notice} data-tone="unknown">
           <p>{T.referencesUnavailable}</p>
           {missing !== null && missing.length > 0 ? (
-            <p data-testid="sales-references-missing">{T.referencesMissing(missing)}</p>
+            <><p data-testid="sales-references-missing">{T.referencesMissing(missing)}</p><SupportDetail detail={T.referencesMissingDetail(missing)} /></>
           ) : null}
         </div>
       ) : (
@@ -612,7 +618,9 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                   />
                 )}
               </Field>
-              <CariQuickCreate onUnresolvedChange={setQuickUnresolved} initialRoles={PARTY_ROLE_FLAG.Customer} disabled={frozen} onCreated={async (record, signal) => {
+              <CariQuickCreate onUnresolvedChange={setQuickUnresolved} initialRoles={PARTY_ROLE_FLAG.Customer} disabled={frozen}
+                openLabel={T.newCustomer} deniedPathVisible={accountsOffer !== null && accountsOffer.searching !== true && accountsOffer.items.length === 0}
+                onCreated={async (record, signal) => {
                 if (record.account.companyId !== companyId) return false
                 const security = boundary.capture()
                 const found = await findQuickCreatedOffer(signal, async cursor => {
@@ -628,10 +636,11 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
               </div>
               {accountsOffer !== null && accountsOffer.searchFailed != null ? (
                 <p className={styles.readStatus} role="alert" data-testid="sales-customer-search-failed">
-                  {T.references.accountsSearchFailed(accountsOffer.searchFailed)}{' '}
+                  {T.references.accountsSearchFailed}{' '}
                   <Button type="button" size="sm" variant="ghost" onClick={accountsOffer.retrySearch}>
                     {T.references.accountsSearchRetry}
                   </Button>
+                  <SupportDetail detail={accountsOffer.searchFailed} />
                 </p>
               ) : null}
               {/* While a new term is read the old page has no continuation; "end of list" would be wrong then. */}
@@ -651,7 +660,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                   ) : (
                     T.references.accountsEnd
                   )}
-                  {accountsOffer.moreFailed !== null ? ` ${T.references.accountsMoreFailed(accountsOffer.moreFailed)}` : ''}
+                  {accountsOffer.moreFailed !== null ? <> {T.references.accountsMoreFailed}<SupportDetail detail={accountsOffer.moreFailed} /></> : null}
                 </p>
               ) : null}
             </section>
@@ -811,6 +820,21 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                       />
                     )}
                   </Field>
+                  {/* YOL-D259 (A8): an order carried over from the old system names its old order number (blank = a normal order). */}
+                  <Field id={ORDER_FIELD.legacyOrderNo} label={T.field.legacyOrderNo} help={T.field.legacyOrderNoHelp}
+                    error={errors[ORDER_FIELD.legacyOrderNo]}>
+                    {(control) => (
+                      <input
+                        {...control}
+                        className={styles.control}
+                        type="text"
+                        maxLength={LEGACY_ORDER_NO_MAX}
+                        value={values.legacyOrderNo ?? ''}
+                        data-testid="sales-create-legacy-order-no"
+                        onChange={(event) => setValues((v) => ({ ...v, legacyOrderNo: event.target.value }))}
+                      />
+                    )}
+                  </Field>
                 </div>
               </More>
               {/* SAT-D123 / SAT-D127: the due terms typed at create (optional, never defaulted); the header revision's editor. */}
@@ -831,6 +855,8 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                   outcome={taxOptionsRead.data}
                   disabled={false}
                   onChange={(buyerTax) => setValues((v) => ({ ...v, buyerTax }))}
+                  onRetry={() => { void taxOptionsRead.refetch() }}
+                  retrying={taxOptionsRead.isFetching}
                 />
                 {errors[ORDER_FIELD.buyerTax] === undefined ? null : (
                   <p role="alert" className={styles.error} id={`${ORDER_FIELD.buyerTax}-error`}>{errors[ORDER_FIELD.buyerTax]}</p>
@@ -898,7 +924,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                 <div role="status" className={styles.notice} data-tone="unknown" data-testid="sales-lines-withheld">
                   <p>{T.references.linesWithheld}</p>
                   {missing !== null && missing.length > 0 ? (
-                    <p data-testid="sales-references-missing">{T.referencesMissing(missing)}</p>
+                    <><p data-testid="sales-references-missing">{T.referencesMissing(missing)}</p><SupportDetail detail={T.referencesMissingDetail(missing)} /></>
                   ) : null}
                 </div>
               ) : (
@@ -917,6 +943,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                       errors={errors}
                       priceWrite={priceWrite}
                       subcontract={subcontract}
+                      legacy={(values.legacyOrderNo ?? '').trim() !== ''}
                       onChange={setValues}
                       onProductChange={(productId) => {
                         const candidate = options.products.find((product) => product.productId === productId)
@@ -1150,6 +1177,7 @@ function LineEditor({
   errors,
   priceWrite,
   subcontract,
+  legacy,
   onChange,
   onProductChange,
 }: {
@@ -1161,6 +1189,8 @@ function LineEditor({
   readonly priceWrite: boolean
   /** SAT-D195 (EK29): a subcontract service order's per-kg manual price rule is explained beside the price fields. */
   readonly subcontract: boolean
+  /** YOL-D259: the order names an old order number — every line then names its old line number. */
+  readonly legacy: boolean
   readonly onChange: React.Dispatch<React.SetStateAction<OrderDraftFormValues>>
   readonly onProductChange: (productId: string) => void
 }) {
@@ -1199,6 +1229,21 @@ function LineEditor({
           </select>
         )}
       </Field>
+        {legacy ? (
+          <Field id={id('legacyLineNo')} label={T.field.legacyLineNo} error={errors[id('legacyLineNo')]}>
+            {(control) => (
+              <input
+                {...control}
+                className={styles.control}
+                type="text"
+                maxLength={LEGACY_LINE_NO_MAX}
+                value={line.legacyLineNo ?? ''}
+                data-testid={`sales-create-line-${index + 1}-legacy-line-no`}
+                onChange={(event) => onChange((v) => updateLine(v, line.lineId, { legacyLineNo: event.target.value }))}
+              />
+            )}
+          </Field>
+        ) : null}
         <Field id={id('quantity')} label={T.field.quantity} error={errors[id('quantity')]}>
           {(control) => (
             <input
@@ -1212,7 +1257,8 @@ function LineEditor({
             />
           )}
         </Field>
-        <Field id={id('orderUnitId')} label={T.field.orderUnit} error={errors[id('orderUnitId')]}>
+        <Field id={id('orderUnitId')} label={T.field.orderUnit} help={pieceUnitNote(product?.orderUnits ?? [])}
+          error={errors[id('orderUnitId')]}>
           {(control) => (
             <select
               {...control}
@@ -1227,6 +1273,17 @@ function LineEditor({
                 </option>
               ))}
             </select>
+          )}
+        </Field>
+        {/* SAT-D556: the shared certificate choice, one per line (ui/CertificateRequest). */}
+        <Field id={id('certificateRequest')} label={CERTIFICATE_REQUEST_LABEL} error={errors[id('certificateRequest')]}>
+          {(control) => (
+            <CertificateRequestSelect
+              control={control}
+              className={styles.control}
+              value={line.certificateRequest}
+              onChange={(next) => onChange((v) => updateLine(v, line.lineId, { certificateRequest: next }))}
+            />
           )}
         </Field>
       </div>

@@ -31,8 +31,12 @@ public sealed class SalesControlCenterService(
     ISalesInvoiceStore invoices,
     SalesControlCenterPolicy policy,
     TimeProvider timeProvider,
-    ISalesInvoiceableShipmentReadPortV1? shipments = null) : ISalesControlCenterService
+    ISalesInvoiceableShipmentReadPortV1? shipments = null,
+    ISalesDocumentVisibilityStoreV1? documentVisibility = null) : ISalesControlCenterService
 {
+    /// <summary>AG-006: the "all sales records" name (see <see cref="SalesDraftServiceBindings.RecordsAllReadPermission"/>).</summary>
+    internal string RecordsAllReadPermission { get; init; } = SalesDraftServiceBindings.ProposedRecordsAllRead;
+
     private const string ReadPermission = SalesPermissionManifestV1.InvoicesRead;
 
     public async Task<SalesControlCenterResponse> GetControlCenterAsync(CancellationToken cancellationToken = default)
@@ -40,9 +44,16 @@ public sealed class SalesControlCenterService(
         var scope = await RequireScopeAsync(cancellationToken);
         var today = Day(timeProvider.GetUtcNow());
 
-        var (invoiceList, invoicesTruncated) = await ReadActiveInvoicesAsync(scope, cancellationToken);
-        var (overdue, overdueState) = await ReadOverdueShipmentsAsync(scope, today, cancellationToken);
+        // AG-006 (Q-14): the invoices and shipments of the orders the actor sees, and the invoices they prepared.
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+        var (invoiceList, invoicesTruncated) = await ReadActiveInvoicesAsync(scope, visibility, cancellationToken);
+        var (overdue, overdueState) = await ReadOverdueShipmentsAsync(scope, today, visibility, cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
+        if (await RecordVisibilityAsync(scope, cancellationToken) != visibility)
+        {
+            throw new SalesDraftServiceException(403, "forbidden");
+        }
+
 
         var items = new List<SalesControlCenterItemView>(overdue);
         foreach (var invoice in invoiceList)
@@ -146,7 +157,7 @@ public sealed class SalesControlCenterService(
 
     /// <summary>The company's invoices that still hold shares (Draft, PendingApproval, Approved), newest first, within the page bound.</summary>
     private async Task<(IReadOnlyList<SalesInvoice> Invoices, bool Truncated)> ReadActiveInvoicesAsync(Scope scope,
-        CancellationToken cancellationToken)
+        RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         var active = new List<SalesInvoice>();
         string? cursor = null;
@@ -162,7 +173,7 @@ public sealed class SalesControlCenterService(
             SalesInvoicePage answer;
             try
             {
-                answer = await invoices.ListInvoicesAsync(SalesControlCenterApiV1.InvoicePageSize, cursor, cancellationToken);
+                answer = await invoices.ListInvoicesAsync(SalesControlCenterApiV1.InvoicePageSize, cursor, visibility, cancellationToken);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -189,7 +200,7 @@ public sealed class SalesControlCenterService(
     }
 
     private async Task<(IReadOnlyList<SalesControlCenterItemView> Items, SalesControlCenterCheckView State)> ReadOverdueShipmentsAsync(
-        Scope scope, DateOnly today, CancellationToken cancellationToken)
+        Scope scope, DateOnly today, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
         var kind = SalesControlCenterCheckKindView.UninvoicedDispatchOverdue;
         SalesControlCenterCheckView Unavailable() => new(kind, SalesControlCenterCheckStateView.Unavailable, false);
@@ -201,8 +212,7 @@ public sealed class SalesControlCenterService(
         SalesInvoiceableShipmentAnswerV1? answer;
         try
         {
-            answer = await shipments.ReadInvoiceableShipmentsAsync(
-                new SalesInvoiceableShipmentQueryV1(null, SalesDispatchApiV1.MaximumCandidateShares), cancellationToken);
+            answer = await SalesVisibleShipmentsV1.ReadAsync(shipments, documentVisibility, visibility, null, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -224,8 +234,12 @@ public sealed class SalesControlCenterService(
         }
 
         IReadOnlySet<Guid> invoiced;
+        IReadOnlySet<Guid> visibleOrders;
         try
         {
+            visibleOrders = await SalesDocumentVisibilityV1.AmongAsync(documentVisibility, visibility,
+                [.. answer.Shares.Select(share => share.SalesOrderId).Distinct()],
+                (store, ids) => store.VisibleOrdersAsync(ids, visibility, cancellationToken));
             invoiced = await invoices.FindInvoicedShipmentsAsync([.. answer.Shares.Select(share => share.ShipmentId)], cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -235,7 +249,7 @@ public sealed class SalesControlCenterService(
         }
 
         var items = new List<SalesControlCenterItemView>();
-        foreach (var share in answer.Shares.Where(share => !invoiced.Contains(share.ShipmentId)))
+        foreach (var share in answer.Shares.Where(share => visibleOrders.Contains(share.SalesOrderId) && !invoiced.Contains(share.ShipmentId)))
         {
             var shipmentDay = Day(share.ShippedAtUtc);
             var age = today.DayNumber - shipmentDay.DayNumber;
@@ -261,6 +275,13 @@ public sealed class SalesControlCenterService(
         {
             throw new SalesDraftServiceException(503, "service_unavailable");
         }
+    }
+
+    private async Task<RecordVisibilityV1> RecordVisibilityAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, scope.CompanyId, scope.ActorId,
+            cancellationToken);
+        return Matches(scope.CompanyId, scope.ActorId) ? visibility : throw new SalesDraftServiceException(403, "forbidden");
     }
 
     private async Task<Scope> RequireScopeAsync(CancellationToken cancellationToken)

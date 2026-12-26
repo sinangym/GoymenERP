@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 
 namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 
@@ -20,7 +21,9 @@ internal sealed partial class AccountingManufacturingCostDifferenceWorkInboxSour
             || AccountingManufacturingCostDifferenceDecisionBindingV1.FromView(view, detail.PreparedAtUtc) is not { } item)
             throw new InvalidOperationException("Manufacturing cost decision facts unavailable.");
         if (item.Excludes(context.UserId)) throw new UnauthorizedAccessException();
-        return new(context.CompanyId, item, view.Version.ToString(CultureInfo.InvariantCulture), view.Status == "Prepared")
+        var held = await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, context.CompanyId, AccountingVoucherOwnerRulesV1.ManufacturingCost,
+            view.AccountingDate!.Value, token) is not null; await Fence(token);
+        return new(context.CompanyId, item, view.Version.ToString(CultureInfo.InvariantCulture), !held && view.Status == "Prepared")
         {
             ManufacturingCostDifferenceProof = new(context.CompanyId, itemId, view.ManufacturingOrderId, view.PeriodId!.Value,
                 view.DebitAccountId!.Value, view.CreditAccountId!.Value, view.PreparedBy!.Value, detail.PreparedAtUtc,

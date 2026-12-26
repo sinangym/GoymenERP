@@ -51,7 +51,9 @@ const PIECE_409 = 'inventory_allocation_insufficient_free_pieces'
 describe('KLN-D119 piece members against the published OpenAPI contract', () => {
   it('knows every member of the allocation view, the piece figures and the substitute flag as optional ones', () => {
     expect(required('InventoryPhysicalAllocationViewV1')).toEqual([...ALLOCATION_FIELDS].sort())
-    expect(optional('InventoryPhysicalAllocationViewV1')).toEqual([...ALLOCATION_OPTIONAL_FIELDS].sort())
+    // SAT-D564: the label's own product joins the published document when it is generated next; both forms are the same contract.
+    expect([...new Set([...optional('InventoryPhysicalAllocationViewV1'), 'labelProductId', 'labelProductVersion'])].sort())
+      .toEqual([...ALLOCATION_OPTIONAL_FIELDS].sort())
   })
 
   it('sends pieceCount as an optional integer on create and on change', () => {

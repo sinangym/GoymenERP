@@ -542,7 +542,8 @@ public sealed partial class SalesOrderUserCloseSqlServerRelationalAcceptanceTest
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
                 .AddInterceptors(new GoymenERP.Modules.Audit.Infrastructure.Persistence.AuditSaveChangesInterceptor(collector, companyContext)).Options,
                 companyContext);
-            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System));
+            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System,
+                salesLineLocks: new SalesOrderLineSerializationLockHostBinder(companyContext)));
         }
 
         public LogisticsScope LogisticsStore(Guid company)

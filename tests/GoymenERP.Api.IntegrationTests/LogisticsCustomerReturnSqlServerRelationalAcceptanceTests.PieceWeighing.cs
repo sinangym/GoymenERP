@@ -24,7 +24,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         frame.User.Actor = "checker";
         Assert.Equal(409, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() =>
             frame.Service.ApproveAsync(id, new("1", Guid.NewGuid()), ReturnMetadata("stale-before-weighing")))).Status);
-        var rejected = await frame.Service.RejectAsync(id, new("2"), ReturnMetadata("piece-reject"));
+        var rejected = await frame.Service.RejectAsync(id, new("2", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("piece-reject"));
         Assert.Equal(("Rejected", "3"), (rejected.Return.Status, rejected.Return.Version));
         Assert.Equal(weighed.Return.Weighing, rejected.Return.Weighing);
         frame.User.Actor = "operator";

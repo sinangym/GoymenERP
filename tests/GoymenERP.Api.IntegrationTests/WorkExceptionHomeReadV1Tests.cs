@@ -33,7 +33,7 @@ public sealed class WorkExceptionHomeReadV1Tests
         var f = new Fixture();
         f.Sources.Approvals = ApprovalPage([Approval()]);
         f.Sources.Orphans = new("Ready", new(Company, "orphaned", [new("sales.order-draft.v1", Id, "SENTETIK onay", "/onaylarim/sales.order-draft.v1/" + Id,
-            Now.AddDays(-3), "orphaned", Permission, null, "7", null, Now.AddDays(-1), 0)], false));
+            Now.AddDays(-3), "orphaned", Permission, null, "7", null, Now.AddDays(-1), 0)], false, []));
         f.Sources.Tasks = new("Ready", new(Company, [TaskItem(Now.AddMinutes(-1)), TaskItem(Now) with { Id = Guid.NewGuid() }], false));
         var result = await f.Reader.ReadAsync(default);
         Assert.Equal(1, result.OverdueApprovals.KnownCount);
@@ -43,6 +43,14 @@ public sealed class WorkExceptionHomeReadV1Tests
         Assert.Equal(1, result.OverdueTasks.KnownCount);
         Assert.Equal(Now, result.GeneratedAtUtc);
         Assert.Equal(6, f.Sources.Calls); // same native reads, twice; no command interface exists here
+    }
+    [Fact]
+    public async Task Orphans_the_reader_may_not_see_are_said_to_be_more_without_an_item()
+    {
+        var f = new Fixture();
+        f.Sources.Orphans = new("Ready", new(Company, "orphaned", [], false, [new("sales.order-draft.v1", 2)]));
+        var section = (await f.Reader.ReadAsync(default)).OrphanedApprovals;
+        Assert.Equal(("Partial", 0, true, 0), (section.State, section.KnownCount, section.HasMore, section.Items.Count));
     }
     [Theory]
     [InlineData("Undefined")]

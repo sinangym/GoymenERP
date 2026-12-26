@@ -27,8 +27,8 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         var requested = await frame.Service.RequestAsync(source.InstructionId, source.LineId, request, ReturnMetadata("native-request"));
         Assert.Equal(("Pending", "1"), (requested.Return.Status, requested.Return.Version));
         frame.User.Actor = "different-decider";
-        var decision = await frame.Service.RejectAsync(request.CustomerReturnId, new("1", "SYNTHETIC note"), ReturnMetadata("native-reject"));
-        var replay = await frame.Service.RejectAsync(request.CustomerReturnId, new("1", "SYNTHETIC note"), ReturnMetadata("native-reject") with { CorrelationId = "later-correlation" });
+        var decision = await frame.Service.RejectAsync(request.CustomerReturnId, new("1", "SYNTHETIC note", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("native-reject"));
+        var replay = await frame.Service.RejectAsync(request.CustomerReturnId, new("1", "SYNTHETIC note", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("native-reject") with { CorrelationId = "later-correlation" });
         Assert.Equal(("Rejected", "2", false), (decision.Return.Status, decision.Return.Version, decision.IsReplay));
         Assert.True(replay.IsReplay); Assert.Equal(decision.Return, replay.Return); Assert.Equal(decision.OriginalCorrelationId, replay.OriginalCorrelationId);
         frame.User.Actor = "safety-decider";
@@ -86,11 +86,11 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
                 else if (fault == "company") frame.Company.Set(TestCompanyIds.CompanyB);
                 else frame.User.Actor = "changed-actor";
             };
-            Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => frame.Service.RejectAsync(id, new("1"), ReturnMetadata("reject-" + id)))).Status);
+            Assert.Equal(403, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => frame.Service.RejectAsync(id, new("1", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("reject-" + id)))).Status);
             Assert.Equal(1, probe.SavedDecisions); Assert.Equal(before, await run.CountsAsync()); Assert.Equal(audits, await run.DecisionAuditCount());
             Assert.Empty(frame.Db.ChangeTracker.Entries()); Assert.False(frame.Writer.HasPendingDrafts);
             frame.Authority.Allowed = true; frame.Company.Set(Company); frame.User.Actor = "other-decider"; probe.AfterSaved = null;
-            var retry = await frame.Service.RejectAsync(id, new("1"), ReturnMetadata("reject-" + id));
+            var retry = await frame.Service.RejectAsync(id, new("1", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("reject-" + id));
             Assert.False(retry.IsReplay); Assert.Equal("Rejected", retry.Return.Status);
         }
     }
@@ -104,7 +104,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             new(id, source.DeliveryId, "6", "5", "SYNTHETIC return", T0), ReturnMetadata("race-request"));
         frame.User.Actor = "other-decider"; probe.Concurrency = true;
         var before = await run.CountsAsync(); var audits = await run.DecisionAuditCount();
-        Assert.Equal(LogisticsStoreCodes.ConcurrentChange, (await Assert.ThrowsAsync<LogisticsStoreException>(() => frame.Service.RejectAsync(id, new("1"), ReturnMetadata("no-winner")))).Code);
+        Assert.Equal(LogisticsStoreCodes.ConcurrentChange, (await Assert.ThrowsAsync<LogisticsStoreException>(() => frame.Service.RejectAsync(id, new("1", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("no-winner")))).Code);
         Assert.Equal(1, probe.SaveAttempts); Assert.Equal(before, await run.CountsAsync()); Assert.Equal(audits, await run.DecisionAuditCount());
         Assert.Empty(frame.Db.ChangeTracker.Entries()); Assert.False(frame.Writer.HasPendingDrafts);
     }
@@ -121,7 +121,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
                 new(id, source.DeliveryId, "6", "5", "SYNTHETIC return", T0), ReturnMetadata("cleanup-request-" + id));
             var before = await run.CountsAsync(); var audits = await run.DecisionAuditCount(); frame.User.Actor = "other-decider";
             probe.ThrowSaving = () => { frame.Collector.Enqueue(ReturnCallerAudit(id)); cleanup.Armed = true; };
-            Assert.Equal(503, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => frame.Service.RejectAsync(id, new("1"), ReturnMetadata("cleanup-reject-" + id)))).Status);
+            Assert.Equal(503, (await Assert.ThrowsAsync<LogisticsCustomerReturnServiceException>(() => frame.Service.RejectAsync(id, new("1", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("cleanup-reject-" + id)))).Status);
             Assert.Equal(1, probe.SaveAttempts); Assert.True(cleanup.Failed);
             Assert.Empty(frame.Db.ChangeTracker.Entries()); Assert.False(frame.Writer.HasPendingDrafts);
             Assert.Equal(before, await run.CountsAsync()); Assert.Equal(audits, await run.DecisionAuditCount());
@@ -173,13 +173,16 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
         AuditEventCollector Collector, IAuditTransactionWriterV1 Writer, LogisticsCustomerReturnDecisionSafetyTests.SafetyUser User,
         LogisticsCustomerReturnDecisionSafetyTests.SafetyAuthority Authority, LogisticsCustomerReturnTransactionRunner Runner,
         LogisticsCustomerReturnService Service, IServiceScope Scope) : IAsyncDisposable
-    { public async ValueTask DisposeAsync() { await Db.DisposeAsync(); Scope.Dispose(); } }
+    {
+        public required LogisticsCustomerReturnSendBackService SendBacks { get; init; }
+        public async ValueTask DisposeAsync() { await Db.DisposeAsync(); Scope.Dispose(); } }
 
     private sealed partial class Run
     {
         public Task<int> DecisionAuditCount() => ScalarAsync<int>("SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE N'logistics.customer-return.%'");
         public ReturnDecisionFrame DecisionFrame(IInterceptor? extra = null, ReturnCleanupFault? cleanup = null,
-            Func<IErpAuthorityRevalidationService, IErpAuthorityRevalidationService>? decorate = null, bool injectCompanyDrift = false)
+            Func<IErpAuthorityRevalidationService, IErpAuthorityRevalidationService>? decorate = null, bool injectCompanyDrift = false,
+            bool syntheticStock = false)
         {
             var scope = factory.Services.CreateScope();
             ICompanyContext company = injectCompanyDrift ? new FaultInjectedCompanyContext() : scope.ServiceProvider.GetRequiredService<ICompanyContext>();
@@ -197,10 +200,17 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             var store = new LogisticsCustomerReturnStore(db, company, collector, TimeProvider.System);
             var correlation = new CorrelationContext(); correlation.Set("return-safety-correlation", null, "Web", null, null);
             var service = new LogisticsCustomerReturnService(new LogisticsCustomerReturnScope(company, user, nativeAuthority),
-                new LogisticsCustomerReturnSourceReader(db, company), store, runner,
+                new LogisticsCustomerReturnSourceReader(db, company), store, syntheticStock ? new SyntheticStockRunner(runner) : runner,
                 new(LogisticsPermissionManifestV1.CustomerReturnsRequest, LogisticsPermissionManifestV1.CustomerReturnsDecision,
                     LogisticsPermissionManifestV1.CustomerReturnsRead, ErpPermissions.InventoryPhysicalAllocationWrite), correlation, TimeProvider.System);
-            return new(db, store, company, collector, writer, user, authority, runner, service, scope);
+            return new(db, store, company, collector, writer, user, authority, runner, service, scope)
+            {
+                SendBacks = new LogisticsCustomerReturnSendBackService(new LogisticsCustomerReturnScope(company, user, nativeAuthority),
+                    store, store, syntheticStock ? new SyntheticStockRunner(runner) : runner,
+                    new(LogisticsPermissionManifestV1.CustomerReturnsRequest, LogisticsPermissionManifestV1.CustomerReturnsDecision,
+                        LogisticsPermissionManifestV1.CustomerReturnsRead, ErpPermissions.InventoryPhysicalAllocationWrite),
+                    correlation, TimeProvider.System),
+            };
         }
     }
 }

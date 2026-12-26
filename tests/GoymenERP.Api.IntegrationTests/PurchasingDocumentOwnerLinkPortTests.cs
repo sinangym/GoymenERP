@@ -118,6 +118,12 @@ public sealed class PurchasingDocumentOwnerLinkPortTests
             PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PurchaseOrderResponse> RejectOrderAsync(Guid orderId, RejectPurchaseOrderRequest request,
             PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PurchaseOrderResponse> ClassifyOrderLineAsync(Guid orderId, Guid lineId, ClassifyPurchaseOrderLineRequest request,
+            PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PurchaseOrderResponse> DecideOrderLineAsync(Guid orderId, Guid lineId, DecidePurchaseOrderLineRequest request,
+            PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PurchaseOrderLineApprovalsView> GetOrderLineApprovalsAsync(Guid orderId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PurchaseOrderResponse> ResubmitOrderAsync(Guid orderId, ResubmitPurchaseOrderRequest request,
             PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<PurchaseOrderResponse> CancelOrderAsync(Guid orderId, CancelPurchaseOrderRequest request,

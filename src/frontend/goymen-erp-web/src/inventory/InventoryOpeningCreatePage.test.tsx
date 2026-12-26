@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { InventoryOpeningCreatePage } from './InventoryOpeningCreatePage'
@@ -66,7 +67,7 @@ beforeEach(() => {
   }))
 })
 
-async function fillOpening(user: ReturnType<typeof userEvent.setup>) {
+async function fillOpening(user: ReturnType<typeof userEvent.setup>, kg = '12,5') {
   await user.type(screen.getByLabelText('Sayım tarihi'), '2026-09-23')
   await user.type(screen.getByLabelText('Belge / sayım referansı'), 'SAYIM-1')
   await user.click(screen.getByRole('button', { name: 'Lokasyonları getir' }))
@@ -74,12 +75,34 @@ async function fillOpening(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole('button', { name: 'Ürünleri getir' }))
   await user.selectOptions(await screen.findByLabelText('Ürün'), PRODUCT)
   await user.type(screen.getByLabelText('Etiket kodu'), 'LBL-1')
-  await user.type(screen.getByLabelText('Sayım kg'), '12,5')
+  await user.type(screen.getByLabelText('Sayım kg'), kg)
   await user.type(screen.getByLabelText('Rulo no (opsiyonel)'), 'COIL-1')
   await user.click(screen.getByRole('button', { name: 'Açılış sayımını kaydet' }))
 }
 
 describe('Inventory opening create', () => {
+  // YOL-D268: the screen reads a comma, refuses "12.500" with the one sentence and sends the system form.
+  it('refuses 12.500 with the one sentence and sends nothing', async () => {
+    const user = userEvent.setup()
+    render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
+
+    await fillOpening(user, '12.500')
+
+    expect((await screen.findByRole('alert')).textContent).toBe(`Parça 1: ${NUMBER_ENTRY_TEXT.ambiguous} 12 virgül 500 için 12,500 yazın.`)
+    expect(api.record).not.toHaveBeenCalled()
+  })
+
+  it.each([['12500', '12500'], ['843,996', '843.9960'], ['1047,228', '1047.228']])(
+    'sends %s as the system form %s', async (typed, sent) => {
+      const user = userEvent.setup()
+      render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
+
+      await fillOpening(user, typed)
+
+      await waitFor(() => expect(api.record).toHaveBeenCalledTimes(1))
+      expect(api.record.mock.calls[0][0].lines[0].quantityKg).toBe(sent)
+    })
+
   it('uses real candidate identities and preserves the stored record for reopen', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
@@ -95,6 +118,36 @@ describe('Inventory opening create', () => {
     })
     expect(screen.getByRole('link', { name: 'Aynı kaydı aç' }).getAttribute('href')).toContain(payload.countId)
     expect(sessionStorage.getItem(`goymen.inventory.opening-last.v1:1:${ACTOR}:${COMPANY}`)).toContain(payload.countId)
+  })
+
+  it('shows the closed single-entry route in Turkish, keeps nothing pending and points to the file path', async () => {
+    api.record.mockReset().mockResolvedValue({
+      type: 'failed', status: 409, code: 'inventory_opening_single_entry_disabled', replayed: false,
+    })
+    const user = userEvent.setup()
+    render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
+
+    await fillOpening(user)
+
+    const alert = await screen.findByText(/Tekil açılış sayımı bu sunucuda kapalı; kayıt yapılmadı/)
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(screen.queryByText(/inventory_opening_single_entry_disabled/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Dosyayla açılış yükle' }).getAttribute('href')).toBe('/stok/acilis/toplu')
+    expect(screen.queryByRole('heading', { name: 'Açılış sayımı kaydedildi' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
+    expect(api.record).toHaveBeenCalledTimes(1)
+  })
+
+  it('explains a closed opening period in Turkish without offering a retry of the same request', async () => {
+    api.record.mockReset().mockResolvedValue({ type: 'failed', status: 409, code: 'inventory_opening_period_closed', replayed: false })
+    const user = userEvent.setup()
+    render(<MemoryRouter><InventoryOpeningCreatePage /></MemoryRouter>)
+
+    await fillOpening(user)
+
+    expect((await screen.findByText(/Açılış dönemi kapalı; kayıt yapılmadı/)).getAttribute('role')).toBe('alert')
+    expect(screen.queryByRole('link', { name: 'Dosyayla açılış yükle' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Yeniden gönder' })).toBeNull()
   })
 
   it('retries an unknown result with the same payload and idempotency key', async () => {

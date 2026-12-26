@@ -34,7 +34,7 @@ public sealed partial class ManufacturingCommandServiceTests
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
-        plan.WithDueDate().Approve(plan.Version, Actor, At);
+        plan = plan.ApprovedOrStored(Actor, At);
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         fixture.Store.Plans[plan.Id] = plan;
         fixture.Store.Orders[order.Id] = order;

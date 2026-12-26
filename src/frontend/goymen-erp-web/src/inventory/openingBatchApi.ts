@@ -105,6 +105,8 @@ export async function previewOpeningBatch(companyId: string, file: OpeningBatchF
  * A command answer: 201 is the first apply (no replay headers), 200 a replay of the same key and payload
  * (`Idempotency-Replayed: true` + the original correlation) — except the decision, whose first apply is already 200.
  */
+const OPENING_PERIOD_UNAVAILABLE = 'inventory_opening_period_unavailable'
+
 async function command<T>(
   url: string, companyId: string, idempotencyKey: string, payload: unknown, createdStatus: 200 | 201,
   decode: (body: unknown) => T | null,
@@ -133,6 +135,11 @@ async function command<T>(
     const issues = response.status === 409 || response.status === 422 ? decodeOpeningBatchProblemIssues(body) : []
     if (issues === null) return { type: 'unknown', reason: 'undecodable' }
     return { type: 'failed', status: response.status, code: problemCode(body), replayed, issues }
+  }
+  // The opening period gate refuses before any write ("Dönem kaydı girilmemiş" or unreadable): a known refusal, not an
+  // unknown outcome, so the screen names it and the pending key is released.
+  if (response.status === 503 && problemCode(body) === OPENING_PERIOD_UNAVAILABLE) {
+    return { type: 'failed', status: 503, code: OPENING_PERIOD_UNAVAILABLE, replayed, issues: [] }
   }
   return response.status >= 500 ? { type: 'unknown', reason: 'service-unavailable' } : { type: 'unknown', reason: 'unexpected-status' }
 }

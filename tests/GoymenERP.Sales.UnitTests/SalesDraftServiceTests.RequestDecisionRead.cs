@@ -1,4 +1,5 @@
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.Requests;
@@ -118,6 +119,6 @@ public sealed partial class SalesDraftServiceTests
         public Task RecordRequestRefusalAsync(SalesDraftWriteEnvelope e, string h, string command, Guid? id, SalesDraftTerminalRefusal refusal, CancellationToken ct = default) => inner.RecordRequestRefusalAsync(e, h, command, id, refusal, ct);
         public Task<SalesRequestStoreResult?> DecideRequestAsync(SalesDraftWriteEnvelope e, string h, string command, Guid id, Action<SalesRequest, DateTimeOffset> mutate, SalesDraftStateAudit audit, CancellationToken ct = default) => inner.DecideRequestAsync(e, h, command, id, mutate, audit, ct);
         public Task<SalesRequest?> FindRequestAsync(Guid id, CancellationToken ct = default) => inner.FindRequestAsync(id, ct);
-        public Task<SalesRequestPage> ListRequestsAsync(int size, string? cursor, SalesRequestState? state, CancellationToken ct = default) => inner.ListRequestsAsync(size, cursor, state, ct);
+        public Task<SalesRequestPage> ListRequestsAsync(int size, string? cursor, SalesRequestState? state, RecordVisibilityV1 visibility, CancellationToken ct = default) => inner.ListRequestsAsync(size, cursor, state, visibility, ct);
     }
 }

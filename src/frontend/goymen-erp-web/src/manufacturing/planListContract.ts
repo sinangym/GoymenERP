@@ -15,7 +15,7 @@
  * with the order and plan decoders there.
  */
 
-import type { PlanStatus } from './contract'
+import { decodeOperation, type ManufacturingOperation, type PlanStatus } from './contract'
 
 export const PLAN_STATUSES: readonly PlanStatus[] = ['Draft', 'Approved', 'Cancelled']
 
@@ -33,6 +33,8 @@ export interface PlanSummary {
   readonly approvedAtUtc: string | null
   /** Üretim U2-a: set exactly when the plan is Cancelled (the list shows cancelled plans only when asked for). */
   readonly cancelledAtUtc: string | null
+  /** URT-D124: omitted by the server when the plan is no special case of its process. */
+  readonly operation?: ManufacturingOperation | null
 }
 
 /** `nextCursor === null` is the end of the list; the cursor is opaque and is sent back unchanged. */
@@ -107,8 +109,10 @@ function target(value: unknown): PlanSummary['target'] | undefined {
 
 function decodePlanSummary(value: unknown): PlanSummary | null {
   if (!isObject(value)) return null
-  const isCurrent = hasExactKeys(value, CURRENT_SUMMARY_KEYS)
-  if (!isCurrent && !hasExactKeys(value, SUMMARY_KEYS)) return null
+  const { operation: rawOperation, ...rest } = value
+  const operation = decodeOperation(rawOperation)
+  const isCurrent = hasExactKeys(rest, CURRENT_SUMMARY_KEYS)
+  if (operation === undefined || (!isCurrent && !hasExactKeys(rest, SUMMARY_KEYS))) return null
   const planId = nonNilGuid(value.planId)
   const workCenterId = nonNilGuid(value.workCenterId)
   const version = positive(value.version)
@@ -152,6 +156,7 @@ function decodePlanSummary(value: unknown): PlanSummary | null {
     createdAtUtc,
     approvedAtUtc,
     cancelledAtUtc,
+    operation,
   }
 }
 

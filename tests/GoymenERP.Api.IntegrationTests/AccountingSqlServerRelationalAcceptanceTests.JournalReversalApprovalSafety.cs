@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Domain;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -127,8 +128,23 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
     private static async Task<Guid> ReversalSafetyPrepare(Run run)
     {
         var period = await run.OpenSeptemberAsync(CompanyA); var id = Guid.NewGuid();
+        // FNS-D264 B: the source is the line COGS journal of an officially cancelled sales invoice, so its reversal is automatic
+        // and keeps the one-step approval whose save faults this fact is about (a manual reversal waits for the General Manager).
+        var invoice = Guid.NewGuid();
+        await using (var db = run.Context(CompanyA))
+        {
+            db.SourceInvoiceCancellations.Add(new AccountingSourceInvoiceCancellationRow
+            {
+                CompanyId = CompanyA, CancellationId = Guid.NewGuid(), DocumentKind = AccountingSourceDocumentKindsV1.SalesInvoice,
+                SourceDocumentId = Guid.NewGuid(), InvoiceId = invoice, FinalizedVersion = 1, CancelledBy = run.Preparer, CancelledAtUtc = RecordedAt,
+                Reason = "SENTETIK iptal", RequestHash = new string('A', 64), CorrelationId = run.Correlation, RecordedAtUtc = RecordedAt,
+            });
+            await db.SaveChangesAsync();
+        }
         await using var scope = run.Store(CompanyA);
-        var source = (await scope.Postings.ReceiveAsync(Request(CompanyA, "reversal-source-" + id.ToString("N"), Guid.NewGuid(), Accounts(CompanyA)), period, Metadata(run))).Journal!;
+        var request = Request(CompanyA, "reversal-source-" + id.ToString("N"), Guid.NewGuid(), Accounts(CompanyA));
+        request = request with { Source = new(CompanyA, invoice, InvoiceLineCogsPostingTraceV1.For(Guid.NewGuid(), 1)) };
+        var source = (await scope.Postings.ReceiveAsync(request, period, Metadata(run))).Journal!;
         var proposal = AccountingJournalReversalPolicyV1.Propose(CompanyA, run.Preparer,
             new(id, source.Id, period, InSeptember.TransactionDate, InSeptember.AccountingDate, InSeptember.ValueDate, "SENTETIK reversal"), RecordedAt);
         await ((IAccountingJournalReversalProposalStoreV1)scope.Postings).CreateAsync(proposal, _ => Task.CompletedTask, Metadata(run));
@@ -160,7 +176,7 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", AccountingDbContext.Schema)).AddInterceptors(new AuditSaveChangesInterceptor(Collector, Company));
             if (save is not null) options.AddInterceptors(save); if (extra is not null) options.AddInterceptors(extra); if (extra is NormalApprovalCleanup cleanup) cleanup.Configure(options);
             Db = new(options.Options, Company); var core = new AccountingStore(Db, Company, Collector, TimeProvider.System,
-                new AccountingAmountScaleVerifier(new SyntheticMoneyProfiles(CompanyA)), normalApprovalAuditWriter: missingWriter ? null : Writer);
+                new AccountingAmountScaleVerifier(new SyntheticMoneyProfiles(CompanyA)), normalApprovalAuditWriter: missingWriter ? null : Writer, generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(), generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies(Currency));
             var correlation = new CorrelationContext(); correlation.Set(run.Correlation, null, "Web", null, null);
             Service = new(core, core, Authority, Company, User, correlation, TimeProvider.System);
         }

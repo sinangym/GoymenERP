@@ -77,6 +77,7 @@ describe('order cost', () => {
     expect(within(body).getByRole('status').textContent).toBe('Maliyet hesaplanamıyor')
     expect(within(body).getByTestId('order-cost-reason').textContent).toContain('Girdi maliyeti kaynağı bağlı değil')
     expect(within(body).queryByTestId('order-cost-per-kg')).toBeNull()
+    expect(within(body).queryByTestId('cost-scope')).toBeNull()
     expect(within(body).queryByTestId('order-cost-lines')).toBeNull()
 
     const [read] = costReads(recorded)
@@ -122,6 +123,7 @@ describe('order cost', () => {
     const panel = await screen.findByRole('region', { name: HEADING })
     const body = await within(panel).findByTestId('order-cost-body')
     expect(body.getAttribute('data-cost-status')).toBe('available')
+    expect(within(body).getByTestId('cost-scope').textContent).toContain('Yalnız malzeme maliyeti')
     expect(within(body).getByTestId('order-cost-per-kg').textContent).toBe('12.3457')
     expect(within(body).getByTestId('order-raw-material-cost-per-kg').textContent).toBe('12.1')
     expect(within(body).getByTestId('order-cost-input-total').textContent).toBe('1000')

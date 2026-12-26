@@ -110,6 +110,8 @@ public static partial class ErpOpenApiContract
             options.AddOperationTransformer(TransformProductOperationAsync);
             options.AddSchemaTransformer(TransformProductSchemaAsync);
             options.AddSchemaTransformer(TransformManufacturingStockShortfallSchemaAsync);
+            options.AddSchemaTransformer(TransformAccountingOpeningJournalSchemaAsync);
+            options.AddSchemaTransformer(TransformInventoryStockCountConflictSchemaAsync);
             options.AddSchemaTransformer((schema, context, _) =>
             {
                 ApplyContactInformationSchema(schema, context.JsonTypeInfo.Type);
@@ -579,8 +581,11 @@ public static partial class ErpOpenApiContract
     }
 
     public static RouteHandlerBuilder ProducesErpCodeLessConflict(
-        this RouteHandlerBuilder builder)
+        this RouteHandlerBuilder builder,
+        params string[] exceptionalCodes)
     {
+        // The documented body is already "coded or code-less"; an endpoint names the few codes it does pass on.
+        if (exceptionalCodes.Length != 0) AddProblemCodeMetadata(builder, StatusCodes.Status409Conflict, exceptionalCodes);
         // A company-context middleware refusal may carry the setup_pending code before the handler's code-less 409.
         builder.Add(endpointBuilder => endpointBuilder.Metadata.Add(new CodeLessProblemDetailsResponseMetadata(StatusCodes.Status409Conflict)));
         return builder.Produces<ErpCodeLessProblemDetailsContract>(
@@ -654,6 +659,7 @@ public static partial class ErpOpenApiContract
             "IssueManufacturingInputV1"
             or "ReturnManufacturingInputV1"
             or "DeclareManufacturingOutputV1"
+            or "DeclareManufacturingOutputsV1"
             // F-009 D3 (URT-S2): the output correction stages Inventory's output reversal in the same transaction.
             or "CorrectManufacturingOutputV1";
         if (!isManufacturingInventoryRealizationOperation
@@ -905,6 +911,25 @@ public static partial class ErpOpenApiContract
                 "Canonical integer page size; default 20, range 1..100. Exactly one value is accepted.");
         }
 
+        if (string.Equals(operation.OperationId, "GetAccountingSubledgerReconciliationV1", StringComparison.Ordinal))
+        {
+            // İP-08 / M1: the endpoint reads this one value by hand and answers 400 without it.
+            AddQueryParameter(operation, "asOf",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                "Inclusive reconciliation date (yyyy-MM-dd); exactly one value, no other query parameter.", required: true);
+        }
+
+        if (string.Equals(operation.OperationId, "ExportAccountingSubledgerReconciliationV1", StringComparison.Ordinal))
+        {
+            // İP-08 / M2: the export reads both values by hand (exactly one each, nothing else) and answers 400 otherwise.
+            AddQueryParameter(operation, "asOf",
+                new OpenApiSchema { Type = JsonSchemaType.String, Format = "date" },
+                "Inclusive reconciliation date (yyyy-MM-dd); exactly one value.", required: true);
+            AddQueryParameter(operation, "format",
+                new OpenApiSchema { Type = JsonSchemaType.String, Pattern = "^(csv|xlsx)$" },
+                "File format: csv or xlsx; exactly one value.", required: true);
+        }
+
         if (string.Equals(operation.OperationId, "GetAccountingTrialBalanceV1", StringComparison.Ordinal))
         {
             AddQueryParameter(operation, "fromAccountingDate",
@@ -979,12 +1004,14 @@ public static partial class ErpOpenApiContract
         }
 
         if (operation.OperationId is "GetInventoryProductCandidatesV1"
+            or "GetInventoryCustomerReceiptProductCandidatesV1"
             or "GetManufacturingOutputProductCandidatesV1")
         {
             AddInventoryProductCandidateParameters(operation);
         }
 
         if (operation.OperationId is "GetInventoryLocationCandidatesV1"
+            or "GetInventoryCustomerReceiptLocationCandidatesV1"
             or "GetManufacturingOutputLocationCandidatesV1")
         {
             AddInventoryLocationCandidateParameters(operation);
@@ -1321,6 +1348,11 @@ public static partial class ErpOpenApiContract
             "includeCount",
             new OpenApiSchema { Type = JsonSchemaType.Boolean },
             "Return exact filtered authorized distinct Party count; default false.");
+        AddQueryParameter(
+            operation,
+            "responsibleToMe",
+            new OpenApiSchema { Type = JsonSchemaType.Boolean },
+            "Only parties whose account names the authenticated actor as responsible; a filter, not a visibility rule; default false.");
 
         var querySchema = GetConcreteParameterSchema(
             operation,
@@ -2060,6 +2092,17 @@ public static partial class ErpOpenApiContract
             Schema = new OpenApiSchema { Type = JsonSchemaType.Boolean },
         };
     }
+
+    /// <summary>The codes an endpoint publishes for a status (K-117: the 503 writer passes only these on).</summary>
+    internal static IEnumerable<string> PublishedProblemCodes(Endpoint? endpoint, int statusCode) =>
+        endpoint?.Metadata.GetOrderedMetadata<ErpProblemCodeMetadata>()
+            .Where(metadata => metadata.StatusCode == statusCode)
+            .SelectMany(metadata => metadata.Codes)
+            .Concat(statusCode == StatusCodes.Status503ServiceUnavailable
+                && endpoint.Metadata.GetMetadata<ProductRuntimeContractMetadata>() is { Mutation: true } ? [ProductWriteContention] : []) ?? [];
+
+    internal static bool PublishesProblemCode(Endpoint? endpoint, int statusCode, string code) =>
+        PublishedProblemCodes(endpoint, statusCode).Contains(code, StringComparer.Ordinal);
 
     private static void AddProblemCodeMetadata(
         IEndpointConventionBuilder builder,

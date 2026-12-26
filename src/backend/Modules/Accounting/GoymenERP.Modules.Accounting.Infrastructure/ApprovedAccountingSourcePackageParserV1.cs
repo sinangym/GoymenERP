@@ -145,6 +145,12 @@ public sealed class ApprovedAccountingSourcePackageParserV1 : IApprovedAccountin
                     ApprovedAccountingSourcePackageCodesV1.SourceKindUnknown);
                 valid = false;
             }
+            else if (!NormalJournalSourceKindsV1.PurposeFits(fields[1], fields[6]))
+            {
+                Reject(issues, MappingsFile, rowNumber, "postingPurpose",
+                    ApprovedAccountingSourcePackageCodesV1.OpeningPurposeMismatch);
+                valid = false;
+            }
             var side = fields[9] switch
             {
                 "Debit" => PostingSide.Debit,

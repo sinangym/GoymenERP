@@ -17,7 +17,9 @@ public sealed partial class SalesDraftService : ISalesRemainderDecisionReadV1
         {
             scope = await RequireAsync(bindings.ApprovePermission, cancellationToken); support = scope.IsSalesSupport; await Fence(cancellationToken);
             if (!remainderDecisionSafety || store is not ISalesRemainderDecisionReadStoreV1 reader) return Empty(SalesRemainderDecisionReadStateV1.Unavailable);
-            var rows = await reader.ListPendingRemainderDecisionSourceAsync(bound + 1, Fence, cancellationToken); await Fence(cancellationToken);
+            var visibility = await RecordVisibilityAsync(scope, cancellationToken);
+            var rows = await reader.ListPendingRemainderDecisionSourceAsync(bound + 1, visibility, Fence, cancellationToken);
+            await RequireSameVisibilityAsync(scope, visibility, cancellationToken); await Fence(cancellationToken);
             if (rows is null) return Empty(SalesRemainderDecisionReadStateV1.Unavailable);
             var detached = rows.ToArray();
             if (detached.Length > bound + 1 || detached.Any(x => x.CompanyId != scope.CompanyId || x.DraftId == Guid.Empty || x.LineId == Guid.Empty
@@ -57,6 +59,7 @@ public sealed partial class SalesDraftService : ISalesRemainderDecisionReadV1
             if (draftId == Guid.Empty) return new(SalesRemainderDecisionReadStateV1.NotFound, null);
             var found = await reader.ReadRemainderDecisionSourceAsync(draftId, Fence, cancellationToken); await Fence(cancellationToken);
             if (found is null) return new(SalesRemainderDecisionReadStateV1.NotFound, null);
+            if (await HidesDraftAsync(scope, bindings.ApprovePermission, draftId, cancellationToken)) return new(SalesRemainderDecisionReadStateV1.NotFound, null);
             if (found.Order is not { } order || found.Change is not { } change || order.CompanyId != scope.CompanyId || order.Id != draftId
                 || !order.RemainderChanges.Contains(change)) return new(SalesRemainderDecisionReadStateV1.Unavailable, null);
             var pending = change.State == RemainderChangeState.Pending;
@@ -95,6 +98,7 @@ public sealed partial class SalesDraftService : ISalesRemainderDecisionReadV1
                 || !long.TryParse(expectedVersion, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1 || n == long.MaxValue
                 || n.ToString(CultureInfo.InvariantCulture) != expectedVersion) return new(SalesRemainderDecisionReadStateV1.Unavailable, null);
             if (draftId == Guid.Empty) return new(SalesRemainderDecisionReadStateV1.NotFound, null);
+            if (await HidesDraftAsync(scope, bindings.ApprovePermission, draftId, cancellationToken)) return new(SalesRemainderDecisionReadStateV1.NotFound, null);
             var answer = await reader.ReadRemainderOriginalVersionAsync(draftId, n, scope.ActorId, Fence, cancellationToken); await Fence(cancellationToken);
             if (answer is null || answer.State == SalesRemainderDecisionReadStateV1.Found && (answer.Receipt is null || answer.CurrentVersion is null)
                 || answer.State != SalesRemainderDecisionReadStateV1.Found && answer.Receipt is not null

@@ -21,7 +21,7 @@ public sealed partial class InventoryStore : IInventoryTransferReceiptWriterV1, 
     internal const string DecideTransferOverageCommand = "inventory.transfer.overage-decision.v1";
     internal const string RequestTransferLossCommand = "inventory.transfer.loss-request.v1";
     internal const string DecideTransferLossCommand = "inventory.transfer.loss-decision.v1";
-    private const int ApproveDecision = (int)InventoryTransferDecisionKindV1.Approve;
+    internal const int ApproveDecision = (int)InventoryTransferDecisionKindV1.Approve;
     private const int RejectDecision = (int)InventoryTransferDecisionKindV1.Reject;
     /// <summary>The first loss request of a transfer line (KLN-D97); a renewal after a rejection takes the next one.</summary>
     internal const int FirstLossRequestNumber = 1;
@@ -1033,6 +1033,7 @@ public sealed partial class InventoryStore : IInventoryTransferReceiptWriterV1, 
             throw TransferError(409, InventoryTransferCodesV1.ConcurrentChange, exception);
         }
 
+        await AnnounceDueInvoiceCostsAsync(view.TransferId, metadata, cancellationToken);
         if (lossDecisionFence is not null && command is DecideTransferLossCommand or DecideTransferOverageCommand)
         {
             lossDecisionReceiptProven = true;

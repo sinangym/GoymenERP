@@ -8,6 +8,7 @@ using GoymenERP.Modules.Settings.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -19,14 +20,49 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
     {
         using var database = new SettingsDbContext(new DbContextOptionsBuilder<SettingsDbContext>()
             .UseSqlServer("Server=model-only;Database=model-only;Trusted_Connection=True;TrustServerCertificate=True").Options, new CompanyContext());
-        Assert.Equal(["20261116181354_AddCollateralTypeCatalog", "20261116182730_AddSalesContractDiscountLimit",
+        Assert.Equal(["20261116182730_AddSalesContractDiscountLimit",
                 "20261116220424_AddDocumentNumberSeriesAndOperationalPolicies", "20261117001828_AddManufacturingProfileBaselineTransfers",
                 "20261117085524_AddPurchaseInvoiceVariancePolicies", "20261117111242_AddWarehouseTransferScalePolicies",
                 "20261117200733_AddFinanceDocumentNumberSeries", "20261117220044_AddFinancePolicyFamilies",
                 "20261120101534_HardenWorkCenterSafetyBufferNullPairs", "20261122181548_AddWorkApprovalDurationPolicies",
                 "20261122202227_AddLegalDeadlineCalendars", "20261122202350_AddAiGatewayPolicyAndBudgetLedger",
-                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries"], database.Database.GetMigrations().TakeLast(15));
+                "20261122224127_Wp2WorkDigestTimes", "20261128203148_AddAiScheduledMorningTaskPolicyLimit",
+                "20261214203948_AddCashDocumentNumberSeries", "20261219172444_AddCostCenters",
+                "20261219182434_AddFixedAssetClassReferenceList", "20261219203053_AddReferenceListEntryPurpose",
+                "20261220194437_AddAccountingJournalGmApprovalLimit", "20261220201325_AddEmployeeAdvancePolicy",
+                "20261222122930_AddGoodsReceiptOverdeliveryPolicies", "20261222210329_AddCashShipmentWeighingDifferenceCap",
+                "20261222212942_AddWeighingDifferencePolicies", "20261223065544_AddPurchaseOrderLineApprovalPolicies",
+                "20261223102522_AddWeighingTolerancePolicies", "20261223131124_AddExchangeRateApprovals",
+                "20261223221327_AddWeighingResidueTolerancePolicy", "20261223233134_AddExchangeRateHalfDayApprovals", "20261224040753_RebuildCompanyPolicyKeyAndValueChecks",
+                "20261226131340_AddExchangeRateDutiesSetups",
+                "20261226134000_AddFinanceOpeningLateTransferLastDayPolicy"], database.Database.GetMigrations().TakeLast(30));
         Assert.False(database.Database.HasPendingModelChanges());
+    }
+
+    /// <summary>
+    /// K-109 / K-119: two lanes that each rebuild a shared check drop each other's keys when their migrations meet, and the
+    /// snapshot does not show it. The last text the migration chain writes for a check must be the model's own text.
+    /// </summary>
+    [Fact]
+    public void The_migration_chain_ends_with_the_company_policy_checks_of_the_current_model()
+    {
+        using var database = new SettingsDbContext(new DbContextOptionsBuilder<SettingsDbContext>()
+            .UseSqlServer("Server=model-only;Database=model-only;Trusted_Connection=True;TrustServerCertificate=True").Options, new CompanyContext());
+        var assembly = database.GetService<IMigrationsAssembly>();
+        var last = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var type in assembly.Migrations.OrderBy(item => item.Key, StringComparer.Ordinal).Select(item => item.Value))
+        {
+            foreach (var operation in assembly.CreateMigration(type, database.Database.ProviderName!).UpOperations)
+            {
+                if (operation is AddCheckConstraintOperation { Table: "CompanyPolicyVersions" } added) last[added.Name] = added.Sql;
+                else if (operation is DropCheckConstraintOperation { Table: "CompanyPolicyVersions" } dropped) last.Remove(dropped.Name);
+            }
+        }
+
+        var model = database.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(CompanyPolicyVersionRow))!.GetCheckConstraints()
+            .ToDictionary(check => check.Name!, check => check.Sql, StringComparer.Ordinal);
+        foreach (var name in new[] { "CK_SettingsCompanyPolicyVersions_Key", "CK_SettingsCompanyPolicyVersions_Value" })
+            Assert.Equal(model[name], last[name]);
     }
 
     [Fact]
@@ -60,8 +96,8 @@ public sealed class SettingsSalesContractDiscountLimitContractTests
         var shape = row.GetCheckConstraints().Single(check => check.Name == "CK_SettingsCompanyPolicyVersions_Value").Sql;
         Assert.Contains("[PercentValue] IS NOT NULL AND [PercentValue] >= 0 AND [PercentValue] <= 100", shape, StringComparison.Ordinal);
         // Every non-percent key family pins the percent column to NULL: boolean, whole days, the W1-A approval durations, the
-        // WP2 digest times (YOL-D25) and the tax defaults.
-        Assert.Equal(5, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
+        // WP2 digest times (YOL-D25), the tax defaults, the FNS-D136 journal GM approval limit, the İP-15 advance policy and the late-transfer last day.
+        Assert.Equal(8, shape.Split("[PercentValue] IS NULL", StringSplitOptions.None).Length - 1);
         Assert.Equal(ErpPermissions.SettingsSalesContractDiscountLimitManage, SettingsSalesContractDiscountLimitPermissionsV1.Manage);
         Assert.True(ErpPermissions.IsKnown(SettingsSalesContractDiscountLimitPermissionsV1.Manage));
         Assert.True(ErpPermissions.RequiresCompanyWideScope(SettingsSalesContractDiscountLimitPermissionsV1.Manage));

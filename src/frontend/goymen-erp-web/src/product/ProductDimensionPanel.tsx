@@ -10,6 +10,7 @@
  * family is selectable with its own fields (the series/size of a structural profile, the mesh spacing, the painted ERW surface).
  */
 
+import { decimalInputText } from '../ui/decimalInput'
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -111,7 +112,7 @@ export function ProductDimensionPanel({
           {DIMENSION_MEASURES.filter((measure) => view.measures[measure] !== null).map((measure) => (
             <div key={measure}>
               <dt>{MEASURE_LABEL[measure]}</dt>
-              <dd>{String(view.measures[measure])}</dd>
+              <dd>{view.measures[measure] === null ? '' : decimalInputText(String(view.measures[measure]))}</dd>
             </div>
           ))}
           {DIMENSION_TEXTS.filter((field) => view.texts[field] !== null).map((field) => (
@@ -135,7 +136,7 @@ export function ProductDimensionPanel({
                 <dd>{view.tableWeight.tableVersion}</dd>
               </div>
             </>
-          ) : SECTION_TABLE_WEIGHT[view.sectionKind] === 'none' ? null : (
+          ) : view.cardMismatch !== null || SECTION_TABLE_WEIGHT[view.sectionKind] === 'none' ? null : (
             <div>
               <dt>{DIMENSION_TEXT.kgPerMetreLabel}</dt>
               <dd data-testid="product-dimension-kg-per-metre-missing">
@@ -143,11 +144,18 @@ export function ProductDimensionPanel({
                   ? DIMENSION_TEXT.kgPerMetreMissing
                   : SECTION_TABLE_WEIGHT[view.sectionKind] === 'standard'
                     ? DIMENSION_TEXT.kgPerMetreStandardMissing
+                    : SECTION_TABLE_WEIGHT[view.sectionKind] === 'piece'
+                      ? DIMENSION_TEXT.kgPerMetrePieceMissing
                     : DIMENSION_TEXT.kgPerMetreTubeMissing}
               </dd>
             </div>
           )}
         </dl>
+      )}
+      {view.cardMismatch === null ? null : (
+        <p role="alert" data-testid="product-dimension-card-mismatch">
+          {view.cardMismatch === 'OtherSection' ? DIMENSION_TEXT.otherSection : DIMENSION_TEXT.otherMeasures}
+        </p>
       )}
       <p className={styles.note}>{DIMENSION_TEXT.shared}</p>
       {view.changedInAnotherCompany ? <p className={styles.note}>{DIMENSION_TEXT.changedElsewhere}</p> : null}
@@ -176,7 +184,8 @@ type Draft = Record<DimensionMeasure | DimensionTextField, string>
 
 function draftOf(view: ProductDimensionView): Draft {
   return Object.fromEntries([
-    ...DIMENSION_MEASURES.map((measure) => [measure, view.measures[measure] === null ? '' : String(view.measures[measure])]),
+    // The stored measure as the field shows it again, the Turkish way (1.125 → "1,125"): saved unchanged it is the same value.
+    ...DIMENSION_MEASURES.map((measure) => [measure, view.measures[measure] === null ? '' : decimalInputText(String(view.measures[measure]))]),
     ...DIMENSION_TEXTS.map((field) => [field, view.texts[field] ?? '']),
   ]) as Draft
 }
@@ -278,7 +287,8 @@ function DimensionForm({
           : outcome.code === DIMENSION_PROBLEM.measureInvalid ? DIMENSION_TEXT.measureInvalid
             : outcome.code === DIMENSION_PROBLEM.weightSourceMissing ? DIMENSION_TEXT.weightSourceMissing
               : outcome.code === DIMENSION_PROBLEM.weightSourceConflict ? DIMENSION_TEXT.weightSourceConflict
-                : DIMENSION_TEXT.refused,
+                : outcome.code === DIMENSION_PROBLEM.sectionMismatch ? DIMENSION_TEXT.sectionMismatch
+                  : DIMENSION_TEXT.refused,
       )
     }
   }

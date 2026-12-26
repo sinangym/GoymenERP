@@ -5,6 +5,7 @@ using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Posting;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
+using GoymenERP.Modules.Accounting.Infrastructure;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -28,7 +29,7 @@ namespace GoymenERP.Accounting.UnitTests;
 /// for a lost race, and asserts one posted journal and one posting's net effect.
 /// </para>
 /// </summary>
-public sealed class NormalJournalDraftApprovalRaceV1Tests
+public sealed partial class NormalJournalDraftApprovalRaceV1Tests
 {
     private static readonly Guid Preparer = Guid.Parse("f1000000-0000-4000-8000-000000000001");
     private static readonly Guid Checker = Guid.Parse("f1000000-0000-4000-8000-000000000002");
@@ -286,7 +287,7 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
         new HashSet<Guid>());
 
     /// <summary>One company's Accounting database, with an open September period, shared by every request scope.</summary>
-    private sealed class Book
+    private sealed partial class Book
     {
         private readonly InMemoryDatabaseRoot root = new();
         private readonly string database = Guid.NewGuid().ToString("N");
@@ -341,9 +342,14 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
 
             var options = builder.Options;
             var dbContext = new AccountingDbContext(options, companyContext);
-            var store = new AccountingStore(dbContext, companyContext, new NullAuditCollector(), new FixedTimeProvider(Now),
-                new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)));
             var user = new FixedUser(actor, Company);
+            var correlated = new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N"));
+            var store = new AccountingStore(dbContext, companyContext, new NullAuditCollector(), new FixedTimeProvider(Now),
+                new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)),
+                generalManagerLimits: GeneralManagerLimits,
+                generalManagerCurrencies: SyntheticGeneralManagerSettings.Currencies(),
+                cashTransferRecorders: FinanceTransfers is null ? null
+                    : new FinanceCashTransferRecorderReadV1(FinanceTransfers, companyContext));
             var binding = new NormalJournalPermissionBindingV1();
             var grants = authority ?? new FixedAuthority();
             var lifecycle = new NormalJournalDraftServiceV1(
@@ -354,39 +360,55 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
                 grants,
                 companyContext,
                 user,
-                new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")));
+                correlated,
+                Sources);
             return new RequestScope(dbContext, store, lifecycle);
         }
 
-        public async Task<NormalJournalDraftV1> CreateDraftAsync()
+        /// <summary>FNS-D264 C: the default synthetic preparer's reason of a test draft (null: a draft without one).</summary>
+        public const string SyntheticReason = "SENTETIK gerekce";
+
+        public async Task<NormalJournalDraftV1> CreateDraftAsync(Guid? currencyId = null, string purpose = "synthetic-purpose",
+            string consumer = "synthetic-normal-draft-consumer", NormalJournalSupportingDocumentV1? support = null,
+            string? reason = SyntheticReason)
+        {
+            var draft = PrepareDraft(currencyId, purpose, consumer, support, reason);
+            await using var scope = Open(Preparer);
+            var (record, _) = await scope.Store.CreateNormalDraftAsync(draft, static _ => Task.CompletedTask, Metadata());
+            Assert.Equal((NormalJournalDraftStatusV1.Draft, 1L), (record.Status, record.Version));
+            return draft;
+        }
+
+        /// <summary>The synthetic draft <see cref="CreateDraftAsync"/> stores, not stored (its source is registered).</summary>
+        public NormalJournalDraftV1 PrepareDraft(Guid? currencyId = null, string purpose = "synthetic-purpose",
+            string consumer = "synthetic-normal-draft-consumer", NormalJournalSupportingDocumentV1? support = null,
+            string? reason = SyntheticReason)
         {
             var mirror = new AccountPlanMirrorV1(Company, "synthetic-plan-v1", new string('a', 64), Preparer, Now,
             [
                 new AccountPlanMirrorRowV1(Debit, "SYNTHETIC-100", "Synthetic debit"),
                 new AccountPlanMirrorRowV1(Credit, "SYNTHETIC-200", "Synthetic credit"),
             ]);
-            var rule = new NormalJournalPostingRuleV1(mirror, "synthetic-purpose", "synthetic-rule-v1", Preparer, Now,
+            var rule = new NormalJournalPostingRuleV1(mirror, purpose, "synthetic-rule-v1", Preparer, Now,
             [
                 new NormalJournalMappingV1("debit", PostingSide.Debit, Debit),
                 new NormalJournalMappingV1("credit", PostingSide.Credit, Credit),
             ]);
             var request = new PostingRequest(
-                "synthetic-normal-draft-consumer",
+                consumer,
                 $"synthetic-normal-draft-{Guid.NewGuid():N}",
                 Guid.NewGuid(),
-                new SourceReference(Company, Guid.NewGuid(), "synthetic-purpose"),
+                new SourceReference(Company, Guid.NewGuid(), purpose),
                 "synthetic-rule-v1",
-                Guid.NewGuid(),
+                currencyId ?? SyntheticGeneralManagerSettings.Lira,
                 new PostingDates(new DateOnly(2026, 9, 24), new DateOnly(2026, 9, 24), null, Now),
                 [
                     new ProposedLine("debit", Debit, PostingSide.Debit, Amount),
                     new ProposedLine("credit", Credit, PostingSide.Credit, Amount),
                 ]);
             var draft = Assert.IsType<NormalJournalDraftV1>(
-                NormalJournalDraftV1.Prepare(JournalKind.Original, request, 1, Preparer, mirror, rule).Draft);
-            await using var scope = Open(Preparer);
-            var (record, _) = await scope.Store.CreateNormalDraftAsync(draft, static _ => Task.CompletedTask, Metadata());
-            Assert.Equal((NormalJournalDraftStatusV1.Draft, 1L), (record.Status, record.Version));
+                NormalJournalDraftV1.Prepare(JournalKind.Original, request, 1, Preparer, mirror, rule).Draft).WithSupportingDocument(support).WithReason(reason);
+            Sources.Add(request.Source.SourceId, Company);
             return draft;
         }
 
@@ -430,7 +452,7 @@ public sealed class NormalJournalDraftApprovalRaceV1Tests
                 journalId,
                 new SourceReference(Company, Guid.NewGuid(), "synthetic-other-purpose"),
                 "synthetic-rule-v1",
-                Guid.NewGuid(),
+                SyntheticGeneralManagerSettings.Lira,
                 new PostingDates(new DateOnly(2026, 9, 24), new DateOnly(2026, 9, 24), null, Now),
                 [
                     new ProposedLine("other-debit", new AccountRef(Company, Guid.NewGuid()), PostingSide.Debit, Amount),

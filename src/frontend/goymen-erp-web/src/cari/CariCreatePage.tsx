@@ -13,9 +13,9 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { checkCreateTaxIdentityDuplicates } from './taxIdentityApi'
+import { checkCreateTaxIdentityDuplicates, checkForeignTaxIdentityDuplicates } from './taxIdentityApi'
 import type { TaxDuplicate } from './taxIdentity'
-import { createCounterparty, type CreateCounterpartyPayload } from './commandApi'
+import { createCounterparty, hasCreateIdentity, type CreateCounterpartyPayload } from './commandApi'
 import type { CounterpartyMutationResult } from './mutationContract'
 import { PARTY_KIND, rolesFromFlags, type PartyKind } from './contract'
 import {
@@ -199,7 +199,8 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
   const probeFailed = probeAnswered && !probeSucceeded
   const incompatibleServer = probeAnswered && probeSucceeded && !writeReady
 
-  const [values, setValues] = useState<CreateFormValues>(() => attempt.state.phase==='idle'?{...EMPTY_CREATE_FORM,roles:inline?.initialRoles??0}:{...attempt.state.snapshot.payload,tradeName:attempt.state.snapshot.payload.tradeName??'',taxIdentityNumber:attempt.state.snapshot.payload.taxIdentityNumber??''})
+  const [values, setValues] = useState<CreateFormValues>(() => attempt.state.phase==='idle'?{...EMPTY_CREATE_FORM,roles:inline?.initialRoles??0}:{...attempt.state.snapshot.payload,tradeName:attempt.state.snapshot.payload.tradeName??'',taxIdentityNumber:attempt.state.snapshot.payload.taxIdentityNumber??'',
+    identityKind:attempt.state.snapshot.payload.foreignTaxCountryCode!=null?'foreign':'domestic',foreignCountry:attempt.state.snapshot.payload.foreignTaxCountryCode??'',foreignNumber:attempt.state.snapshot.payload.foreignTaxNumber??''})
   const [showErrors, setShowErrors] = useState(false)
   // Focus targets: the validation summary (UX-AC-001: it — not the first invalid
   // field — receives focus on an invalid submit) and the abandoned-attempt box.
@@ -218,7 +219,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
   useEffect(()=>{taxScopeRef.current=taxScope},[taxScope])
   useEffect(()=>()=>taxProbe.current?.abort(),[])
   const phase = attempt.state.phase
-  const atomicAbandoned=attempt.state.phase==='abandoned' && attempt.state.snapshot.payload.taxIdentityNumber!=null
+  const atomicAbandoned=attempt.state.phase==='abandoned' && hasCreateIdentity(attempt.state.snapshot.payload)
   const frozen = isAttemptFrozen(attempt.state) || checkingTax || atomicAbandoned
   const inlineUnresolved = frozen || phase === 'abandoned'
   const onUnresolvedChange = inline?.onUnresolvedChange
@@ -235,7 +236,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
 
   const validation = validateCreateForm(values)
   const errors: CreateFormErrors = showErrors && !validation.ok ? validation.errors : {}
-  const errorList = [errors.kind, errors.legalName, errors.tradeName, errors.roles, errors.taxIdentityNumber].filter(
+  const errorList = [errors.kind, errors.legalName, errors.tradeName, errors.roles, errors.taxIdentityNumber, errors.foreignCountry, errors.foreignNumber].filter(
     (message): message is string => message !== undefined,
   )
   // After "İşlemi bırak" the attempt is still unresolved. While the form holds
@@ -308,6 +309,17 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
       if(answer.type!=='ok'){setTaxUnavailable(true);return}
       if(answer.data.duplicates.length>0){setTaxWarning({fingerprint,duplicates:answer.data.duplicates});return}
     }
+    // KIM-D74: the same country + number on another card of this company is a warning; a country alone warns about nothing.
+    if(payload.foreignTaxCountryCode!=null && payload.foreignTaxNumber!=null && taxWarning?.fingerprint!==fingerprint){
+      const controller=new AbortController(),capturedScope=taxScope,security=boundary.capture()
+      taxProbe.current=controller;setCheckingTax(true);setTaxUnavailable(false)
+      const answer=await checkForeignTaxIdentityDuplicates(companyId,payload.foreignTaxCountryCode,payload.foreignTaxNumber,controller.signal)
+      if(answer.type==='http' && (answer.status===401 || answer.status===403))boundary.report(answer.status,security)
+      if(controller.signal.aborted || taxScopeRef.current!==capturedScope || taxProbe.current!==controller)return
+      taxProbe.current=null;setCheckingTax(false)
+      if(answer.type!=='ok'){setTaxUnavailable(true);return}
+      if(answer.data.duplicates.length>0){setTaxWarning({fingerprint,duplicates:answer.data.duplicates});return}
+    }
     const outcome = attempt.submit(CREATE_OPERATION, payload, (idempotencyKey, signal) =>
       createCounterparty({ companyId, idempotencyKey, contract: { origin: API_BASE, namespace: namespace ?? '' } }, payload, signal),
     )
@@ -324,7 +336,7 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
   useEffect(() => {
     if (completed === null || completedKeyRef.current === completed.snapshot.key) return
     completedKeyRef.current = completed.snapshot.key
-    if(completed.snapshot.payload.taxIdentityNumber!=null)forgetAtomicCreateAttempt(retainedOwner)
+    if(hasCreateIdentity(completed.snapshot.payload))forgetAtomicCreateAttempt(retainedOwner)
     // Reads cached under this context predate the new record.
     if (namespace !== null) {
       void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === namespace })
@@ -554,12 +566,35 @@ function CariCreateForm({ namespace, inline }: { readonly namespace: string | nu
             <FieldError id="cari-create-trade-name-error" message={errors.tradeName} />
           </div>
 
+          <fieldset className={styles.field}>
+            <legend>{TEXT.identityKind}</legend>
+            <label><input type="radio" name="cari-create-identity-kind" checked={values.identityKind!=='foreign'}
+              onChange={()=>update({identityKind:'domestic',foreignCountry:'',foreignNumber:''})}/> {TEXT.identityDomestic}</label>
+            <label><input type="radio" name="cari-create-identity-kind" checked={values.identityKind==='foreign'}
+              onChange={()=>update({identityKind:'foreign',taxIdentityNumber:''})}/> {TEXT.identityForeign}</label>
+          </fieldset>
+          {values.identityKind==='foreign'?<>
+          <div className={styles.field}>
+            <label htmlFor="cari-create-foreign-country">{TEXT.foreignCountry}</label>
+            <input id="cari-create-foreign-country" autoComplete="off" maxLength={2} value={values.foreignCountry??''}
+              aria-invalid={errors.foreignCountry?true:undefined} aria-describedby={errors.foreignCountry?"cari-create-foreign-country-error":undefined}
+              onChange={event=>update({foreignCountry:event.target.value})}/>
+            <FieldError id="cari-create-foreign-country-error" message={errors.foreignCountry}/>
+          </div>
+          <div className={styles.field}>
+            <label htmlFor="cari-create-foreign-number">{TEXT.foreignNumber}</label>
+            <input id="cari-create-foreign-number" autoComplete="off" maxLength={64} value={values.foreignNumber??''}
+              aria-invalid={errors.foreignNumber?true:undefined} aria-describedby={errors.foreignNumber?"cari-create-foreign-hint cari-create-foreign-number-error":"cari-create-foreign-hint"}
+              onChange={event=>update({foreignNumber:event.target.value})}/>
+            <span id="cari-create-foreign-hint" className={styles.hint}>{TEXT.foreignNotice}</span><FieldError id="cari-create-foreign-number-error" message={errors.foreignNumber}/>
+          </div>
+          </>:
           <div className={styles.field}>
             <label htmlFor="cari-create-tax-identity">{TEXT.taxIdentity}</label>
             <input id="cari-create-tax-identity" inputMode="numeric" autoComplete="off" maxLength={32} value={values.taxIdentityNumber??''}
               aria-invalid={errors.taxIdentityNumber?true:undefined} aria-describedby={errors.taxIdentityNumber?"cari-create-tax-hint cari-create-tax-error":"cari-create-tax-hint"} onChange={event=>update({taxIdentityNumber:event.target.value})}/>
             <span id="cari-create-tax-hint" className={styles.hint}>{TEXT.taxNotice}</span><FieldError id="cari-create-tax-error" message={errors.taxIdentityNumber}/>
-          </div>
+          </div>}
           <CariRoleFieldset
             idPrefix="cari-create"
             legend={TEXT.roles}

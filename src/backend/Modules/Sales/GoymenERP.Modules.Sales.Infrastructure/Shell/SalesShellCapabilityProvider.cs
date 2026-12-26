@@ -51,12 +51,20 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Shell;
 /// No new name is registered, nothing is granted and no name becomes Critical (SAT-D249: finalize is a normal permission).</para>
 /// <para>1.28 (WP8): two purpose decision routes use only the native command permissions; no browse permission or grant is added.</para>
 /// <para>1.29 (WP8): the subcontract invoice purpose preserves its native approval and price-read co-permission.</para>
+/// <para>1.39 (AG-079 / AG-108 / AG-109, SAT-D28, SAT-D524, K-04; R6): publishes the S-11 sales contract screen
+/// (<see cref="ContractListCapabilityId"/>, the contract read alone: without the price read the amounts come withheld, SAT-D361)
+/// with three CONTROLS — recording a contract and its bağlantı (<see cref="ContractCreateCapabilityId"/>, the read plus the contract
+/// write), the discount decision (<see cref="ContractDiscountApproveCapabilityId"/>) and the bağlantı increase decision
+/// (<see cref="ContractIncreaseApproveCapabilityId"/>, the registered name nobody holds yet) — and the shipment request CONTROL of
+/// the S-04 detail (<see cref="ShipmentRequestsCapabilityId"/>, the order read alone; requesting stays on the delivery-schedule
+/// control). No new name is registered, nothing is granted and no name becomes Critical.</para>
 /// </summary>
 public sealed class SalesShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "SALES";
     // 1.37: the contract discount purpose uses its existing approval only; optional prices remain owner-controlled.
-    public const string OwnerContractVersion = "1.38";
+    // 1.39: the S-11 contract screen with its three controls and the S-04 shipment request control (no new name, no grant).
+    public const string OwnerContractVersion = "1.39";
     public const string ContractDiscountWorkDecisionCapabilityId = "sales.contract-discount.work-decision";
     public const string RiskExceptionWorkDecisionCapabilityId = "sales.risk-exception.work-decision";
     public const string CustomerReturnWorkDecisionCapabilityId = "sales.customer-return.work-decision";
@@ -188,6 +196,30 @@ public sealed class SalesShellCapabilityProvider : IShellCapabilityProvider
     public const string CustomerReturnSubmitCapabilityId = "sales.customer-returns.submit";
     public const string CustomerReturnApproveCapabilityId = "sales.customer-returns.approve";
     public const string CustomerReturnFinalizeCapabilityId = "sales.customer-returns.finalize";
+
+    /// <summary>
+    /// AG-079 / AG-108 / SAT-D28 / SAT-D524 (shell contract 1.39): the S-11 "Satış bağlantıları" screen — the contracts of the
+    /// company with their bağlantı — on <see cref="SalesPermissionManifestV1.ContractsRead"/> alone (the read withholds the amounts
+    /// without the price read, SAT-D361), and three controls of it: recording a contract, its bağlantı and a product determination
+    /// (the read plus <see cref="SalesPermissionManifestV1.ContractsWrite"/>; the increase proposal is the same write), the discount
+    /// decision (the read plus <see cref="SalesPermissionManifestV1.ContractsDiscountApprove"/>) and the bağlantı increase decision
+    /// (the read plus <see cref="SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove"/>). The service still refuses the
+    /// creator's and the proposer's own decision. Single company: every write is recorded in one company.
+    /// </summary>
+    public const string ContractListCapabilityId = "sales.contracts.list";
+    public const string ContractListRouteId = "sales.contracts.list";
+    public const string ContractListRoutePath = "/satis/baglantilar";
+    public const string ContractListScreenId = "S-11";
+    public const string ContractCreateCapabilityId = "sales.contracts.create";
+    public const string ContractDiscountApproveCapabilityId = "sales.contracts.discount-approve";
+    public const string ContractIncreaseApproveCapabilityId = "sales.contracts.commitment.increase-approve";
+
+    /// <summary>
+    /// AG-109 / DEC-SAL-003 (shell contract 1.39): the shipment request CONTROL of the S-04 detail on the order read alone — the
+    /// versioned requests of an approved order's lines. Requesting, revising and withdrawing stay on
+    /// <see cref="DeliveryScheduleWriteCapabilityId"/>; a request never moves stock.
+    /// </summary>
+    public const string ShipmentRequestsCapabilityId = "sales.orders.shipment-requests";
 
     /// <summary>
     /// UI-20 / S-01 "Satış Talebi / Teklif Havuzu" (shell contract 1.8): the sales request screens — list, create, detail —
@@ -484,10 +516,57 @@ public sealed class SalesShellCapabilityProvider : IShellCapabilityProvider
             ParentCapabilityId = DetailCapabilityId,
             RequiredPermissions = [SalesPermissionManifestV1.DraftsRead, SalesPermissionManifestV1.OrdersRiskExceptionApprove],
         },
+        // AG-109: the shipment requests of an approved order are a read section of the detail; the commands stay on the schedule control.
+        detail with
+        {
+            CapabilityId = ShipmentRequestsCapabilityId,
+            ParentCapabilityId = DetailCapabilityId,
+            RequiredPermissions = [SalesPermissionManifestV1.DraftsRead],
+        },
         .. RequestDeclarations(),
         .. QuoteDeclarations(),
         .. DispatchDeclarations(),
         .. CustomerReturnDeclarations(),
+        .. ContractDeclarations(),
+        ];
+    }
+
+    private static ShellCapabilityDeclaration[] ContractDeclarations()
+    {
+        var list = new ShellCapabilityDeclaration(
+            ContractListCapabilityId,
+            ContractListRouteId,
+            ContractListRoutePath,
+            ContractListScreenId,
+            ShellCapabilityRoutePrecedence.Static,
+            ShellCapabilityContextRequirement.SingleCompany,
+            ShellCapabilityScopeRequirement.CompanyWide,
+            [SalesPermissionManifestV1.ContractsRead],
+            ImplementationAvailable: true);
+        return
+        [
+            list,
+            // SAT-D28 / SAT-D524: the create form, the bağlantı record, the product determination and the increase proposal.
+            list with
+            {
+                CapabilityId = ContractCreateCapabilityId,
+                ParentCapabilityId = ContractListCapabilityId,
+                RequiredPermissions = [SalesPermissionManifestV1.ContractsRead, SalesPermissionManifestV1.ContractsWrite],
+            },
+            // NS-13 / SAT-D346: the discount decision; the creator's own decision is the service's refusal.
+            list with
+            {
+                CapabilityId = ContractDiscountApproveCapabilityId,
+                ParentCapabilityId = ContractListCapabilityId,
+                RequiredPermissions = [SalesPermissionManifestV1.ContractsRead, SalesPermissionManifestV1.ContractsDiscountApprove],
+            },
+            // R6: the bağlantı increase decision on the registered name (granted to no role); the proposer's own is refused.
+            list with
+            {
+                CapabilityId = ContractIncreaseApproveCapabilityId,
+                ParentCapabilityId = ContractListCapabilityId,
+                RequiredPermissions = [SalesPermissionManifestV1.ContractsRead, SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove],
+            },
         ];
     }
 

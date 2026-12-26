@@ -179,25 +179,38 @@ describe('SAT-S2 customer return installments decoder (FNS-D81)', () => {
 })
 
 describe('UI-70b customer return list decoder', () => {
+  const page = (items: unknown[], nextCursor: string | null = null) => ({ items, nextCursor, parties: null })
+  const rows = (value: unknown, invoiceId: string | null) => decodeCustomerReturnList(value, invoiceId)?.items ?? null
+
   it('keeps the server order and refuses a repeated id', () => {
-    const list = decodeCustomerReturnList({ items: [returnSummary({ id: RETURN_2 }), returnSummary()] }, null)
+    const list = rows(page([returnSummary({ id: RETURN_2 }), returnSummary()]), null)
     expect(list?.map((row) => row.id)).toEqual([RETURN_2, RETURN_ID])
-    expect(decodeCustomerReturnList({ items: [returnSummary(), returnSummary()] }, null)).toBeNull()
-    expect(decodeCustomerReturnList({ items: [] }, null)).toEqual([])
+    expect(rows(page([returnSummary(), returnSummary()]), null)).toBeNull()
+    expect(rows(page([]), null)).toEqual([])
   })
 
   it('refuses a row of another invoice under a filtered read, a stray member and a missing list', () => {
-    expect(decodeCustomerReturnList({ items: [returnSummary()] }, INVOICE_ID)).toHaveLength(1)
-    expect(decodeCustomerReturnList({ items: [returnSummary({ originalInvoiceId: OTHER_INVOICE_ID })] }, INVOICE_ID)).toBeNull()
-    expect(decodeCustomerReturnList({ items: [returnSummary()], nextCursor: null }, null)).toBeNull()
-    expect(decodeCustomerReturnList({ items: [returnSummary({ extra: 1 })] }, null)).toBeNull()
-    expect(decodeCustomerReturnList({ items: [returnSummary({ lineCount: 0 })] }, null)).toBeNull()
-    expect(decodeCustomerReturnList(null, null)).toBeNull()
+    expect(rows(page([returnSummary()]), INVOICE_ID)).toHaveLength(1)
+    expect(rows(page([returnSummary({ originalInvoiceId: OTHER_INVOICE_ID })]), INVOICE_ID)).toBeNull()
+    expect(rows({ items: [returnSummary()] }, null)).toBeNull()
+    expect(rows({ ...page([returnSummary()]), extra: 1 }, null)).toBeNull()
+    expect(rows(page([returnSummary({ extra: 1 })]), null)).toBeNull()
+    expect(rows(page([returnSummary({ lineCount: 0 })]), null)).toBeNull()
+    expect(rows(null, null)).toBeNull()
+  })
+
+  it('D list finding: carries the server cursor of the older returns, and refuses an empty or non-text cursor', () => {
+    expect(decodeCustomerReturnList(page([returnSummary()], 'SENTETIK-next'), null)?.nextCursor).toBe('SENTETIK-next')
+    expect(decodeCustomerReturnList(page([returnSummary()]), null)?.nextCursor).toBeNull()
+    expect(decodeCustomerReturnList(page([returnSummary()], ''), null)).toBeNull()
+    expect(decodeCustomerReturnList({ items: [returnSummary()], nextCursor: 1, parties: null }, null)).toBeNull()
   })
 
   it('narrows on the server with invoiceId', () => {
     expect(salesCustomerReturnsListPath(null)).toBe(SALES_CUSTOMER_RETURNS_PATH)
     expect(salesCustomerReturnsListPath(INVOICE_ID)).toBe(`${SALES_CUSTOMER_RETURNS_PATH}?invoiceId=${INVOICE_ID}`)
+    expect(salesCustomerReturnsListPath(INVOICE_ID, 'a+b/c')).toBe(`${SALES_CUSTOMER_RETURNS_PATH}?invoiceId=${INVOICE_ID}&cursor=a%2Bb%2Fc`)
+    expect(salesCustomerReturnsListPath(null, 'next')).toBe(`${SALES_CUSTOMER_RETURNS_PATH}?cursor=next`)
   })
 })
 
@@ -244,7 +257,7 @@ describe('UI-70b OpenAPI parity', () => {
     expect(keys(returnLine())).toEqual(members('SalesCustomerReturnLineView'))
     expect(keys(returnAmounts())).toEqual(members('SalesCustomerReturnAmountsView'))
     expect(keys(returnSummary())).toEqual(members('SalesCustomerReturnSummaryView'))
-    expect(members('SalesCustomerReturnListResponse')).toEqual(['items'])
+    expect(members('SalesCustomerReturnListResponse')).toEqual(['items', 'nextCursor', 'parties'])
     expect(keys(returnInstallments())).toEqual(members('SalesCustomerReturnInstallmentsResponse'))
     expect(keys(returnInstallment())).toEqual(members('SalesCustomerReturnInstallmentView'))
   })

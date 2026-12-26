@@ -30,6 +30,7 @@ import {
   type GivenInstrumentAction,
   type GivenInstrumentCommandResult,
   type GivenInstrumentDetail,
+  type GivenInstrumentIssueRequest,
   type GivenInstrumentKind,
   type GivenInstrumentView,
 } from './givenInstrumentContract'
@@ -57,6 +58,8 @@ import {
   REGISTER_UNAVAILABLE,
   STATUS_LABEL,
 } from './givenInstrumentText'
+import { OUTGOING_PAYMENT_PURPOSES, outgoingPaymentPurposeOf } from './outgoingPaymentPurpose'
+import { PURPOSE_FIELD, PURPOSE_LABEL } from './outgoingPaymentPurposeText'
 import type { FinanceReceiptPort, FinanceScope, PortReply } from './port'
 import { amountShown, amountText } from './sourceView'
 import styles from './Finance.module.css'
@@ -130,11 +133,23 @@ function usableBanks(banks: readonly BankAccountView[]): readonly BankAccountVie
   return banks.filter((bank) => bank.isActive && bank.isUsableForReceipt)
 }
 
-function Field({ id, label, children }: { readonly id: string; readonly label: string; readonly children: ReactNode }) {
+function Field({
+  id,
+  label,
+  error = null,
+  children,
+}: {
+  readonly id: string
+  readonly label: string
+  /** A field error shown under the control; the control points at it with `aria-describedby` (`${id}-error`). */
+  readonly error?: string | null
+  readonly children: ReactNode
+}) {
   return (
     <div className={styles.field}>
       <label htmlFor={id}>{label}</label>
       {children}
+      {error === null ? null : <p id={`${id}-error`} className={styles.error} role="alert">{error}</p>}
     </div>
   )
 }
@@ -222,6 +237,8 @@ export function GivenInstrumentIssueForm({
   const [issuedOn, setIssuedOn] = useState('')
   const [amount, setAmount] = useState('')
   const [description, setDescription] = useState('')
+  const [purpose, setPurpose] = useState('')
+  const [purposeError, setPurposeError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [saved, setSaved] = useState<GivenInstrumentView | null>(null)
   const options = banks.state.kind === 'ready' ? usableBanks(banks.state.data.items) : []
@@ -231,11 +248,15 @@ export function GivenInstrumentIssueForm({
     if (command.busy) return
     const parsed = parseAmountInput(amount)
     const bank = options.find((candidate) => candidate.id === bankId)
-    if (!parsed.ok || serial.trim() === '' || bank === undefined || !isDateOnly(dueOn) || !isDateOnly(issuedOn)) {
+    // FNS-D166: the purpose is required and never preselected; nothing leaves until the user chooses one.
+    const chosenPurpose = outgoingPaymentPurposeOf(purpose)
+    setPurposeError(chosenPurpose === null ? PURPOSE_FIELD.required : null)
+    if (!parsed.ok || serial.trim() === '' || bank === undefined || !isDateOnly(dueOn) || !isDateOnly(issuedOn)
+      || chosenPurpose === null) {
       setMessage(MESSAGE.invalid)
       return
     }
-    const request = {
+    const request: GivenInstrumentIssueRequest = {
       kind,
       partyId: party.partyId,
       companyAccountId: party.companyAccountId,
@@ -246,6 +267,7 @@ export function GivenInstrumentIssueForm({
       // The instrument is paid from this account: its currency is the account's (the server refuses another).
       money: { amount: parsed.wire, currencyId: bank.currencyId },
       description: description.trim() === '' ? null : description.trim(),
+      purpose: chosenPurpose,
     }
     const outcome = await command.send((port, scope, key) => port.issueGivenInstrument(scope, key, request))
     if (outcome.kind === 'done') {
@@ -299,6 +321,18 @@ export function GivenInstrumentIssueForm({
         <TextField id="given-issued" label={FORM.issuedOn} value={issuedOn} onChange={setIssuedOn} type="date" />
         <TextField id="given-amount" label={FORM.amount} value={amount} onChange={setAmount} />
         <TextField id="given-description" label={FORM.description} value={description} onChange={setDescription} />
+        <Field id="given-purpose" label={PURPOSE_FIELD.label} error={purposeError}>
+          <select id="given-purpose" value={purpose} aria-required="true"
+            aria-invalid={purposeError === null ? undefined : true}
+            aria-describedby={purposeError === null ? undefined : 'given-purpose-error'}
+            onChange={(event) => {
+              setPurpose(event.target.value)
+              if (outgoingPaymentPurposeOf(event.target.value) !== null) setPurposeError(null)
+            }}>
+            <option value="">{PURPOSE_FIELD.placeholder}</option>
+            {OUTGOING_PAYMENT_PURPOSES.map((value) => <option key={value} value={value}>{PURPOSE_LABEL[value]}</option>)}
+          </select>
+        </Field>
         <div className={styles.actions}>
           <button type="submit" disabled={command.busy || !command.ready}>
             {command.busy ? FORM.submitting : FORM.submit}

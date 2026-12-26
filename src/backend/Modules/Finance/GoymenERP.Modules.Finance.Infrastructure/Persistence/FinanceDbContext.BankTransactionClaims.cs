@@ -27,7 +27,7 @@ public sealed partial class FinanceDbContext
     /// P2-f1b (<c>AddGivenInstruments</c>) widened the kinds with 7, the given instrument's payment.
     /// </summary>
     internal const string BankTransactionClaimFactsCheck =
-        "[Direction] IN (1,2) AND [SourceKind] IN (1,2,3,4,5,6,7) AND LEN([AmountText]) > 0 AND LEN([EvidenceVersion]) > 0";
+        "[Direction] IN (1,2) AND [SourceKind] IN (1,2,3,4,5,6,7,8) AND LEN([AmountText]) > 0 AND LEN([EvidenceVersion]) > 0";
 
     private void ConfigureBankTransactionClaims(ModelBuilder model)
     {

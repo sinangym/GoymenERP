@@ -84,6 +84,8 @@ function view(patch: Record<string, unknown> = {}) {
     openItemsDisclosure: 'Visible',
     openItems: [item()],
     tryEquivalent: tryTotal({ amount: money('600.00') }),
+    pendingApprovalReceipts: [],
+    pendingApprovalReceiptsTruncated: false,
     ...patch,
   }
 }
@@ -173,6 +175,29 @@ describe('party account view decoder (M-03)', () => {
     expect(decodePartyAccount(withheld, COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok).toBe(true)
     expect(decodePartyAccount(view({ tryEquivalent: unavailable }), COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok)
       .toBe(true)
+  })
+
+  // FNS-D241: recorded cash receipts waiting for the second person, apart from the balance.
+  const pendingReceipt = (patch: Record<string, unknown> = {}) => ({
+    sourceId: LEDGER_PARTY.replace(/.$/, 'f'), documentNumber: 'SNT-000004', occurredOn: '2026-12-22', amount: money('250.00'), ...patch,
+  })
+  it('accepts the pending cash receipts and refuses a malformed, duplicated or withheld-but-listed one', () => {
+    const decoded = decodePartyAccount(view({ pendingApprovalReceipts: [pendingReceipt(), pendingReceipt({ sourceId: OTHER_ACCOUNT,
+      documentNumber: null })] }), COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT)
+    expect(decoded.ok && decoded.value.pendingApprovalReceipts.map((receipt) => receipt.documentNumber)).toEqual(['SNT-000004', null])
+    for (const bad of [
+      view({ pendingApprovalReceipts: [pendingReceipt(), pendingReceipt()] }),
+      view({ pendingApprovalReceipts: [{ ...pendingReceipt(), status: 'Pending' }] }),
+      view({ pendingApprovalReceipts: [pendingReceipt({ occurredOn: '22.12.2026' })] }),
+      view({ pendingApprovalReceipts: [pendingReceipt({ documentNumber: ' ' })] }),
+      view({ pendingApprovalReceipts: null }),
+      view({ pendingApprovalReceiptsTruncated: 'yes' }),
+      view({ currencies: [balanceCurrency(true)], openItemsDisclosure: 'Redacted', openItems: [], tryEquivalent: withheldTotal,
+        pendingApprovalReceiptsTruncated: true }),
+      { ...view(), pendingApprovalReceipts: undefined },
+      view({ currencies: [balanceCurrency(true)], openItemsDisclosure: 'Redacted', openItems: [], tryEquivalent: withheldTotal,
+        pendingApprovalReceipts: [pendingReceipt()] }),
+    ]) expect(decodePartyAccount(bad, COMPANY_A, LEDGER_PARTY, LEDGER_ACCOUNT).ok).toBe(false)
   })
 
   it.each([

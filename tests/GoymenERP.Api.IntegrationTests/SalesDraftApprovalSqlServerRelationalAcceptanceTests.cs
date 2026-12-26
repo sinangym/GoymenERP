@@ -113,8 +113,8 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
             var closed = await Assert.ThrowsAsync<SalesRuleException>(() => a.Store.UpdateDraftStateAsync(run.Envelope("k-approve-again"), Hash("approve-4"),
                 SalesDraftCommands.ApproveV1, draft.Id, (d, now) => d.Approve(4, "SENTETIK-approver", now), Approved));
             Assert.Equal(SalesRuleCodes.StateConflict, closed.Code);
-            Assert.Equal([draft.Id], (await a.Store.ListDraftsAsync(10, null, default, InternalApprovalState.Approved)).Items.Select(item => item.Id));
-            Assert.Empty((await a.Store.ListDraftsAsync(10, null, default, InternalApprovalState.PendingApproval)).Items);
+            Assert.Equal([draft.Id], (await a.Store.ListDraftsAsync(10, null, RecordVisibilityV1.All, default, InternalApprovalState.Approved)).Items.Select(item => item.Id));
+            Assert.Empty((await a.Store.ListDraftsAsync(10, null, RecordVisibilityV1.All, default, InternalApprovalState.PendingApproval)).Items);
         }
 
         // LOG-4b (FİNANS #358 P2): the approved-lines read is a LINE page with a composite, company-bound cursor. A newer
@@ -794,11 +794,12 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
         }
 
         // The sales schema's complete current owner table set, including contract, margin and immutable invoice evidence,
-        // and the signed-order and approval-request evidence (20261122201322, 20261123075846).
+        // and the signed-order and approval-request evidence (20261122201322, 20261123075846), and the bağlantı ledger and the
+        // shipment requests (20261220090000, 20261220100000; AG-079/AG-108/AG-109), and the cash conversions (SAT-D538, Soru 12).
         // Physical stock and money movement ledgers belong to other modules; the withdrawal's precise row counts below stay unchanged.
         var tables = await run.ScalarAsync<string>(
             "SELECT STRING_AGG([name], N',') WITHIN GROUP (ORDER BY [name] COLLATE Latin1_General_BIN2) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'sales') AND [name] <> N'__EFMigrationsHistory'");
-        Assert.Equal("ApprovalRequestAttempts,ApprovalRequests,ContractAttempts,Contracts,CustomerReturnAttempts,CustomerReturns,DocumentCounters,DraftAttempts,DraftCancellations,DraftCustomerRejections,DraftDeliveryScheduleDates,DraftDeliverySchedules,DraftDeliverySlices,DraftForceClosures,DraftLineClosures,DraftLineKilogramsPerUnit,DraftLines,DraftMarginCosts,DraftNumbers,DraftOverDeliveryApprovals,DraftRemainderChanges,DraftRemainderDecisions,DraftRevisionHeaders,DraftRevisionLines,DraftRevisions,DraftRiskWarnings,DraftSourcePlanLines,DraftUserClosures,Drafts,InvoiceAttempts,InvoiceFinalizations,InvoiceLines,InvoiceMatches,Invoices,OfficialInvoiceCancellationAttempts,OfficialInvoiceCancellationDeliveries,OfficialInvoiceCancellations,OfficialInvoiceClaims,OrderSignedApprovalAttempts,OrderSignedApprovals,OutboxMessages,QuoteAttempts,QuoteExpiryApprovals,QuoteLines,QuoteRequests,QuoteRevisions,Quotes,RequestAttempts,RequestLines,Requests,ShipmentRiskExceptionAttempts,ShipmentRiskExceptionUsages,ShipmentRiskExceptions,SubcontractInvoiceCommandAttempts,SubcontractInvoiceLifecycles,SubcontractServiceInvoiceAttempts,SubcontractServiceInvoiceLines,SubcontractServiceInvoices", tables);
+        Assert.Equal("ApprovalRequestAttempts,ApprovalRequests,ContractAllocationRevisions,ContractAttempts,ContractCommitmentAttempts,ContractCommitmentIncreases,ContractCommitments,Contracts,CustomerReturnAttempts,CustomerReturns,DocumentCounters,DraftAttempts,DraftCancellations,DraftCashConversions,DraftCustomerRejections,DraftDeliveryScheduleDates,DraftDeliverySchedules,DraftDeliverySlices,DraftForceClosures,DraftLegacyLineClaims,DraftLineClosures,DraftLineKilogramsPerUnit,DraftLines,DraftMarginCosts,DraftNumbers,DraftOverDeliveryApprovals,DraftRemainderChanges,DraftRemainderDecisions,DraftRevisionHeaders,DraftRevisionLines,DraftRevisions,DraftRiskWarnings,DraftSourcePlanLines,DraftUserClosures,Drafts,InvoiceAttempts,InvoiceFinalizations,InvoiceLines,InvoiceMatches,Invoices,OfficialCancellationDeclarations,OfficialInvoiceCancellationAttempts,OfficialInvoiceCancellationDeliveries,OfficialInvoiceCancellations,OfficialInvoiceClaims,OrderSignedApprovalAttempts,OrderSignedApprovals,OutboxMessages,QuoteAttempts,QuoteExpiryApprovals,QuoteLines,QuoteRequests,QuoteRevisions,Quotes,RequestAttempts,RequestLines,Requests,ShipmentCashUses,ShipmentRequestAttempts,ShipmentRequestLedgers,ShipmentRequestRevisions,ShipmentRiskExceptionAttempts,ShipmentRiskExceptionUsages,ShipmentRiskExceptions,SubcontractInvoiceCommandAttempts,SubcontractInvoiceLifecycles,SubcontractServiceInvoiceAttempts,SubcontractServiceInvoiceLines,SubcontractServiceInvoices", tables);
         async Task<(int Drafts, int Lines, int Slices, int Numbers, int Revisions, int RevisionLines)> QuietCountsAsync() => (
             await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[Drafts] WHERE [CompanyId] = @c", ("@c", CompanyA)),
             await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[DraftLines] WHERE [CompanyId] = @c", ("@c", CompanyA)),
@@ -1343,7 +1344,8 @@ public sealed partial class SalesDraftApprovalSqlServerRelationalAcceptanceTests
         public static async Task<Run> StartAsync()
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            // Soru 11 fixture exception: these real-route facts store priceless synthetic orders (SalesPricelessSubmissionFixture).
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, SalesPricelessSubmissionFixture.Apply);
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

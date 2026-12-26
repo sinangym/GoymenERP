@@ -43,7 +43,9 @@ public sealed class LogisticsSubcontractOrderDeliveryReadPortV1(LogisticsDbConte
                         || source.SalesOrderId != salesOrderId || source.SalesOrderLineId != line.Source.LineId
                         || source.ProductId != line.ProductId || source.SalesServiceProductId == Guid.Empty
                         || source.CustomerPartyId != instruction.CustomerPartyId || source.CustomerAccountId != instruction.CompanyAccountId) return Failed();
-                    lines.Add(new(line.Id, line.UnitId, line.InstructedQuantity.Value, line.ShippedQuantity.Value,
+                    // SAT-D539: a closed remainder holds only what was shipped against the service order.
+                    lines.Add(new(line.Id, line.UnitId,
+                        instruction.ClosedAtUtc is null ? line.InstructedQuantity.Value : line.ShippedQuantity.Value, line.ShippedQuantity.Value,
                         line.DeliveredQuantity.Value, source, line.ApprovedPlanExcessQuantity.Value));
                 }
                 var ownIds = own.Select(x => x.Id).ToHashSet();

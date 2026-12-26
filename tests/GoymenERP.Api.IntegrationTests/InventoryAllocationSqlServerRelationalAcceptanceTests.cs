@@ -477,6 +477,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal("2", first.AllocationVersion);
             Assert.Equal("40", first.RemainingAllocatedKg);
             Assert.Equal((state.LabelVersion + 1).ToString(), first.LabelVersion);
+            Assert.Null(first.LabelProductId); // KLN-D39: named only when a substitute leaves.
             await transaction.CommitAsync();
         }
 
@@ -738,11 +739,14 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Run run,
         Guid company,
         string code,
-        decimal quantity)
+        decimal quantity,
+        Guid? customer = null)
     {
         var location = await run.LocationOfAsync(company);
         var label = NewLabel(company, code);
         var position = Position(company, location, label, BlockState.Free);
+        if (customer is { } owner)
+            position = new(company, new(StockPartyKind.Counterparty, owner), position.Custodian, location, label, BlockState.Free);
         await using (var scope = run.Store(company))
         {
             var seedMetadata = Metadata(run) with { CorrelationId = $"seed-{Guid.NewGuid():N}" };

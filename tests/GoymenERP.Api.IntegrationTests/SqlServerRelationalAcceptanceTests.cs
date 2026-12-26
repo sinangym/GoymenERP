@@ -1298,6 +1298,10 @@ internal sealed class SqlServerRelationalApiFactory : WebApplicationFactory<Prog
         // Explicit synthetic issuer for this test-only SQL HTTP host. No production bank evidence is configured.
         builder.ConfigureServices(services => services.AddScoped<
             GoymenERP.Modules.Finance.Contracts.IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>());
+        // YOL-D259 test-only: production answers the opening cut-off Unavailable until the opening lane registers its adapter,
+        // which stops every invoice admission. The SQL test host answers a SENTETIK early cut-off (2000-01-01) instead; a test
+        // that needs another answer registers its own through configureServices, which runs after this.
+        builder.ConfigureServices(services => services.AddScoped(_ => SyntheticFinanceOpeningCutoffDate.Default));
         if (_configureServices is not null)
         {
             builder.ConfigureServices(services =>

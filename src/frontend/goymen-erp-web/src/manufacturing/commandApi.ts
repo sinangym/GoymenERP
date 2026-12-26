@@ -33,11 +33,13 @@ import {
   factBody,
   orderCancelBody,
   orderDueDateBody,
+  outputBatchBody,
   outputCorrectionBody,
   type CloseSnapshot,
   type FactSnapshot,
   type OrderCancelSnapshot,
   type OrderDueDateSnapshot,
+  type OutputBatchSnapshot,
   type OutputCorrectionSnapshot,
   type StockShortfallExpectation,
   type StockShortfallView,
@@ -95,7 +97,13 @@ export type FactOutcome =
       readonly replayed: boolean
       readonly originalCorrelationId: string | null
     }
-  | { readonly type: 'failed'; readonly failure: FactFailure; readonly replayed: boolean }
+  | {
+      readonly type: 'failed'
+      readonly failure: FactFailure
+      readonly replayed: boolean
+      /** The row of a list of outputs a 409/422 names: `outputs[2].labelCode`. Absent on every other answer. */
+      readonly field?: string
+    }
   | { readonly type: 'unknown'; readonly unknown: FactUnknown }
 
 function readReplayed(headers: Headers): boolean {
@@ -219,6 +227,25 @@ export function recordFact(
     snapshot.kind === 'input-issues'
       ? { orderId, issueId: snapshot.factId, labelId: snapshot.parentRollId, kg: snapshot.kg }
       : null,
+  )
+}
+
+/**
+ * Records several outputs of one order together: `POST …/orders/{orderId}/outputs/batch`, all of them or none under one key.
+ * The same command discipline and outcomes as a single fact; a refusal may name the row it met (`field`).
+ */
+export function recordOutputs(
+  companyId: string,
+  orderId: string,
+  snapshot: OutputBatchSnapshot,
+  signal?: AbortSignal,
+): Promise<FactOutcome> {
+  return sendCommand(
+    companyId,
+    `${MANUFACTURING_BASE}/orders/${encodeURIComponent(orderId)}/outputs/batch`,
+    snapshot.idempotencyKey,
+    outputBatchBody(snapshot),
+    signal,
   )
 }
 
@@ -361,5 +388,6 @@ async function sendCommand(
   if (failure === null) {
     return { type: 'unknown', unknown: { kind: 'undecodable', status: response.status } }
   }
-  return { type: 'failed', failure, replayed }
+  const field = failure.kind === 'validation' ? null : stringField(parsed, 'field')
+  return { type: 'failed', failure, replayed, ...(field?.startsWith('outputs[') ? { field } : {}) }
 }

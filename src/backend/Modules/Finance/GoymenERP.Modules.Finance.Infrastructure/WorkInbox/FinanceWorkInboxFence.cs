@@ -90,4 +90,11 @@ internal sealed class FinanceWorkInboxFence(
         value = string.Empty;
         return false;
     }
+
+    /// <summary>
+    /// WRK-03: the follow-up's company check (no user: the scheduler resolves the company). True only while the server-resolved
+    /// company is <paramref name="companyId"/>.
+    /// </summary>
+    public bool SameCompany(Guid companyId) =>
+        companyId != Guid.Empty && companyContext.IsResolved && companyContext.CompanyId == companyId;
 }

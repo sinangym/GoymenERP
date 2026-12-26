@@ -59,6 +59,63 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
         Assert.False(run.Db.ChangeTracker.HasChanges());
     }
 
+    [SqlServerFact]
+    public async Task A_pending_cash_receipts_allocation_keeps_the_invoice_open_until_the_receipt_is_approved()
+    {
+        // 2A v3.1: a cash receipt waiting for its second person (FNS-D207)
+        // closes the items in the store, but the invoice is not settled — the order's payment axis stays open.
+        await using var run = await Run.StartAsync();
+        var invoice = Invoice();
+        await run.Admit(invoice);
+        var sourceId = await run.SeedRecordedReceipt(ReceiptApprovalStatuses.Pending);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Allocate(sourceId, invoice.Installments[0].OpenItemId, "1")).Outcome);
+        Assert.Equal(CommandOutcome.Succeeded, (await run.Allocate(sourceId, invoice.Installments[1].OpenItemId, "1")).Outcome);
+        Assert.Equal(2, await run.Scalar("SELECT COUNT(*) FROM finance.OpenItems WHERE SourceId = @id AND Status = 2", invoice.InvoiceId));
+
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open, (await run.Read(invoice.InvoiceId)).Status);
+
+        await run.Execute("UPDATE finance.ReceiptDrafts SET ApprovalStatus = 2, ApprovedBy = N'SENTETIK-settlement-checker', "
+            + "ApprovedAtUtc = SYSDATETIMEOFFSET(), Version = Version + 1 WHERE Id = @id AND ApprovalStatus = 1", sourceId);
+        var settled = await run.Read(invoice.InvoiceId);
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Settled, settled.Status);
+        Assert.Equal((invoice.AdmissionId, invoice.InvoiceVersion), (settled.ScopeId, settled.SourceVersion));
+    }
+
+    [SqlServerFact]
+    public async Task A_rejected_cash_receipt_never_settles_the_invoice_it_was_allocated_to()
+    {
+        // FNS-D212 refuses to reject a distributed receipt; the row-level Rejected state with its allocation still active
+        // (the worst case) is asserted directly: the invoice stays Open, never Settled.
+        await using var run = await Run.StartAsync();
+        var invoice = Invoice();
+        await run.Admit(invoice);
+        var sourceId = await run.SeedRecordedReceipt(ReceiptApprovalStatuses.Pending);
+        await run.Allocate(sourceId, invoice.Installments[0].OpenItemId, "1");
+        await run.Allocate(sourceId, invoice.Installments[1].OpenItemId, "1");
+
+        await run.Execute("UPDATE finance.ReceiptDrafts SET ApprovalStatus = 3, Version = Version + 1 WHERE Id = @id", sourceId);
+
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open, (await run.Read(invoice.InvoiceId)).Status);
+    }
+
+    [SqlServerFact]
+    public async Task Cancelling_an_invoice_with_a_pending_cash_allocation_is_still_refused_and_gives_no_reversal_proof()
+    {
+        // The reversal proof reads the same snapshot as before 2A: the pending allocation binds the cancellation like any other.
+        await using var run = await Run.StartAsync();
+        var invoice = Invoice();
+        await run.Admit(invoice);
+        var sourceId = await run.SeedRecordedReceipt(ReceiptApprovalStatuses.Pending);
+        await run.Allocate(sourceId, invoice.Installments[0].OpenItemId, "1");
+
+        var refused = await run.Cancel(new(Guid.NewGuid(), FinanceInvoiceProducerV1.Sales, invoice.InvoiceId, invoice.InvoiceVersion,
+            "SENTETIK e-Fatura RED"));
+
+        Assert.Contains(refused.Issues, issue => issue.Code == FinanceInvoiceOpenItemCancellationService.HasAllocationsCode);
+        Assert.Equal(0, await run.Scalar("SELECT COUNT(*) FROM finance.InvoiceCancellations WHERE InvoiceId = @id", invoice.InvoiceId));
+        Assert.Equal(FinanceSalesInvoiceSettlementStatusV1.Open, (await run.Read(invoice.InvoiceId)).Status);
+    }
+
     private static readonly Guid Company = TestCompanyIds.CompanyA;
     private static readonly Guid Party = Guid.Parse("fdad9c97-099d-4d4d-81e3-3cfe916706a1");
     private static readonly Guid Account = Guid.Parse("fdad9c97-099d-4d4d-81e3-3cfe916706a2");
@@ -93,8 +150,8 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
         }
         public async Task Admit(FinanceInvoiceOpenItemAdmissionV1 invoice)
         {
-            var service = new FinanceInvoiceOpenItemAdmissionService(Db, company, user, new PartyPort(), new Authority(),
-                new AuditEventCollector(), new("SENTETIK-admit", ["SENTETIK"], "Web"), TimeProvider.System);
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(Db, company, user, new PartyPort(), new Authority(),
+                new AuditEventCollector(), new("SENTETIK-admit", ["SENTETIK"], "Web"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(Context, new("SENTETIK-admit"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
             Db.ChangeTracker.Clear();
@@ -117,7 +174,7 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
             Db.ChangeTracker.Clear();
             return result;
         }
-        public async Task<Guid> SeedRecordedReceipt()
+        public async Task<Guid> SeedRecordedReceipt(int? cashApproval = null)
         {
             var id = Guid.NewGuid();
             var now = TimeProvider.System.GetUtcNow();
@@ -127,6 +184,7 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
                 CurrencyId = Currency, TreasuryAccountId = Treasury, AmountText = "20", ProfileId = "SENTETIK",
                 ProfileVersion = "v1", OccurredOn = new(2026, 11, 27), Stage = ReceiptStages.Recorded,
                 CreatedAtUtc = now, UpdatedAtUtc = now, RecordedAtUtc = now, CreatedBy = Actor, UpdatedBy = Actor, RecordedBy = Actor,
+                TreasuryKind = cashApproval is null ? TreasuryKinds.Bank : TreasuryKinds.Cash, ApprovalStatus = cashApproval,
             });
             Db.MoneyEvents.Add(new()
             {
@@ -134,9 +192,34 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
                 PartyId = Party, CompanyAccountId = Account, CurrencyId = Currency, TreasuryAccountId = Treasury,
                 AmountText = "20", ProfileId = "SENTETIK", ProfileVersion = "v1", OccurredOn = new(2026, 11, 27),
                 RecordedAtUtc = now, RecordedBy = Actor, CorrelationId = "SENTETIK-seed",
+                TreasuryKind = cashApproval is null ? TreasuryKinds.Bank : TreasuryKinds.Cash,
             });
             await Db.SaveChangesAsync(); Db.ChangeTracker.Clear();
             return id;
+        }
+        public async Task<FinanceInvoiceOpenItemCancellationResultV1> Cancel(FinanceInvoiceOpenItemCancellationV1 cancellation)
+        {
+            var service = new FinanceInvoiceOpenItemCancellationService(Db, company, user, new CancelAuthority(), new AuditEventCollector(),
+                new("SENTETIK-cancel", ["SENTETIK"], "Web"), TimeProvider.System);
+            var result = await service.CancelAsync(Context, new($"SENTETIK-cancel-{Guid.NewGuid():N}"), cancellation, CancellationToken.None);
+            Db.ChangeTracker.Clear();
+            return result;
+        }
+        public async Task<int> Scalar(string sql, Guid id)
+        {
+            await using var connection = new SqlConnection(factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@id", id);
+            return (int)(await command.ExecuteScalarAsync())!;
+        }
+        public async Task Execute(string sql, Guid id)
+        {
+            await using var connection = new SqlConnection(factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@id", id);
+            Assert.Equal(1, await command.ExecuteNonQueryAsync());
         }
         public async ValueTask DisposeAsync()
         {
@@ -164,6 +247,11 @@ public sealed class FinanceSalesInvoiceSettlementSqlServerRelationalAcceptanceTe
                 new ReadResult<PartyAccountEligibility>(ReadOutcome.Found, new(Party, Account, Company, true, IsPartyActive: true)));
     }
     private sealed class Authority : IFinanceInvoiceOpenItemAdmissionAuthorityV1
+    {
+        public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceInvoiceProducerV1 producer,
+            Guid invoiceId, CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
+    }
+    private sealed class CancelAuthority : IFinanceInvoiceOpenItemCancellationAuthorityV1
     {
         public Task<PermissionDecision> CheckAsync(FinanceContext context, FinanceInvoiceProducerV1 producer,
             Guid invoiceId, CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);

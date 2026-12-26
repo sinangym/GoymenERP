@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Finance.Contracts;
+using GoymenERP.Modules.Finance.Infrastructure.WorkInbox;
 using GoymenERP.Modules.Work.Infrastructure.Delegations;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -129,6 +130,58 @@ public sealed class WorkCashReceiptDecisionHostTests
         Assert.Null(wrong.Owner.Approved);
     }
 
+    [Theory]
+    [InlineData(true, "receipt-purpose-customer", "open-supplier-advance")]
+    [InlineData(true, "receipt-purpose-advance-refund")]
+    [InlineData(true, "receipt-purpose-return-refund")]
+    [InlineData(false, "receipt-purpose-unknown")]
+    [InlineData(false, "receipt-purpose-customer", "receipt-purpose-advance-refund")]
+    [InlineData(false, "open-supplier-advance", "open-supplier-advance")]
+    [InlineData(false, "expense-item")]
+    public async Task The_chosen_purpose_and_open_advances_reach_the_approver_and_nothing_else_does(bool shown, params string[] roles)
+    {
+        // FNS-D263 (b)
+        var run = new Rig();
+        run.Source.Extra = [.. roles.Select(role => new WorkApprovalReferenceV1(role, "SENTETIK", null, null))];
+        if (shown)
+        {
+            var preview = await run.Host.PreviewAsync(run.Source.Kind, Id, default);
+            Assert.Equal(roles, preview.References.Skip(5).Select(reference => reference.Role));
+            return;
+        }
+
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() =>
+            run.Host.PreviewAsync(run.Source.Kind, Id, default))).Status);
+    }
+
+    /// <summary>
+    /// FNS-D312: every purpose a receipt can carry has one role, and the decision host and the screen both know it.
+    /// A purpose missing in one of them left its cash receipt neither approvable nor rejectable.
+    /// </summary>
+    [Fact]
+    public async Task Every_receipt_purpose_reaches_the_approver_in_the_source_the_host_and_the_screen()
+    {
+        var roles = Enum.GetValues<ManualReceiptPurposeV1>().Select(FinanceCashReceiptWorkInboxSourceV1.RoleOf).ToArray();
+        Assert.Equal(roles.Length, roles.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(roles, role => Assert.StartsWith("receipt-purpose-", role, StringComparison.Ordinal));
+        foreach (var role in roles)
+        {
+            var run = new Rig();
+            run.Source.Extra = [new WorkApprovalReferenceV1(role, "SENTETIK", null, null)];
+            Assert.Equal(role, (await run.Host.PreviewAsync(run.Source.Kind, Id, default)).References[^1].Role);
+        }
+
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "AGENTS.md"))) root = root.Parent!;
+        var screen = Path.Combine(root.FullName, "src", "frontend", "goymen-erp-web", "src", "work");
+        foreach (var file in new[] { "workCashReceiptDecision.ts", Path.Combine("inboxKinds", "financeAccountingText.ts") })
+        {
+            var known = System.Text.RegularExpressions.Regex.Matches(await File.ReadAllTextAsync(Path.Combine(screen, file)), "'(receipt-purpose-[a-z-]+)'")
+                .Select(match => match.Groups[1].Value).Distinct().Order(StringComparer.Ordinal);
+            Assert.Equal(roles.Order(StringComparer.Ordinal), known);
+        }
+    }
+
     [Fact]
     public async Task A_native_refusal_keeps_its_code_replay_and_original_correlation()
     {
@@ -165,6 +218,7 @@ public sealed class WorkCashReceiptDecisionHostTests
         public bool Pending = true;
         public string Version = "2";
         public string Permission = FinancePermissionNames.ReceiptApprove;
+        public WorkApprovalReferenceV1[] Extra = [];
         public string Module => "finance";
         public string Kind => WorkDecisionHostV1.CashReceipt;
         public string ApproverPermission => Permission;
@@ -177,6 +231,7 @@ public sealed class WorkCashReceiptDecisionHostTests
                         new("manual-receipt", "SENTETIK-KTH-1", Id, "/finans/tahsilatlar/" + Id),
                         new("party", "SENTETIK", Party, null), new("company-account", "SENTETIK", Account, null),
                         new("cash-account", "SENTETIK kasa", Cash, null), new("currency", "SENTETIK", Currency, null),
+                        .. Extra,
                     ]), Version, Pending));
 
         public Task<WorkInboxSourceResultV1> ListPendingAsync(WorkInboxSourceContextV1 c, int max, CancellationToken t) =>

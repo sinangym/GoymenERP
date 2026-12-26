@@ -103,6 +103,10 @@ describe('supplier return decoder with a source label and per-receipt parts (AK-
     expect(decodeSupplierReturn(quantity({ supplierUnitPriceTry: '20.5', supplierAmountTry: '6150' }), COMPANY, ORDER)?.lineageParts?.[0].supplierUnitPriceTry).toBe('20.5')
     expect(decodeSupplierReturn(quantity({ supplierUnitPriceTry: '205', supplierPieceQuantity: 4, supplierAmountTry: '820' }), COMPANY, ORDER)).not.toBeNull()
     expect(decodeSupplierReturn(quantity({ supplierUnitPriceTry: '20.5' }), COMPANY, ORDER)).toBeNull()
+    const priced = { supplierUnitPriceTry: '20.5', supplierAmountTry: '6150' }
+    expect(decodeSupplierReturn(quantity({ ...priced, supplierPriceSource: 'PurchaseInvoice' }), COMPANY, ORDER)?.lineageParts?.[0].supplierPriceSource).toBe('PurchaseInvoice')
+    expect(decodeSupplierReturn(quantity({ ...priced, supplierPriceSource: 'PriceList' }), COMPANY, ORDER)).toBeNull()
+    expect(decodeSupplierReturn(quantity({ supplierPriceSource: 'PurchaseOrder' }), COMPANY, ORDER)).toBeNull()
     expect(decodeSupplierReturn(quantity({ supplierUnitPriceTry: '20.5', supplierAmountTry: '6150.505' }), COMPANY, ORDER)).toBeNull()
     expect(decodeSupplierReturn(quantity({ supplierUnitPriceTry: '20.50', supplierAmountTry: '6150' }), COMPANY, ORDER)).toBeNull()
     expect(decodeSupplierReturn(quantity({ supplierPieceQuantity: 0 }), COMPANY, ORDER)).toBeNull()

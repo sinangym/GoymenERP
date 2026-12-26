@@ -89,9 +89,10 @@ public sealed class GoymenErpApiFactory : WebApplicationFactory<Program>
     /// </summary>
     internal static void UseInMemoryDatabases(IServiceCollection services, string databaseName)
     {
-        // SENTETIK host protocol fixture only. Production Finance registers no evidence issuer or fallback.
-        // Bank-proof absence tests explicitly remove this synthetic issuer before resolving native services.
-        services.TryAddSingleton<IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>();
+        // SENTETIK host protocol fixture only. Production Finance (S02) registers the confirmation-backed issuer; this in-process
+        // fixture replaces it with the synthetic one. Bank-proof absence tests explicitly remove it before resolving native services.
+        services.RemoveAll<IFinanceBankTransactionEvidenceV1>();
+        services.AddSingleton<IFinanceBankTransactionEvidenceV1, SyntheticFinanceBankEvidence>();
         services.RemoveAll<DbContextOptions<OrganizationDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<OrganizationDbContext>>();
         services.AddDbContext<OrganizationDbContext>((serviceProvider, options) =>

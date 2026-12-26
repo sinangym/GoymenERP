@@ -10,6 +10,11 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 public sealed partial class InventoryStore
 {
     private readonly Dictionary<Guid, DateOnly> receiptLabelBusinessDates = [];
+    private readonly Dictionary<Guid, int> costClasses = [];
+
+    /// <summary>The class a new label of the company's own goods is born with (URT-D128).</summary>
+    internal void UseCostClass(Guid labelId, int costClass) => costClasses.Add(labelId, costClass);
+
     private readonly Dictionary<Guid, DateOnly> receiptMovementBusinessDates = [];
     // Native owner declaration only; the business day is retained in the immutable V2 command source.
     internal void UseReceiptBusinessDate(Guid labelId, Guid movementId, DateOnly businessDate)

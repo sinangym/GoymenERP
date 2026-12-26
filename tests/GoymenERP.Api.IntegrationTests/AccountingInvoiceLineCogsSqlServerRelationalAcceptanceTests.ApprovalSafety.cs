@@ -23,6 +23,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_owned_approval_preserves_native_component_amounts_audit_hash_and_original_receipt_with_or_without_interceptor()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var interceptor in new[] { false, true })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
@@ -46,6 +48,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_owned_entry_refusals_preserve_actual_caller_work_before_any_command_or_source_query()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "borrowed", "ambient", "dirty", "pending", "await-dirty", "await-pending", "missing-owner", "missing-writer", "other-context", "other-collector", "other-writer" })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run); var reads = 0;
@@ -65,6 +69,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_owned_audit_save_precommit_and_release_fences_abort_or_suppress_exactly_the_native_effect()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "before-audit", "after-audit", "after-save", "precommit", "postcommit", "company", "actor", "member", "cancel" })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
@@ -94,6 +100,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_original_key_race_aborts_before_one_readonly_winner_pass_and_never_retries_mutation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "concurrency", "direct", "wrapped", "completed-provider", "audit", "strategy", "strategywrapped" })
         foreach (var winner in new[] { false, true })
         {
@@ -118,6 +126,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_replay_only_second_provider_failure_and_cleanup_faults_never_start_a_third_attempt()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var fault in new[] { "second-1205", "rollback", "dispose" })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
@@ -134,6 +144,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_each_owner_read_fences_normally_completed_revocation_and_token_ignoring_source_cancellation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var boundary in new[] { "source", "source-cancel", "row", "period", "plan", "attribution" })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run); var allowed = true; var observed = false;
@@ -157,6 +169,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_native_maker_denial_and_terminal_refusal_receipts_keep_their_original_semantics()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
         await using var scope = new CogsApprovalScope(run); scope.User.Actor = Maker;
         var maker = await scope.Approve(id, "maker"); Assert.Equal(AccountingApiStatus.Denied, maker.Status); Assert.Equal(InvoiceLineCogsCorrectionCodesV1.SelfApproval, maker.Code);
@@ -173,6 +187,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_late_mixed_component_business_refusal_aborts_unsaved_pairs_and_preserves_422_and_the_unused_key()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var auditInterceptor in new[] { false, true })
         {
             await using var run = await Run.Start();
@@ -205,6 +221,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_late_business_refusal_never_masks_owned_cleanup_failure_as_422_or_starts_a_winner_read()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var dispose in new[] { false, true })
         {
             await using var run = await Run.Start(); var fixture = await CogsLateRefusalPrepare(run); var before = await CogsCountsOf(run);
@@ -222,6 +240,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cogs_saved_changes_domain_refusal_after_EF_acceptance_rolls_back_saved_OK_command_and_never_masks_cleanup_faults()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var cleanupFault in new[] { "none", "rollback", "dispose" })
         {
             await using var run = await Run.Start(); var id = await CogsSafetyPrepare(run); var before = await CogsCountsOf(run);
@@ -289,6 +309,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     private sealed class CogsApprovalScope : IAsyncDisposable
     {
         private readonly IServiceScope auditScope; private readonly AccountingDbContext other;
+        public SyntheticVoucherOwner Owners { get; } = new();
         public MutableCompany Company { get; } = new(AccountingInvoiceLineCogsSqlServerRelationalAcceptanceTests.Company);
         public CogsApprovalUser User { get; } = new(); public CogsApprovalAuthority Authority { get; } = new(); public CogsApprovalPlan CurrentPlan { get; } = new();
         public CogsApprovalSource Source { get; } public string CorrelationId { get; } = Guid.NewGuid().ToString("N");
@@ -307,7 +328,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             var store = new InvoiceLineCogsCorrectionStoreV1(Db, Company, CurrentPlan, Collector, entryFault == "other-writer" ? new CogsApprovalWriter(Writer) : Writer, TimeProvider.System,
                 postedManufacturing: physical is null ? null : new ManufacturingPostedCostAttributionStoreV1(Db, Company, physical,
                     new(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(AccountingInvoiceLineCogsSqlServerRelationalAcceptanceTests.Company)), TimeProvider.System),
-                approvalSafetyOwner: entryFault == "missing-owner" ? null : core);
+                approvalSafetyOwner: entryFault == "missing-owner" ? null : core, voucherOwners: Owners);
             Source = new(run.Source); var correlation = new CorrelationContext(); correlation.Set(CorrelationId, null, "Web", null, null);
             Service = new(store, Source, run.Source, core, Authority, Company, User, correlation);
         }

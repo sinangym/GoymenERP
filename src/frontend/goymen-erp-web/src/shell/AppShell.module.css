@@ -269,10 +269,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  /* A flex item's default `min-width: auto` refuses to shrink below its content, so
-     the select sized itself to the longest company name and overflowed the viewport. */
-  min-width: 0;
+  /* Personel kullanımı (d): the picker never shrinks below a readable company name (it was squeezed to one letter at
+     390 and 768 px); with too little room it takes the next toolbar row instead. Never wider than the row. */
+  /* Grows to the name like before on a wide toolbar (a fixed 16rem basis cut it at 1024–1366 px). */
   flex: 1 1 auto;
+  min-width: min(16rem, 100%);
 }
 
 .companyPickerLabel {
@@ -286,6 +287,7 @@
   border-radius: 4px;
   background: #fff;
   font: inherit;
+  flex: 1 1 auto;
   min-width: 0;
   max-width: 100%;
   /* The full legal name stays available in the open dropdown and to assistive tech. */
@@ -651,4 +653,46 @@
 .sidebarCollapsed .groupButton {
   justify-content: center;
   padding: 8px;
+}
+
+/* Personel kullanımı (d): on a wide toolbar the secondary commands sit in the row as before. */
+.secondaryCommands {
+  display: contents;
+}
+
+.moreButton {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--shell-border);
+  border-radius: 6px;
+  background: #fff;
+  color: #1a2233;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.moreButton[aria-expanded="true"] {
+  border-color: var(--shell-action);
+  color: var(--shell-action);
+}
+
+.moreButton:focus-visible {
+  outline: 2px solid var(--shell-action);
+  outline-offset: 2px;
+}
+
+/* Below 1024 px: the secondary commands as one wrapped row under the toolbar, inside the page width. */
+.morePanel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1 0 100%;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--shell-border);
+}
+
+.morePanel[hidden] {
+  display: none;
 }

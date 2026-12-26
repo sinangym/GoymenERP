@@ -78,16 +78,16 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
     /// <summary>An approved, unbound order of company A in <paramref name="money"/>'s currency (null: none), with an explicitly optional line price.</summary>
     private static async Task<(Guid Order, Guid Line, long Version)> InvoiceCostRateOrderAsync(Run run, PurchaseOrderMoney? money, DateOnly effectiveOn,
-        PurchaseOrderLinePrice? price = null)
+        PurchaseOrderLinePrice? price = null, decimal ordered = 10m, string? preparedBy = null)
     {
         Guid orderId = Guid.NewGuid();
         Guid lineId = Guid.NewGuid();
         await using StoreScope scope = run.Store(CompanyA);
         PurchaseOrder order = PurchaseOrder.Create(orderId, CompanyA, AcceptanceSupplier, money, AcceptanceTime);
-        order.AddLine(order.Version, lineId, AcceptanceProduct, AcceptanceUnit, Quantity.Of(10m, QuantityUnit.Kilogram), sourceRequestLineId: null,
+        order.AddLine(order.Version, lineId, AcceptanceProduct, AcceptanceUnit, Quantity.Of(ordered, QuantityUnit.Kilogram), sourceRequestLineId: null,
             price, AcceptanceTime);
         string createKey = $"invoice-rate-create-{orderId:N}";
-        await scope.Store.StoreOrderAsync(run.Envelope(createKey), Hash(createKey), AcceptanceAccount, effectiveOn, () => order,
+        await scope.Store.StoreOrderAsync(run.Envelope(createKey, actor: preparedBy), Hash(createKey), AcceptanceAccount, effectiveOn, () => order,
             new Dictionary<Guid, string> { [lineId] = "product-v1" });
         string approveKey = $"invoice-rate-approve-{orderId:N}";
         var approved = await scope.Store.MutateOrderAsync(run.Envelope(approveKey), Hash(approveKey), PurchasingCommands.OrderApproveV1, orderId,

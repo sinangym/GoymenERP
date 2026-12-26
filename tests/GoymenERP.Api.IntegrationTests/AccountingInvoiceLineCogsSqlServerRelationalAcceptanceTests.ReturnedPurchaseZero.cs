@@ -13,6 +13,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Fully_returned_purchase_shipments_keep_a_different_actor_zero_approval_witness_without_a_journal_or_a_fake_stock_claim()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var owner = AccountingPurchaseInvoiceCostSourceTests.FirstReturnedSource(Company); var reader = new ActualPurchaseCostReader(owner);
         await using var scope = run.Open(); var store = Costs(scope, reader, lineage: new PurchaseFirstCostLineageReaderV1(scope.CompanyContext));

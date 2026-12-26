@@ -9,7 +9,8 @@ namespace GoymenERP.Modules.Accounting.Application;
 
 public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVoucherStoreV1 store,
     IAccountingCommandLog commands, IErpAuthorityRevalidationService authority, ICompanyContext company,
-    ICurrentUser user, ICorrelationContext correlation)
+    ICurrentUser user, ICorrelationContext correlation, AccountingWaitingSourceDocumentRetryServiceV1? waitingDocuments = null,
+    IAccountingWaitingInventoryCostStoreV1? waitingCosts = null, IAccountingWaitingRetryAuditV1? retryAudit = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private sealed class DeniedException : Exception { }
@@ -20,12 +21,23 @@ public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVo
         var permission = ErpPermissions.AccountingJournalsRead;
         if (!await Allowed(permission, companyId, actor, actorText, cancellationToken)) return Denied<AccountingSourceVoucherListV1>();
         IReadOnlyList<AccountingSourceVoucherViewV1> items;
-        try { items = await store.ListAsync(cancellationToken); }
+        IReadOnlyList<AccountingWaitingSourceDocumentViewV1> waiting, mikroOwned, withoutRule;
+        try { items = await store.ListAsync(cancellationToken); waiting = await store.ListWaitingAsync(cancellationToken);
+            mikroOwned = await store.ListMikroOwnedAsync(cancellationToken); withoutRule = await store.ListWithoutRuleAsync(cancellationToken); }
         catch (AccountingStoreException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         catch (SettingsPrerequisiteException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         if (!await Allowed(permission, companyId, actor, actorText, cancellationToken)) return Denied<AccountingSourceVoucherListV1>();
         if (items.Any(x => x.CompanyId != companyId)) return Denied<AccountingSourceVoucherListV1>();
-        return new(AccountingApiStatus.Ok, new(companyId, items), false, null);
+        return new(AccountingApiStatus.Ok, new(companyId, items,
+            [.. waiting.Take(AccountingSourceVoucherListV1.MaximumWaiting)])
+            {
+                HasMoreWaiting = waiting.Count > AccountingSourceVoucherListV1.MaximumWaiting,
+                MikroOwned = mikroOwned.Count == 0 ? null : [.. mikroOwned.Take(AccountingSourceVoucherListV1.MaximumWaiting)],
+                HasMoreMikroOwned = mikroOwned.Count > AccountingSourceVoucherListV1.MaximumWaiting,
+                WithoutRule = withoutRule.Count == 0 ? null : [.. withoutRule.Take(AccountingSourceVoucherListV1.MaximumWaiting)],
+                HasMoreWithoutRule = withoutRule.Count > AccountingSourceVoucherListV1.MaximumWaiting,
+            },
+            false, null);
     }
 
     public Task<AccountingApiResult<AccountingSourceVoucherViewV1>> ApproveAsync(Guid id, long version,
@@ -48,6 +60,19 @@ public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVo
         return Run("cancellation-reversal.propose", AccountingJournalReversalPermissionNamesV1.Propose,
             new { id, request }, key, (actor, fence, metadata) =>
                 store.ProposeCancellationReversalAsync(id, request, actor, fence, metadata, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>AG-078: with the permission of the approval, because it is the other answer to the same question.</summary>
+    public Task<AccountingApiResult<AccountingSourceVoucherViewV1>> ReturnAsync(Guid id, ReturnAccountingSourceVoucherV1 request,
+        string key, CancellationToken cancellationToken = default)
+    {
+        if (request is null || id == Guid.Empty || request.ExpectedVersion < 1) return InvalidVersionOrIdentity();
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrEmpty(reason) || reason.Length > AccountingSourceVoucherReturnRulesV1.ReasonMaximumLength)
+            return Task.FromResult(new AccountingApiResult<AccountingSourceVoucherViewV1>(AccountingApiStatus.Invalid, null, false,
+                AccountingApiCodes.RequestInvalid, "reason"));
+        return Run("return", NormalJournalPermissionNamesV1.DraftApprove, new { id, request.ExpectedVersion, reason }, key,
+            (actor, fence, metadata) => store.ReturnAsync(id, request.ExpectedVersion, reason, actor, fence, metadata, cancellationToken), cancellationToken);
     }
 
     private async Task<AccountingApiResult<AccountingSourceVoucherViewV1>> Run(string action, string permission, object payload,
@@ -134,7 +159,7 @@ public sealed partial class AccountingSourceVoucherServiceV1(IAccountingSourceVo
                 if (!await AllowedRun(cancellationToken)) return Denied<AccountingSourceVoucherViewV1>();
                 return await Terminal(new(AccountingApiStatus.NotFound, null, false, null));
             }
-            if (exception.Code is "source_voucher_not_approvable" or "source_voucher_reversal_not_proposable")
+            if (exception.Code is "source_voucher_not_approvable" or "source_voucher_reversal_not_proposable" or AccountingSourceVoucherReturnRulesV1.NotReturnable)
                 return await Terminal(new(AccountingApiStatus.Conflict, null, false, exception.Code));
             return new(exception.Code switch
             {

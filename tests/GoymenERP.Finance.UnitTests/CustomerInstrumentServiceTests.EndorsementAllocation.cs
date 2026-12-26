@@ -237,7 +237,7 @@ public sealed partial class CustomerInstrumentServiceTests
                 (early.Outcome, early.Issues.Single().Code));
             var settled = await clerk.Service.ChangeStatusAsync(clerk.Context, Key("settle"),
                 new CustomerInstrumentStatusChangeRequest(instrument.Id, "2", CustomerInstrumentTransition.SettleEndorsement,
-                    new DateOnly(2026, 10, 18), null, null), CancellationToken.None);
+                    new DateOnly(2026, 10, 18), null, null, Evidence("SENTETIK-EKSTRE-1")), CancellationToken.None);
             Assert.Equal(CustomerInstrumentStatus.EndorsementSettled, settled.Resource!.Status);
         }
 
@@ -334,7 +334,8 @@ public sealed partial class CustomerInstrumentServiceTests
         Assert.All(redacted.Resource!.Items, row => Assert.Null(row.Amount.Money));
 
         var bulk = new CustomerInstrumentBulkSettleRequest(new DateOnly(2026, 10, 20),
-            [new(first.Id, "2"), new(stale.Id, "1"), new(notDue.Id, "2"), new(inPortfolio.Id, "1")], "SENTETIK ödendi");
+            [new(first.Id, "2", Evidence("SENTETIK-B-1")), new(stale.Id, "1", Evidence("SENTETIK-B-2")),
+                new(notDue.Id, "2", Evidence("SENTETIK-B-3")), new(inPortfolio.Id, "1", Evidence("SENTETIK-B-4"))], "SENTETIK ödendi");
         CustomerInstrumentBulkSettleResult settled;
         await using (var clerk = run.Instruments("clerk", Company))
         {
@@ -381,7 +382,7 @@ public sealed partial class CustomerInstrumentServiceTests
                     .Select(_ => new CustomerInstrumentSettlementItem(Guid.NewGuid(), "1"))] }, CancellationToken.None);
             Assert.Equal(CommandOutcome.ValidationFailed, tooMany.Outcome);
             var retried = await clerk.Service.SettleEndorsementsAsync(clerk.Context, Key("bulk-2"),
-                bulk with { Items = [new(stale.Id, "2")] }, CancellationToken.None);
+                bulk with { Items = [new(stale.Id, "2", Evidence("SENTETIK-B-5"))] }, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, retried.Items.Single().Outcome);
         }
 

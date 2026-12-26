@@ -25,7 +25,8 @@ public sealed partial class LogisticsDbContext
         nameof(CustomerReturnRow.FirstWeighingKg), nameof(CustomerReturnRow.SecondWeighingKg), nameof(CustomerReturnRow.NetWeighingKg),
         nameof(CustomerReturnRow.WeighingRecordedBy), nameof(CustomerReturnRow.WeighingRecordedAtUtc)];
     private static readonly string[] CustomerReturnDecisionColumns = [nameof(CustomerReturnRow.DecidedBy), nameof(CustomerReturnRow.DecidedAtUtc),
-        nameof(CustomerReturnRow.DecisionNote), nameof(CustomerReturnRow.InventoryMovementId), nameof(CustomerReturnRow.OriginalLabelId),
+        nameof(CustomerReturnRow.DecisionNote), nameof(CustomerReturnRow.HeldLocation), nameof(CustomerReturnRow.HeldResponsible),
+        nameof(CustomerReturnRow.InventoryMovementId), nameof(CustomerReturnRow.OriginalLabelId),
         nameof(CustomerReturnRow.OriginalShipmentMovementId)];
 
     private static void RequireCustomerReturnForwardOnly(EntityEntry<ILogisticsTenantRow> entry)

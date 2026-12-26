@@ -56,8 +56,13 @@ import { NormalJournalApprovalPeriod } from '../accounting/NormalJournalApproval
 import { ACCOUNTING_CAPABILITY } from '../accounting/capabilities'
 import { WorkMovementBookFacts } from './WorkMovementBookFacts'
 import { isNativeFinanceDecisionKind, NATIVE_FINANCE_WORK_CAPABILITY } from './workNativeFinanceDecision'
-import { CASH_RECEIPT_WORK_KIND } from './workCashReceiptDecision'
+import { formatDecimalTextTr } from '../finance/decimalText'
+import { CASH_RECEIPT_WORK_KIND, OPEN_ADVANCE_ROLE } from './workCashReceiptDecision'
+import { EXPENSE_CLAIM_WORK_KIND } from './workExpenseClaimDecision'
+import { expenseClaimRefusalHint } from './workExpenseClaimDecisionText'
+import { ExpenseClaimDecisionLines } from '../finance/ExpenseClaimDecisionLines'
 import { RECORDED_EXPENSE_PAYMENT_WORK_KIND } from './workRecordedExpensePaymentDecision'
+import { CASH_TRANSFER_WORK_KIND } from './workCashTransferDecision'
 import { WorkNativeFinanceFacts } from './WorkNativeFinanceFacts'
 import { EXPENSE_PAYMENT_TEXT as EXPENSE, SOURCE_KIND_LABEL as EXPENSE_SOURCE, STATUS_LABEL as EXPENSE_STATUS } from '../finance/expensePaymentText'
 import { FinanceDocumentNumberFacts } from '../finance/FinanceDocumentNumberFacts'
@@ -89,7 +94,7 @@ import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { useScopedCommandAttempt } from '../settings/useCommandAttempt'
 import { Button } from '../ui/Button'
 import { WORK_INBOX_TEXT as INBOX, inboxKindText, inboxRoleText, inboxRuleText, formatWithUnit } from './workInboxText'
-import { hasDelegatedPostCommitRelease, isWorkReversalKind, fetchWorkDecision, sendWorkDecision, workDecisionLocalUtc, isWorkDecisionRequest, isSalesWorkDecisionKind, isCounterpartyWorkDecisionKind, isWorkTransferOverageReason, isWorkStockCountReason, isWorkSupplierReturnReason, isWorkSupplierReturnVersion, workDecisionReasonLimit, isWorkPackageEffectiveDate, type WorkDecisionKind, type WorkDecisionRequest, type WorkDecisionResult } from './workDecisionApi'
+import { WORK_DECISION_SAME_ACTOR, isPurchaseOrderLineWorkKind, hasDelegatedPostCommitRelease, isWorkReversalKind, fetchWorkDecision, sendWorkDecision, workDecisionLocalUtc, isWorkDecisionRequest, isSalesWorkDecisionKind, isCounterpartyWorkDecisionKind, isWorkTransferOverageReason, isWorkStockCountReason, isWorkSupplierReturnReason, isWorkSupplierReturnVersion, workDecisionReasonLimit, isWorkPackageEffectiveDate, type WorkDecisionKind, type WorkDecisionRequest, type WorkDecisionResult } from './workDecisionApi'
 import { fetchDelegations, type DelegationPage } from './workDelegationApi'
 import { delegationPersonLabel } from './delegationPersonLabel'
 import type { ViewOutcome } from '../shell/uiState'
@@ -339,6 +344,8 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
     <Link className={styles.decisionBack} to="/onaylarim/kuyruk">{T.back}</Link>
     {preview !== null && !query.isFetching && !frozen && !reconciledHistorical
       ? <AiWorkRecordPublication companyId={preview.companyId} kind={kind} itemId={preview.itemId} sourceVersion={preview.sourceVersion} /> : null}
+    {preview !== null && kind === EXPENSE_CLAIM_WORK_KIND && preview.pending
+      ? <ExpenseClaimDecisionLines companyId={preview.companyId} claimId={preview.itemId} /> : null}
     {preview === null ? reconciledHistorical ? <p>{T.priorDecisionResolved}</p> : historicalRetry ? <div><p>{T.priorDecisionPending}</p>
       <p>{inventoryCostCancellation ? COST_CANCELLATION.cancellationVersion : T.version}: {attempt.pendingPayload?.expectedVersion}</p>
       {salesCustomerReturn ? <p>{SALES_RETURN.retained}</p> : salesContractDiscount ? <p>{CONTRACT_DISCOUNT.retained}</p> : salesRemainderChange ? <p>{REMAINDER.retained}</p> : salesRiskException ? <p>{RISK.retained}</p> : salesOverDeliveryRequest ? <p>{OVER_DELIVERY.retained}</p> : salesDiscount ? <p>{DISCOUNT.retained}</p> : salesPriceFloor ? <p>{FLOOR.retained}</p> : identityAccessGrant ? <p>{ACCESS_GRANT.retained}</p> : salesQuoteConversion ? <p>{QUOTE_CONVERSION.retained}</p> : salesRequest ? <p>{SALES_REQUEST.retained}</p> : organizationCompanyTaxId ? <p>{COMPANY_TAX_ID.retained}</p> : sourceVoucher ? <p>{SOURCE_VOUCHER.retained}</p> : inventoryCostCancellation ? <><p>{COST_CANCELLATION.retained}</p><p>{COST_CANCELLATION.originalVersion}: {attempt.pendingPayload?.inventoryCostCancellation?.expectedProposalVersion}</p></> : inventoryCost ? <p>{T.inventoryCostRetained}</p> : invoiceLineCogs ? <p>{T.invoiceLineCogsRetained}</p> : manufacturingCost ? <p>{T.manufacturingCostRetained}</p> : mapping ? <><p>{MAPPING.retained}</p><p>{MAPPING.activeVersion}: {attempt.pendingPayload?.postingAccountMappingSelection?.expectedActiveMappingVersion}</p></> : catalog ? <><p>{CATALOG.retained}</p><p>{CATALOG.expectedActiveVersion}: {attempt.pendingPayload?.approvedSourceCatalogSelection?.expectedActiveCatalogVersion}</p></> : journalReversal ? <p>{T.journalReversalRetained}</p> : accountingPeriod ? <p>{T.accountingPeriodRetained}</p> : normalJournal ? <p>{T.normalJournalRetained}</p> : nativeFinance ? <p>{T.nativeFinanceRetained}</p> : expensePayment ? <p>{T.expenseRetained}</p> : reversal ? <p>{T.reversalRetained}</p> : officialSales ? <p>{T.officialSalesRetained}</p> : officialImport ? <p>{T.importRetained}</p> : partyCreditLimit ? <p>{T.creditLimitRetained}</p> : priceList ? <p>{T.priceListRetained}</p> : ibanChange ? <p>{T.ibanRetained}</p> : delegatedReleaseReceipt ? null : <><p>{overage ? T.overageRequestNumber : T.lossRequestNumber}: {frozenTransferRequest?.requestNumber}</p>
@@ -348,7 +355,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
       <h2>{salesCustomerReturn ? SALES_RETURN.title : salesContractDiscount ? CONTRACT_DISCOUNT.title : salesRemainderChange ? REMAINDER.title : salesRiskException ? RISK.title : salesOverDeliveryRequest ? OVER_DELIVERY.title : salesDiscount ? DISCOUNT.title : salesPriceFloor ? FLOOR.title : identityAccessGrant ? ACCESS_GRANT.title : salesQuoteConversion ? QUOTE_CONVERSION.title : salesRequest ? SALES_REQUEST.title : organizationCompanyTaxId ? COMPANY_TAX_ID.title : sourceVoucher ? SOURCE_VOUCHER.title : inventoryCostCancellation ? COST_CANCELLATION.title : inventoryCost ? T.inventoryCostTitle : invoiceLineCogs ? T.invoiceLineCogsTitle : manufacturingCost ? T.manufacturingCostTitle : mapping ? MAPPING.title : catalog ? CATALOG.title : inboxKindText(kind)} · {preview.documentLabel}</h2><p>{T.version}: {(salesCustomerReturn || salesContractDiscount || salesRemainderChange || salesRiskException || salesOverDeliveryRequest || salesDiscount || salesPriceFloor || identityAccessGrant || salesQuoteConversion || salesRequest || organizationCompanyTaxId || nativeFinance || expensePayment || reversal || officialSales || priceList || packageStandard || ibanChange || customerReturn || supplierReturn || kind === 'logistics.dispatch-note.v1' || kind === 'finance.manual-bank-payment.v1' || kind === 'finance.bank-account.v1' || kind === 'inventory.stock-scrap.v1' || kind === 'inventory.stock-count.v1' || kind === 'logistics.plan-excess.v1' || overage) && frozen ? attempt.pendingPayload?.expectedVersion : preview.sourceVersion}</p>
       <section aria-label={INBOX.rulesHeading}><h3>{INBOX.rulesHeading}</h3>
         {preview.rules.length === 0 ? <p>{T.rulesUnavailable}</p> : <ul>{preview.rules.map((rule, index) => <li key={`${rule.ruleCode}:${index}`}>
-          <p>{sourceVoucher ? T.sourceVoucherRule : inventoryCostCancellation ? T.inventoryCostCancellationRule : inventoryCost ? T.inventoryCostRule : invoiceLineCogs ? T.invoiceLineCogsRule : manufacturingCost ? T.manufacturingCostRule : mapping ? MAPPING.rule : catalog ? CATALOG.activationRule : inboxRuleText(rule.ruleCode) ?? <>{INBOX.ruleUnknown} <code>{rule.ruleCode}</code></>}</p>
+          <p>{sourceVoucher ? T.sourceVoucherRule : inventoryCostCancellation ? T.inventoryCostCancellationRule : inventoryCost ? T.inventoryCostRule : invoiceLineCogs ? T.invoiceLineCogsRule : manufacturingCost ? T.manufacturingCostRule : mapping ? MAPPING.rule : catalog ? CATALOG.activationRule : rule.ruleCode === 'purchasing.order-rejected-lines' && rule.actual !== null ? T.purchaseOrderRejectedLines(rule.actual) : inboxRuleText(rule.ruleCode) ?? <>{INBOX.ruleUnknown} <code>{rule.ruleCode}</code></>}</p>
           {rule.threshold !== null || rule.actual !== null || rule.deviation !== null ? <dl className={styles.facts}>
             {rule.threshold !== null ? <><dt>{INBOX.threshold}</dt><dd>{formatWithUnit(rule.threshold, rule.unit)}</dd></> : null}
             {rule.actual !== null ? <><dt>{INBOX.actual}</dt><dd>{formatWithUnit(rule.actual, rule.unit)}</dd></> : null}
@@ -653,7 +660,7 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         <FinanceDocumentNumberFacts number={preview.expensePayment.payment.documentNumber} kind="voucher" recorded={preview.expensePayment.payment.status==='Recorded'} />
       </dl></section> : null}
       <section aria-label={T.reference}><h3>{T.reference}</h3>{preview.references.length === 0 ? <p>{INBOX.noReferences}</p>
-        : <ul>{preview.references.map((ref, i) => <li key={i}>{inboxRoleText(ref.role) ?? T.reference}: {ref.label}</li>)}</ul>}</section>
+        : <ul>{preview.references.map((ref, i) => <li key={i}>{inboxRoleText(ref.role) ?? T.reference}: {ref.role === OPEN_ADVANCE_ROLE ? formatDecimalTextTr(ref.label) ?? ref.label : ref.label}</li>)}</ul>}</section>
       {measuredSupplierReturn && (preview.pending || frozen) ? <label>{T.supplierReturnSelectedOrderVersion}<input type="text" inputMode="numeric" autoComplete="off" disabled={frozen}
         value={displayedSupplierVersion} onChange={event => { setSupplierOrderVersion(event.target.value); setSupplierVersionBinding(currentSupplierBinding) }} /></label> : null}
       {measuredSupplierReturn && (preview.pending || frozen) ? <p>{T.supplierReturnVersionHelp}</p> : null}
@@ -689,15 +696,16 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
         {salesCustomerReturn ? <p>{SALES_RETURN.optionalReason}</p> : null}
         {kind === 'purchasing.service-order.v1' || kind === 'purchasing.incoming-invoice-variance.v1' ? <p>{T.approvalReasonRequired(reasonLimit)}</p> : null}
         {kind === 'manufacturing.plan.v1' && preview.rejectionSupported ? <p>{T.manufacturingRejectHelp}</p> : null}
-        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || kind === CASH_RECEIPT_WORK_KIND || kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
+        {kind === 'purchasing.request.v1' || kind === 'purchasing.order.v1' || isPurchaseOrderLineWorkKind(kind) || kind === CASH_RECEIPT_WORK_KIND || kind === EXPENSE_CLAIM_WORK_KIND || kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND || kind === CASH_TRANSFER_WORK_KIND || supplierReturn ? <p>{T.rejectionReasonRequired(reasonLimit)}</p> : null}
         {kind === CASH_RECEIPT_WORK_KIND ? <p>{T.cashReceiptRejectionDay}</p> : null}
-        {kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND ? <p>{T.recordedExpensePaymentRejectionDay}</p> : null}
+        {kind === RECORDED_EXPENSE_PAYMENT_WORK_KIND ? <p>{preview.references.some(ref => ref.role === 'bank-account') ? T.recordedExpensePaymentRejectionDayBank : T.recordedExpensePaymentRejectionDay}</p> : null}
+        {kind === CASH_TRANSFER_WORK_KIND ? <p>{T.cashTransferRejectionDay}</p> : null}
         {counterparty ? <p>{T.optionalNoteHelp}</p> : null}
         {customerReturn?<><p>{T.customerReturnNoteHelp}</p>{preview.approvalSupported===false?<p role="status">{T.customerReturnPieceUnavailable}</p>:null}</>:null}
         {timedTransfer ? <><label>{T.lossDecisionTime}<input type="datetime-local" step="1" disabled={frozen} value={decisionTime} onChange={event => { setDecisionTime(event.target.value); setLossTimeBinding(currentLossBinding) }} /></label><p>{overage ? T.overageReasonHelp : T.lossReason}</p></> : null}
         {batch ? <p>{T.batchReason(reasonLimit)}</p> : null}
         {/* E-35: the cash receipt purpose offers no delegation lease (the server answers 503), so no delegation is offered. */}
-        {kind === CASH_RECEIPT_WORK_KIND ? null : <label><input type="checkbox" checked={useDelegation} onChange={event => { setUseDelegation(event.target.checked); setDelegationId('') }} />{T.delegation}</label>}
+        {kind === CASH_RECEIPT_WORK_KIND || kind === EXPENSE_CLAIM_WORK_KIND ? null : <label><input type="checkbox" checked={useDelegation} onChange={event => { setUseDelegation(event.target.checked); setDelegationId('') }} />{T.delegation}</label>}
         {useDelegation ? <><label>{T.delegationChoice}<select value={delegationId} onChange={event => setDelegationId(event.target.value)}><option value="">{T.choose}</option>
           {candidates.map(row => <option key={row.id} value={row.id}>{delegationPersonLabel(people,row.delegatorUserId)} · {new Date(row.startsAtUtc).toLocaleString('tr-TR')} – {new Date(row.endsAtUtc).toLocaleString('tr-TR')} · {row.reason}</option>)}</select></label>
           {delegations.isPending ? <StateBlock state={{kind:'initial-loading'}} subject={T.delegationChoice} />
@@ -707,10 +715,13 @@ function Decision({ kind, id }: { readonly kind: WorkDecisionKind; readonly id: 
           {delegations.hasNextPage ? <><p>{T.delegationMoreAvailable}</p><Button type="button" disabled={delegations.isFetchingNextPage}
             onClick={() => void delegations.fetchNextPage()}>{T.delegationMore}</Button></> : null}</> : null}
         <div className={styles.actions}><Button type="button" disabled={invalidContractVersion || invalidRiskVersion || invalidRemainderVersion || invalidOverDeliveryVersion || invalidDiscountCommand || invalidFloorCommand || invalidQuoteApprovalVersion || invalidAccessGrantVersion || invalidSalesRequestVersion || invalidSourceVoucherDecision || invalidInventoryCostCancellationVersion || invalidInventoryCostVersion || invalidManufacturingCostVersion || invalidMappingVersions || invalidCatalogVersions || invalidJournalReversalVersion || invalidJournalPeriod || invalidPackageDate || preview.approvalSupported===false || invalidLossTime || selectionInvalid || invalidSupplierVersion || useDelegation && !delegationId || invalidReason(true)} onClick={() => void submit(true)}>{T.approve}</Button>
-          {preview.rejectionSupported !== false ? <Button type="button" variant="secondary" disabled={invalidContractVersion || invalidRiskVersion || invalidRemainderVersion || invalidOverDeliveryVersion || invalidQuoteRejectionVersion || invalidAccessGrantVersion || invalidSalesRequestVersion || invalidLossTime || useDelegation && !delegationId || invalidReason(false)} onClick={() => void submit(false)}>{T.reject}</Button> : null}</div></fieldset> : <p>{reconciledHistorical ? T.priorDecisionResolved : T.closed}</p>}
+          {customerReturn && preview.logisticsCustomerReturn ? <Link to={`/lojistik/yukleme-talimatlari/${preview.logisticsCustomerReturn.loadingInstructionId}`}>{T.customerReturnRejectOnScreen}</Link>
+          : preview.rejectionSupported !== false ? <Button type="button" variant="secondary" disabled={invalidContractVersion || invalidRiskVersion || invalidRemainderVersion || invalidOverDeliveryVersion || invalidQuoteRejectionVersion || invalidAccessGrantVersion || invalidSalesRequestVersion || invalidLossTime || useDelegation && !delegationId || invalidReason(false)} onClick={() => void submit(false)}>{T.reject}</Button> : null}</div></fieldset> : <p>{reconciledHistorical ? T.priorDecisionResolved : T.closed}</p>}
     </>}
     {attempt.status.kind === 'unknown' ? <div role="alert"><p>{T.unknown}</p><Button type="button" onClick={() => void retry()}>{T.retry}</Button></div> : null}
-    {attempt.status.kind === 'refused' ? <p role="alert">{T.refused} ({attempt.status.status})</p> : null}
+    {attempt.status.kind === 'refused' ? <p role="alert">{attempt.status.code === WORK_DECISION_SAME_ACTOR ? T.sameActor : attempt.status.detail ?? `${T.refused} (${attempt.status.status})`}</p> : null}
+    {attempt.status.kind === 'refused' && kind === EXPENSE_CLAIM_WORK_KIND && expenseClaimRefusalHint(attempt.status.status) !== null
+      ? <p>{expenseClaimRefusalHint(attempt.status.status)}</p> : null}
     {attempt.status.kind === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

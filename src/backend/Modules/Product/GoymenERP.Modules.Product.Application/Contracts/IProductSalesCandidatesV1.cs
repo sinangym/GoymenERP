@@ -20,6 +20,11 @@ public sealed record ProductSalesCandidateQueryV1(string? Q, DateOnly EffectiveO
 /// </summary>
 public sealed record ProductSalesCandidatesV1(IReadOnlyList<ProductSalesCandidateV1> Items, bool SearchWindowFull);
 
+/// <param name="OrderUnits">
+/// AG-020 (KIM-D66): the FIRST unit is always the card's default sales unit; a form preselects it. A stocked product then also
+/// offers the other one of kilogram and piece: kilogram because it is the stock unit, piece only while the card's approved
+/// dimensions and kg/m table give its theoretical kg. Every offered unit is accepted by <see cref="IProductSalesEligibilityV1"/>.
+/// </param>
 public sealed record ProductSalesCandidateV1(Guid ProductId, string ProductVersion, string Code, string Name,
     IReadOnlyList<ProductSalesCandidateUnitV1> OrderUnits);
 

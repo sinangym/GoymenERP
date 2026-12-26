@@ -78,13 +78,17 @@ public sealed class CustomerInstrumentContractTests
             (note, CustomerInstrumentStatus.InPortfolio, CustomerInstrumentStatus.Endorsed),
             (note, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.Protested),
             (note, CustomerInstrumentStatus.Endorsed, CustomerInstrumentStatus.EndorsementSettled),
+            // FNS-D276: a verified settlement is revoked to the kind's own dishonour status.
+            (cheque, CustomerInstrumentStatus.EndorsementSettled, CustomerInstrumentStatus.Bounced),
+            (note, CustomerInstrumentStatus.EndorsementSettled, CustomerInstrumentStatus.Protested),
         };
         Assert.Equal(expected.OrderBy(x => x.ToString()), allowed.OrderBy(x => x.ToString()));
         foreach (var kind in Enum.GetValues<CustomerInstrumentKind>())
         {
             Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.Collected));
             Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.ReturnedToCustomer));
-            Assert.Empty(CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.EndorsementSettled));
+            Assert.Equal([CustomerInstrumentAction.RevokeEndorsementSettlement],
+                CustomerInstrumentRules.StateActions(kind, CustomerInstrumentStatus.EndorsementSettled));
         }
 
         // Bank collateral (teminat) is not offered anywhere: it waits for its decision (OPEN-010).
@@ -126,7 +130,9 @@ public sealed class CustomerInstrumentContractTests
             }
         }
 
-        Assert.Equal(new[] { "Endorsed>Bounced", "Endorsed>Protested", "InPortfolio>Endorsed" },
+        // FNS-D276: the revoked settlement is the endorsed dishonour's party step too.
+        Assert.Equal(new[] { "Endorsed>Bounced", "Endorsed>Protested", "EndorsementSettled>Bounced", "EndorsementSettled>Protested",
+                "InPortfolio>Endorsed" },
             party.Order(StringComparer.Ordinal));
         Assert.True(CustomerInstrumentRules.CanEndorse(CustomerInstrumentStatus.InPortfolio));
         Assert.All(statuses.Where(status => status != CustomerInstrumentStatus.InPortfolio),

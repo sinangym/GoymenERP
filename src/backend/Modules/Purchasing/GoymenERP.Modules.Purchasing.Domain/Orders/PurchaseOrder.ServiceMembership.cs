@@ -153,7 +153,7 @@ public sealed partial class PurchaseOrder
                     throw new ArgumentException("An unchanged sibling cannot invent a native approval.");
                 approved.Add(service);
             }
-            else approved.Add(PurchaseServiceOrder.Approve(service, selection.ExpectedVersion, approvedBy, now));
+            else approved.Add(PurchaseServiceOrder.ApproveWithRejectedLines(service, selection.ExpectedVersion, approvedBy, now, RejectedServiceLineIds(service)));
         }
         ApproveCore(expectedVersion, approvedBy, now, functionalCurrencyId, theoreticalKilograms);
         return approved.AsReadOnly();
@@ -161,7 +161,8 @@ public sealed partial class PurchaseOrder
 
     /// <summary>Persistence-only: the store first verifies the genuine parent Attempt/Audit and every exact child revision/audit.
     /// This assigns the recorded scalar transition; it neither re-approves children nor touches the version/time.</summary>
-    internal void RestoreRecordedServiceApproval(long expectedVersion, long resultVersion, string approvedBy, DateTimeOffset recordedAtUtc)
+    internal void RestoreRecordedServiceApproval(long expectedVersion, long resultVersion, string approvedBy, DateTimeOffset recordedAtUtc,
+        IReadOnlyList<(PurchaseServiceOrderState Prepared, PurchaseServiceOrderState After)> children)
     {
         RequireVersion(expectedVersion);
         RequireStatus(PurchaseOrderStatus.Draft, PurchasingRuleCodes.OrderNotDraft, "Recorded mixed approval requires its exact Draft.");
@@ -169,11 +170,17 @@ public sealed partial class PurchaseOrder
         if (serviceMemberships.Count == 0 || resultVersion != checked(expectedVersion + 1) || recordedAtUtc.Offset != TimeSpan.Zero
             || PreparedBy is null || PreparedBy == actor || lines.Count == 0)
             throw new InvalidOperationException("Recorded mixed approval identity or maker/version binding is invalid.");
+        // AG-031: the documents dropped exactly the lines whose recorded refusals counted at that version.
+        if (children.Any(child => !RejectedServiceLineIds(child.Prepared).ToHashSet().SetEquals(PurchaseServiceOrder.NewlyRejected(child.Prepared, child.After))))
+            throw new InvalidOperationException("Recorded mixed approval differs from the recorded line decisions.");
+        var rejected = RejectedLineIds;
+        decisionsAtApproval = lineDecisions;
         Approval = new PurchaseOrderApproval(actor, recordedAtUtc);
         ApprovalVersion = resultVersion;
         Status = PurchaseOrderStatus.Approved;
         Version = resultVersion;
         UpdatedAtUtc = recordedAtUtc;
+        DropLines(rejected);
     }
 
     private void RequireNoServiceApprovalParticipant()

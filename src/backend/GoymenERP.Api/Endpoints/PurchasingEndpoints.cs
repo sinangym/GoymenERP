@@ -10,6 +10,9 @@ using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Counterparty.Domain.Accounts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
+using GoymenERP.Modules.Purchasing.Domain.Orders;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GoymenERP.Api.Endpoints;
@@ -42,11 +45,17 @@ public static partial class PurchasingEndpoints
     public static IEndpointRouteBuilder MapPurchasingEndpoints(this IEndpointRouteBuilder endpoints)
     {
         MapRequests(endpoints);
+        MapRequestSourcing(endpoints);
+        MapAwaitingReceipt(endpoints);
         MapOrders(endpoints);
         MapSupplierConfirmations(endpoints);
         MapSupplierRevisions(endpoints);
         MapMixedOrders(endpoints);
+        MapJointClosures(endpoints);
+        MapOrderRevisions(endpoints);
+        MapReturnShares(endpoints);
         MapIncomingInvoices(endpoints);
+        MapSupplierReturnInvoices(endpoints);
         MapInvoiceImports(endpoints);
         MapCurrencyCandidates(endpoints);
         MapGoodsReceiptLabels(endpoints);
@@ -94,6 +103,7 @@ public static partial class PurchasingEndpoints
             .WithTags("Purchasing")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapPurchaseRequestListExport();
 
         group.MapPost("/", (HttpContext httpContext, [FromServices] IPurchasingService service, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
@@ -244,6 +254,7 @@ public static partial class PurchasingEndpoints
             .WithTags("Purchasing")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapPurchaseOrderListExport();
 
         group.MapPost("/", (HttpContext httpContext, [FromServices] IPurchasingService service, ICorrelationContext correlation,
                 CancellationToken cancellationToken) =>
@@ -258,7 +269,7 @@ public static partial class PurchasingEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(PurchasingProblemCodesV1.AccountState, PurchasingProblemCodesV1.RequestState, PurchasingProblemCodesV1.VersionConflict,
-                PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange)
+                PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.DocumentNumberFormatMissing)
             .ProducesErpUnprocessableEntity("validation_failed", PurchasingProblemCodesV1.UnsupportedUnit, PurchasingProblemCodesV1.UnsupportedProduct,
                 PurchasingProblemCodesV1.UnsupportedCurrency)
             .ProducesErpServiceUnavailable()
@@ -354,6 +365,7 @@ public static partial class PurchasingEndpoints
                 PurchasingProblemCodesV1.RequestState, PurchasingProblemCodesV1.RequestLineOverSourced,
                 PurchasingProblemCodesV1.OrderSameActor, PurchasingProblemCodesV1.OrderMakerUnknown,
                 PurchasingProblemCodesV1.OrderExchangeRateRequired, PurchasingProblemCodesV1.OrderRejected,
+                PurchasingProblemCodesV1.OrderLineApprovalRequired, PurchasingProblemCodesV1.OrderLineNoOtherApprover,
                 PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity(PurchasingProblemCodesV1.TheoreticalKilogramsMissing, "validation_failed")
             .ProducesErpServiceUnavailable()
@@ -381,6 +393,8 @@ public static partial class PurchasingEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        MapOrderLineApprovals(group);
+
         group.MapPost("/{id:guid}/resubmission", (Guid id, HttpContext httpContext, [FromServices] IPurchasingService service,
             ICorrelationContext correlation, CancellationToken cancellationToken) =>
             MutateAsync(httpContext, correlation, PurchasingJson.ReadResubmitOrder,
@@ -401,7 +415,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpAuthenticatedProblems();
 
         // ALC-SC33 (FNS-D79/D80/D83/D91): the rate recorded on a foreign-currency order, read as stored (never recomputed), and the
-        // preparer's change of it while the order is a Draft; after approval the rate is locked.
+        // preparer's change of it while the order is a Draft; after approval it changes by a revision.
         group.MapGet("/{id:guid}/exchange-rate", async (Guid id, HttpContext httpContext, [FromServices] IPurchasingService service,
             ICorrelationContext correlation, CancellationToken cancellationToken) =>
         {
@@ -486,7 +500,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.OrderState,
-                PurchasingProblemCodesV1.OrderNothingToCancel, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
+                PurchasingProblemCodesV1.OrderNothingToCancel, PurchasingRuleCodes.OrderReceiptPending, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
                 PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy, PurchasingProblemCodesV1.LineHasAllocations)
             .ProducesErpUnprocessableEntity("validation_failed", PurchasingProblemCodesV1.OrderCancellationReasonRequired,
                 PurchasingProblemCodesV1.OrderCancellationReasonTooLong)
@@ -555,7 +569,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.OrderState,
-                PurchasingProblemCodesV1.OrderNothingToCancel, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
+                PurchasingProblemCodesV1.OrderNothingToCancel, PurchasingRuleCodes.OrderReceiptPending, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
                 PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy,
                 PurchasingProblemCodesV1.FutureAllocationSetChanged, PurchasingProblemCodesV1.FutureAllocationVersionConflict,
                 PurchasingProblemCodesV1.FutureAllocationState)
@@ -600,7 +614,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.OrderState,
-                PurchasingProblemCodesV1.LineClosureState, PurchasingProblemCodesV1.LineNothingToClose,
+                PurchasingProblemCodesV1.LineClosureState, PurchasingProblemCodesV1.LineNothingToClose, PurchaseJointClosure.Required, PurchasingRuleCodes.OrderReceiptPending,
                 PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy,
                 PurchasingProblemCodesV1.LineHasAllocations)
             .ProducesErpUnprocessableEntity("validation_failed", PurchasingProblemCodesV1.LineClosureOnTechnicalLine,
@@ -624,7 +638,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.OrderState,
-                PurchasingProblemCodesV1.LineClosureState, PurchasingProblemCodesV1.LineNothingToClose,
+                PurchasingProblemCodesV1.LineClosureState, PurchasingProblemCodesV1.LineNothingToClose, PurchaseJointClosure.Required, PurchasingRuleCodes.OrderReceiptPending,
                 PurchasingProblemCodesV1.SameKeyPayloadMismatch, PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy,
                 PurchasingProblemCodesV1.FutureAllocationSetChanged, PurchasingProblemCodesV1.FutureAllocationVersionConflict,
                 PurchasingProblemCodesV1.FutureAllocationState)
@@ -646,7 +660,7 @@ public static partial class PurchasingEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.OrderState,
-                PurchasingProblemCodesV1.LineClosureState, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
+                PurchasingProblemCodesV1.LineClosureState, PurchaseJointClosure.NotReopened, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
                 PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.LineBusy)
             .ProducesErpUnprocessableEntity("validation_failed", PurchasingProblemCodesV1.LineClosureOnTechnicalLine,
                 PurchasingProblemCodesV1.LineReopenReasonRequired, PurchasingProblemCodesV1.LineReopenReasonTooLong)
@@ -693,11 +707,15 @@ public static partial class PurchasingEndpoints
             .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid,
                 InventoryGoodsReceiptCodesV1.InvalidRequest, InventoryGoodsReceiptCodesV1.InvalidVersion,
                 InventoryGoodsReceiptCodesV1.InvalidQuantity, PurchaseGoodsReceiptCodesV1.PieceCountInvalid,
+                PurchaseGoodsReceiptCodesV1.PieceCountRequired, PurchaseGoodsReceiptCodesV1.PieceCountNotExpected,
                 PurchaseAcceptanceParticipantCodes.MeasuredKilogramsMismatch)
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(PurchaseGoodsReceiptCodesV1.TheoreticalKilogramsMissing,
+                PurchaseReceiptOverdeliveryCodesV1.ApprovalRequired, GoodsReceiptOverdeliveryRuleCodes.PolicyMissing,
+                GoodsReceiptOverdeliveryRuleCodes.SliceUnknown, GoodsReceiptOverdeliveryRuleCodes.SliceStale,
+                GoodsReceiptOverdeliveryRuleCodes.SliceConsumed,
                 PurchaseAcceptanceParticipantCodes.OrderVersionConflict,
                 PurchaseAcceptanceParticipantCodes.ProductVersionConflict,
                 PurchaseAcceptanceParticipantCodes.OrderStateConflict,
@@ -710,6 +728,7 @@ public static partial class PurchasingEndpoints
                 InventoryGoodsReceiptCodesV1.LotOrLabelConflict,
                 InventoryGoodsReceiptCodesV1.IdempotencyConflict,
                 InventoryGoodsReceiptCodesV1.ConcurrentChange)
+            .ProducesErpUnprocessableEntity(PurchaseGoodsReceiptCodesV1.CostClassUnavailable)
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
@@ -887,6 +906,9 @@ public static partial class PurchasingEndpoints
         PurchaseOrderResponse order => order.IsReplay,
         PurchaseUnorderedAcceptanceWriteV1 unordered => unordered.IsReplay,
         PurchaseIncomingInvoiceCommandResponseV1 invoice => invoice.IsReplay,
+        PurchaseInvoiceWeightShareCommandResponseV1 weight => weight.IsReplay,
+        PurchaseJointClosureResponseV1 closure => closure.IsReplay,
+        PurchaseSupplierReturnInvoiceCommandResponseV1 returnInvoice => returnInvoice.IsReplay,
         PurchaseInvoiceImportReservationResultV1 reservation => reservation.IsReplay,
         PurchaseFutureAllocationReleaseResponse release => release.IsReplay,
         PurchaseGoodsReceiptResponseV1 receipt => receipt.IsReplay,
@@ -903,6 +925,9 @@ public static partial class PurchasingEndpoints
         PurchaseOrderResponse order => order.OriginalCorrelationId,
         PurchaseUnorderedAcceptanceWriteV1 unordered => unordered.OriginalCorrelationId,
         PurchaseIncomingInvoiceCommandResponseV1 invoice => invoice.OriginalCorrelationId,
+        PurchaseInvoiceWeightShareCommandResponseV1 weight => weight.OriginalCorrelationId,
+        PurchaseJointClosureResponseV1 closure => closure.OriginalCorrelationId,
+        PurchaseSupplierReturnInvoiceCommandResponseV1 returnInvoice => returnInvoice.OriginalCorrelationId,
         PurchaseInvoiceImportReservationResultV1 reservation => reservation.OriginalCorrelationId,
         PurchaseFutureAllocationReleaseResponse release => release.OriginalCorrelationId,
         PurchaseGoodsReceiptResponseV1 receipt => receipt.OriginalCorrelationId,
@@ -968,7 +993,9 @@ public static partial class PurchasingEndpoints
             extensions["errors"] = exception.Errors;
         }
 
-        var detail = InventoryRuntime.InventoryPhysicalStockRefusalProblem.Apply(exception.Status, exception, extensions, exception.Detail);
+        // Only texts written for the reader leave the host: Inventory's own sentence, and the receipt a supplier change, a cancellation or a closure waits for.
+        var detail = exception.Code is PurchaseOrder.SupplierRevisionReceiptPending or PurchasingRuleCodes.OrderReceiptPending ? exception.Detail
+            : InventoryRuntime.InventoryPhysicalStockRefusalProblem.Apply(exception.Status, exception, extensions, exception.Detail);
         return Results.Problem(statusCode: exception.Status, detail: detail, extensions: extensions);
     }
 

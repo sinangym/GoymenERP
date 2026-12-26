@@ -339,18 +339,22 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
-    public async Task A_no_list_price_may_be_self_approved_but_a_listed_over_limit_discount_needs_another_person()
+    public async Task SAT_D555_no_writer_approves_own_price_listed_or_not_and_another_person_may()
     {
         var world = new World { PriceReferences = new FakePriceReferences { Price = 12.50m } }.AllowDiscountsUpTo(10m);
 
-        // SAT-D45: an unlisted line, with or without a discount field, approved by its own writer holding the permission.
+        // SAT-D555 (replaces SAT-D45): an unlisted line, with or without a discount field, is refused to its own writer even with the
+        // permission; another person approves it and the order goes on.
         foreach (var (key, discount) in new[] { ("with", (string?)"5"), ("without", null) })
         {
             var unlisted = (await world.Service().CreateDraftAsync(Priced(discount: discount), Metadata($"k-unlisted-{key}"))).Detail;
-            var self = await world.Service().ApproveDiscountExceptionsAsync(unlisted.Draft.Id,
-                DiscountApproval(unlisted.Draft.Version, unlisted.Lines[0].LineId), Metadata($"k-self-{key}"));
-            Assert.Equal(Actor, Assert.Single((await world.Service().GetDraftLinePricingAsync(unlisted.Draft.Id)).Lines).DiscountCheck!.ApprovedBy);
-            await world.Service().SubmitDraftAsync(unlisted.Draft.Id, Command(self.Detail.Draft.Version), Metadata($"k-submit-{key}"));
+            var own = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDiscountExceptionsAsync(unlisted.Draft.Id,
+                DiscountApproval(unlisted.Draft.Version, unlisted.Lines[0].LineId), Metadata($"k-self-{key}")));
+            Assert.Equal((422, "lines[0].reason", SalesRuleCodes.DiscountExceptionSameActor), (own.Status, Assert.Single(own.Errors).Field, own.Errors[0].Code));
+            var other = await WithIndependentApproverAsync(world, () => world.Service().ApproveDiscountExceptionsAsync(unlisted.Draft.Id,
+                DiscountApproval(unlisted.Draft.Version, unlisted.Lines[0].LineId), Metadata($"k-other-{key}")));
+            Assert.Equal(IndependentApprover, Assert.Single((await world.Service().GetDraftLinePricingAsync(unlisted.Draft.Id)).Lines).DiscountCheck!.ApprovedBy);
+            await world.Service().SubmitDraftAsync(unlisted.Draft.Id, Command(other.Detail.Draft.Version), Metadata($"k-submit-{key}"));
         }
 
         // SAT-D37: a listed line over the limit is refused to the actor who set the discount ...
@@ -375,7 +379,7 @@ public sealed partial class SalesDraftServiceTests
     public async Task A_priced_line_converted_from_a_quote_has_no_list_price_and_goes_to_approval()
     {
         // SAT-D43: a quote conversion creates the order's lines through the draft's create path, without a list-price reference:
-        // every priced line needs approval, whatever its discount; SAT-D45: its converter may approve it.
+        // every priced line needs approval, whatever its discount; SAT-D555: never by its converter, another person approves it.
         var world = new World { Clock = QuoteClock() }.AllowDiscountsUpTo(100m);
         var policies = (FakeDiscountLimitPolicies)world.SalesPolicies!;
         var request = (await world.Service().CreateRequestAsync(RequestOf(), Metadata("r-1"))).Detail.Request.Id;
@@ -392,8 +396,11 @@ public sealed partial class SalesDraftServiceTests
             Command(order.Draft.Version), Metadata("k-submit-blocked")));
         Assert.Equal(SalesRuleCodes.DiscountExceptionPending, Assert.Single(blocked.Errors).Code);
 
-        var approved = await world.Service().ApproveDiscountExceptionsAsync(order.Draft.Id,
-            DiscountApproval(order.Draft.Version, order.Lines[0].LineId), Metadata("k-self"));
+        var own = await Assert.ThrowsAsync<SalesDraftServiceException>(() => world.Service().ApproveDiscountExceptionsAsync(order.Draft.Id,
+            DiscountApproval(order.Draft.Version, order.Lines[0].LineId), Metadata("k-self")));
+        Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, Assert.Single(own.Errors).Code);
+        var approved = await WithIndependentApproverAsync(world, () => world.Service().ApproveDiscountExceptionsAsync(order.Draft.Id,
+            DiscountApproval(order.Draft.Version, order.Lines[0].LineId), Metadata("k-other")));
         await world.Service().SubmitDraftAsync(order.Draft.Id, Command(approved.Detail.Draft.Version), Metadata("k-submit"));
     }
 
@@ -518,17 +525,18 @@ public sealed partial class SalesDraftServiceTests
         var world = new World();
         var created = (await world.Service().CreateDraftAsync(Priced(discount: "5"), Metadata("k-own-create"))).Detail;
         var lineId = created.Lines[0].LineId;
-        // SAT-D45: the unlisted line's own writer approves it.
+        // SAT-D555: the unlisted line's own writer no longer approves it; another person does, and replays the same key.
+        world.User.Id = IndependentApprover;
         var approved = await world.Service().ApproveDiscountExceptionsAsync(created.Draft.Id,
             DiscountApproval(created.Draft.Version, lineId, "SENTETIK own anlaşması"), Metadata("k-own-discount"));
-        Assert.Equal((true, false), (approved.Detail.IsOwnDraft, approved.Detail.IsOwnDecisionRestricted));
+        Assert.False(approved.Detail.IsOwnDraft);
 
         world.ActiveRoleCodes.Codes.Add(GoymenERP.BuildingBlocks.Security.ErpPersonaRoleCodes.SalesSupport);
         world.Authority.Denied.Add(PriceReadPermission);
         var replay = await world.Service().ApproveDiscountExceptionsAsync(created.Draft.Id,
             DiscountApproval(created.Draft.Version, lineId, "SENTETIK own anlaşması"), Metadata("k-own-discount"));
 
-        Assert.Equal((true, true, true), (replay.IsReplay, replay.Detail.IsOwnDraft, replay.Detail.IsOwnDecisionRestricted));
+        Assert.Equal((true, false), (replay.IsReplay, replay.Detail.IsOwnDraft));
         Assert.All(replay.Detail.Lines, line =>
         {
             Assert.Equal(SalesPriceDisclosure.Withheld, line.PriceDisclosure);

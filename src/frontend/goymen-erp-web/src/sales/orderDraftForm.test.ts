@@ -22,7 +22,7 @@ import {
   type OrderDraftFormValues,
   type OrderDraftOptions,
 } from './orderDraftForm'
-import { HEADER_REVISION_TEXT, ORDER_DRAFT_TEXT } from './salesText'
+import { HEADER_REVISION_TEXT, ORDER_DRAFT_TEXT, ORDER_TAX_TEXT } from './salesText'
 
 // The ids of #257's create-request.json. Synthetic schema values, not fixtures.
 const PARTY = '11111111-1111-1111-1111-111111111111'
@@ -78,7 +78,7 @@ function exampleForm(over: Partial<OrderDraftFormValues> = {}): OrderDraftFormVa
         ],
         unitPriceText: '',
         priceUnitId: '',
-        discountPercentText: '',
+        discountPercentText: '', certificateRequest: 'NotSpecified',
       },
     ],
     deliveryAddressId: '',
@@ -463,6 +463,16 @@ describe('MOD-03 → Sales: the buyer tax at create (SAT-D140/D147)', () => {
     expect(refused.ok).toBe(false)
     expect(!refused.ok && refused.errors[ORDER_FIELD.buyerTax]).toBe('Belge numarası ve tarihi birlikte girilir.')
   })
+
+  it('stops the save instead of dropping a typed document when the date changed and the situation list cannot be read', () => {
+    const typed = { situation: 'ExportRegistered', exemptionCode: '701', documentNo: 'IK-1', documentDate: '2026-09-12' }
+    const verified = validateOrderDraft(exampleForm({ buyerTax: typed }), OPTIONS, null, false, exportRegistered)
+    expect(verified.ok && verified.payload.buyerTax).toEqual(typed)
+    // The same form after the date changed: the list for the new date is unreadable, so the situation is unknown.
+    const unreadable = validateOrderDraft(exampleForm({ buyerTax: typed, businessDate: '2026-09-13' }), OPTIONS, null, false, undefined)
+    expect(unreadable.ok).toBe(false)
+    expect(!unreadable.ok && unreadable.errors[ORDER_FIELD.buyerTax]).toBe(ORDER_TAX_TEXT.buildError['situation-unverified'])
+  })
 })
 
 describe('istanbulToday', () => {
@@ -475,5 +485,32 @@ describe('istanbulToday', () => {
   it('the starting form carries the given business date', () => {
     expect(emptyOrderDraftForm('line', '2026-12-08').businessDate).toBe('2026-12-08')
     expect(emptyOrderDraftForm('line').businessDate).toBe('')
+  })
+})
+
+describe('YOL-D259 (A8): an order carried over from the old system', () => {
+  it('sends the old order number and every line\'s old line number, trimmed; a normal order sends neither', () => {
+    const base = exampleForm()
+    const carried = validateOrderDraft(exampleForm({
+      legacyOrderNo: ' ESKI-1042 ',
+      lines: [{ ...base.lines[0], legacyLineNo: ' 3 ' }],
+    }), OPTIONS)
+    expect(carried.ok).toBe(true)
+    if (!carried.ok) return
+    expect(carried.payload.legacyOrderNo).toBe('ESKI-1042')
+    expect(carried.payload.lines[0].legacyLineNo).toBe('3')
+
+    const normal = validateOrderDraft(exampleForm({ lines: [{ ...base.lines[0], legacyLineNo: '3' }] }), OPTIONS)
+    expect(normal.ok).toBe(true)
+    if (!normal.ok) return
+    expect('legacyOrderNo' in normal.payload).toBe(false)
+    expect('legacyLineNo' in normal.payload.lines[0]).toBe(false)
+  })
+
+  it('refuses a line without its old line number before anything is sent', () => {
+    const result = validateOrderDraft(exampleForm({ legacyOrderNo: 'ESKI-1042' }), OPTIONS)
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.errors[lineFieldId(LINE, 'legacyLineNo')]).toBe(ORDER_DRAFT_TEXT.validation.legacyLineNoRequired)
   })
 })

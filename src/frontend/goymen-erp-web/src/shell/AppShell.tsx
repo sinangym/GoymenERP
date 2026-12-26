@@ -48,6 +48,9 @@ export { NAV_CAPABILITIES }
 
 /** Below this width the sidebar is a drawer: the width at which the shell already stopped being two columns. */
 const COMPACT_VIEWPORT = '(max-width: 767px)'
+/** Personel kullanımı (d): from a tablet width down the secondary toolbar commands move behind "Diğer". */
+const NARROW_TOOLBAR_VIEWPORT = '(max-width: 1023px)'
+const MORE_PANEL_ID = 'shell-toolbar-more'
 const SIDEBAR_ID = 'shell-sidebar'
 
 /** Menü dilimi 6c: the narrowed-sidebar choice, per browser session; storage refusal simply means "not narrowed". */
@@ -78,6 +81,17 @@ function subscribeCompact(onChange: () => void): () => void {
 /** A host without `matchMedia` (the jsdom test host) is a desktop. */
 function readCompact(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia(COMPACT_VIEWPORT).matches
+}
+
+function subscribeNarrowToolbar(onChange: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => {}
+  const query = window.matchMedia(NARROW_TOOLBAR_VIEWPORT)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function readNarrowToolbar(): boolean {
+  return typeof window.matchMedia === 'function' && window.matchMedia(NARROW_TOOLBAR_VIEWPORT).matches
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled])'
@@ -225,6 +239,10 @@ export function AppShell() {
     && state.routeEntryGeneration === state.verifiedEntryGeneration
     && hasCapability(state, aiRecordScreen.detailCapability)
   const compact = useSyncExternalStore(subscribeCompact, readCompact, () => false)
+  const narrowToolbar = useSyncExternalStore(subscribeNarrowToolbar, readNarrowToolbar, () => false)
+  // The "Diğer" panel stays open while a command it holds is in use, so the palette and the AI panel can hand the focus back.
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreButtonRef = useRef<HTMLButtonElement>(null)
 
   const groups = drawnGroups(state)
   const activeGroup = activeGroupOf(groups, pathname)
@@ -603,37 +621,65 @@ export function AppShell() {
 
           {/* AT-002: the global search box; it renders only with a searchable owner list grant. */}
           <GlobalSearchBox />
-          {/* W1-B: the command palette's visible entry point; Ctrl+K / ⌘K opens the same dialog. */}
-          <button
-            type="button"
-            ref={paletteButtonRef}
-            className={styles.paletteButton}
-            aria-haspopup="dialog"
-            aria-expanded={paletteOpen}
-            aria-keyshortcuts="Control+K Meta+K"
-            onClick={openPalette}
-          >
-            {PALETTE_TEXT.open}
-            <kbd className={styles.paletteShortcut} aria-hidden="true">{PALETTE_TEXT.shortcutHint}</kbd>
-          </button>
-          {/* H-11: today's approved USD/EUR selling rates, read-only, for an actor who may read rates. */}
-          <TodayRatesChip />
           {/* Menü dilimi 6c: "+ Yeni" offers the palette's create screens the actor may open. */}
           <NewMenu />
-          {identity && <CompanySetupLink key={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} binding={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} />}
-
-          {/* Plan AI-5: the AI panel toggle is on every page; the panel itself is honest about AI being off. */}
-          <button
-            type="button"
-            ref={aiToggleRef}
-            className={styles.aiToggle}
-            aria-expanded={aiOpen}
-            aria-controls={aiOpen ? AI_PANEL_ID : undefined}
-            disabled={activeCompanyId === null}
-            onClick={() => setAiCompany(aiOpen ? null : activeCompanyId)}
+          {narrowToolbar ? (
+            <button
+              type="button"
+              ref={moreButtonRef}
+              className={styles.moreButton}
+              aria-expanded={moreOpen}
+              aria-controls={MORE_PANEL_ID}
+              aria-label={NAV_TEXT.moreCommandsLabel}
+              onClick={() => setMoreOpen(!moreOpen)}
+              data-testid="shell-toolbar-more"
+            >
+              {NAV_TEXT.moreCommands}
+            </button>
+          ) : null}
+          {/* Personel kullanımı (d): the same secondary commands; on a narrow toolbar they sit in the "Diğer" panel. */}
+          <div
+            id={MORE_PANEL_ID}
+            className={narrowToolbar ? styles.morePanel : styles.secondaryCommands}
+            hidden={narrowToolbar && !moreOpen}
+            onKeyDown={(event) => {
+              if (narrowToolbar && event.key === 'Escape') {
+                setMoreOpen(false)
+                moreButtonRef.current?.focus()
+              }
+            }}
+            data-testid="shell-toolbar-secondary"
           >
-            {AI_TEXT.toggle}
-          </button>
+            {/* W1-B: the command palette's visible entry point; Ctrl+K / ⌘K opens the same dialog. */}
+            <button
+              type="button"
+              ref={paletteButtonRef}
+              className={styles.paletteButton}
+              aria-haspopup="dialog"
+              aria-expanded={paletteOpen}
+              aria-keyshortcuts="Control+K Meta+K"
+              onClick={openPalette}
+            >
+              {PALETTE_TEXT.open}
+              <kbd className={styles.paletteShortcut} aria-hidden="true">{PALETTE_TEXT.shortcutHint}</kbd>
+            </button>
+            {/* H-11: today's approved USD/EUR selling rates, read-only, for an actor who may read rates. */}
+            <TodayRatesChip />
+            {identity && <CompanySetupLink key={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} binding={`${identity.userId}:${identity.authenticationSessionBinding}:${state.sessionEpoch}`} />}
+
+            {/* Plan AI-5: the AI panel toggle is on every page; the panel itself is honest about AI being off. */}
+            <button
+              type="button"
+              ref={aiToggleRef}
+              className={styles.aiToggle}
+              aria-expanded={aiOpen}
+              aria-controls={aiOpen ? AI_PANEL_ID : undefined}
+              disabled={activeCompanyId === null}
+              onClick={() => setAiCompany(aiOpen ? null : activeCompanyId)}
+            >
+              {AI_TEXT.toggle}
+            </button>
+          </div>
 
           {/* A-PG4: the user menu; its panel holds the "Görünüm: Cam efekti" switch (on by default, #1189 7699096055 md.4). */}
           <UserMenu displayName={identity ? identity.displayName : null} />

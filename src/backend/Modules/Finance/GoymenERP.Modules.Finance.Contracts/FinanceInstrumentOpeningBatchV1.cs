@@ -141,17 +141,41 @@ public static class FinanceInstrumentOpeningBatchCodesV1
     /// <summary>FNS-D23: the Settings opening period is not open (closed or unreadable); nothing is submitted, approved or reversed.</summary>
     public const string PeriodNotOpen = "instrument_opening_batch_period_not_open";
 
+    /// <summary>kural + YOL-D152: the opening journal gate could not be read; nothing is submitted or approved.</summary>
+    public const string LateGateUnavailable = "instrument_opening_batch_late_gate_unavailable";
+
+    /// <summary>kural + YOL-D152: a late batch's last day (Settings) is not configured or could not be read.</summary>
+    public const string LateLastDayUnavailable = "instrument_opening_batch_late_last_day_unavailable";
+
+    /// <summary>kural: a late batch is approved only with a reason in the decision.</summary>
+    public const string LateReasonRequired = "instrument_opening_batch_late_reason_required";
+
+    /// <summary>YOL-D264 item 4: the batch waits for a period decision and the opening journal's period is still not open.</summary>
+    public const string PeriodDecisionPending = "instrument_opening_batch_period_decision_pending";
+
     public const string OwnerUnavailable = "instrument_opening_batch_owner_unavailable";
     public const string PermissionUnregistered = "instrument_opening_batch_permission_unregistered";
 
     // Line issues.
     public const string Required = "required";
     public const string TooLong = "too_long";
+
+    /// <summary>
+    /// The source system's name is stored one byte per character: a letter outside ASCII (such as the Turkish dotted capital I)
+    /// would be changed without a word and the same document could then be loaded twice under two names.
+    /// </summary>
+    public const string SourceSystemNotAscii = "source_system_not_ascii";
     public const string ValueInvalid = "value_invalid";
     public const string Duplicate = "duplicate_in_file";
     public const string SourceLoaded = "source_already_loaded";
     public const string DateInvalid = "date_invalid";
     public const string AmountInvalid = "amount_invalid";
+
+    /// <summary>
+    /// YOL-D268: an amount text of the shape "12.500" (twelve thousand five hundred or twelve and a half?) is refused,
+    /// never read; the screen shows the one direction sentence (BuildingBlocks DecimalEntryText.AmbiguousHint).
+    /// </summary>
+    public const string AmountAmbiguous = "amount_ambiguous";
 
     /// <summary>YOL-D103: a TL instrument carries no rate and no TL value (kur and tlKarsiligi stay empty).</summary>
     public const string LiraValueNotAllowed = "lira_value_not_allowed";
@@ -203,6 +227,9 @@ public static class FinanceInstrumentOpeningBatchCodesV1
     /// <summary>#1307 review B P3: the line's opening date differs from the file's (the first line's): one cut-off per file.</summary>
     public const string AsOfDateMismatch = "as_of_date_mismatch";
 
+    /// <summary>FNS-D310: the file's opening date is not the company's approved opening cut-off.</summary>
+    public const string AsOfDateNotCutoff = "as_of_date_not_cutoff";
+
     public const string LineNotPending = "line_not_pending";
     public const string LineNotBlocked = "line_not_blocked";
 
@@ -228,6 +255,9 @@ public static class FinanceInstrumentOpeningBatchStatusesV1
     public const string Submitted = "Submitted";
     public const string Approved = "Approved";
     public const string Rejected = "Rejected";
+
+    /// <summary>YOL-D264 item 4: a late batch approved while the opening journal's period is closed; nothing is recorded.</summary>
+    public const string AwaitingPeriodDecision = "AwaitingPeriodDecision";
 }
 
 public static class FinanceInstrumentOpeningLineStatesV1
@@ -239,6 +269,9 @@ public static class FinanceInstrumentOpeningLineStatesV1
 
     /// <summary>The recorded instrument was reversed (an opening entered by mistake); nothing is deleted.</summary>
     public const string Reversed = "Reversed";
+
+    /// <summary>The line of a batch waiting for a period decision (YOL-D264 item 4).</summary>
+    public const string AwaitingPeriodDecision = "AwaitingPeriodDecision";
 }
 
 public sealed record FinanceInstrumentOpeningIssueV1(int LineNumber, string Field, string Code);
@@ -260,7 +293,8 @@ public sealed record FinanceInstrumentOpeningLineV1(int LineNumber, string Sourc
     string PartyCodeAsWritten, string PartyCode, string LegalName, Guid PartyId, Guid CompanyAccountId,
     DateOnly IssuedOrReceivedOn, DateOnly AsOfDate, DateOnly DueOn, string CurrencyCode, string Amount, string? ExchangeRate,
     string? FunctionalAmount, string? MikroFunctionalAmount, string? BankAccountName, Guid? BankAccountId,
-    string? EndorseePartyCode, string? EndorseeLegalName, Guid InstrumentId, string State, IReadOnlyList<string> Warnings);
+    string? EndorseePartyCode, string? EndorseeLegalName, Guid InstrumentId, string State, IReadOnlyList<string> Warnings,
+    FinanceOpeningLineExclusionV1? Exclusion);
 
 public sealed record FinanceInstrumentOpeningLinesV1(Guid BatchId, long Version, int Total, int Offset,
     IReadOnlyList<FinanceInstrumentOpeningLineV1> Items);
@@ -341,7 +375,8 @@ public static class FinanceInstrumentOpeningBatchHttpCodesV1
     public static IReadOnlyList<string> Status400Codes { get; } =
     [
         FinanceInstrumentOpeningBatchCodesV1.Empty, FinanceInstrumentOpeningBatchCodesV1.FileInvalid,
-        FinanceInstrumentOpeningBatchCodesV1.HeaderInvalid, FinanceInstrumentOpeningBatchCodesV1.LinesRequired,
+        FinanceInstrumentOpeningBatchCodesV1.HeaderInvalid, FinanceInstrumentOpeningBatchCodesV1.LateReasonRequired,
+        FinanceInstrumentOpeningBatchCodesV1.LinesRequired,
         FinanceInstrumentOpeningBatchCodesV1.PageInvalid, FinanceInstrumentOpeningBatchCodesV1.ReasonRequired,
         FinanceInstrumentOpeningBatchCodesV1.TooLarge, FinanceInstrumentOpeningBatchCodesV1.ValidationFailed,
     ];
@@ -352,7 +387,8 @@ public static class FinanceInstrumentOpeningBatchHttpCodesV1
     [
         FinanceInstrumentOpeningBatchCodesV1.AlreadyDecided, FinanceInstrumentOpeningBatchCodesV1.ApplyRefused,
         FinanceInstrumentOpeningBatchCodesV1.HashMismatch, FinanceInstrumentOpeningBatchCodesV1.IdempotencyConflict,
-        FinanceInstrumentOpeningBatchCodesV1.NotIncomplete, FinanceInstrumentOpeningBatchCodesV1.PeriodNotOpen,
+        FinanceInstrumentOpeningBatchCodesV1.NotIncomplete, FinanceInstrumentOpeningBatchCodesV1.PeriodDecisionPending,
+        FinanceInstrumentOpeningBatchCodesV1.PeriodNotOpen,
         FinanceInstrumentOpeningBatchCodesV1.SelfDecision, FinanceInstrumentOpeningBatchCodesV1.SourceAlreadyLoaded,
         FinanceInstrumentOpeningBatchCodesV1.Stale, FinanceInstrumentOpeningBatchCodesV1.VersionConflict,
     ];
@@ -361,7 +397,10 @@ public static class FinanceInstrumentOpeningBatchHttpCodesV1
         [FinanceInstrumentOpeningBatchCodesV1.HasIssues, FinanceInstrumentOpeningBatchCodesV1.LinesInvalid];
 
     public static IReadOnlyList<string> Status503Codes { get; } =
-        [FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable, FinanceInstrumentOpeningBatchCodesV1.PermissionUnregistered];
+    [
+        FinanceInstrumentOpeningBatchCodesV1.LateGateUnavailable, FinanceInstrumentOpeningBatchCodesV1.LateLastDayUnavailable,
+        FinanceInstrumentOpeningBatchCodesV1.OwnerUnavailable, FinanceInstrumentOpeningBatchCodesV1.PermissionUnregistered,
+    ];
 }
 
 /// <summary>

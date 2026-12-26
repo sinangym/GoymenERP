@@ -29,6 +29,7 @@
  * movement and no allocation change follow from it (LOJ-D16).
  */
 
+import { decimalInputText } from '../ui/decimalInput'
 import { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router'
@@ -67,7 +68,7 @@ import { PlanExcessPreparationPanel } from './PlanExcessPreparationPanel'
 import { PlanExcessUseEditor, planExcessUsePayload } from './PlanExcessUseEditor'
 import { PLAN_EXCESS_CAPABILITY, type PlanExcessUse } from './planExcessApi'
 import { PLAN_EXCESS_TEXT } from './planExcessText'
-import { INSTRUCTION_DETAIL_TEXT as T, INSTRUCTION_CREATE_TEXT, INSTRUCTION_STATUS_TEXT, MEASUREMENT_TEXT, SHARE_KIND_TEXT } from './logisticsText'
+import { INSTRUCTION_DETAIL_TEXT as T, INSTRUCTION_CREATE_TEXT, INSTRUCTION_ON_THE_ROAD, INSTRUCTION_STATUS_TEXT, INSTRUCTION_CLOSE_TEXT, MEASUREMENT_TEXT, SHARE_KIND_TEXT } from './logisticsText'
 import { classifyOutcome } from '../shell/uiState'
 import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability, type ShellState } from '../shell/shellState'
@@ -79,6 +80,8 @@ import { WeighingFacts, WeighingForm } from './WeighingCommand'
 import { DispatchNoteFacts, DispatchNoteForm, DispatchNoteLifecycles } from './DispatchNoteCommand'
 import { CustomerReturnPanel } from './CustomerReturnPanel'
 import { InstructionCancelCommand } from './InstructionCancelCommand'
+import { InstructionCloseCommand } from './InstructionCloseCommand'
+import { ShipmentCancellationSection } from './ShipmentCancellationSection'
 import { UnloadWeighingFacts, UnloadWeighingForm } from './UnloadWeighingCommand'
 import {
   CUSTOMER_RETURN_CAPABILITY,
@@ -174,6 +177,9 @@ export function InstructionDetailPage() {
             )}
             <UnloadWeighingForm key={`unload-weighing:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail}
               companyId={companyId} onRecorded={reread} />
+            <ShipmentCancellationSection key={`shipment-cancel:${namespace ?? ''}:${detail.instruction.id}`} detail={detail} companyId={companyId} onRecorded={reread} />
+            <InstructionCloseCommand key={`close:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail} companyId={companyId}
+              onRecorded={reread} />
             <InstructionCancelCommand key={`cancel:${namespace ?? ''}:${detail.instruction.id}`} shell={shell} detail={detail} companyId={companyId}
               onRecorded={reread} />
           </>
@@ -315,6 +321,7 @@ function CustomerReturnLine({
       label: `Satır ${line.lineNo}`,
       deliveredQuantity: share.quantity,
       unitId: line.unitId,
+      shippedPieces: detail.shares.find((source) => source.shareId === share.sourceShipmentId)?.pieceCount,
     }))
 
   return (
@@ -361,7 +368,8 @@ function CustomerReturnLine({
           setDecisionCompletionBinding(null)
           const request = draft.action === 'approve'
             ? { expectedVersion: draft.expectedVersion, inventoryMovementId: generateClientId(), note: draft.note }
-            : { expectedVersion: draft.expectedVersion, note: draft.note }
+            : { expectedVersion: draft.expectedVersion, note: draft.note, heldLocation: draft.heldLocation ?? null,
+                heldResponsible: draft.heldResponsible ?? null }
           const attempt = freezeCustomerReturnAttempt({
             operationId: draft.action === 'approve'
               ? customerReturnEndpointAdapter.operations.approve
@@ -400,6 +408,9 @@ export function InstructionView({
 }) {
   const { instruction, lines, shares } = detail
   const cancelled = instruction.status === INSTRUCTION_STATUS.cancelled
+  const statusText = instruction.status === INSTRUCTION_STATUS.issued && detail.lines.some((line) => line.shippedNotDelivered !== '0')
+    ? INSTRUCTION_ON_THE_ROAD
+    : INSTRUCTION_STATUS_TEXT[instruction.status]
   const lineNo = (lineId: string) => lines.find((line) => line.lineId === lineId)?.lineNo ?? '?'
   return (
     <article className={styles.page} aria-labelledby="logistics-detail-heading">
@@ -415,7 +426,7 @@ export function InstructionView({
           <p className={styles.muted}>{T.referenceNote}</p>
         </div>
         <span className={cancelled ? `${styles.badge} ${styles.blocked}` : styles.badge} data-testid="logistics-instruction-status">
-          {INSTRUCTION_STATUS_TEXT[instruction.status]}
+          {statusText}
         </span>
       </header>
 
@@ -425,10 +436,16 @@ export function InstructionView({
         </p>
       ) : null}
 
+      {instruction.closedAtUtc === null ? null : (
+        <p className={styles.notice} role="status" data-testid="logistics-instruction-closed">
+          {INSTRUCTION_CLOSE_TEXT.closedNotice}
+        </p>
+      )}
+
       <dl className={styles.facts}>
         <div>
           <dt>{T.status}</dt>
-          <dd>{INSTRUCTION_STATUS_TEXT[instruction.status]}</dd>
+          <dd>{statusText}</dd>
         </div>
         {/* F-020: the stored cancel facts, verbatim — the canceller is the recorded user id (no name lookup), the reason as typed. */}
         {!cancelled || instruction.cancelledBy === null || instruction.cancelledAtUtc === null || instruction.cancelReason === null ? null : (
@@ -444,6 +461,22 @@ export function InstructionView({
             <div>
               <dt>{T.cancelReason}</dt>
               <dd data-testid="logistics-instruction-cancel-reason">{instruction.cancelReason}</dd>
+            </div>
+          </>
+        )}
+        {instruction.closedBy === null || instruction.closedAtUtc === null || instruction.closeReason === null ? null : (
+          <>
+            <div>
+              <dt>{INSTRUCTION_CLOSE_TEXT.closedBy}</dt>
+              <dd className={styles.identifier}>{instruction.closedBy}</dd>
+            </div>
+            <div>
+              <dt>{INSTRUCTION_CLOSE_TEXT.closedAt}</dt>
+              <dd>{formatInstant(instruction.closedAtUtc)}</dd>
+            </div>
+            <div>
+              <dt>{INSTRUCTION_CLOSE_TEXT.closeReason}</dt>
+              <dd data-testid="logistics-instruction-close-reason">{instruction.closeReason}</dd>
             </div>
           </>
         )}
@@ -513,7 +546,7 @@ export function InstructionView({
                   <td className={styles.identifier}>{line.productId}</td>
                   <td className={styles.identifier}>{line.unitId}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-instructed`}>{line.instructed}</td>
-                  <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-loaded`}>{line.loaded}{line.loadedKg === undefined ? null : T.physicalKg(line.loadedKg)}</td>
+                  <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-loaded`}>{line.loaded}{line.loadedKg === undefined ? null : T.physicalKg(line.loadedKg)}{line.toleratedWeighingExcess === undefined ? null : T.toleratedWeighing(line.toleratedWeighingExcess)}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-shipped`}>{line.shipped}{line.shippedKg === undefined ? null : T.physicalKg(line.shippedKg)}</td>
                   <td className={styles.numeric}>{line.delivered}</td>
                   <td className={styles.numeric} data-testid={`logistics-line-${line.lineNo}-remaining`}>{line.remainingToLoad}</td>
@@ -551,7 +584,7 @@ export function InstructionView({
                   <tr key={share.shareId} data-testid={`logistics-share-${share.shareId}`}>
                     <td>{SHARE_KIND_TEXT[share.kind]}</td>
                     <td>{lineNo(share.lineId)}</td>
-                    <td className={styles.numeric}>{share.quantity}{share.quantityKg === undefined ? null : T.physicalKg(share.quantityKg)}</td>
+                    <td className={styles.numeric}>{share.quantity}{share.quantityKg === undefined ? null : T.physicalKg(share.quantityKg)}{share.pieceCount === undefined ? null : T.pieces(share.pieceCount)}</td>
                     <td>{share.measurement === null ? T.unknown : MEASUREMENT_TEXT[share.measurement]}</td>
                     <td>{formatInstant(share.recordedAtUtc)}</td>
                     {/* F-020: the stored user id (no name lookup); an older share without one says so instead of guessing. */}
@@ -750,8 +783,8 @@ function LoadForm({
     const inFlight = beginSend<LoadPayload, InstructionMutation>(snapshot)
     attemptRef.current = inFlight
     setAttempt(inFlight)
-    const values: LoadFormSnapshot = { lineId: forLine, quantityText: snapshot.payload.quantity, measurement: snapshot.payload.measurement,
-      ...(snapshot.payload.quantityKg === undefined ? {} : { quantityKgText: snapshot.payload.quantityKg }) }
+    const values: LoadFormSnapshot = { lineId: forLine, quantityText: decimalInputText(snapshot.payload.quantity), measurement: snapshot.payload.measurement,
+      ...(snapshot.payload.quantityKg === undefined ? {} : { quantityKgText: decimalInputText(snapshot.payload.quantityKg) }) }
     if (slot !== null) rememberInstructionAttempt(slot, inFlight, values)
     const outcome = await recordLoad(forLine, snapshot.payload, {
       idempotencyKey: snapshot.key,

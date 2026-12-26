@@ -3,8 +3,9 @@
  * `Idempotency-Key`; this module never mints, rotates or retries them (ADR-011: the same key is the same command).
  *
  * Outcomes:
- *  - `applied`  — exactly the route's success status (201 propose, 200 approve) with a decodable view of THIS
- *                 proposal in the bound company;
+ *  - `applied`  — exactly the route's success status (201 propose, 200 approve / reject) with a decodable view of
+ *                 THIS proposal in the bound company (for a reject: Rejected, no reversal journal, the sent reason as
+ *                 the decision reason and a higher version);
  *  - `failed`   — a definite refusal the server described by status and stable code (the command took no effect);
  *  - `unknown`  — no answer, a 5xx, an undescribed code or an undecodable success: the command MAY have applied,
  *                 so the screen offers only the same snapshot again.
@@ -29,11 +30,25 @@ export type JournalReversalSnapshot =
       readonly proposalId: string
       readonly expectedVersion: number
     }
+  /**
+   * #1441 update 802305bf: the FIRST approver's (manager's) rejection of a Pending proposal,
+   * `POST …/{proposalId}/rejection` `{expectedVersion, reason}` → 200. It writes no journal.
+   */
+  | {
+      readonly operation: 'reject'
+      readonly idempotencyKey: string
+      readonly proposalId: string
+      readonly expectedVersion: number
+      readonly reason: string
+    }
 
 /** Route-exact 422 codes (owner catalog `AccountingJournalReversalUnprocessableCodesV1`). */
 export const PROPOSE_RULE_CODES: ReadonlySet<string> = new Set([
   'accounting_journal_reversal_source_journal_not_found',
   'accounting_journal_reversal_period_not_found',
+  'accounting_journal_reversal_closed_by_receivable',
+  // Q-19 P2-1 (OPEN-ACF-1): the opening journal is not reversed on this route.
+  'accounting_journal_reversal_opening_journal_closed',
 ])
 // #485: a proposal's period is admitted by identity only, so at approval it may still be proposed-not-approved
 // (`accounting_period_not_open`, 422 leaving the proposal Pending), closed or not covering the accounting date.
@@ -44,6 +59,9 @@ export const APPROVE_RULE_CODES: ReadonlySet<string> = new Set([
   'accounting_period_does_not_cover_date',
   'accounting_period_not_open',
   'accounting_period_not_found',
+  'accounting_journal_reversal_closed_by_receivable',
+  // kural: the reversed journal is not in TL and its lines state no rate.
+  'accounting_journal_tl_equivalent_missing',
 ])
 
 export type JournalReversalFailure =
@@ -57,6 +75,8 @@ export type JournalReversalFailure =
   | { readonly kind: 'concurrent-change' }
   | { readonly kind: 'content-conflict' }
   | { readonly kind: 'not-pending' }
+  /** Reject only: the proposal already waits for the General Manager; the first approval step can no longer decide. */
+  | { readonly kind: 'awaiting-general-manager' }
   | { readonly kind: 'posting-conflict' }
   | { readonly kind: 'rule'; readonly code: string }
   | { readonly kind: 'unsupported-media' }
@@ -95,8 +115,8 @@ export function classifyJournalReversalFailure(
   if (status === 400) return { kind: 'validation', field: field(body, 'field') }
   if (status === 401) return { kind: 'unauthenticated' }
   if (status === 403) return { kind: 'forbidden' }
-  // Propose has no 404 contract (an unknown source is a 422); only approval answers a code-less 404.
-  if (status === 404) return operation === 'approve' ? { kind: 'not-found' } : null
+  // Propose has no 404 contract (an unknown source is a 422); approval and rejection answer a code-less 404.
+  if (status === 404) return operation === 'propose' ? null : { kind: 'not-found' }
   if (status === 415) return { kind: 'unsupported-media' }
   const code = field(body, 'code')
   if (code === null) return null
@@ -110,6 +130,8 @@ export function classifyJournalReversalFailure(
         return { kind: 'content-conflict' }
       case 'accounting_journal_reversal_not_pending':
         return { kind: 'not-pending' }
+      case 'accounting_journal_reversal_awaiting_general_manager':
+        return operation === 'reject' ? { kind: 'awaiting-general-manager' } : null
       case 'accounting_journal_reversal_posting_conflict':
         return { kind: 'posting-conflict' }
       case 'accounting_version_conflict':
@@ -124,10 +146,41 @@ export function classifyJournalReversalFailure(
     }
   }
   if (status === 422) {
+    // The rejection contract names no 422: an undescribed answer stays unknown.
+    if (operation === 'reject') return null
     const known = operation === 'propose' ? PROPOSE_RULE_CODES : APPROVE_RULE_CODES
     return known.has(code) ? { kind: 'rule', code } : null
   }
   return null
+}
+
+/**
+ * A 200 to an approval must show THIS approval: either Approved with its reversal journal, or (the general manager's step
+ * is required) AwaitingGeneralManager with none yet; the decoder already pins each status' shape. Pending or Rejected, or
+ * a version not past the sent one, is not this approval.
+ */
+function isApprovalOf(
+  proposal: JournalReversalProposal,
+  snapshot: Extract<JournalReversalSnapshot, { operation: 'approve' }>,
+): boolean {
+  return (
+    ((proposal.status === 'Approved' && proposal.reversalJournalId !== null) ||
+      (proposal.status === 'AwaitingGeneralManager' && proposal.reversalJournalId === null)) &&
+    proposal.version > snapshot.expectedVersion
+  )
+}
+
+/** A 200 to a rejection must show THIS rejection: Rejected, no reversal journal, the sent reason, a newer version. */
+function isRejectionOf(
+  proposal: JournalReversalProposal,
+  snapshot: Extract<JournalReversalSnapshot, { operation: 'reject' }>,
+): boolean {
+  return (
+    proposal.status === 'Rejected' &&
+    proposal.reversalJournalId === null &&
+    proposal.decisionReason === snapshot.reason &&
+    proposal.version > snapshot.expectedVersion
+  )
 }
 
 export async function sendJournalReversalCommand(
@@ -138,8 +191,13 @@ export async function sendJournalReversalCommand(
   const propose = snapshot.operation === 'propose'
   const url = propose
     ? JOURNAL_REVERSAL_PROPOSALS
-    : `${JOURNAL_REVERSAL_PROPOSALS}/${encodeURIComponent(snapshot.proposalId)}/approval`
-  const body = propose ? snapshot.request : { expectedVersion: snapshot.expectedVersion }
+    : `${JOURNAL_REVERSAL_PROPOSALS}/${encodeURIComponent(snapshot.proposalId)}/${snapshot.operation === 'reject' ? 'rejection' : 'approval'}`
+  const body =
+    snapshot.operation === 'propose'
+      ? snapshot.request
+      : snapshot.operation === 'reject'
+        ? { expectedVersion: snapshot.expectedVersion, reason: snapshot.reason }
+        : { expectedVersion: snapshot.expectedVersion }
   let response: Response
   try {
     response = await fetch(url, {
@@ -170,6 +228,8 @@ export async function sendJournalReversalCommand(
     const proposal = decodeJournalReversalProposal(parsed, companyId)
     const expectedId = propose ? snapshot.request.proposalId : snapshot.proposalId
     if (proposal === null || !sameGuid(proposal.proposalId, expectedId)) return { type: 'unknown', reason: 'malformed' }
+    if (snapshot.operation === 'reject' && !isRejectionOf(proposal, snapshot)) return { type: 'unknown', reason: 'malformed' }
+    if (snapshot.operation === 'approve' && !isApprovalOf(proposal, snapshot)) return { type: 'unknown', reason: 'malformed' }
     return {
       type: 'applied',
       proposal,

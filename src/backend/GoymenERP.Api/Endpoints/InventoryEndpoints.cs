@@ -88,8 +88,10 @@ public static partial class InventoryEndpoints
         endpoints.MapInventoryNegativeStockAttemptEndpoints();
         MapShortageWarningEndpoint(endpoints);
         MapLabelTraceEndpoints(endpoints);
+        MapLotTraceEndpoint(endpoints);
         MapInventoryLabelPdfEndpoint(endpoints);
         endpoints.MapInventoryReferenceEndpoints();
+        MapCustomerGoodsReceiptEndpoints(endpoints);
         MapPhysicalAllocationEndpoints(group);
         MapOpeningCountEndpoints(group);
         MapLabelTransformationEndpoint(endpoints);
@@ -98,8 +100,17 @@ public static partial class InventoryEndpoints
         endpoints.MapInventoryStockScrapEndpoints();
         endpoints.MapInventoryStockScrapV2Endpoints();
         endpoints.MapInventoryOpeningCostEndpoints();
+        MapWaitingShipmentCostEndpoint(endpoints);
+        MapShipmentShortfallEndpoints(endpoints);
+        MapCustomerReturnStockEndpoints(endpoints);
         endpoints.MapInventoryOpeningBatchEndpoints();
         MapInventoryTransferEndpoints(endpoints);
+        MapSubcontractReturnEndpoints(endpoints);
+        MapSubcontractProcessingEndpoints(endpoints);
+        MapSubcontractOwnerPermissionEndpoints(endpoints);
+        MapOutputAccountClassEndpoints(endpoints);
+        MapStockCostClassChangeEndpoints(endpoints);
+        MapWeightResidueEndpoints(endpoints);
         MapInventoryTransferListEndpoint(endpoints);
         MapInventoryFutureAllocationEndpoints(endpoints);
         MapInventoryFutureSupplyOptionsEndpoint(endpoints);
@@ -448,7 +459,7 @@ public static partial class InventoryEndpoints
             .ProducesErpBadRequest([.. InventoryStockCountHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)])
             .ProducesErpUnsupportedMediaType()
             .ProducesErpNotFound([.. InventoryStockCountHttpCodesV1.DecideStatus404Codes.Order(StringComparer.Ordinal)])
-            .ProducesErpConflict([.. InventoryStockCountHttpCodesV1.DecideStatus409Codes.Order(StringComparer.Ordinal)])
+            .ProducesInventoryStockCountDecisionConflict([.. InventoryStockCountHttpCodesV1.DecideStatus409Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryStockCountHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
 
@@ -568,6 +579,13 @@ public static partial class InventoryEndpoints
 
         return exception.Status is StatusCodes.Status401Unauthorized or StatusCodes.Status403Forbidden
             ? Results.Problem(statusCode: exception.Status)
+            : exception.UnpricedLabels is { } unpriced
+            ? Results.Problem(statusCode: exception.Status, extensions: new Dictionary<string, object?>
+            {
+                ["code"] = exception.Code,
+                ["correlationId"] = correlation.IsResolved ? correlation.CorrelationId : null,
+                ["unpricedLabels"] = unpriced,
+            })
             : LabelTransformationProblem(exception.Status, exception.Code, correlation);
     }
 
@@ -1083,7 +1101,7 @@ public static partial class InventoryEndpoints
                 CancellationToken cancellationToken) =>
             {
                 SetPrivateNoStore(httpContext.Response);
-                if (!TryReadPhysicalAllocationQuery(httpContext.Request.Query, out var query))
+                if (!TryReadPhysicalAllocationQuery(httpContext.Request.Query, out var query, allowPaging: true))
                 {
                     return PhysicalAllocationReadProblem(StatusCodes.Status400BadRequest,
                         InventoryPhysicalAllocationReadCodesV1.InvalidQuery);
@@ -1130,6 +1148,7 @@ public static partial class InventoryEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        MapDifferentProductEndpoint(group);
         // KLN-D34/D39/D40 (STK-S30): label suggestions for one approved Sales line; read-only, the user confirms each
         // suggestion through the create command, which re-checks every rule.
         group.MapGet(PhysicalAllocationSuggestionsPath, async (
@@ -1484,10 +1503,12 @@ public static partial class InventoryEndpoints
 
     private static bool TryReadPhysicalAllocationQuery(
         IQueryCollection query,
-        out InventoryPhysicalAllocationReadQueryV1 parsed)
+        out InventoryPhysicalAllocationReadQueryV1 parsed,
+        bool allowPaging = false)
     {
         parsed = new(Guid.Empty, Guid.Empty);
-        if (query.Keys.Any(name => name is not "salesOrderId" and not "salesOrderLineId" and not "limit")
+        if (query.Keys.Any(name => name is not "salesOrderId" and not "salesOrderLineId" and not "limit"
+                && !(allowPaging && name is "activeOnly" or "after"))
             || query.Any(parameter => parameter.Value.Count != 1)
             || !query.TryGetValue("salesOrderId", out var salesOrderValues)
             || !Guid.TryParseExact(salesOrderValues[0], "D", out var salesOrderId)
@@ -1507,7 +1528,30 @@ public static partial class InventoryEndpoints
             return false;
         }
 
-        parsed = new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, limit);
+        // AG-178: v1 only. The exact words "true"/"false" and a "D" format allocation id; anything else is refused.
+        var activeOnly = false;
+        if (query.TryGetValue("activeOnly", out var activeValues))
+        {
+            if (activeValues[0] is not "true" and not "false")
+            {
+                return false;
+            }
+
+            activeOnly = activeValues[0] == "true";
+        }
+
+        Guid? after = null;
+        if (query.TryGetValue("after", out var afterValues))
+        {
+            if (!Guid.TryParseExact(afterValues[0], "D", out var afterId) || afterId == Guid.Empty)
+            {
+                return false;
+            }
+
+            after = afterId;
+        }
+
+        parsed = new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, limit, activeOnly, after);
         return true;
     }
 

@@ -11,6 +11,7 @@
 import { isBoundUuid, isInstant, isOpaqueVersion, type AmountView, type Decoded, type MoneyText, type ValidationIssue } from './contract'
 import { isDateOnly } from './dateOnly'
 import { isPositiveDecimalText } from './decimalText'
+import type { OutgoingPaymentPurpose } from './outgoingPaymentPurpose'
 
 export type GivenInstrumentKind = 'Cheque' | 'PromissoryNote'
 export type GivenInstrumentStatus = 'Issued' | 'Paid' | 'Returned' | 'Cancelled' | 'OpeningReversed'
@@ -90,6 +91,8 @@ export interface GivenInstrumentIssueRequest {
   readonly issuedOn: string
   readonly money: MoneyText
   readonly description: string | null
+  /** FNS-D166: why the supplier is paid; required, chosen by the user (no default). */
+  readonly purpose: OutgoingPaymentPurpose
 }
 
 export interface GivenInstrumentPayRequest {

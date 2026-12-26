@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OpenItemOpeningBatchPanel } from './OpenItemOpeningBatchPanel'
 import { openItemOpeningKeyStoreKey } from './OpenItemOpeningBatchHttp'
-import { OPEN_ITEM_OPENING_TEMPLATE_TEXT, OPEN_ITEM_OPENING_TEXT as T } from './OpenItemOpeningBatchText'
+import { OPEN_ITEM_OPENING_COMPLETION_TEXT as C, OPEN_ITEM_OPENING_TEMPLATE_TEXT, OPEN_ITEM_OPENING_TEXT as T } from './OpenItemOpeningBatchText'
+import { LATE_TRANSFER_TEXT as L } from './OpeningLateTransferText'
 import {
   approvedOpenItemView,
   OIO_SHA,
@@ -12,6 +13,9 @@ import {
   oioProblem,
   openItemLine,
   openItemLines,
+  OIO_BATCH,
+  openItemCompletion,
+  openItemPendingLine,
   openItemPendingLines,
   openItemPreview,
   openItemView,
@@ -33,9 +37,14 @@ const SUBMIT_STORE = openItemOpeningKeyStoreKey({ sessionBinding: SESSION, actor
 
 interface Call { readonly url: string; readonly method: string; readonly key: string | undefined; readonly body: unknown }
 
+const NOT_LATE = { outcome: 'NotLate', late: false, lastDay: '2027-01-15', periodOpen: null, openingDate: null }
+let lateTransfer: Response | null = null
+
 function serve(answer: (call: Call) => Response | Promise<Response>) {
   const calls: Call[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
+    // kural: the late-transfer notice reads its own route; a normal opening (NotLate) shows nothing and is not counted.
+    if (url.includes('/opening-late-transfer')) return lateTransfer ?? oioJson(NOT_LATE)
     const headers = (init.headers ?? {}) as Record<string, string>
     const call: Call = { url, method: init.method ?? 'GET', key: headers['Idempotency-Key'],
       body: typeof init.body === 'string' ? JSON.parse(init.body) : null }
@@ -87,6 +96,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  lateTransfer = null
   cleanup()
   clients.forEach((client) => client.clear())
   clients = []
@@ -269,7 +279,7 @@ describe('açık kalem açılış dosyası paneli', () => {
       : null))
     renderPanel(false, true)
     await userEvent.click(await screen.findByRole('button', { name: T.reviewAction }))
-    await userEvent.type(await screen.findByLabelText(T.rejectReasonLabel), 'SENTETIK neden')
+    await userEvent.type(await screen.findByLabelText(T.approveReasonLabel), 'SENTETIK neden')
     await userEvent.click(screen.getByRole('button', { name: T.rejectAction }))
     expect(await screen.findByText(new RegExp(T.rejectedResult))).toBeTruthy()
     expect(screen.getByText(/Bu karar daha önce verilmişti/)).toBeTruthy()
@@ -348,5 +358,79 @@ describe('açık kalem açılış dosyası paneli', () => {
     const keys = calls.filter((call) => call.url.endsWith('/decision')).map((call) => call.key)
     expect(keys).toHaveLength(2)
     expect(keys[0]).toBe(keys[1])
+  })
+
+  it('kural: shows the late batch notice with its last day, sends the approval reason and waits for a period decision', async () => {
+    lateTransfer = oioJson({ outcome: 'LateAwaitingPeriodDecision', late: true, lastDay: '2027-01-15', periodOpen: false,
+      openingDate: '2026-12-31' })
+    const calls = serve(approverRoutes(openItemView(), (call) => call.url.endsWith('/decision')
+      ? oioJson({ batch: openItemView({ status: 'AwaitingPeriodDecision', decidedBy: 'SENTETIK-onaylayan',
+        decidedAtUtc: '2026-12-06T11:00:00+00:00', decisionReason: 'SENTETIK gec', version: 2 }), appliedLines: 0, totalLines: 0 })
+      : null))
+    renderPanel(false, true)
+    expect(await screen.findByText(L.lastDay('2027-01-15'))).toBeTruthy()
+    expect(screen.getByText(L.periodClosed)).toBeTruthy()
+    await userEvent.click(await screen.findByRole('button', { name: T.reviewAction }))
+    await userEvent.type(await screen.findByLabelText(T.approveReasonLabel), 'SENTETIK gec')
+    await userEvent.click(screen.getByRole('button', { name: T.approveAction }))
+    expect(await screen.findByText(new RegExp(T.awaitingResult))).toBeTruthy()
+    expect(calls.find((call) => call.url.endsWith('/decision'))!.body).toEqual({ approve: true, expectedVersion: 1,
+      contentSha256: OIO_SHA, reason: 'SENTETIK gec' })
+  })
+
+  it('kural: a late line after the last day names the late ledger day decision and offers only the exclusion', async () => {
+    const incomplete = approvedOpenItemView({ appliedLines: 1, applyFailureCode: 'late_transfer_after_last_day' })
+    const calls = serve(approverRoutes(incomplete, (call) => {
+      if (call.url.endsWith('/pending-lines')) return oioJson(openItemPendingLines([openItemPendingLine({
+        blocks: [{ field: '*', code: 'late_transfer_after_last_day' }] })]))
+      if (call.url.endsWith('/exclusions')) return oioJson({ batch: approvedOpenItemView({ appliedLines: 1, excludedLines: 1, version: 3 }),
+        appliedLines: 1, totalLines: 2 })
+      return null
+    }))
+    renderPanel(false, true)
+    await userEvent.click(await screen.findByRole('button', { name: T.reviewAction }))
+    const pending = await screen.findByRole('table', { name: T.pendingTitle })
+    expect(within(pending).getByText(/onaylı geç defter günü kararıyla/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /geç satırları kabul/ })).toBeNull()
+    // The one decision is asked on the same screen, for this batch (FNS-D310).
+    await waitFor(() => expect(calls.some((call) => call.url.includes('/opening-late-ledger-days') && call.url.includes(incomplete.batchId as string))).toBe(true))
+    await userEvent.click(screen.getByLabelText(T.selectLine(3)))
+    await userEvent.type(screen.getByLabelText(T.excludeReasonLabel), 'SENTETIK son günden sonra')
+    await userEvent.click(screen.getByRole('button', { name: T.excludeAction }))
+    await waitFor(() => expect(calls.find((call) => call.url.endsWith('/exclusions'))?.body).toEqual({ expectedVersion: 2,
+      contentSha256: OIO_SHA, lineNumbers: [3], reason: 'SENTETIK son günden sonra' }))
+  })
+
+  it('kural: shows the server figures of a completion line before the submit (only formatted, never computed)', async () => {
+    serve((call) => call.url.endsWith('/preview') ? oioJson(openItemPreview({ completions: [openItemCompletion()] }))
+      : oioJson(openItemView(), 201))
+    renderPanel(true, false)
+    await chooseFile()
+    await userEvent.click(screen.getByRole('button', { name: T.previewAction }))
+    const card = await screen.findByRole('status', { name: T.completionsTitle })
+    expect(within(card).getAllByText('1.000 TRY', { selector: 'dd' })).toHaveLength(2)
+    expect(within(card).getByText(C.contradiction('600', '0', 'TRY'))).toBeTruthy()
+  })
+
+  it('kural rule B: the approval names every completion line acknowledged one by one, no select-all', async () => {
+    const calls = serve(approverRoutes(openItemView(), (call) => {
+      if (call.url.endsWith('/review/completions')) return oioJson({ batchId: OIO_BATCH, version: 1,
+        items: [openItemCompletion(), openItemCompletion({ lineNumber: 3, documentNumber: 'SNT-F-2' })] })
+      if (call.url.endsWith('/decision')) return oioJson({ batch: approvedOpenItemView(), appliedLines: 2, totalLines: 2 })
+      return null
+    }))
+    renderPanel(false, true)
+    await userEvent.click(await screen.findByRole('button', { name: T.reviewAction }))
+    const box = await screen.findByLabelText(C.acknowledgeLine(2))
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: T.approveAction }))
+    expect(screen.getByText(T.ackNeedsAll)).toBeTruthy()
+    expect(calls.some((call) => call.url.endsWith('/decision'))).toBe(false)
+    await userEvent.click(screen.getByLabelText(C.acknowledgeLine(3)))
+    await userEvent.click(screen.getByRole('button', { name: T.approveAction }))
+    expect(await screen.findByText(T.approvedResult(2, 2))).toBeTruthy()
+    expect(calls.find((call) => call.url.endsWith('/decision'))!.body).toEqual({ approve: true, expectedVersion: 1,
+      contentSha256: OIO_SHA, reason: null, acknowledgedCompletionLines: [2, 3] })
+    expect(screen.queryByRole('button', { name: /tümünü/i })).toBeNull()
   })
 })

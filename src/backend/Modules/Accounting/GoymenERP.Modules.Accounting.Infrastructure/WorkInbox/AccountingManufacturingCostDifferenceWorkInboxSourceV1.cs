@@ -1,5 +1,6 @@
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -19,7 +20,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed partial class AccountingManufacturingCostDifferenceWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IManufacturingCostDifferenceDecisionReadV1? owner = null) : IWorkInboxSourceV1
+    IManufacturingCostDifferenceDecisionReadV1? owner = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.manufacturing-cost-difference.v1";
@@ -46,18 +48,28 @@ internal sealed partial class AccountingManufacturingCostDifferenceWorkInboxSour
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            token => dbContext.ManufacturingCostDifferences.AsNoTracking()
-                .Where(row => row.CompanyId == context.CompanyId && row.Status == PreparedStatus)
-                .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
-                .Take(maxCount + 1)
-                // The existing rule's signed scalar is retained; full source JSON/output/plan facts are not inbox data.
-                .Select(row => new ManufacturingCostDifferenceRow { Id = row.Id, CompanyId = row.CompanyId,
-                    ManufacturingOrderId = row.ManufacturingOrderId, PreparedBy = row.PreparedBy, PreparedAtUtc = row.PreparedAtUtc,
-                    PeriodId = row.PeriodId, DebitAccountId = row.DebitAccountId, CreditAccountId = row.CreditAccountId,
-                    SignedTlDifference = row.SignedTlDifference, ApprovedBy = row.ApprovedBy, JournalId = row.JournalId })
-                .ToListAsync(token),
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
             rows => AccountingWorkInboxFence.Page(rows, maxCount, Item),
             cancellationToken);
+
+    /// <summary>WRK-03: the one pending read of the screen list and the follow-up list (Prepared, oldest first, at most max + 1).</summary>
+    private async Task<List<ManufacturingCostDifferenceRow>> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
+    {
+        var waiting = dbContext.ManufacturingCostDifferences.AsNoTracking()
+            .Where(row => row.CompanyId == company && row.Status == PreparedStatus);
+        // YOL-D258: a date on which the ERP does not make this voucher asks nobody for an approval. It leaves before the page is cut.
+        var dates = await waiting.Where(row => row.AccountingDate != null).Select(row => row.AccountingDate!.Value).Distinct().ToListAsync(token);
+        var held = await AccountingVoucherOwnerRulesV1.HeldDatesAsync(voucherOwners, company, AccountingVoucherOwnerRulesV1.ManufacturingCost, dates, token);
+        return await waiting.Where(row => row.AccountingDate == null || !held.Contains(row.AccountingDate.Value))
+            .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
+            .Take(maxCount + 1)
+            // The existing rule's signed scalar is retained; full source JSON/output/plan facts are not inbox data.
+            .Select(row => new ManufacturingCostDifferenceRow { Id = row.Id, CompanyId = row.CompanyId,
+                ManufacturingOrderId = row.ManufacturingOrderId, PreparedBy = row.PreparedBy, PreparedAtUtc = row.PreparedAtUtc,
+                PeriodId = row.PeriodId, DebitAccountId = row.DebitAccountId, CreditAccountId = row.CreditAccountId,
+                SignedTlDifference = row.SignedTlDifference, ApprovedBy = row.ApprovedBy, JournalId = row.JournalId })
+            .ToListAsync(token);
+    }
 
     private static WorkInboxItemV1? Item(ManufacturingCostDifferenceRow row)
     {

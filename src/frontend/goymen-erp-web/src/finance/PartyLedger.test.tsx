@@ -1,3 +1,4 @@
+import { LEDGER_MIKRO_NOTICE } from './partyLedgerText'
 /**
  * The first-release party ledger (cari hesap ekstresi): the decoder's fail-closed rules and the screen — rows per
  * currency with the server's running balance from zero (OPEN-018), totals, every row's link to its source, redaction,
@@ -22,6 +23,7 @@ import {
   LEDGER_NO_CARRY_FORWARD,
   LEDGER_OPEN,
   LEDGER_RANGE_INVALID,
+  LEDGER_SHOW,
   LEDGER_TOO_MANY,
   LEDGER_UNAVAILABLE,
 } from './partyLedgerText'
@@ -45,6 +47,10 @@ function entries(value: Record<string, unknown>, index = 0) {
 }
 
 describe('party ledger decoder', () => {
+
+  it('M-01: says the invoice vouchers are in Mikro and this balance is not the official one', async () => {
+    expect(LEDGER_MIKRO_NOTICE).toBe('Fatura fişleri Mikro\'dadır; bu mizan resmî bakiye değildir.')
+  })
   it('accepts the server shape, a fully redacted ledger and the two refusal markers', () => {
     expect(decodePartyLedgerAnswer(ledger(), COMPANY_A).ok).toBe(true)
     expect(decodePartyLedgerAnswer(ledger({ redacted: true }), COMPANY_A).ok).toBe(true)
@@ -106,6 +112,28 @@ describe('party ledger decoder', () => {
     const noDocument = payable()
     noDocument.usd[0].documentId = null
     expect(decodePartyLedgerAnswer(noDocument.body, COMPANY_A).ok).toBe(false)
+  })
+})
+
+describe('party ledger company card rows (KK-1b)', () => {
+  /** The USD block's receipt (credit) turned into a card payment's cancellation; the payment row itself is a debit. */
+  const card = (kind: string, patch: Record<string, unknown> = {}) => {
+    const body = ledger({ withUsd: true })
+    const usd = currencies(body)[1].entries as Record<string, unknown>[]
+    const spend = usd[0].entryId
+    Object.assign(usd[0], { kind, sourceId: spend, reversesSourceId: kind === 'CompanyCardPaymentCancellation' ? spend : null }, patch)
+    return body
+  }
+
+  it('accepts a card payment cancellation as credit naming the card spend, and refuses it as debit or without the spend', () => {
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation'), COMPANY_A).ok).toBe(true)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { side: 'Debit' }), COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { reversesSourceId: null }), COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(card('CompanyCardPaymentCancellation', { documentId: IDS.document }), COMPANY_A).ok).toBe(false)
+  })
+
+  it('refuses a card payment in the credit column (it closes the supplier debt: debit)', () => {
+    expect(decodePartyLedgerAnswer(card('CompanyCardPayment'), COMPANY_A).ok).toBe(false)
   })
 })
 
@@ -461,5 +489,75 @@ describe('the ledger on F-02', () => {
         { partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, ...ROUTE_RANGE },
         { partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, ...ROUTE_RANGE },
       ])
+  })
+})
+
+/** AG-029 (FNS-D163/D164/D189/D205): the server's informational TL equivalents at one rate day (SENTETIK). */
+function withTry(state: 'Calculated' | 'Unavailable' | 'Withheld') {
+  const value = ledger()
+  const usd = currencies(value)[1]
+  if (state === 'Calculated') {
+    ;(usd.entries as Record<string, unknown>[])[0].tryAmount = '3020.00'
+    usd.tryEquivalent = { state, rateDay: '2026-09-30', rate: '40.0000', debitTotal: '0', creditTotal: '3020.00',
+      openingBalance: null, closingBalance: { side: 'Credit', amount: '3020.00' } }
+  } else {
+    usd.tryEquivalent = { state, rateDay: '2026-09-29', rate: null, debitTotal: null, creditTotal: null,
+      openingBalance: null, closingBalance: null }
+  }
+  return value
+}
+
+describe('AG-029 party ledger TL equivalents', () => {
+  it('decodes a calculated block, a kur yok block, and refuses figures without a rate or rows without a block', () => {
+    expect(decodePartyLedgerAnswer(withTry('Calculated'), COMPANY_A).ok).toBe(true)
+    expect(decodePartyLedgerAnswer(withTry('Unavailable'), COMPANY_A).ok).toBe(true)
+    // "kur yok" never carries a figure, a withheld block needs hidden amounts, a calculated block needs every row's TL.
+    const figures = withTry('Unavailable')
+    ;(currencies(figures)[1].tryEquivalent as Record<string, unknown>).debitTotal = '1.00'
+    expect(decodePartyLedgerAnswer(figures, COMPANY_A).ok).toBe(false)
+    expect(decodePartyLedgerAnswer(withTry('Withheld'), COMPANY_A).ok).toBe(false)
+    const missingRow = withTry('Calculated')
+    delete (entries(missingRow, 1)[0] as Record<string, unknown>).tryAmount
+    expect(decodePartyLedgerAnswer(missingRow, COMPANY_A).ok).toBe(false)
+    const orphanRow = ledger()
+    entries(orphanRow, 1)[0].tryAmount = '1.00'
+    expect(decodePartyLedgerAnswer(orphanRow, COMPANY_A).ok).toBe(false)
+    const unknownState = withTry('Calculated')
+    ;(currencies(unknownState)[1].tryEquivalent as Record<string, unknown>).state = 'Estimated'
+    expect(decodePartyLedgerAnswer(unknownState, COMPANY_A).ok).toBe(false)
+  })
+
+  it('shows the TL column and the block summary with the rate day, and the USD balance stays in USD', async () => {
+    const { container } = renderLedger(found(withTry('Calculated')))
+    await waitFor(() => expect(container.querySelector('[data-ledger-try="Calculated"]')).toBeTruthy())
+    const usd = container.querySelector(`table[data-ledger-currency="${currencies(ledger())[1].currencyId as string}"]`) as HTMLElement
+    expect(within(usd).getByRole('columnheader', { name: 'TL karşılığı' })).toBeTruthy()
+    expect((usd.querySelector('[data-ledger-try-amount]') as HTMLElement).textContent).toBe('3.020,00 TL')
+    expect((usd.querySelector('[data-ledger-closing] td') as HTMLElement).textContent).toBe('75,50 (A)')
+    const summary = container.querySelector('[data-ledger-try="Calculated"]') as HTMLElement
+    expect(summary.textContent).toContain('30.09.2026 TCMB döviz satış kuru: 40,0000')
+    expect((summary.querySelector('[data-ledger-try-credit]') as HTMLElement).textContent).toBe('3.020,00 TL')
+    expect((summary.querySelector('[data-ledger-try-closing]') as HTMLElement).textContent).toBe('3.020,00 TL (A)')
+    // The lira block has no TL column of its own.
+    const lira = container.querySelector(`table[data-ledger-currency="${currencies(ledger())[0].currencyId as string}"]`) as HTMLElement
+    expect(within(lira).queryByRole('columnheader', { name: 'TL karşılığı' })).toBeNull()
+  })
+
+  it('says kur yok for a day without a rate and shows no TL figure', async () => {
+    const { container } = renderLedger(found(withTry('Unavailable')))
+    await waitFor(() => expect(container.querySelector('[data-ledger-try="Unavailable"]')).toBeTruthy())
+    expect(screen.getByText(/29\.09\.2026 tarihli kur bulunamadı/)).toBeTruthy()
+    expect(container.querySelector('[data-ledger-try-amount]')).toBeNull()
+    expect(container.textContent).not.toContain(' TL (')
+  })
+
+  it('asks for the chosen rate day only after it is submitted', async () => {
+    const { reads } = renderLedger(found(withTry('Calculated')))
+    await waitFor(() => expect(reads.some((read) => read.method === 'partyLedger')).toBe(true))
+    expect(reads.find((read) => read.method === 'partyLedger')?.request).not.toHaveProperty('rateDay')
+    fireEvent.change(screen.getByLabelText('Kur günü'), { target: { value: '2026-09-30' } })
+    fireEvent.click(screen.getByRole('button', { name: LEDGER_SHOW }))
+    await waitFor(() => expect(reads.filter((read) => read.method === 'partyLedger').at(-1)?.request)
+      .toEqual({ partyId: LEDGER_PARTY, companyAccountId: LEDGER_ACCOUNT, ...RANGE, rateDay: '2026-09-30' }))
   })
 })

@@ -20,6 +20,10 @@ public sealed partial class AccountingStore : IAccountingNormalJournalDraftDecis
         var creditSource = await dbContext.CreditMovementProposals.AsNoTracking()
             .AnyAsync(x => x.CompanyId == row.CompanyId && x.Id == row.SourceId, cancellationToken);
         await freshReadFence(cancellationToken);
-        return new(RestoreNormalDraft(row, lines), creditSource);
+        // FNS-D248: the virman's Finance recorder; unreadable recorder facts give no decision read (fail closed).
+        var recorder = await CashTransferRecorderAsync(dbContext, row, cancellationToken, cashTransferRecorders);
+        await freshReadFence(cancellationToken);
+        if (!recorder.Available) throw new InvalidOperationException("Virmanı kaydeden kişi okunamadı.");
+        return new(RestoreNormalDraft(row, lines), creditSource) { TransferRecordedBy = recorder.RecordedBy };
     }
 }

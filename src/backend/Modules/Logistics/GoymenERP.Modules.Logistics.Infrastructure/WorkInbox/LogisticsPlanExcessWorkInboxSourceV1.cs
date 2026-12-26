@@ -88,7 +88,7 @@ internal sealed class LogisticsPlanExcessWorkInboxSourceV1 : IWorkApprovalDecisi
                 line.Instructed, line.ApprovedPlanExcess, line.UnitIsKilogram, line.IsBlocked };
         var found = await rows.ListAsync(query.Take(2), cancellationToken);
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is not null) return null;
-        if (found.Count == 0) return null;
+        if (found.Count == 0 || !await fence.SeesAsync(context, found[0].InstructionId, cancellationToken)) return null;
         if (found.Count != 1) throw new InvalidOperationException("Ambiguous native plan excess source.");
         var row = found[0];
         if (row.ExceptionId == Guid.Empty || row.InstructionId == Guid.Empty || row.LineId == Guid.Empty
@@ -134,6 +134,11 @@ internal sealed class LogisticsPlanExcessWorkInboxSourceV1 : IWorkApprovalDecisi
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var companyId = context.CompanyId;
         const int issued = (int)LoadingInstructionStatus.Issued;
         List<Pending> pending;
@@ -147,7 +152,7 @@ internal sealed class LogisticsPlanExcessWorkInboxSourceV1 : IWorkApprovalDecisi
                      on new { exception.CompanyId, exception.InstructionId, exception.LineId }
                      equals new { line.CompanyId, line.InstructionId, line.LineId }
                  where exception.CompanyId == companyId && instruction.CompanyId == companyId && line.CompanyId == companyId
-                     && exception.Status == PendingStatus && exception.Version == PendingVersion && instruction.Status == issued
+                     && exception.Status == PendingStatus && exception.Version == PendingVersion && instruction.Status == issued && instruction.ClosedAtUtc == null
                  orderby exception.ProposedAtUtc, exception.ExceptionId
                  select new
                  {
@@ -161,10 +166,11 @@ internal sealed class LogisticsPlanExcessWorkInboxSourceV1 : IWorkApprovalDecisi
                      line.UnitIsKilogram,
                      line.IsBlocked,
                  })
-                .Take(maxCount + 1),
+                .Take(LogisticsWorkInboxFence.ReadLimit(visibility, maxCount)),
                 cancellationToken);
             pending = [.. read.Select(row => new Pending(row.ExceptionId, row.InstructionId, row.Quantity, row.ProposedBy,
                 row.ProposedAtUtc, row.Instructed, row.ApprovedPlanExcess, row.UnitIsKilogram, row.IsBlocked))];
+            pending = await fence.VisibleAsync(visibility, pending, row => row.InstructionId, maxCount, cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -174,6 +180,12 @@ internal sealed class LogisticsPlanExcessWorkInboxSourceV1 : IWorkApprovalDecisi
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         var items = new List<WorkInboxItemV1>(Math.Min(pending.Count, maxCount));

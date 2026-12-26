@@ -60,6 +60,10 @@ public sealed record InventoryGoodsReceiptSourceV1(
 /// is Purchasing's returned post-stage version, never the host request's pre-stage expected version.
 /// <c>PieceCount</c> (KLN-D119, AK-2) is the received piece count of a piece-tracking product: when given (at least one) the
 /// new label tracks pieces from its first stock; when omitted (every caller before AK-3) the label is kg-only as before.
+/// <c>CostClass</c> (URT-D128) is why these goods were bought, as the receiver confirmed it: <c>Trade</c> or <c>Production</c>. Goods without
+/// one are received the same way and averaged among themselves until somebody chooses it.
+/// <c>OriginCountryCode</c>, <c>DeclaredQuality</c> and <c>TraceHold</c> (ALS-D174) are the lot's facts, see <see cref="InventoryLotTraceV1"/>. A
+/// hold receives the goods blocked; <c>InitialBlock</c> then says what they become when it ends.
 /// </summary>
 public sealed record InventoryGoodsReceiptRequestV1(
     Guid CompanyId,
@@ -85,7 +89,15 @@ public sealed record InventoryGoodsReceiptRequestV1(
     Guid MovementId,
     string QuantityKg,
     DateTimeOffset OccurredAtUtc,
-    int? PieceCount = null);
+    int? PieceCount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? OriginCountryCode = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DeclaredQuality = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? TraceHold = null);
 
 public sealed record InventoryGoodsReceiptResultV1(
     Guid CompanyId,
@@ -159,6 +171,12 @@ public static class InventoryGoodsReceiptContractV1
         return quantity;
     }
 
+    /// <summary>How the goods lie from the receipt on: a lot that waits is blocked whatever the caller asked for.</summary>
+    public static BlockState OpeningBlock(BlockState initialBlock, string? traceHold) => traceHold is null ? initialBlock : BlockState.Blocked;
+
+    public static bool IsReceiptCostClass(string? costClass, StockPartyKind ownerKind, Guid ownerId, Guid companyId) => costClass is null
+        || costClass is InventoryAccountClassV1.Trade or InventoryAccountClassV1.FinishedPurchased or InventoryAccountClassV1.Production && ownerKind == StockPartyKind.Company && ownerId == companyId;
+
     /// <summary>Validates the physical request independently of the current command envelope.</summary>
     public static Kilograms ValidateRequest(InventoryGoodsReceiptRequestV1 request, Guid enlistedCompanyId)
     {
@@ -170,7 +188,10 @@ public static class InventoryGoodsReceiptContractV1
             || request.OwnerId == Guid.Empty || request.CustodianId == Guid.Empty || request.LocationId == Guid.Empty
             || request.MovementId == Guid.Empty || request.RequiredDocuments is null
             || !Enum.IsDefined(request.OwnerKind) || !Enum.IsDefined(request.CustodianKind)
-            || !Enum.IsDefined(request.InitialBlock) || request.OccurredAtUtc.Offset != TimeSpan.Zero)
+            || !Enum.IsDefined(request.InitialBlock) || request.OccurredAtUtc.Offset != TimeSpan.Zero
+            // Only goods of our own have a cost, and goods we bought are never our output.
+            || !IsReceiptCostClass(request.CostClass, request.OwnerKind, request.OwnerId, request.CompanyId)
+            || !InventoryLotTraceV1.IsValid(request.OriginCountryCode, request.DeclaredQuality, request.TraceHold))
         {
             throw Refused(400, InventoryGoodsReceiptCodesV1.InvalidRequest);
         }

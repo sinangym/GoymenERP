@@ -44,7 +44,10 @@ public sealed partial class ManualBankPaymentService(
     IFinanceTreasuryBalanceGuard balanceGuard,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IManualBankPaymentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    IFinanceSupplierReturnPendingPortV1? supplierReturns = null,
+    IFinanceCustomerCashUsePortV1? customerCashUses = null,
+    IFinancePurchaseOrderReadPortV1? purchaseOrders = null) : IManualBankPaymentService, IManualBankPaymentPartyPendingReadV1
 {
     public const string DraftCommand = "finance.manual-bank-payment.draft.save";
     public const string ApproveCommand = "finance.manual-bank-payment.approve";
@@ -60,6 +63,25 @@ public sealed partial class ManualBankPaymentService(
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
     public async Task<ManualBankPaymentCommandResult> DraftSaveAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        ManualBankPaymentDraftSaveRequest request,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        // FNS-D270: a refund draft reserves its amount from its save (a draft is approvable as it is), so its save is measured
+        // in one transaction under the customer-account lock, like the approval and the record.
+        if (customerCashUses is null || request.Preparation is not { Purpose: ManualBankPaymentPurpose.CustomerAdvanceRefund })
+            return await DraftSaveCoreAsync(context, metadata, request, cancellationToken);
+        return await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
+            () => DraftSaveCoreAsync(context, metadata, request, cancellationToken),
+            () => Task.FromResult(Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceCustomerRefundCashUseGuard.UnavailableCode))),
+            auditOwner, cancellationToken, result => result.Outcome == CommandOutcome.Succeeded);
+    }
+
+    private async Task<ManualBankPaymentCommandResult> DraftSaveCoreAsync(
         FinanceContext context,
         CommandMetadata metadata,
         ManualBankPaymentDraftSaveRequest request,
@@ -105,6 +127,26 @@ public sealed partial class ManualBankPaymentService(
         if (IsCash(request.Preparation)
             && FinanceCashMovementDate.Refusal(request.Preparation.OccurredOn, timeProvider.GetUtcNow()) is { } cashDate)
             return Refused(context, cashDate.Outcome, cashDate.Issue);
+        // S10 bind: a passive customer's refund draft is measured under the passive party lock too (FinancePassivePartyGate);
+        // it is taken FIRST, as the approval and the record take it (LockPaymentAccountFirstAsync), so every refund command
+        // locks in one order — passive party account, payment, customer account — and two of them never wait on each other.
+        if (request.Preparation.Purpose == ManualBankPaymentPurpose.CustomerAdvanceRefund
+            && !await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId, request.Preparation.CompanyAccountId,
+                request.Preparation.Money.CurrencyId, cancellationToken))
+            // Not granted (a timeout or the deadlock victim): the draft save's transaction rolls back and nothing is reserved,
+            // so it is the refund's definite coded refusal, as for the customer-account lock below.
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceCustomerRefundCashUseGuard.UnavailableCode));
+        // Refund cancel/reject slice: a revised draft's own lock first (lock order: payment, then customer account).
+        if (request.PaymentId is { } revisedId && !await FinanceCustomerRefundCashUseGuard.LockPaymentAsync(dbContext,
+                context.CompanyId, revisedId, cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("paymentId", FinanceCustomerRefundCashUseGuard.UnavailableCode));
+        // FNS-D270: the customer-account lock (a refund draft reserves its amount); no-op outside a transaction.
+        if (!await FinanceCustomerRefundCashUseGuard.LockAsync(dbContext, customerCashUses, context.CompanyId,
+                request.Preparation.CompanyAccountId, (int?)request.Preparation.Purpose, cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceCustomerRefundCashUseGuard.UnavailableCode));
 
         ManualBankPaymentRow? row = null;
         if (request.PaymentId is { } paymentId)
@@ -139,6 +181,17 @@ public sealed partial class ManualBankPaymentService(
 
         if (await ValidatePreparationAsync(context, preparation, bank.View!, party.Resource, request.PaymentId,
                 FinanceAction.SaveManualBankPaymentDraft, cancellationToken) is { } invalid) return invalid;
+        // FNS-D270: the requested refund must fit the refundable money now (its own earlier reservation is not deducted twice).
+        if (preparation.Purpose != ManualBankPaymentPurpose.SupplierPayment)
+        {
+            var reserve = await FinanceCustomerRefundCashUseGuard.RefusalAsync(dbContext, companyContext, customerCashUses,
+                context.CompanyId, preparation.PartyId, preparation.CompanyAccountId, preparation.Money.CurrencyId,
+                (int?)preparation.Purpose, preparation.Money.Amount, DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime),
+                cancellationToken, row?.Id);
+            if (await FenceAsync(context, FinanceAction.SaveManualBankPaymentDraft, request.PaymentId, cancellationToken)
+                is { } afterReserve) return afterReserve;
+            if (reserve is { } refused) return Refused(context, refused.Outcome, refused.Issue);
+        }
 
         var linked = await ResolveLinkedDocumentAsync(context, request.LinkedDocument, request.PaymentId,
             cancellationToken);
@@ -200,6 +253,11 @@ public sealed partial class ManualBankPaymentService(
                 cancellationToken) is { } prior) return prior;
         if (ownedApprovalReplayOnly)
             return Refused(context, CommandOutcome.VersionConflict, Issue("request", "concurrent_change"));
+        // Refund cancel/reject slice: the payment's own lock before its row (lock order: payment, then customer account).
+        if (!await FinanceCustomerRefundCashUseGuard.LockPaymentAsync(dbContext, context.CompanyId, request.PaymentId,
+                cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("paymentId", FinanceCustomerRefundCashUseGuard.UnavailableCode));
         var row = await dbContext.ManualBankPayments.SingleOrDefaultAsync(candidate => candidate.Id == request.PaymentId,
             cancellationToken);
         if (await FenceAsync(context, FinanceAction.ApproveManualBankPayment, request.PaymentId, cancellationToken)
@@ -212,6 +270,12 @@ public sealed partial class ManualBankPaymentService(
             return await TerminalAsync(context, ApproveCommand, FinanceAction.ApproveManualBankPayment, keyHash,
                 payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict,
                     Issue("expectedVersion", "version_conflict")), cancellationToken);
+        // S10: in the owned (serializable) approval transaction the customer-account lock comes first, before the other reads,
+        // so two refunds of one customer are approved one after the other (the record re-checks under the same lock).
+        if (!await FinanceCustomerRefundCashUseGuard.LockAsync(dbContext, customerCashUses, context.CompanyId, row.CompanyAccountId,
+                row.Purpose, cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceCustomerRefundCashUseGuard.UnavailableCode));
         if (!ManualBankPaymentValidator.CanApprove(ToStatus(row.Status), row.PreparedBy, context.ActorId, request))
             return Refused(context, CommandOutcome.ValidationFailed, Issue("paymentId", "payment_approval_invalid"));
         // FNS-D118: a reviser of the draft is a preparer and cannot approve it.
@@ -233,6 +297,18 @@ public sealed partial class ManualBankPaymentService(
                     cash is not null && cash.Status == ApprovedCashAccountStatus
                         ? CashAccountPassivationPendingCode : CashAccountIneligibleCode));
         }
+        // Pasif cari çekirdeği: an approved payment waits against the same balance, so it is measured when approved too.
+        if (await ApprovalPassivePartyRefusalAsync(context, row, cancellationToken) is { } passive) return passive;
+        // AG-080 / Q-06: a supplier payment may not pay goods already returned and awaiting their return invoice.
+        if (await SupplierReturnRefusalAsync(context, FinanceAction.ApproveManualBankPayment, row, cancellationToken)
+            is { } returned) return returned;
+        // S10: cash a shipment used is not refunded (checked again, under the account lock, at record).
+        if (await CustomerCashUseRefusalAsync(context, FinanceAction.ApproveManualBankPayment, row, cancellationToken)
+            is { } usedByShipment) return usedByShipment;
+        // FNS-D253 / FNS-D289: while the supplier owes a refund, a new advance needs an open order; what was seen stays in the approval.
+        var refundDebt = await FinanceSupplierRefundDebt.PaymentRefusalAsync(dbContext, purchaseOrders, row, recording: false, cancellationToken);
+        if (await FenceAsync(context, FinanceAction.ApproveManualBankPayment, row.Id, cancellationToken) is { } afterDebt) return afterDebt;
+        if (refundDebt.Refusal is { } owes) return Refused(context, owes.Outcome, owes.Issue);
 
         var before = AuditJson(row);
         var versionBefore = row.Version;
@@ -244,7 +320,8 @@ public sealed partial class ManualBankPaymentService(
         var result = Succeeded(context, row);
         AddCommand(context, ApproveCommand, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row, envelopes.Approve, "finance.manual-bank-payment.approved.v1", "Approve",
-            versionBefore, before);
+            versionBefore, before, refundDebt.Debts.Any(x => !x.Total.IsZero)
+                ? JsonSerializer.Serialize(new { supplierRefundDebt = FinanceSupplierRefundDebt.View(refundDebt.Debts) }, Json) : null);
         if (await FenceAsync(context, FinanceAction.ApproveManualBankPayment, row.Id, cancellationToken)
             is { } beforeSave) return beforeSave;
         return await SaveAsync(context, ApproveCommand, FinanceAction.ApproveManualBankPayment, keyHash, payloadHash,
@@ -265,6 +342,10 @@ public sealed partial class ManualBankPaymentService(
         return await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
             async () =>
             {
+                // Pasif cari çekirdeği: the party account's lock is the transaction's first step (then the supplier-return
+                // cap's, always in this order) — the payment's own row read by its key, then the lock.
+                if (await LockPaymentAccountFirstAsync(context, request.PaymentId, cancellationToken) is { } locked)
+                    return locked;
                 var result = await RecordTreasuryCoreAsync(context, metadata, request, cancellationToken);
                 return result.Outcome == CommandOutcome.Succeeded
                     ? await FenceAsync(context, FinanceAction.RecordManualBankPayment, request.PaymentId, cancellationToken) ?? result : result;
@@ -293,6 +374,11 @@ public sealed partial class ManualBankPaymentService(
         var payloadHash = Hash(request);
         if (await PriorAsync(context, RecordCommand, FinanceAction.RecordManualBankPayment, keyHash, payloadHash,
                 cancellationToken) is { } prior) return prior;
+        // Refund cancel/reject slice: the payment's own lock before its row (the cancel takes it first too): one of them wins.
+        if (!await FinanceCustomerRefundCashUseGuard.LockPaymentAsync(dbContext, context.CompanyId, request.PaymentId,
+                cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("paymentId", FinanceCustomerRefundCashUseGuard.UnavailableCode));
         var row = await dbContext.ManualBankPayments.SingleOrDefaultAsync(candidate => candidate.Id == request.PaymentId,
             cancellationToken);
         if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, request.PaymentId, cancellationToken)
@@ -305,8 +391,17 @@ public sealed partial class ManualBankPaymentService(
             return await TerminalAsync(context, RecordCommand, FinanceAction.RecordManualBankPayment, keyHash,
                 payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict,
                     Issue("expectedVersion", "version_conflict")), cancellationToken);
+        if (row.Status is ManualBankPaymentStatuses.Cancelled or ManualBankPaymentStatuses.Rejected)
+            return await TerminalAsync(context, RecordCommand, FinanceAction.RecordManualBankPayment, keyHash,
+                payloadHash, row.Id, Refused(context, CommandOutcome.VersionConflict,
+                    Issue("status", ManualBankPaymentClosureProblemCodesV1.Closed)), cancellationToken);
         var recordIssues = ManualBankPaymentValidator.ValidateRecord(ToStatus(row.Status), request);
         if (recordIssues.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. recordIssues]);
+        // S10: the customer-account lock the shipment payment gate takes first, before this serializable record reads anything else.
+        if (!await FinanceCustomerRefundCashUseGuard.LockAsync(dbContext, customerCashUses, context.CompanyId, row.CompanyAccountId,
+                row.Purpose, cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceCustomerRefundCashUseGuard.UnavailableCode));
 
         var preparation = Preparation(row);
         var bank = await ReadEligibleTreasuryAsync(context, preparation, FinanceAction.RecordManualBankPayment, row.Id,
@@ -359,6 +454,18 @@ public sealed partial class ManualBankPaymentService(
         if (balance.Outcome != TreasuryBalanceOutcome.Sufficient)
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("money.amount", TreasuryBalanceAnswer.InsufficientCode));
+        // AG-080 / Q-06: read again right before the record; a return accepted pending after the approval refuses it here
+        // (the approved payment stays approved and shows why).
+        if (await SupplierReturnRefusalAsync(context, FinanceAction.RecordManualBankPayment, row, cancellationToken)
+            is { } returned) return returned;
+        // S10: under the customer-account lock the shipment payment gate takes first, a refund that would
+        // give back cash a shipment used is refused (409); the approved payment stays approved and shows why.
+        if (await CustomerCashUseRefusalAsync(context, FinanceAction.RecordManualBankPayment, row, cancellationToken)
+            is { } usedByShipment) return usedByShipment;
+        // FNS-D253: measured again, so of two approved payments only what still fits the debt is paid without an order.
+        var refundDebt = await FinanceSupplierRefundDebt.PaymentRefusalAsync(dbContext, purchaseOrders, row, recording: true, cancellationToken);
+        if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterDebt) return afterDebt;
+        if (refundDebt.Refusal is { } owes) return Refused(context, owes.Outcome, owes.Issue);
 
         // A cash payment has no bank transaction to prove (as a cash expense payment).
         if (!cashPayment)
@@ -369,9 +476,8 @@ public sealed partial class ManualBankPaymentService(
                 async () => await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is null, cancellationToken);
             if (await FenceAsync(context, FinanceAction.RecordManualBankPayment, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
             if (claim != FinanceBankClaimOutcomeV1.Staged)
-                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                return Refused(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                    Issue("treasuryAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
         }
         var before = AuditJson(row);
         // FNS-D209: a cash payment takes its number from the separate cash payment series.
@@ -391,7 +497,7 @@ public sealed partial class ManualBankPaymentService(
         row.RecordedAtUtc = now;
         row.BankResultConfirmed = true;
         row.Version = checked(row.Version + 1);
-        dbContext.OutgoingMoneyEvents.Add(new OutgoingMoneyEventRow
+        var moneyEvent = new OutgoingMoneyEventRow
         {
             Id = Guid.NewGuid(),
             CompanyId = context.CompanyId,
@@ -410,7 +516,10 @@ public sealed partial class ManualBankPaymentService(
             CorrelationId = context.CorrelationId,
             Purpose = row.Purpose,
             TreasuryKind = row.TreasuryKind,
-        });
+        };
+        dbContext.OutgoingMoneyEvents.Add(moneyEvent);
+        // AG-078: the payment's party movement event, in this same save.
+        FinancePartyMovementOutboxV1.PaymentRecorded(dbContext, context, row, moneyEvent);
         var result = Succeeded(context, row);
         AddCommand(context, RecordCommand, keyHash, payloadHash, row.Id, result, now);
         Audit(context, metadata, row, envelopes.Record, "finance.manual-bank-payment.recorded.v1", "Record",
@@ -421,8 +530,23 @@ public sealed partial class ManualBankPaymentService(
             cancellationToken) ?? result;
     }
 
-    public async Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
+    public Task<ReadResult<ManualBankPaymentPage>> ListAuthorizedAsync(
         FinanceContext context,
+        string? cursor,
+        CancellationToken cancellationToken) => ListAsync(context, null, cursor, cancellationToken);
+
+    /// <inheritdoc cref="IManualBankPaymentPartyPendingReadV1.ListUnrecordedForPartyAsync"/>
+    public Task<ReadResult<ManualBankPaymentPage>> ListUnrecordedForPartyAsync(
+        FinanceContext context,
+        Guid partyId,
+        string? cursor,
+        CancellationToken cancellationToken) => partyId == Guid.Empty
+            ? Task.FromResult(new ReadResult<ManualBankPaymentPage>(ReadOutcome.NotFound, null))
+            : ListAsync(context, partyId, cursor, cancellationToken);
+
+    private async Task<ReadResult<ManualBankPaymentPage>> ListAsync(
+        FinanceContext context,
+        Guid? partyId,
         string? cursor,
         CancellationToken cancellationToken)
     {
@@ -430,6 +554,10 @@ public sealed partial class ManualBankPaymentService(
         var decision = await permissions.CheckAsync(context, FinanceAction.ReadManualBankPayments, null, cancellationToken);
         if (decision != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ManualBankPaymentPage>(decision);
         var query = dbContext.ManualBankPayments.AsNoTracking();
+        if (partyId is { } party)
+            // A cancelled or rejected request (refund cancel/reject slice) is not unrecorded work.
+            query = query.Where(row => row.PartyId == party
+                && (row.Status == ManualBankPaymentStatuses.Draft || row.Status == ManualBankPaymentStatuses.Approved));
         if (cursor is not null)
         {
             if (DraftListCursor.Decode(cursor, context.CompanyId) is not { } after)
@@ -460,11 +588,19 @@ public sealed partial class ManualBankPaymentService(
         if (decision != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ManualBankPaymentView>(decision);
         var row = await dbContext.ManualBankPayments.AsNoTracking()
             .SingleOrDefaultAsync(candidate => candidate.Id == paymentId, cancellationToken);
+        // FNS-D253: whoever decides sees what the supplier owes back; a paid or refund payment shows nothing.
+        FinanceSupplierRefundDebtViewV1? refundDebt = null;
+        if (row is not null && row.Status != ManualBankPaymentStatuses.Recorded
+            && row.Purpose != (int)ManualBankPaymentPurpose.CustomerAdvanceRefund)
+        {
+            var debts = await FinanceSupplierRefundDebt.MeasureAsync(dbContext, purchaseOrders, context.CompanyId, row.PartyId, cancellationToken);
+            if (debts is not { Count: 0 }) refundDebt = FinanceSupplierRefundDebt.View(debts);
+        }
         var again = await permissions.CheckAsync(context, FinanceAction.ReadManualBankPayments, paymentId, cancellationToken);
         if (again != PermissionDecision.Allowed || !SameContext(context)) return ReadFailure<ManualBankPaymentView>(again);
         return row is null
             ? new ReadResult<ManualBankPaymentView>(ReadOutcome.NotFound, null)
-            : new ReadResult<ManualBankPaymentView>(ReadOutcome.Found, View(row));
+            : new ReadResult<ManualBankPaymentView>(ReadOutcome.Found, View(row) with { SupplierRefundDebt = refundDebt });
     }
 
     /// <summary>A draft without a purpose (SINAN-CEVAP 7545246157).</summary>
@@ -552,6 +688,11 @@ public sealed partial class ManualBankPaymentService(
         if (string.IsNullOrWhiteSpace(binding.MoneyOperation))
             return Refused(context, CommandOutcome.Unavailable,
                 Issue("profile", "finance_operation_mapping_unavailable"));
+        // Pasif cari çekirdeği (FinancePassivePartyGate): a passive account is paid no more than the company owes it.
+        var (eligible, passive) = await PassivePartyAsync(context, action, paymentId, party, preparation.PartyId,
+            preparation.CompanyAccountId, preparation.Money, preparation.Purpose, cancellationToken);
+        if (passive is not null) return passive;
+        party = eligible;
         try
         {
             var receiptShape = new ReceiptPreparation(preparation.PartyId, preparation.CompanyAccountId,
@@ -675,6 +816,32 @@ public sealed partial class ManualBankPaymentService(
         }
     }
 
+    private async Task<ManualBankPaymentCommandResult?> SupplierReturnRefusalAsync(FinanceContext context, FinanceAction action,
+        ManualBankPaymentRow row, CancellationToken cancellationToken)
+    {
+        // A customer advance refund pays no supplier invoice.
+        if (row.Purpose == (int)ManualBankPaymentPurpose.CustomerAdvanceRefund) return null;
+        // P1 (Q-06 item 4): the account lock first, so two payments of the same supplier account are measured in turn.
+        if (supplierReturns is not null && !await FinanceSupplierReturnPaymentCap.LockAccountAsync(dbContext, context.CompanyId,
+                row.CompanyAccountId, row.CurrencyId, cancellationToken))
+            return Refused(context, CommandOutcome.Unavailable,
+                Issue("money.amount", FinanceSupplierReturnPaymentCap.UnavailableCode));
+        var refusal = await FinanceSupplierReturnPaymentCap.AccountRefusalAsync(dbContext, supplierReturns, context.CompanyId,
+            row.PartyId, row.CompanyAccountId, row.CurrencyId, row.AmountText, cancellationToken, row.Id);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } fenced) return fenced;
+        return refusal is { } found ? Refused(context, found.Outcome, found.Issue) : null;
+    }
+
+    private async Task<ManualBankPaymentCommandResult?> CustomerCashUseRefusalAsync(FinanceContext context, FinanceAction action,
+        ManualBankPaymentRow row, CancellationToken cancellationToken)
+    {
+        var refusal = await FinanceCustomerRefundCashUseGuard.RefusalAsync(dbContext, companyContext, customerCashUses,
+            context.CompanyId, row.PartyId, row.CompanyAccountId, row.CurrencyId, row.Purpose, row.AmountText,
+            DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime), cancellationToken, row.Id);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } fenced) return fenced;
+        return refusal is { } found ? Refused(context, found.Outcome, found.Issue) : null;
+    }
+
     private async Task<ManualBankPaymentCommandResult> TerminalAsync(
         FinanceContext context,
         string command,
@@ -754,7 +921,8 @@ public sealed partial class ManualBankPaymentService(
         string eventType,
         string operation,
         long? versionBefore,
-        string before) => auditEvents.Enqueue(new AuditEventDraft(
+        string before,
+        string? approvalContext = null) => auditEvents.Enqueue(new AuditEventDraft(
             context.CompanyId,
             eventType,
             EntityType,
@@ -769,7 +937,7 @@ public sealed partial class ManualBankPaymentService(
             before,
             AuditJson(row),
             "Manuel giden banka odemesi",
-            ApprovalContextJson: null,
+            ApprovalContextJson: approvalContext,
             AuditAiInvolvement.None,
             AiContextJson: null,
             envelope.SourceChannel,
@@ -797,6 +965,8 @@ public sealed partial class ManualBankPaymentService(
         ManualBankPaymentStatuses.Draft => ManualBankPaymentStatus.Draft,
         ManualBankPaymentStatuses.Approved => ManualBankPaymentStatus.Approved,
         ManualBankPaymentStatuses.Recorded => ManualBankPaymentStatus.Recorded,
+        ManualBankPaymentStatuses.Cancelled => ManualBankPaymentStatus.Cancelled,
+        ManualBankPaymentStatuses.Rejected => ManualBankPaymentStatus.Rejected,
         _ => throw new InvalidOperationException("Bilinmeyen odeme durumu."),
     };
 
@@ -835,7 +1005,9 @@ public sealed partial class ManualBankPaymentService(
             : null,
         row.PreparedBy, row.PreparedAtUtc,
         row.ApprovedBy, row.ApprovedAtUtc, row.RecordedBy, row.RecordedAtUtc, row.BankResultConfirmed,
-        VersionText(row.Version), FinanceDocumentNumbering.View(row));
+        VersionText(row.Version), FinanceDocumentNumbering.View(row),
+        row.ClosedBy is { } closedBy && row.ClosedAtUtc is { } closedAt
+            ? new ManualBankPaymentClosureV1(closedBy, closedAt, row.ClosedReason) : null);
 
     private static ManualBankPaymentCommandResult Succeeded(FinanceContext context, ManualBankPaymentRow row) =>
         new ManualBankPaymentCommandResult(
@@ -851,6 +1023,65 @@ public sealed partial class ManualBankPaymentService(
         new ReadResult<T>(
             decision == PermissionDecision.Unavailable ? ReadOutcome.Unavailable : ReadOutcome.Denied,
             null);
+
+    /// <summary>
+    /// Pasif cari çekirdeği: a passive party account is paid no more than the company still owes it on open payable items
+    /// (a customer advance refund: no more than its own unallocated receipts), less what is already given or approved. An active account, or an answer for another company,
+    /// party or account (the validator refuses that), passes through unchanged; a passive one that fits is handed on as
+    /// eligible. In the record transaction the account lock is held to the commit.
+    /// </summary>
+    private async Task<(PartyAccountEligibility Party, ManualBankPaymentCommandResult? Refusal)> PassivePartyAsync(
+        FinanceContext context, FinanceAction action, Guid? paymentId, PartyAccountEligibility party, Guid partyId,
+        Guid companyAccountId, MoneyText money, ManualBankPaymentPurpose? purpose, CancellationToken cancellationToken)
+    {
+        if (!FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive) || party.CompanyId != context.CompanyId
+            || party.PartyId != partyId
+            || party.CompanyAccountId != companyAccountId)
+            return (party, null);
+        var refusal = await FinancePassivePartyGate.RefusalAsync(dbContext, context.CompanyId, partyId, companyAccountId,
+            money.CurrencyId, money.Amount, purpose == ManualBankPaymentPurpose.CustomerAdvanceRefund
+                ? FinancePassivePartyGate.Direction.OutgoingRefund
+                : FinancePassivePartyGate.Direction.Outgoing, "money.amount", paymentId, cancellationToken,
+            // S10 / FNS-D270: a passive customer's refund is measured by the one refundable-money measure, with the same
+            // host-composed cash-use owner and business day as the active refund gate (CustomerCashUseRefusalAsync).
+            new FinancePassivePartyGate.RefundMeasure(companyContext, customerCashUses,
+                DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime)));
+        if (await FenceAsync(context, action, paymentId, cancellationToken) is { } fenced) return (party, fenced);
+        return refusal is { } found
+            ? (party, Refused(context, found.Outcome, found.Issue))
+            : (party with { IsActive = true, IsPartyActive = true }, null);
+    }
+
+    /// <summary>
+    /// The party account's lock as the first step of the record's or the approval's transaction: the payment's own row read
+    /// by its key (a key lock only), then the account lock, before any range is read. Null when taken or nothing to lock.
+    /// </summary>
+    internal async Task<ManualBankPaymentCommandResult?> LockPaymentAccountFirstAsync(FinanceContext context, Guid paymentId,
+        CancellationToken cancellationToken)
+    {
+        var scope = await dbContext.ManualBankPayments.AsNoTracking().Where(row => row.Id == paymentId)
+            .Select(row => new { row.CompanyAccountId, row.CurrencyId }).SingleOrDefaultAsync(cancellationToken);
+        return scope is null || await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId,
+                scope.CompanyAccountId, scope.CurrencyId, cancellationToken)
+            ? null
+            : Refused(context, CommandOutcome.Unavailable, Issue("money.amount", FinancePassivePartyGate.UnavailableCode));
+    }
+
+    /// <summary>The approval's own read of the party account, measured by <see cref="PassivePartyAsync"/>.</summary>
+    private async Task<ManualBankPaymentCommandResult?> ApprovalPassivePartyRefusalAsync(FinanceContext context,
+        ManualBankPaymentRow row, CancellationToken cancellationToken)
+    {
+        const FinanceAction action = FinanceAction.ApproveManualBankPayment;
+        var party = await parties.GetAuthorizedAsync(context, row.PartyId, row.CompanyAccountId, cancellationToken);
+        if (await FenceAsync(context, action, row.Id, cancellationToken) is { } fenced) return fenced;
+        // The approval never refused on the party account before; an answer it cannot use is left to the record, which
+        // reads the account again and refuses there.
+        if (party.Outcome != ReadOutcome.Found || party.Resource is null) return null;
+        var (_, refusal) = await PassivePartyAsync(context, action, row.Id, party.Resource, row.PartyId,
+            row.CompanyAccountId, new MoneyText(row.AmountText, row.CurrencyId), (ManualBankPaymentPurpose?)row.Purpose,
+            cancellationToken);
+        return refusal;
+    }
 
     private static ManualBankPaymentCommandResult OwnerFailure(
         FinanceContext context,
@@ -886,6 +1117,8 @@ public sealed partial class ManualBankPaymentService(
         row.ApprovedBy,
         row.RecordedBy,
         row.BankResultConfirmed,
+        row.ClosedBy,
+        row.ClosedReason,
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
 

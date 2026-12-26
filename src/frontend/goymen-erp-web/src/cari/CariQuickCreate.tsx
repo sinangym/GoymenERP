@@ -16,12 +16,19 @@ interface Props {
   readonly initialRoles: number; readonly disabled?: boolean
   readonly onUnresolvedChange?: (unresolved: boolean) => void
   readonly onCreated: (record: CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean>
+  /** The opener's words in the calling form ("Yeni tedarikçi", "Yeni müşteri"); the generic words otherwise. */
+  readonly openLabel?: string
+  /**
+   * Whether a person without the create capability is told how to get a card. An order form passes `false` until its search came
+   * back empty, so nobody meets two paragraphs of refusal before looking; other forms keep the default.
+   */
+  readonly deniedPathVisible?: boolean
 }
 export function CariQuickCreate(props: Props) {
   const shell = useShellState(), context = contextKey(shell)
   return <QuickCreate key={context === null ? 'no-context' : contextKeyString(context)} {...props} />
 }
-function QuickCreate({ initialRoles, disabled = false, onCreated, onUnresolvedChange }: Props) {
+function QuickCreate({ initialRoles, disabled = false, onCreated, onUnresolvedChange, openLabel, deniedPathVisible = true }: Props) {
   const shell = useShellState(), context = contextKey(shell)
   const namespace = context === null ? null : contextKeyString(context)
   const companyId = shell.activeContext?.scopeMode === 'single' ? shell.activeContext.companyId : null
@@ -60,7 +67,7 @@ function QuickCreate({ initialRoles, disabled = false, onCreated, onUnresolvedCh
     else if (!event.shiftKey && (document.activeElement === last || document.activeElement === panel.current)) { event.preventDefault(); first.focus() }
   }
   return <>
-    {allowed || opened ? <button type="button" ref={opener} disabled={disabled} onClick={() => { setOpened(true); setVisible(true); if (!opened) { setMessage(null); setCompleted(false); setRecord(null); setTaxOpened(false); setTaxUnresolved(false) } }}>{opened ? T.resume : T.open}</button> : <><p>{T.denied}</p><CariCreationNeed disabled={disabled} onUnresolvedChange={setNeedUnresolved} /></>}
+    {allowed || opened ? <button type="button" ref={opener} disabled={disabled} onClick={() => { setOpened(true); setVisible(true); if (!opened) { setMessage(null); setCompleted(false); setRecord(null); setTaxOpened(false); setTaxUnresolved(false) } }}>{opened ? T.resume : openLabel ?? T.open}</button> : deniedPathVisible || needUnresolved ? <><p>{T.denied}</p><CariCreationNeed disabled={disabled} onUnresolvedChange={setNeedUnresolved} /></> : null}
     {opened ? createPortal(<div hidden={!visible} className={`${modal.backdrop} ${styles.backdrop}`} onSubmit={event => event.stopPropagation()}>
       <div role="dialog" aria-modal="true" aria-label={T.title} className={`${modal.panel} ${styles.panel}`} ref={panel} tabIndex={-1} onKeyDown={keyDown}>
         <p>{T.note}</p><button type="button" onClick={close}>{T.close}</button>

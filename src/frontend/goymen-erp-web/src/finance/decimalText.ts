@@ -131,3 +131,18 @@ export function sameDecimal(a: string, b: string): boolean {
   const scale = Math.max(left.scale, right.scale)
   return left.unscaled * 10n ** BigInt(scale - left.scale) === right.unscaled * 10n ** BigInt(scale - right.scale)
 }
+
+/**
+ * S10 inceleme (2): the exact sum of non-negative wire texts at the largest scale (BigInt only, never rounded), or `null`
+ * when any is not wire text. Display only (the reserved refund requests' total); the server's figure decides.
+ */
+export function addAmountTexts(values: readonly string[]): string | null {
+  const parts = values.map(exactOf)
+  if (parts.some((part) => part === null)) return null
+  const exact = parts as readonly { readonly unscaled: bigint; readonly scale: number }[]
+  const scale = exact.reduce((max, part) => Math.max(max, part.scale), 0)
+  const sum = exact.reduce((total, part) => total + part.unscaled * 10n ** BigInt(scale - part.scale), 0n)
+  if (sum < 0n) return null
+  const digits = sum.toString().padStart(scale + 1, '0')
+  return scale === 0 ? digits : `${digits.slice(0, digits.length - scale)}.${digits.slice(digits.length - scale)}`
+}

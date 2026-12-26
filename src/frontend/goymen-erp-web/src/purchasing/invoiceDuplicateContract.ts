@@ -11,7 +11,9 @@ export const INVOICE_DUPLICATE_CODES = [
 ] as const
 export type InvoiceDuplicateCode = typeof INVOICE_DUPLICATE_CODES[number]
 
-export interface InvoiceDuplicateWarning {
+/** `hidden`: the reader does not see that invoice; the server tells only which rule matched. */
+export type InvoiceDuplicateWarning = { readonly hidden: true; readonly code: InvoiceDuplicateCode } | {
+  readonly hidden: false
   readonly invoiceId: string
   readonly code: InvoiceDuplicateCode
   readonly officialNumber: string
@@ -48,12 +50,18 @@ export function decodeInvoiceDuplicateCheck(raw: unknown, self: string): Invoice
   if (!object(raw) || !exact(raw, ROOT_KEYS) || raw.behavior !== 'warn' || typeof raw.truncated !== 'boolean' || !Array.isArray(raw.warnings)) return null
   const warnings: InvoiceDuplicateWarning[] = []
   for (const item of raw.warnings) {
-    if (!object(item) || !exact(item, WARNING_KEYS) || !guid(item.invoiceId) || item.invoiceId.toLowerCase() === self.toLowerCase()
-      || !isCode(item.code) || typeof item.officialNumber !== 'string' || item.officialNumber.trim().length === 0
+    if (!object(item) || !exact(item, WARNING_KEYS) || !isCode(item.code)) return null
+    if (item.invoiceId === null) {
+      if (item.officialNumber !== null || item.invoiceDate !== null || item.link !== null) return null
+      warnings.push({ hidden: true, code: item.code })
+      continue
+    }
+    if (!guid(item.invoiceId) || item.invoiceId.toLowerCase() === self.toLowerCase()
+      || typeof item.officialNumber !== 'string' || item.officialNumber.trim().length === 0
       || (item.invoiceDate !== null && !dateOnly(item.invoiceDate))
       || item.link !== `/satinalma/faturalar/${item.invoiceId.toLowerCase()}`
-      || warnings.some((existing) => existing.invoiceId === item.invoiceId)) return null
-    warnings.push({ invoiceId: item.invoiceId, code: item.code, officialNumber: item.officialNumber, invoiceDate: item.invoiceDate, link: item.link })
+      || warnings.some((existing) => !existing.hidden && existing.invoiceId === item.invoiceId)) return null
+    warnings.push({ hidden: false, invoiceId: item.invoiceId, code: item.code, officialNumber: item.officialNumber, invoiceDate: item.invoiceDate, link: item.link })
   }
   return { behavior: 'warn', warnings, truncated: raw.truncated }
 }

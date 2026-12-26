@@ -11,12 +11,15 @@
  *
  * H-11 (hubvogal): under the intro, the quick actions row (`QuickActions`), each link only for an actor who may open it.
  * H-11 (hubvogal): above them, today's approved USD/EUR rates (`TodayRatesCard`), for an actor who may read rates.
+ *
+ * AG-064: the stuck-delivery warning (`StuckDeliveriesHomeWarning`), only for a holder of `work.outbox.stuck-deliveries`.
  */
 
 import { capabilityFailClosed } from './shellState'
 import { useShellState } from './shellContext'
 import { useCompanyDirectory } from './useShellOrchestrator'
 import { ExceptionHome } from '../work/ExceptionHome'
+import { StuckDeliveriesHomeWarning } from '../work/StuckDeliveriesPage'
 import { ApprovalsHomeEntry } from '../work/ApprovalsHomeEntry'
 import { NotificationsHomeEntry } from '../work/NotificationsPage'
 import { MyTasksHomeEntry } from '../work/MyTasksPage'
@@ -46,6 +49,7 @@ export function ShellHome() {
         {featuresClosed ? T.featuresClosed : T.intro}
       </p>
       <QuickActions />
+      <StuckDeliveriesHomeWarning />
       <ExceptionHome />
       <ApprovalsHomeEntry />
       <NotificationsHomeEntry />

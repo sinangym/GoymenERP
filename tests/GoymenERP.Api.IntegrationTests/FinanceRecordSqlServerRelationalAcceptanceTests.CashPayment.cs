@@ -90,19 +90,20 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             "SELECT COUNT(*) FROM finance.ManualBankPayments WHERE TreasuryKind <> 0"));
     }
 
-    private static async Task<Guid> SeedFundedCashAccountAsync(Run run, Guid company, string amount)
+    private static async Task<Guid> SeedFundedCashAccountAsync(Run run, Guid company, string amount,
+        Guid? currency = null)
     {
         var cash = Guid.NewGuid();
         await using var db = run.Context(company);
         db.CashAccounts.Add(new CashAccountRow
         {
-            Id = cash, CompanyId = company, CurrencyId = Currency, DisplayName = "SENTETIK kasa", Status = 2, Version = 2,
+            Id = cash, CompanyId = company, CurrencyId = currency ?? Currency, DisplayName = "SENTETIK kasa", Status = 2, Version = 2,
             ProposedBy = "SENTETIK-cash-maker", ProposedAtUtc = DateTimeOffset.UtcNow,
             DecidedBy = "SENTETIK-cash-checker", DecidedAtUtc = DateTimeOffset.UtcNow, UpdatedAtUtc = DateTimeOffset.UtcNow,
         });
         var opening = new OpeningBalanceRow
         {
-            Id = Guid.NewGuid(), CompanyId = company, TargetKind = 1, TargetId = cash, CurrencyId = Currency,
+            Id = Guid.NewGuid(), CompanyId = company, TargetKind = 1, TargetId = cash, CurrencyId = currency ?? Currency,
             AmountText = amount, AsOfDate = new DateOnly(2026, 1, 1), Status = 2, OpeningPeriodVersion = "1",
             ProposedBy = "SENTETIK-opening-maker", ProposedAtUtc = DateTimeOffset.UtcNow,
             DecidedBy = "SENTETIK-opening-checker", DecidedAtUtc = DateTimeOffset.UtcNow, Version = 2,
@@ -112,7 +113,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         db.OpeningBalanceMovements.Add(new OpeningBalanceMovementRow
         {
             Id = Guid.NewGuid(), CompanyId = company, OpeningBalanceId = opening.Id, Kind = 1, TargetKind = 1,
-            TargetId = cash, CurrencyId = Currency, AmountText = amount, OccurredOn = new DateOnly(2026, 1, 1),
+            TargetId = cash, CurrencyId = currency ?? Currency, AmountText = amount, OccurredOn = new DateOnly(2026, 1, 1),
             RecordedBy = "SENTETIK-opening-checker", RecordedAtUtc = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync();

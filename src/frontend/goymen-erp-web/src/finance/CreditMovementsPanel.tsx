@@ -8,7 +8,7 @@ import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import type { BankAccountMasterPage } from './bankAccountContract'
 import type { CreditAccount } from './creditAccountApi'
 import { fetchCreditBanks, fetchCreditMovements, sendCreditMovement, type CreditMovement, type CreditMovementInput, type CreditMovementKind, type CreditComponentKind, type CreditNonCashActual, type MovementAttempt, type MovementOutcome } from './creditMovementApi'
-import { CREDIT_MOVEMENT_TEXT as T } from './creditMovementText'
+import { CREDIT_MOVEMENT_CODE_TEXT, CREDIT_MOVEMENT_TEXT as T } from './creditMovementText'
 import styles from './Finance.module.css'
 import { CreditAccountingProposalsPanel } from './CreditAccountingProposalsPanel'
 import { CreditLimitsPanel } from './CreditLimitsPanel'
@@ -69,7 +69,7 @@ export function CreditMovementsPanel({ account, namespace }: { readonly account:
       </fieldset> : null}
     </article>)}
     {outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><button type="button" disabled={sending || attempt === null} onClick={() => attempt && void send(attempt, true)}>{T.retry}</button></div> : null}
-    {outcome?.type === 'refused' ? <p role="alert">{T.refused} ({outcome.status}) {outcome.codes.join(' · ')}</p> : null}
+    {outcome?.type === 'refused' ? <p role="alert">{T.refused} ({outcome.status}) {outcome.codes.map((code) => CREDIT_MOVEMENT_CODE_TEXT[code] ?? code).join(' · ')}</p> : null}
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
     <CreditAccountingProposalsPanel company={company} accountId={account.id} namespace={namespace} />
   </section>

@@ -5,6 +5,7 @@
  * fail-closed generic text beside its technical code, never guessed.
  */
 
+import { isUnitId, unitNameOf } from './unitNameText'
 import { CAPABILITY_NAV_LABEL } from '../shell/navigation'
 import { DURATION_CLASS_HOURS, type WorkInboxDurationClass } from './workInboxContract'
 import {
@@ -20,6 +21,7 @@ import {
   WP6_INBOX_RULE_TEXT,
 } from './inboxKinds/inventoryText'
 import { FINANCE_ACCOUNTING_INBOX_TEXT } from './inboxKinds/financeAccountingText'
+import { ACCOUNTING_GENERAL_MANAGER_INBOX_TEXT } from './inboxKinds/accountingGeneralManager'
 import { IDENTITY_INBOX_TEXT } from './inboxKinds/identityText'
 import { MASTER_DATA_INBOX_TEXT } from './inboxKinds/masterDataText'
 import { PURCHASING_INBOX_TEXT } from './inboxKinds/purchasingText'
@@ -29,6 +31,7 @@ import type { WorkInboxModuleText } from './inboxKinds/textTypes'
 /** WP4–WP7: the per-module text files merged after the W1-A maps below. */
 const MODULE_TEXTS: readonly WorkInboxModuleText[] = [
   PURCHASING_INBOX_TEXT, IDENTITY_INBOX_TEXT, SETTINGS_INBOX_TEXT, FINANCE_ACCOUNTING_INBOX_TEXT, MASTER_DATA_INBOX_TEXT,
+  ACCOUNTING_GENERAL_MANAGER_INBOX_TEXT,
 ]
 const merged = (pick: (text: WorkInboxModuleText) => Readonly<Record<string, string>> | undefined): Record<string, string> =>
   Object.assign({}, ...MODULE_TEXTS.map((text) => pick(text) ?? {}))
@@ -122,6 +125,7 @@ export const WORK_INBOX_RULE_TEXT: Readonly<Record<string, string>> = {
 export const WORK_INBOX_ROLE_TEXT: Readonly<Record<string, string>> = {
   'company-account': 'Cari hesap',
   party: 'Cari',
+  employee: 'Personel',
   currency: 'Para birimi',
   'current-currency': 'Mevcut limitin para birimi',
   'bank-account': 'Banka hesabı',
@@ -197,6 +201,8 @@ export function formatInvariantDecimal(value: string): string {
 export function formatWithUnit(value: string, unit: string | null): string {
   const number = formatInvariantDecimal(value)
   if (unit === null) return number
+  // A piece or metre scrap names its unit by id (ebe9bb5b): the fixed unit's name is shown, never the raw id.
+  if (isUnitId(unit)) return `${number} ${unitNameOf(unit)}`
   return unit === '%' ? `%${number}` : `${number} ${unit}`
 }
 

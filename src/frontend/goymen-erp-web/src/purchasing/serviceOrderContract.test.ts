@@ -31,4 +31,9 @@ describe('ALC-S7 strict owner contract (synthetic)', () => {
     expect(decodeServiceOrder({ ...value, lines: [{ ...value.lines[0], tax: { ...tax, settingsVersion: '0' } }] }, serviceId(1))).toBeNull()
     expect(decodeServiceOrder({ ...value, lines: [{ ...value.lines[0], tax: { ...tax, withholdingCode: null } }] }, serviceId(1))).toBeNull()
   })
+  it('reads the closed part of a line only when something was closed (ALS-D167)', () => {
+    const value = serviceFixture(), line = (closedQuantity: unknown) => ({ ...value, lines: [{ ...value.lines[0], closedQuantity }] })
+    expect(decodeServiceOrder(line('6'), serviceId(1))?.lines[0].closedQuantity).toBe('6')
+    for (const wrong of ['0', 6, null, '06']) expect(decodeServiceOrder(line(wrong), serviceId(1))).toBeNull()
+  })
 })

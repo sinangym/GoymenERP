@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * S-01 "Satış Talebi / Teklif Havuzu" — every user-facing text of the pool screens (UI-20), in one localizable module.
  * Codes are never parsed from a problem `title`; an unknown code keeps the verdict without a reason.
@@ -138,6 +139,8 @@ export const POOL_TEXT = {
   },
   quoteDetail: {
     heading: (documentNo: string, revision: string) => `Satış teklifi ${documentNo} · ${revision}`,
+    // SAT-D558: a piece-quoted sheet priced per kg; the order uses the same rule. No exact kilogram before weighing.
+    kilogramPricedPieceEstimate: '/kg · ağırlık tahminî, kesin kilo tartıdan sonra',
     region: 'Satış teklifi',
     back: 'Tekliflere dön',
     currency: 'Para birimi',
@@ -162,6 +165,8 @@ export const POOL_TEXT = {
     approveNoteLabel: 'Not (isteğe bağlı)',
     approveCompleted: 'Süresi geçmiş teklifin siparişe dönüştürülmesi onaylandı.',
     convertNeedsApproval: 'Teklifin süresi dolmuş ve bu revizyon onaylanmamış; önce yönetici onayı gerekir.',
+    convertPriceUnit: 'Bu teklifte fiyatı sipariş biriminden farklı birimde (ör. adetli satırda kg başına) yazılmış satır var; böyle satır siparişe dönüştürülemez. Teklifi revize edip fiyatı sipariş biriminde yeniden girin.',
+    convertPriceUnitRevise: 'Teklifi revize et',
     coveredRequests: 'Karşılanan talepler',
     price: 'Birim fiyat',
     priceUnit: 'Fiyat birimi',
@@ -275,7 +280,7 @@ export const POOL_TEXT = {
     unitNotOffered: 'Bu birim seçilen ürün için sunulmuyor.',
     quantityRequired: 'Miktarı girin.',
     quantityInvalid: 'Miktar sayı olmalı (ör. 1500 veya 1,5).',
-    quantityAmbiguous: 'Ayırıcı belirsiz: binlik ayırıcı kullanmayın (1000 ya da 1,5 yazın).',
+    quantityAmbiguous: `Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. ${AMBIGUOUS_NUMBER_HINT}`,
     quantityNotPositive: 'Miktar sıfırdan büyük olmalı.',
     priceInvalid: 'Fiyat sayı olmalı (ör. 125 veya 12,5).',
     priceUnitRequired: 'Fiyat için fiyat birimini seçin.',

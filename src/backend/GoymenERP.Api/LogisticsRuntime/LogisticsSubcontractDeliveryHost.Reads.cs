@@ -13,20 +13,28 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     public async Task<LogisticsSubcontractListV1> ListAsync(string? cursor, CancellationToken token = default)
     {
         var scope = await RequireAsync(LogisticsPermissionManifestV1.InstructionsRead, [], token);
-        LogisticsInstructionPage page;
-        try { page = await store.ListInstructionsAsync(25, cursor, cancellationToken: token); }
+        var records = Records;
+        IReadOnlyList<StoredLoadingInstruction> stored; string? next;
+        try
+        {
+            (stored, next) = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, 25, cursor, async (size, from) =>
+            {
+                var page = await store.ListInstructionsAsync(size, from, cancellationToken: token);
+                return (page.Items, page.NextCursor);
+            }, item => item.Instruction.Id, records.VisibleInstructionsAsync, token);
+        }
         catch (LogisticsStoreException error) when (error.Code == LogisticsStoreCodes.InvalidCursor) { throw Error(400, Invalid); }
         await StillAsync(scope, token);
-        if (page.Items.Count > 25 || page.Items.Any(item => item.Instruction.CompanyId != scope.CompanyId)) throw Error(503, Unavailable);
+        if (stored.Count > 25 || stored.Any(item => item.Instruction.CompanyId != scope.CompanyId)) throw Error(503, Unavailable);
         var items = new List<LogisticsSubcontractListItemV1>();
-        foreach (var item in page.Items.Where(item => item.Instruction.IsContractProcessingDelivery))
+        foreach (var item in stored.Where(item => item.Instruction.IsContractProcessingDelivery))
         {
             var sources = await store.ReadSubcontractSourcesAsync(item.Instruction.Id, token); await StillAsync(scope, token);
             if (sources.Count != item.Instruction.Lines.Count) throw Error(503, Unavailable);
             items.Add(new(item.Instruction.Id, Number(item.Instruction.Version), item.Instruction.Status.ToString(), item.Instruction.CreatedAtUtc,
                 sources.Values.Select(source => source.LabelCode).Distinct(StringComparer.Ordinal).Take(3).ToArray()));
         }
-        return new(scope.CompanyId, items, page.NextCursor);
+        return new(scope.CompanyId, items, next);
     }
 
     public async Task<LogisticsSubcontractSalesLinesV1> SalesLinesAsync(string? cursor, CancellationToken token = default)
@@ -36,7 +44,16 @@ public sealed partial class LogisticsSubcontractDeliveryHost
         {
             // The existing owner returns a bounded price-free page. The actual subcontract owner proves every offered line.
             SalesApprovedLinePageV1 page;
-            try { page = await salesLines.ListApprovedLinesAsync(25, cursor, ct); }
+            var records = Records;
+            try
+            {
+                var read = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, 25, cursor, async (size, from) =>
+                {
+                    var lines = await salesLines.ListApprovedLinesAsync(size, from, ct);
+                    return (lines.Items, lines.NextCursor);
+                }, line => line.OrderId, records.VisibleSalesOrdersAsync, ct);
+                page = new SalesApprovedLinePageV1(read.Items, read.NextCursor);
+            }
             catch (ArgumentException) { throw Error(400, Invalid); }
             await StillAsync(scope, ct);
             if (page.Items.Count > 25 || page.Items.Any(line => line.CompanyId != scope.CompanyId || line.OrderId == Guid.Empty || line.LineId == Guid.Empty))
@@ -63,6 +80,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     {
         var scope = await RequireAsync(LogisticsPermissionManifestV1.InstructionsCreate, [], token);
         if (salesOrderId == Guid.Empty || salesOrderLineId == Guid.Empty || pageIndex < 0) throw Error(400, Invalid);
+        await RequireOrdersAsync(scope, [salesOrderId], token);
         return await TransactionAsync(scope, async ct =>
         {
             await LockLinesAsync([salesOrderLineId], ct);
@@ -96,6 +114,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     public async Task<LogisticsSubcontractInstructionV1> ReadAsync(Guid instructionId, CancellationToken token = default)
     {
         var scope = await RequireAsync(LogisticsPermissionManifestV1.InstructionsRead, [], token);
+        await RequireInstructionAsync(scope, instructionId, token);
         // Immutable identities only, without retained locks, establish the lock plan. Fresh rows are checked again below.
         RequireOwnedContext();
         var plan = await store.ReadSubcontractSourcesAsync(instructionId, token); await StillAsync(scope, token);
@@ -132,7 +151,8 @@ public sealed partial class LogisticsSubcontractDeliveryHost
             return new LogisticsSubcontractLineV1(line.Id, source, line.AllocationId ?? throw Error(503, Unavailable),
                 Kg(line.InstructedQuantity.Value), Kg(line.LoadedQuantity.Value), Kg(line.ShippedQuantity.Value), Kg(line.DeliveredQuantity.Value),
                 allocation?.Version, label?.LabelVersion,
-                line.ApprovedPlanExcessQuantity.IsZero ? null : Kg(line.ApprovedPlanExcessQuantity.Value));
+                line.ApprovedPlanExcessQuantity.IsZero ? null : Kg(line.ApprovedPlanExcessQuantity.Value),
+                LabelPieces: label?.PieceCount);
         }).ToArray();
         var correction = instruction.WeighingCorrections.LastOrDefault();
         var weighing = instruction.Weighing is { } w ? new LogisticsSubcontractWeighingV1(w.WeighingId, instruction.WeighingRevision,

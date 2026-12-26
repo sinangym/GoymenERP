@@ -46,7 +46,7 @@ public sealed class WeighingDifferenceCalculatorTests
         Assert.Equal(WeighingDifferenceDecision.ApprovalRequired, evaluation.Decision);
         Assert.Equal(8m, evaluation.TotalExcessKg.Value);
         Assert.Equal(0.8m, WeighingDifferenceCalculator.ExcessRatioPercent(evaluation.TotalExcessKg.Value,
-            evaluation.TheoreticalKg.Value));
+            evaluation.TheoreticalKg.Value, 0m));
     }
 
     [Fact]
@@ -218,4 +218,42 @@ public sealed class WeighingDifferenceCalculatorTests
     internal static WeighingDifferencePolicy Policy(decimal? rate, WeighingDifferenceBands? bands = null) => new(rate, bands);
 
     private static WeighingDifferenceBands Bands() => new(1m, 2m, 3m);
+
+    [Theory]
+    [InlineData(505, 5, WeighingDifferenceDecision.ApprovalRequired)]
+    [InlineData(502.5, 2.5, WeighingDifferenceDecision.ApprovalRequired)]
+    [InlineData(502, 2, WeighingDifferenceDecision.WithinRate)]
+    public void Entered_weighing_kilograms_are_measured_on_the_system_kilograms(double note, double entered,
+        WeighingDifferenceDecision expected)
+    {
+        var product = Guid.NewGuid();
+        var kg = Quantity.Of((decimal)note, QuantityUnit.Kilogram);
+
+        var evaluation = WeighingDifferenceCalculator.Evaluate(
+            [new WeighingDifferenceNoteLine(1, Guid.NewGuid(), product, kg)],
+            [new WeighingDifferenceProductMeasurement(product, kg, Quantity.Of(1000m, QuantityUnit.Kilogram), (decimal)entered)],
+            new WeighingDifferencePolicy(0.5m, null));
+
+        Assert.Equal(expected, evaluation.Decision);
+        Assert.Equal((decimal)entered, evaluation.TotalExcessKg.Value);
+    }
+
+    [Fact]
+    public void The_rate_is_the_note_total_and_one_line_over_it_is_diluted()
+    {
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        var free = Quantity.Zero(QuantityUnit.Kilogram);
+        var overKg = Quantity.Of(503m, QuantityUnit.Kilogram);
+        var exactKg = Quantity.Of(500m, QuantityUnit.Kilogram);
+
+        var evaluation = WeighingDifferenceCalculator.Evaluate(
+            [new WeighingDifferenceNoteLine(1, Guid.NewGuid(), first, overKg),
+                new WeighingDifferenceNoteLine(2, Guid.NewGuid(), second, exactKg)],
+            [new WeighingDifferenceProductMeasurement(first, overKg, free, 3m),
+                new WeighingDifferenceProductMeasurement(second, exactKg, free)],
+            new WeighingDifferencePolicy(0.5m, null));
+
+        Assert.Equal(WeighingDifferenceDecision.WithinRate, evaluation.Decision);
+    }
 }

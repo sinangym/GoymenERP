@@ -126,7 +126,11 @@ public sealed class StockCount
             return;
         }
 
-        if ((countedCount.Value == 0) != (counted.Value == 0m) || (bookCount.Value == 0) != (book.Value == 0m))
+        // SAT-D320 (3): kilograms a definite shipment left without a piece are only ever counted away, to zero and zero.
+        var closesResidue = PieceCount.IsWeightResidue(bookCount.Value, book.Value)
+            && countedCount.Value == 0 && counted.Value == 0m;
+        if (!closesResidue
+            && ((countedCount.Value == 0) != (counted.Value == 0m) || (bookCount.Value == 0) != (book.Value == 0m)))
         {
             throw new InventoryRuleException(InventoryRuleCodes.InvalidPieceCount,
                 "Sayılan adet ile kilogram birlikte sıfır ya da birlikte pozitif olmalıdır.");

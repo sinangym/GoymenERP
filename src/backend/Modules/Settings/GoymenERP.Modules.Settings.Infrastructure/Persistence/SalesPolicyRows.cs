@@ -50,3 +50,23 @@ internal sealed class SalesApprovalAmountThresholdVersionRow
     public string RecordedBy { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
 }
+
+/// <summary>
+/// Peşin müşteri kuralı: one immutable
+/// version of a company's cash shipment weighbridge difference cap, in TL (insert-only). The pattern of
+/// <see cref="SalesApprovalAmountThresholdVersionRow"/>: decimal amount and its scale as written, the source kind, the
+/// decision reference and the reason. The latest version is in force.
+/// </summary>
+internal sealed class CashShipmentWeighingDifferenceCapVersionRow
+{
+    public Guid CompanyId { get; set; }
+    public long Version { get; set; }
+    public Guid CurrencyId { get; set; }
+    public decimal CapAmount { get; set; }
+    public byte CapAmountScale { get; set; }
+    public string SourceKind { get; set; } = string.Empty;
+    public string? DecisionReference { get; set; }
+    public DateTimeOffset RecordedAtUtc { get; set; }
+    public string RecordedBy { get; set; } = string.Empty;
+    public string Reason { get; set; } = string.Empty;
+}

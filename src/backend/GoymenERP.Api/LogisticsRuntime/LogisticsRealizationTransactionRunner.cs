@@ -1,6 +1,9 @@
 using System.Data;
 using System.Data.Common;
+using System.Runtime.CompilerServices;
+using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Api.InventoryRuntime;
 using GoymenERP.Modules.Inventory.Application;
@@ -8,6 +11,7 @@ using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 
@@ -146,9 +150,18 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 try { await InventoryNegativeStockAttemptRecording.AfterRollbackAsync(services, cause); }
                 catch (Exception) { throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable); }
             }
+            // The deadlock victim wrote nothing (rolled back above): the same request may simply be sent again.
+            if (rolledBack && IsDeadlockVictim(cause))
+                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.ConcurrentChange, innerException: exception);
             throw;
         }
     }
+
+    private static bool IsDeadlockVictim(Exception error) => error
+        is SqlException { Number: 1205 }
+        or DbUpdateException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: SqlException { Number: 1205 } }
+        or InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException { Number: 1205 } } };
 
     private static bool IsPhysicalGuardConflict(InventoryDefiniteShipmentException error) => error.Status == 409
         && error.Code == InventoryDefiniteShipmentCodesV1.ConcurrentChange
@@ -197,7 +210,34 @@ internal sealed class LogisticsRealizationTransactionRunner(
         TimeProvider clock) : ILogisticsShipmentStockV1, IAsyncDisposable
     {
         private IInventoryDefiniteShipmentParticipantV1? participant;
+        private StrongBox<decimal?>? shortfallPercent;
         public Exception? PhysicalRefusal { get; private set; }
+        private ISalesShipmentPaymentParticipantV1? payment;
+
+        public async Task<SalesShipmentPaymentGateReadV1?> StagePaymentGateAsync(SalesShipmentPaymentStageRequestV1 request,
+            SalesShipmentPaymentMetadataV1 metadata, CancellationToken cancellationToken = default)
+        {
+            if (services.GetService<ISalesShipmentPaymentParticipantFactoryV1>() is not { } factory)
+            {
+                return null;
+            }
+
+            payment ??= await factory.EnlistAsync(connection, transaction, companyId, cancellationToken);
+            return await payment.StageAsync(request, metadata, cancellationToken);
+        }
+
+        public async Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await services.GetRequiredService<ISalesOrderLineSerializationLockBinderV1>()
+                    .Bind(connection, transaction).AcquireAsync(salesOrderLineId, cancellationToken);
+            }
+            catch (SalesOrderLineBusyException exception)
+            {
+                throw new LogisticsInstructionServiceException(409, exception.Code, innerException: exception);
+            }
+        }
 
         public async Task<LogisticsShipmentAllocationV1?> FindAllocationAsync(
             Guid salesOrderId,
@@ -205,11 +245,12 @@ internal sealed class LogisticsRealizationTransactionRunner(
             Guid allocationId,
             CancellationToken cancellationToken = default)
         {
-            InventoryPhysicalAllocationReadsV1 page;
+            // AG-178: the named allocation is resolved by id, so the 101st and later allocations of a line can ship.
+            InventoryPhysicalAllocationReadItemV1? item;
             try
             {
-                page = await services.GetRequiredService<IInventoryPhysicalAllocationReadsV1>()
-                    .SearchAsync(new InventoryPhysicalAllocationReadQueryV1(salesOrderId, salesOrderLineId, 100), cancellationToken);
+                item = await services.GetRequiredService<IInventoryPhysicalAllocationReadsV1>()
+                    .FindAsync(salesOrderId, salesOrderLineId, allocationId, cancellationToken);
             }
             catch (InventoryPhysicalAllocationReadException exception) when (exception.StatusCode is 401 or 403)
             {
@@ -224,24 +265,14 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
             }
 
-            var matches = page.Items.Where(item => item.Allocation.AllocationId == allocationId).ToArray();
-            if (matches.Length == 0)
+            if (item is null)
             {
-                if (page.SearchWindowFull)
-                {
-                    throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
-                }
-
                 return null;
             }
 
-            if (matches.Length != 1)
-            {
-                throw new LogisticsInstructionServiceException(503, LogisticsRealizationCodesV1.Unavailable);
-            }
-
-            var allocation = matches[0].Allocation;
-            if (allocation.CompanyId != companyId
+            var allocation = item.Allocation;
+            if (allocation.AllocationId != allocationId
+                || allocation.CompanyId != companyId
                 || allocation.DemandKind != InventoryAllocationDemandKindsV1.SalesOrderLine
                 || allocation.DemandId != salesOrderId
                 || allocation.DemandLineId != salesOrderLineId
@@ -257,7 +288,9 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 allocation.LabelId,
                 allocation.DemandId,
                 allocation.DemandLineId,
-                allocation.ProductId);
+                allocation.ProductId,
+                allocation.RemainingKg,
+                allocation.RemainingPieces);
         }
 
         public async Task<LogisticsShipmentStockResultV1> StageAsync(
@@ -272,6 +305,9 @@ internal sealed class LogisticsRealizationTransactionRunner(
                 services.GetRequiredService<ISettingsPrerequisiteProvider>(),
                 cancellationToken,
                 clock);
+            // SAT-D531: read once per shipment, so all its lines are judged by the same percent. Null: Inventory refuses a short weight.
+            shortfallPercent ??= new((await SettingsWeighingDifferencePolicyAdapter.FindAsync(
+                services.GetService<ISettingsWeighingToleranceProviderV1>(), companyId, cancellationToken))?.ShortfallApprovalPercent);
             try
             {
                 var result = await participant.StageAsync(
@@ -288,7 +324,11 @@ internal sealed class LogisticsRealizationTransactionRunner(
                         request.QuantityKg,
                         request.OccurredAtUtc,
                         // AK-4 (KLN-D119): a piece line's shipment names the pieces leaving the label.
-                        request.PieceCount),
+                        request.PieceCount,
+                        request.RecordWeighingDifference,
+                        request.WeighingExcessKg,
+                        shortfallPercent.Value,
+                        request.WeightEnteredBy),
                     new InventoryCommandMetadata(
                         envelope.ActorId,
                         envelope.PermissionCode,
@@ -325,6 +365,11 @@ internal sealed class LogisticsRealizationTransactionRunner(
 
         public async ValueTask DisposeAsync()
         {
+            if (payment is not null)
+            {
+                await payment.DisposeAsync();
+            }
+
             if (participant is not null)
             {
                 await participant.DisposeAsync();

@@ -47,6 +47,8 @@ export const OWNER_KIND = {
   financeCashExchange: 'finance.cash-exchange',
   /** WP12 / FNS-D52: the statement file (XLSX, MT940, CSV) is uploaded on the reserved Finance import. */
   financeBankStatementImport: 'finance.bank-statement-import',
+  /** İP-15: the expense claim's receipts (fiş/fatura) are uploaded on the saved draft; a line pins one version. */
+  financeExpenseClaim: 'finance.expense-claim',
 } as const
 export type OwnerKind = (typeof OWNER_KIND)[keyof typeof OWNER_KIND]
 

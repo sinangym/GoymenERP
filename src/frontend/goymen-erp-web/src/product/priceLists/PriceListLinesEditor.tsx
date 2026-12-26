@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { DecimalInputNote } from '../../ui/DecimalInputNote'
 import { useAuthBoundary } from '../../shell/useAuthBoundary'
 import { fetchProductOptions } from './api'
 import type { PriceListProductOption, PriceListProductUnit } from './contract'
@@ -96,6 +97,7 @@ export function PriceListLinesEditor({
     <fieldset className={styles.fieldset} disabled={disabled} data-testid="price-list-lines">
       <legend>{T.linesHeading}</legend>
       {rows.length === 0 ? <p className={styles.muted}>{T.noLines}</p> : null}
+      <DecimalInputNote values={rows.flatMap((row) => [row.unitPrice, row.floorUnitPrice, row.lowerQuantity, row.upperQuantity])} />
       {rows.map((row, index) => (
         <div key={row.lineId} className={styles.lineRow} data-testid="price-list-line">
           <label>

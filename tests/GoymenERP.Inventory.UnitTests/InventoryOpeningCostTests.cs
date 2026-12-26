@@ -81,6 +81,44 @@ public sealed class InventoryOpeningCostTests
         Assert.Equal(Enumerable.Repeat(InventoryPermissionManifestV1.OpeningCostSubmit, 3), world.Authority.Measured);
     }
 
+    [Theory]
+    [InlineData("closed", 409, InventoryOpeningCostCodesV1.PeriodClosed)]
+    [InlineData("unavailable", 503, InventoryOpeningCostCodesV1.PeriodUnavailable)]
+    [InlineData("throws", 503, InventoryOpeningCostCodesV1.PeriodUnavailable)]
+    [InlineData("no-reader", 503, InventoryOpeningCostCodesV1.PeriodUnavailable)]
+    public async Task A_closed_or_unreadable_opening_period_refuses_submit_and_approval_before_the_writer(string period, int status,
+        string code)
+    {
+        var world = new World { WithoutPeriodReader = period == "no-reader" };
+        world.Period.State = period == "closed" ? InventoryOpeningPeriodStateV1.Closed
+            : period == "unavailable" ? InventoryOpeningPeriodStateV1.Unavailable : InventoryOpeningPeriodStateV1.Open;
+        world.Period.Throws = period == "throws";
+
+        await Refused(world.Service().SubmitAsync(SubmitRequest(), Transport(world.User.UserId!)), status, code);
+        await Refused(world.Service().DecideAsync(OpeningCostId, DecideRequest(), Transport(world.User.UserId!)), status, code);
+
+        Assert.Empty(world.Writer.Calls);
+        Assert.Contains(code, status == 409 ? InventoryOpeningCostHttpCodesV1.SubmitStatus409Codes : InventoryOpeningCostHttpCodesV1.Status503Codes);
+        Assert.Contains(code, status == 409 ? InventoryOpeningCostHttpCodesV1.DecideStatus409Codes : InventoryOpeningCostHttpCodesV1.Status503Codes);
+    }
+
+    [Fact]
+    public async Task A_period_closed_after_the_submission_refuses_the_approval_but_not_a_rejection()
+    {
+        var world = new World();
+        await world.Service().SubmitAsync(SubmitRequest(), Transport(world.User.UserId!));
+
+        world.Period.State = InventoryOpeningPeriodStateV1.Closed;
+        await Refused(world.Service().DecideAsync(OpeningCostId, DecideRequest(), Transport(world.User.UserId!)), 409,
+            InventoryOpeningCostCodesV1.PeriodClosed);
+        // A rejection writes no cost: it is not gated by the period.
+        await world.Service().DecideAsync(OpeningCostId, new(InventoryOpeningCostDecisionKindV1.Reject, "SENTETIK ret"),
+            Transport(world.User.UserId!));
+
+        Assert.Equal(["submit", "decide"], world.Writer.Calls.Select(call => call.Operation));
+        Assert.Equal(2, world.Period.Reads);
+    }
+
     [Fact]
     public async Task Decide_measures_the_approve_permission_never_the_submit_one()
     {
@@ -318,10 +356,29 @@ public sealed class InventoryOpeningCostTests
         public Authority Authority { get; } = new();
         public Writer Writer { get; } = new();
         public bool Known { get; init; } = true;
+        public Period Period { get; } = new();
+        public bool WithoutPeriodReader { get; init; }
 
         public InventoryOpeningCostCommandService Service() =>
             new(Context, User, Authority, Writer, permission => Known
-                && permission is InventoryPermissionManifestV1.OpeningCostSubmit or InventoryPermissionManifestV1.OpeningCostApprove);
+                && permission is InventoryPermissionManifestV1.OpeningCostSubmit or InventoryPermissionManifestV1.OpeningCostApprove,
+                WithoutPeriodReader ? null : Period);
+    }
+
+    /// <summary>Settings' opening period as the test says (open unless told otherwise); a fault throws.</summary>
+    private sealed class Period : IInventoryOpeningPeriodReaderV1
+    {
+        public InventoryOpeningPeriodStateV1 State { get; set; } = InventoryOpeningPeriodStateV1.Open;
+        public bool Throws { get; set; }
+        public int Reads { get; private set; }
+
+        public Task<InventoryOpeningPeriodAnswerV1> ReadAsync(Guid companyId, CancellationToken cancellationToken)
+        {
+            Reads++;
+            Assert.Equal(CompanyA, companyId);
+            if (Throws) throw new InvalidOperationException("SENTETIK okunamayan dönem");
+            return Task.FromResult(new InventoryOpeningPeriodAnswerV1(State, "finance.opening-period:7"));
+        }
     }
 
     private sealed class Context : ICompanyContext
@@ -379,24 +436,33 @@ public sealed class InventoryOpeningCostTests
             SubmitInventoryOpeningCostV1 request,
             InventoryCommandMetadata metadata,
             Func<CancellationToken, Task> freshAuthorityFence,
-            CancellationToken cancellationToken = default) =>
-            await Answer("submit", request.OpeningCostId, metadata, freshAuthorityFence, cancellationToken);
+            CancellationToken cancellationToken = default,
+            Func<CancellationToken, Task>? newWorkGate = null) =>
+            await Answer("submit", request.OpeningCostId, metadata, freshAuthorityFence, cancellationToken, newWorkGate);
 
         public async Task<InventoryOpeningCostResultV1> DecideOpeningCostAsync(
             Guid openingCostId,
             DecideInventoryOpeningCostV1 request,
             InventoryCommandMetadata metadata,
             Func<CancellationToken, Task> freshAuthorityFence,
-            CancellationToken cancellationToken = default) =>
-            await Answer("decide", openingCostId, metadata, freshAuthorityFence, cancellationToken);
+            CancellationToken cancellationToken = default,
+            Func<CancellationToken, Task>? newWorkGate = null) =>
+            await Answer("decide", openingCostId, metadata, freshAuthorityFence, cancellationToken, newWorkGate);
 
         private async Task<InventoryOpeningCostResultV1> Answer(
             string operation,
             Guid openingCostId,
             InventoryCommandMetadata metadata,
             Func<CancellationToken, Task> freshAuthorityFence,
-            CancellationToken cancellationToken)
+            CancellationToken cancellationToken,
+            Func<CancellationToken, Task>? newWorkGate)
         {
+            // The store runs the gate after its replay lookups (none in this double) and before the new work.
+            if (newWorkGate is not null)
+            {
+                await newWorkGate(cancellationToken);
+            }
+
             Calls.Add((operation, openingCostId, metadata));
             BeforeFence?.Invoke();
             await freshAuthorityFence(cancellationToken);

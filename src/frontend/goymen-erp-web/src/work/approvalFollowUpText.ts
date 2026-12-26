@@ -11,6 +11,8 @@ export const APPROVAL_FOLLOW_UP_TEXT = {
   due: 'Süre doldu:',
   awaiting: 'Onay yetkisi:',
   open: 'Kaydı aç',
+  hidden: (count: number) => `Görme izniniz olmayan ${count} onay bekliyor.`,
+  hiddenKind: (kind: string, count: number) => `${kind}: ${count}`,
   hasMore: 'Daha fazla kayıt var; en eskiler gösteriliyor.',
   homeLink: 'Onay takibi',
 } as const

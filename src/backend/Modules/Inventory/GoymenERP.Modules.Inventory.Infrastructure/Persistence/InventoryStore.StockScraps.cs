@@ -99,6 +99,11 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
             throw StockScrapError(409, InventoryStockScrapCodesV1.LabelVersionConflict);
         }
 
+        if (await HoldsReturnAsync([label.Id], cancellationToken))
+        {
+            throw StockScrapError(409, InventoryCustomerReturnStockCodesV1.Held);
+        }
+
         var balances = await dbContext.Balances.AsNoTracking()
             .Where(row => row.LabelId == label.Id && row.QuantityKg > 0m)
             .ToListAsync(cancellationToken);
@@ -304,6 +309,7 @@ public sealed partial class InventoryStore : IInventoryStockScrapWriterV1, IInve
                 await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
                 throw exception.Code switch
                 {
+                    InventoryCustomerReturnStockCodesV1.Held => StockScrapError(409, exception.Code, exception),
                     InventoryScaleCodes.ScaleExceeded => StockScrapError(400, exception.Code, exception),
                     InventoryStoreCodes.DuplicateSource or InventoryStoreCodes.SourceGrainMismatch
                         or InventoryStoreCodes.ConcurrentChange =>

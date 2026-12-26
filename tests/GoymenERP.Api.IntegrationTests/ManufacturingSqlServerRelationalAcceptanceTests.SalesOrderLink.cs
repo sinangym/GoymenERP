@@ -128,7 +128,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
 
         await using (var store = run.Store(CompanyA))
         {
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollB, Kg(4_000m), 5), new PlannedInput(RollA, Kg(2_500m), 6)], null,
                 "bağlı plan revize", Metadata(run));
         }

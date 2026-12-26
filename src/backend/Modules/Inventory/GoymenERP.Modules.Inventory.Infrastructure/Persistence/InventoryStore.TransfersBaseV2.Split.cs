@@ -27,6 +27,8 @@ public sealed partial class InventoryStore
         var quantity = line.PlannedBaseQuantity!.Value;
         var total = positive.Sum(x => x.BaseQuantity);
         if (quantity > total) throw TransferError(409, InventoryTransferCodesV1.SourcePositionConflict);
+        if (await HoldsReturnAsync(ids, token)) throw TransferError(409, InventoryCustomerReturnStockCodesV1.Held);
+        if (await WaitsForTraceAsync(ids, token)) throw TransferError(409, InventoryLotTraceCodesV1.Hold);
         if (await dbContext.PhysicalAllocations.AnyAsync(x => ids.Contains(x.LabelId)
                 && x.Status == (int)Domain.Allocations.StockAllocationStatus.Active, token))
             throw TransferError(409, InventoryTransferCodesV1.ActiveAllocationConflict);

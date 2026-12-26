@@ -116,10 +116,14 @@ public static class SalesPriceFloorDecisionBindingV1
         return new(receipt.CompanyId, receipt.DraftId, h.DocumentNo, receipt.ExpectedVersion, revision, h.State, h.ApprovalState,
             h.PartyId, h.CompanyAccountId, h.CurrencyId, h.BusinessDate, Array.AsReadOnly(lines));
     }
-    private static SalesWorkInboxDraftLineV1[] Below(SalesPriceFloorDecisionSourceV1 source) => source.Lines
-        .Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)).OrderBy(x => x.LineNo)
-        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial,
-            x.IsServiceLine)).ToArray();
+    private static SalesWorkInboxDraftLineV1[] Below(SalesPriceFloorDecisionSourceV1 source)
+    {
+        // SAT-D553, as on the discount: while lines wait only they are named; once none waits every below-floor line is shown.
+        var all = source.Lines.Where(x => SalesOrderDraft.IsBelowPriceFloor(x.Commercial, x.IsServiceLine)).OrderBy(x => x.LineNo).ToArray();
+        var waiting = all.Where(x => x.Commercial.FloorException?.IsApproved != true).ToArray();
+        return (waiting.Length > 0 ? waiting : all).Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode,
+            x.ProductName, x.Commercial, x.IsServiceLine)).ToArray();
+    }
 
     /// <summary>
     /// B2c-2b (SINAN-CEVAP #1189 7567469098 (1)) / #1293 B P1-1: a recorded decision names every line that waits by its price, and

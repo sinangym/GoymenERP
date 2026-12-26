@@ -22,7 +22,12 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         var invoice = MixedInvoice(run, sources, 2m, 2m, 60m); await StoreExpenseInvoiceAsync(run, invoice);
         var stock = await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements");
         await using var scope = run.Store(CompanyA); var policy = new InvoiceMatchSettingsFixture();
-        var finance = new InvoiceWorkflowFinanceProbe(_ => Task.CompletedTask);
+        // AG-043: Finance hears the goods and the service order once each; the freight share's order adds nothing.
+        var finance = new InvoiceWorkflowFinanceProbe(offer =>
+        {
+            Assert.Equal(new[] { sources.Goods.OrderId, sources.Service.OrderId }.Order(), offer.PurchaseOrderIds!);
+            return Task.CompletedTask;
+        });
         var workflow = InvoiceWorkflow(run, scope, finance, InvoiceMatchSource(scope, policy));
         var request = MixedInvoiceSelection(invoice, sources);
         var metadata = new PurchasingCommandMetadata("SENTETIK-mixed-match", run.Correlation, null, AcceptanceTime);

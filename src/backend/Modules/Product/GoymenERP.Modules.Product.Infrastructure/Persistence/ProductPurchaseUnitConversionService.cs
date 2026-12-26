@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
+using GoymenERP.Modules.Product.Application;
 using GoymenERP.Modules.Product.Application.Contracts;
 using GoymenERP.Modules.Product.Domain.UnitConversion;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -15,7 +16,7 @@ namespace GoymenERP.Modules.Product.Infrastructure.Persistence;
 public sealed class ProductPurchaseUnitConversionService(ICompanyContext company, ICurrentUser user,
     IProductPurchaseRecordReader records, IProductDimensionReaderV1 dimensions,
     ISettingsPhysicalUnitSemanticsV1 semantics, ProductUnitProfileAdapter profiles,
-    ISettingsUnitConversionPolicyProviderV1 policies) : IProductPurchaseUnitConversionV1
+    ISettingsUnitConversionPolicyProviderV1 policies, IProductFamilyDefinitionSourceV2? definitions = null) : IProductPurchaseUnitConversionV1
 {
     private const string NoSourceCode = "product_unit_conversion_no_source";
     private const string InvalidCode = "product_unit_conversion_invalid";
@@ -23,6 +24,9 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
 
     /// <summary>The source reason when the card's kg/m weight-table rows disagree (BS-13).</summary>
     internal const string WeightConflictReason = "product_profile_weight_conflict";
+
+    /// <summary>The source reason when the card's "Ebat/kalınlık" row describes another section or another size (AG-020).</summary>
+    internal const string CardMismatchReason = ProductDimensionProblemCodesV1.SectionMismatch;
 
     public async Task<ProductPurchaseUnitConversionReadV1> ReadAsync(Guid productId, DateOnly effectiveOn,
         CancellationToken cancellationToken = default) => (await ReadCoreAsync(productId, effectiveOn, cancellationToken)).Read;
@@ -106,6 +110,9 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
             if (dimension.Outcome == ProductDimensionOutcomeV1.Denied) return Without(ProductPurchaseUnitConversionOutcomeV1.Denied);
             if (dimension.Outcome is ProductDimensionOutcomeV1.Unavailable or ProductDimensionOutcomeV1.NotFound)
                 return Without(ProductPurchaseUnitConversionOutcomeV1.Unavailable);
+            // KIM-D130: the length of a long product stands on the card itself; a row of another product gives no figure.
+            var storedDimension = dimension;
+            (dimension, var mismatch) = await WithCardMeasuresAsync(record, dimension, scope, token);
             SettingsUnitConversionPolicyV1? policy = null;
             UnitConversionSettingsV1? settings = null;
             // The policy also supplies the weighbridge rule for a fixed mass-unit conversion.
@@ -152,12 +159,14 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
                 answerUnits.Add(new(id, kind, factor, meaning.SourceVersion, profile?.Profile.Profile.ProfileId,
                     profile?.Profile.Profile.Version));
             }
+            var offCardPiece = unitIds.Contains(SettingsUnitIdentitiesV1.Piece) ? null
+                : await OffCardPieceAsync(scope, on, dimension, policy, settings, token);
             // A card edit during composition cannot publish a coefficient against its old reference set.
             var fresh = await FencedAsync(() => records.ReadAsync(scope, productId, token), scope, token);
             if (fresh is null || fresh.Version != record.Version || fresh.ReferencesJson != record.ReferencesJson)
                 return Without(ProductPurchaseUnitConversionOutcomeV1.Unavailable);
             var freshDimension = await FencedAsync(() => dimensions.GetAsync(productId, token), scope, token);
-            if (freshDimension != dimension) return Without(ProductPurchaseUnitConversionOutcomeV1.Unavailable);
+            if (freshDimension != storedDimension) return Without(ProductPurchaseUnitConversionOutcomeV1.Unavailable);
             var hasFormula = answerUnits.Any(unit => (unit.Kind is ProductPhysicalUnitKindV1.Metre or ProductPhysicalUnitKindV1.Piece)
                 && unit.KgPerUnit > 0m);
             var source = new ProductPurchaseUnitConversionSourceV1(scope.CompanyId, productId,
@@ -165,12 +174,17 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
                 hasFormula ? UnitConversionClassV1.FormulaBound : UnitConversionClassV1.None, answerUnits,
                 ProductUnitConversionCalculatorV1.FormulaVersion, dimension.Version, dimension.KgPerMetreTableVersion,
                 dimension.KgPerMetreSourceLabel, policy?.Profile.ProfileId, policy?.Profile.Version,
-                dimension.KgPerMetreConflict ? WeightConflictReason : hasFormula ? null : NoSourceCode,
+                mismatch ? CardMismatchReason : dimension.KgPerMetreConflict ? WeightConflictReason : hasFormula ? null : NoSourceCode,
                 policy?.DensityGramsPerCubicCentimetre,
                 dimension is { KgPerMetreConflict: true, ConflictEnteredKgPerMetre: { } enteredKg, ConflictReversedKgPerMetre: { } reversedKg }
                     && conflictUnits.Count > 0
                     ? new ProductWeightTableOrientationConflictV1(enteredKg, reversedKg, conflictUnits)
-                    : null);
+                    : null)
+            {
+                OffCardPiece = offCardPiece,
+                TracksPieces = dimension.Outcome == ProductDimensionOutcomeV1.Found
+                    && ProductDimensionSectionKindsV1.TracksPieces(dimension.SectionKind),
+            };
             return new(new(ProductPurchaseUnitConversionOutcomeV1.Available, source), settings);
         }
         catch (OperationCanceledException) { throw; }
@@ -185,6 +199,46 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
         }
     }
 
+    /// <summary>
+    /// AG-020: the standard piece unit of a card that does not name it. Only a usable company profile and a coefficient of the
+    /// card's own approved sources give one; every gap is "no figure", never a default.
+    /// </summary>
+    private async Task<ProductPurchaseConversionUnitV1?> OffCardPieceAsync(ProductPurchaseReadScope scope, DateOnly on,
+        ProductDimensionReadV1 dimension, SettingsUnitConversionPolicyV1? policy, UnitConversionSettingsV1? settings,
+        CancellationToken token)
+    {
+        if (Coefficient(ProductPhysicalUnitKindV1.Piece, dimension, policy, settings) is not { } factor) return null;
+        var piece = SettingsUnitIdentitiesV1.Piece;
+        var meaning = await FencedAsync(() => semantics.ReadAsync(piece, token), scope, token);
+        if (!Valid(meaning, piece) || meaning.Kind != SettingsPhysicalUnitKindV1.Piece) return null;
+        try
+        {
+            var profile = await FencedAsync(() => profiles.ReadAsync(piece, on, false, token), scope, token);
+            return profile is { IsUsable: true, Profile.IsKilogram: false }
+                ? new(piece, ProductPhysicalUnitKindV1.Piece, factor, meaning.SourceVersion, profile.Profile.Profile.ProfileId,
+                    profile.Profile.Profile.Version)
+                : null;
+        }
+        catch (SettingsPrerequisiteException error) when (error.Code == SettingsPrerequisiteCodesV1.UnitProfileNotFound) { return null; }
+    }
+
+    /// <summary>
+    /// The card and its "Ebat/kalınlık" row must describe the same product (<see cref="ProductCardSectionMatchV1"/>). A row that does not
+    /// is answered as the card's own section without a measure or a kg/m, so no unit can get a coefficient from it.
+    /// </summary>
+    private async Task<(ProductDimensionReadV1 Row, bool Mismatch)> WithCardMeasuresAsync(ProductStoredRecord record, ProductDimensionReadV1 row,
+        ProductPurchaseReadScope scope, CancellationToken token)
+    {
+        if (row.Outcome != ProductDimensionOutcomeV1.Found || record.FamilyId is not { } familyId) return (row, false);
+        var definition = definitions is null ? null : await FencedAsync(() => definitions.GetAsync(token), scope, token);
+        if (definition is not null) ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
+        var match = ProductCardSectionMatchV1.Of(definition, familyId, record.RestoreReferences().Attributes, row);
+        return match.Mismatch is null
+            ? (match.CardLengthMm is { } length ? row with { LengthMm = length } : row, false)
+            : (ProductDimensionReadV1.Without(ProductDimensionOutcomeV1.Found) with
+                { SectionKind = match.Section?.Kinds.FirstOrDefault(), Version = row.Version }, true);
+    }
+
     private static decimal? Coefficient(ProductPhysicalUnitKindV1? kind, ProductDimensionReadV1 row,
         SettingsUnitConversionPolicyV1? policy, UnitConversionSettingsV1? settings)
     {
@@ -197,10 +251,7 @@ public sealed class ProductPurchaseUnitConversionService(ICompanyContext company
         else if (row.SectionKind == ProductDimensionSectionKindsV1.Coil && kind == ProductPhysicalUnitKindV1.Metre)
             result = ProductUnitConversionCalculatorV1.CoilKgPerMetre(row.ThicknessMm, row.WidthMm,
                 DensityV1.FromGramsPerCubicCentimetre(policy.DensityGramsPerCubicCentimetre));
-        else if (row.SectionKind is ProductDimensionSectionKindsV1.RoundTube or ProductDimensionSectionKindsV1.Profile
-            or ProductDimensionSectionKindsV1.ErwTube or ProductDimensionSectionKindsV1.PaintedErwTube
-            or ProductDimensionSectionKindsV1.ErwProfile or ProductDimensionSectionKindsV1.PaintedErwProfile
-            or ProductDimensionSectionKindsV1.StructuralProfile)
+        else if (ProductDimensionSectionKindsV1.WeightTableKind(row.SectionKind) is not null)
         {
             if (row.KgPerMetre is not > 0m || row.KgPerMetreTableVersion is not > 0 || string.IsNullOrWhiteSpace(row.KgPerMetreSourceLabel))
                 return null;

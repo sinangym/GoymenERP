@@ -310,6 +310,103 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests(ITes
     }
 
     [SqlServerFact]
+    public async Task Outputs_entered_together_get_consecutive_label_codes_and_refuse_a_half_recorded_list()
+    {
+        await using var run = await StartManufacturingInventoryRunAsync();
+        var seed = await PrepareIssuedOrderAsync(run, "SYN-MFG-OUTPUT-BATCH", 100m);
+        await using var scope = ReturnOutputHostScope.Create(run, new ManufacturingHostAuthority(GrantedManufacturingScope()),
+            new ManufacturingOutputAdmission(), labelCodePolicy: new BatchLabelCodes());
+        IManufacturingInventoryReturnOutputPortV1 port = scope.Host;
+        ManufacturingInventoryOutputPortCommandV1[] rows = [Row(0, 60m), Row(1, 30m), Row(2, 10m)];
+
+        Assert.False(await port.DeclareOutputsAsync(rows, ManufacturingHostMetadata(run, "output-batch"), CancellationToken.None));
+        Assert.True(await port.DeclareOutputsAsync(rows, ManufacturingHostMetadata(run, "output-batch-again"), CancellationToken.None));
+        var codes = new List<string?>();
+        foreach (var row in rows)
+            codes.Add(await run.ScalarAsync<string>("SELECT Code FROM inventory.Labels WHERE Id = @id", ("@id", row.LabelId)));
+        Assert.Equal(["SYN-1", "SYN-2", "SYN-3"], codes);
+
+        // Two of these are already recorded, the third is not: the list is not completed behind the user's back.
+        var half = await Assert.ThrowsAsync<ManufacturingInventoryOutputRowRefusedException>(() => port.DeclareOutputsAsync(
+            [rows[0], rows[1], Row(3, 1m)], ManufacturingHostMetadata(run, "output-batch-half"), CancellationToken.None));
+        Assert.Equal((2, ManufacturingStoreCodes.FactIdConflict), (half.Index, Assert.IsType<ManufacturingStoreException>(half.Refusal).Code));
+        Assert.Equal((3, 3), (
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM manufacturing.Facts WHERE OrderId = @id AND Kind = 3", ("@id", seed.OrderId)),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM manufacturing.OutputLabelCodes WHERE OrderId = @id", ("@id", seed.OrderId))));
+
+        ManufacturingInventoryOutputPortCommandV1 Row(int index, decimal kg) => new(seed.OrderId, seed.OrderVersion + index, Guid.NewGuid(),
+            seed.ParentLabelId, seed.ParentLabelVersion, OutputClass.GoodProduct, InventoryHostProduct, "1", Guid.NewGuid(), Guid.NewGuid(), null,
+            null, null, [], seed.OwnerKind.ToString(), seed.OwnerId, seed.CustodianKind.ToString(), seed.CustodianId, seed.LocationId, "Free",
+            Guid.NewGuid(), new Kilograms(kg), seed.OccurredAtUtc.AddMinutes(2));
+    }
+
+    private sealed class BatchLabelCodes : IManufacturingOutputLabelCodePolicyReadPortV1
+    {
+        public Task<ManufacturingOutputLabelCodePolicyV1> ReadAsync(Guid companyId, CancellationToken cancellationToken) =>
+            Task.FromResult(new ManufacturingOutputLabelCodePolicyV1("SYN-{n}"));
+    }
+
+    [SqlServerFact]
+    public async Task An_output_takes_its_account_class_from_the_product_card_unless_somebody_chose_one()
+    {
+        await using var run = await StartManufacturingInventoryRunAsync();
+        var seed = await PrepareIssuedOrderAsync(run, "SYN-MFG-OUTPUT-CLASS", 100m);
+        var authority = new ManufacturingHostAuthority(GrantedManufacturingScope());
+
+        var fromCard = await DeclareAsync(new(true, false), OutputClass.GoodProduct, null);
+        Assert.Equal(("FinishedProduced", "ProductCard"), await ClassAsync(fromCard));
+        // Slit coil: may be sold or go on to the profile line. The card cannot say, the person can.
+        Assert.Null(await ClassAsync(await DeclareAsync(new(true, true), OutputClass.GoodProduct, null)));
+        Assert.Equal(("SemiFinished", "Recorder"), await ClassAsync(await DeclareAsync(new(true, true), OutputClass.GoodProduct, "SemiFinished")));
+        Assert.Equal(("SemiFinished", "ProductCard"), await ClassAsync(await DeclareAsync(new(false, true), OutputClass.SecondQuality, null)));
+        Assert.Null(await ClassAsync(await DeclareAsync(new(null, true), OutputClass.GoodProduct, null)));
+        Assert.Null(await ClassAsync(await DeclareAsync(null, OutputClass.GoodProduct, null)));
+        Assert.Null(await ClassAsync(await DeclareAsync(new(true, false), OutputClass.Scrap, null)));
+
+        // The same coil made for a sales order is finished, unless it is another product, not good enough for it or somebody says otherwise.
+        Assert.Equal(1, await LinkAsync(Guid.NewGuid()));
+        Assert.Null(await ClassAsync(await DeclareAsync(new(true, true), OutputClass.GoodProduct, null)));
+        await LinkAsync(InventoryHostProduct);
+        Assert.Equal(("FinishedProduced", "ProductCard"), await ClassAsync(await DeclareAsync(new(true, true), OutputClass.GoodProduct, null)));
+        Assert.Equal(("SemiFinished", "Recorder"), await ClassAsync(await DeclareAsync(new(true, true), OutputClass.GoodProduct, "SemiFinished")));
+        Assert.Null(await ClassAsync(await DeclareAsync(new(true, true), OutputClass.SecondQuality, null)));
+        Assert.Null(await ClassAsync(await DeclareAsync(new(true, null), OutputClass.GoodProduct, null)));
+
+        Task<int> LinkAsync(Guid product) => run.ScalarAsync<int>(FormattableString.Invariant($"""
+            UPDATE plans SET SalesOrderId = NEWID(), SalesOrderLineId = NEWID(), SalesCustomerPartyId = NEWID(), SalesCustomerAccountId = NEWID(),
+                SalesProductId = '{product}', SalesOrderLineRevision = 1, SalesOrderLinkedBy = 'SENTETIK', SalesOrderLinkedAtUtc = SYSDATETIMEOFFSET(),
+                SalesOrderLinkRevision = SalesOrderLinkRevision + 1
+            FROM manufacturing.Plans plans JOIN manufacturing.Orders orders ON orders.PlanId = plans.Id WHERE orders.Id = '{seed.OrderId}';
+            SELECT @@ROWCOUNT
+            """));
+
+        async Task<ManufacturingInventoryOutputCommand> DeclareAsync(ProductionOutputCardMarksV1? marks, OutputClass outputClass, string? chosen)
+        {
+            await using var scope = ReturnOutputHostScope.Create(run, authority, new ManufacturingOutputAdmission(), cardMarks: new CardMarks(marks));
+            var command = OutputCommand(seed, seed.OrderVersion, seed.ParentLabelVersion, 5m) with { OutputClass = outputClass, AccountClass = chosen };
+            var result = await scope.Host.DeclareOutputAsync(command, ManufacturingHostMetadata(run, "output-class"));
+            seed = seed with { OrderVersion = result.OrderVersion, ParentLabelVersion = result.ParentLabelVersion };
+            return command;
+        }
+
+        async Task<(string, string)?> ClassAsync(ManufacturingInventoryOutputCommand command)
+        {
+            var stored = await run.ScalarAsync<string>("SELECT ISNULL((SELECT CONCAT(AccountClass, '|', Basis) FROM inventory.OutputAccountClasses WHERE LabelId = @label), '')",
+                ("@label", command.LabelId));
+            return stored.Split('|') is [var accountClass, var basis] ? (accountClass, basis) : null;
+        }
+    }
+
+    private sealed class CardMarks(ProductionOutputCardMarksV1? marks) : IProductionOutputCardMarksV1
+    {
+        public Task<ProductionOutputCardMarksV1?> ReadAsync(Guid productId, CancellationToken cancellationToken)
+        {
+            Assert.Equal(InventoryHostProduct, productId);
+            return Task.FromResult(marks);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Manufacturing_output_rolls_back_both_owners_when_fresh_admission_is_revoked()
     {
         await using var run = await StartManufacturingInventoryRunAsync();
@@ -406,7 +503,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests(ITes
         Guid ownerId,
         StockPartyKind custodianKind,
         Guid custodianId,
-        PlanCommercialContextSnapshotV1? commercialContext = null)
+        PlanCommercialContextSnapshotV1? commercialContext = null,
+        SlittingSpec? slitting = null)
     {
         var parent = await SeedManufacturingParentAsync(run, code, quantity,
             ownerKind, ownerId, custodianKind, custodianId);
@@ -414,7 +512,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests(ITes
         await using var issueScope = ManufacturingHostScope.Create(run, CompanyA, authority);
         var issue = await SeedManufacturingOrderAsync(
             run, issueScope.Store, parent.Label.Id, expectedLabelVersion: 2, quantity: quantity,
-            commercialContext: commercialContext);
+            commercialContext: commercialContext, slitting: slitting);
         var issued = await issueScope.Host.IssueAsync(issue, ManufacturingHostMetadata(run, "prepare-issued-order"));
         return new ReturnOutputSeed(
             issue.OrderId, issue.ParentLabelId, issued.OrderVersion, issued.ParentLabelVersion,
@@ -567,7 +665,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests(ITes
             IManufacturingInventoryOutputAdmission admission,
             Func<ManufacturingInventoryReturnOutputStage, CancellationToken, Task>? observer = null,
             IManufacturingOutputLabelCodePolicyReadPortV1? labelCodePolicy = null,
-            IInventoryLabelDispositionReadPortV1? labelDispositions = null)
+            IInventoryLabelDispositionReadPortV1? labelDispositions = null,
+            IProductionOutputCardMarksV1? cardMarks = null)
         {
             var company = new CompanyContext();
             company.Set(CompanyA);
@@ -580,7 +679,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests(ITes
             var context = new ManufacturingDbContext(options, company);
             var store = new ManufacturingStore(context, company, audit, TimeProvider.System);
             var host = new ManufacturingInventoryReturnOutputHost(
-                context, store, company, authority, ManufacturingSettings(run), admission, observer, labelCodePolicy, labelDispositions: labelDispositions);
+                context, store, company, authority, ManufacturingSettings(run), admission, observer, labelCodePolicy, labelDispositions: labelDispositions, cardMarks: cardMarks);
             return new ReturnOutputHostScope(context, store, host);
         }
 

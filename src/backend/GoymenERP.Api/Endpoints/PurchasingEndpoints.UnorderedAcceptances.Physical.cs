@@ -37,7 +37,8 @@ public static partial class PurchasingEndpoints
         }).WithName("RecordPurchaseUnorderedPhysicalReceiptV1").Accepts<RecordPurchaseUnorderedPhysicalReceiptV1>("application/json")
             .WithIdempotencyContract(PurchasingApiV1.CreatedStatus, 409).Produces<PurchaseUnorderedPhysicalReceiptWriteV1>(PurchasingApiV1.CreatedStatus)
             .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid).AllowsEmptyErpBadRequestBody()
-            .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound().ProducesErpUnprocessableEntity("validation_failed")
+            .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
+            .ProducesErpUnprocessableEntity("validation_failed", PurchaseGoodsReceiptCodesV1.CostClassUnavailable)
             .ProducesErpConflict(PurchasingProblemCodesV1.ConcurrentChange, PurchasingProblemCodesV1.SameKeyPayloadMismatch)
             .ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
     }

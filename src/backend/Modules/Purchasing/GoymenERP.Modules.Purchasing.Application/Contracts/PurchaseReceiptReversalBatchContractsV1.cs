@@ -9,11 +9,13 @@ public sealed record ReversePurchaseReceiptsV1(Guid BatchId, string ExpectedPurc
 
 public sealed record ReversePurchaseReceiptBatchLineV1(Guid AcceptanceId, Guid AdjustmentId, Guid ReversalLineId,
     Guid InventoryMovementId, string UndoQuantity, string MeasuredUndoQuantityKg, string SourceBlock,
-    RecordPurchaseGoodsReceiptV1? ReplacementReceipt = null)
+    RecordPurchaseGoodsReceiptV1? ReplacementReceipt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? PieceCount = null)
 {
     public ReversePurchaseReceiptV1 SingleRequest(ReversePurchaseReceiptsV1 batch) => new(batch.ExpectedPurchaseOrderVersion,
         AdjustmentId, ReversalLineId, InventoryMovementId, UndoQuantity, MeasuredUndoQuantityKg, SourceBlock,
-        batch.Reason, batch.OccurredAtUtc, ReplacementReceipt);
+        batch.Reason, batch.OccurredAtUtc, ReplacementReceipt, PieceCount);
 }
 
 public sealed record PurchaseReceiptReversalBatchResponseV1(Guid CompanyId, Guid OrderId, Guid BatchId,

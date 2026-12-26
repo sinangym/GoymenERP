@@ -1,4 +1,5 @@
 import type { ProductReferenceOptions } from './contract'
+import { measureFieldText } from './technicalForm'
 import { technicalFieldLabel, UNIT_ROLE_LABEL } from './productText'
 import {
   CLOSED_UNIT_ROLES, editableTemplate, familyFactsOf, fieldApplies, OPEN_UNIT_ROLES, TECHNICAL_TEXT, technicalDraft,
@@ -49,7 +50,7 @@ export function ProductTechnicalFields({ familyId, options, value, frozen, onCha
       return <div className={styles.field} key={field.key}>
         <label htmlFor={id}>{technicalFieldLabel(field.key, field.role)}{field.kind === 'measureMillimetre' ? ' (mm)' : ''}{field.required ? ' *' : ''}</label>
         {field.kind === 'measureMillimetre'
-          ? <input id={id} inputMode="decimal" value={String(draft.attributes[field.key] ?? '')}
+          ? <input id={id} inputMode="decimal" value={measureFieldText(draft.attributes[field.key])}
             onChange={e => changeAttribute(field.key, e.target.value)} aria-invalid={Boolean(errors[id]) || undefined} />
           : <select id={id} value={String(draft.attributes[field.key] ?? '')}
             onChange={e => changeAttribute(field.key, e.target.value)} aria-invalid={Boolean(errors[id]) || undefined}>

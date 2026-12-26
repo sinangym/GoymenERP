@@ -196,6 +196,14 @@ describe('recordFact', () => {
     if (outcome.type !== 'failed') return
     expect(failureText(outcome.failure)).toContain('etiket kodu şirkette zaten kullanılıyor')
   })
+  it('shows a missing output label code as its own Turkish refusal, never the generic code echo', async () => {
+    answer(problem(422, { code: 'manufacturing_output_label_code_required', field: 'labelCode' }))
+    const outcome = await recordFact(COMPANY_A, ORDER, SNAPSHOT)
+    expect(outcome.type).toBe('failed')
+    if (outcome.type !== 'failed') return
+    expect(failureText(outcome.failure)).toContain('etiket kodu zorunlu')
+    expect(failureText(outcome.failure)).not.toContain('manufacturing_output_label_code_required')
+  })
   it('treats no response to a write as unknown, not as not-applied', async () => {
     answer(() => {
       throw new TypeError('failed to fetch')

@@ -355,7 +355,12 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
         var invoice = await run.AdmitAsync(FinanceInvoiceProducerV1.Purchasing, "10.00");
         var payment = await run.RecordPaymentAsync("10.00");
 
-        // A recorded payment and a payable alone are harmless: the Down runs and the reapply restores the tables.
+        // A recorded payment and a payable alone are harmless: the Down runs and the reapply restores the tables. The
+        // receipt's document date and number (YOL-D259, a later migration's guard 52752) are blanked as on a receipt
+        // written before that migration, so this rollback reaches the allocation guard it is about.
+        const string BlankDocumentIdentity =
+            "UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT";
+        await run.ScalarAsync<int>(BlankDocumentIdentity);
         await run.MigrateFinanceAsync(BeforePaymentAllocations);
         Assert.Equal(0, await run.ScalarAsync<int>(Tables));
         await run.MigrateFinanceAsync(null);
@@ -363,6 +368,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
         var allocation = Allocate(payment, invoice.Installments[0].OpenItemId, "10");
         Assert.Equal(CommandOutcome.Succeeded, (await run.CreateAsync("rollback-1", allocation)).Outcome);
+        await run.ScalarAsync<int>(BlankDocumentIdentity);
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.MigrateFinanceAsync(BeforePaymentAllocations));
         Assert.Equal(51051, refused.Number);
         Assert.Equal(2, await run.ScalarAsync<int>(Tables));
@@ -417,10 +423,10 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                     index + 1, new DateOnly(2026, 12, 1).AddMonths(index), amount, null))], EconomicDate: economicDate);
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             var result = await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"f3a-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"f3a-admit-{invoice.InvoiceId:N}"), invoice, CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
@@ -429,7 +435,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
 
         /// <summary>SENTETIK: a manual bank payment at version 3 and, when recorded, its one outgoing money event.</summary>
         public async Task<Guid> RecordPaymentAsync(string amount, int status = ManualBankPaymentStatuses.Recorded,
-            Guid? currency = null, bool withMoneyEvent = true)
+            Guid? currency = null, bool withMoneyEvent = true, int? purpose = null)
         {
             await using var db = Context(CompanyA, null);
             var now = DateTimeOffset.UtcNow;
@@ -458,6 +464,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 RecordedBy = status == ManualBankPaymentStatuses.Recorded ? "SENTETIK-recorder" : null,
                 RecordedAtUtc = status == ManualBankPaymentStatuses.Recorded ? now : null,
                 BankResultConfirmed = status == ManualBankPaymentStatuses.Recorded,
+                Purpose = purpose,
             });
             if (withMoneyEvent && status == ManualBankPaymentStatuses.Recorded)
             {
@@ -478,6 +485,7 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                     RecordedAtUtc = now,
                     RecordedBy = "SENTETIK-recorder",
                     CorrelationId = "SENTETIK-f3a-payment",
+                    Purpose = purpose,
                 });
             }
             await db.SaveChangesAsync();
@@ -604,7 +612,8 @@ public sealed partial class FinancePaymentAllocationSqlServerRelationalAcceptanc
                 new FixedCurrentUser(Actor, scopeCompany),
                 new SyntheticPermissions(authority ?? [PermissionDecision.Allowed]), collector,
                 new FinanceAuditEnvelope("synthetic.finance.allocations.write", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, supplierReturns: AllocationReturns, purchaseOrders: new SyntheticOrders(OrderStates),
+                orderShares: OrderShares);
             return await call(service,
                 new FinanceContext(contextCompany ?? scopeCompany, Actor, $"f3a-{Guid.NewGuid():N}", null));
         }

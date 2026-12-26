@@ -41,6 +41,8 @@ import { CustomerInstrumentPortfolioPage } from './CustomerInstrumentPortfolioPa
 import { GivenInstrumentsPage } from './GivenInstrumentsPage'
 import { PartyLedgerWorkspacePage } from './PartyLedgerWorkspacePage'
 import { PartyBalanceTransferPage } from './PartyBalanceTransferPage'
+import { ExpenseClaimPage } from './ExpenseClaimPage'
+import { EmployeeAdvancePage } from './EmployeeAdvancePage'
 import { BankStatementPage } from './BankStatementPage'
 import { WORKSPACE_NEEDS_COMPANY, WORKSPACE_TITLE_ACCOUNTING, WORKSPACE_TITLE_CARI } from './partyLedgerText'
 import { AllocationPage } from './AllocationPages'
@@ -53,6 +55,9 @@ import { CollateralPage } from './CollateralPage'
 import { OpeningBalancePage } from './OpeningBalancePage'
 import { CashAccountsPage } from './CashAccountsPage'
 import { TreasuryDeskPage } from './TreasuryDeskPage'
+import { DbsPage } from './DbsPage'
+import { SupplierAdvancesPage } from './SupplierAdvancesPage'
+import { CompanyCardsPage } from './CompanyCardsPage'
 import { EXPENSE_PAYMENT_TEXT } from './expensePaymentText'
 import { CashTransferPage } from './CashTransferPage'
 import { CashExchangeBookValuePage } from './CashExchangeBookValuePage'
@@ -289,6 +294,23 @@ function PartyBalanceTransferRoute() {
 
 export const financeRoutes: RouteObject[] = [
   { path: FINANCE_ROUTE.partyBalanceTransfers.slice(1), element: gate(FINANCE_CAPABILITY.partyBalanceTransfers, <PartyBalanceTransferRoute />) },
+  { path: FINANCE_ROUTE.expenseClaimsOwn.slice(1), element: gate(FINANCE_CAPABILITY.expenseClaimsOwn, <ExpenseClaimPage mode="own" />) },
+  { path: FINANCE_ROUTE.expenseClaims.slice(1), element: gate(FINANCE_CAPABILITY.expenseClaims, <ExpenseClaimPage mode="manage" />) },
+  // İP-15 3b-2: one page; the menu's address opens for any of its three capabilities, each direct address for its own.
+  {
+    path: FINANCE_ROUTE.employeeAdvances.slice(1),
+    element: (
+      <CapabilityRoute capability={[FINANCE_CAPABILITY.employeeAdvances, FINANCE_CAPABILITY.employeeAdvanceApproval,
+        FINANCE_CAPABILITY.employeeAdvancePaymentApproval]}>
+        <FinancePortProvider port={port}><EmployeeAdvancePage /></FinancePortProvider>
+      </CapabilityRoute>
+    ),
+  },
+  { path: FINANCE_ROUTE.employeeAdvanceApproval.slice(1), element: gate(FINANCE_CAPABILITY.employeeAdvanceApproval, <EmployeeAdvancePage />) },
+  {
+    path: FINANCE_ROUTE.employeeAdvancePaymentApproval.slice(1),
+    element: gate(FINANCE_CAPABILITY.employeeAdvancePaymentApproval, <EmployeeAdvancePage />),
+  },
   { path: FINANCE_ROUTE.bankStatements.slice(1), element: gate(FINANCE_CAPABILITY.bankStatements, <BankStatementPage />) },
   { path: FINANCE_ROUTE.creditsWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.creditsWorkspace, <CreditAccountsPage />) },
   { path: FINANCE_ROUTE.officialInvoicesRecord.slice(1), element: gate(FINANCE_CAPABILITY.officialInvoicesRecord, <OfficialSalesInvoicesPage />) },
@@ -375,6 +397,11 @@ export const financeRoutes: RouteObject[] = [
     path: FINANCE_ROUTE.treasuryDesk.slice(1),
     element: gate(FINANCE_CAPABILITY.treasuryDesk, <TreasuryDeskRoute />),
   },
+  /** DBS-2 (FNS-D201): the DBS workspace; propose and approve are controls the page reads from the shell. */
+  { path: FINANCE_ROUTE.dbsWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.dbsWorkspace, <DbsPage />) },
+  { path: FINANCE_ROUTE.supplierAdvancesWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.supplierAdvancesWorkspace, <SupplierAdvancesPage />) },
+  /** KK-2 (FNS-D201): the company card workspace; propose, approve and record are controls the page reads from the shell. */
+  { path: FINANCE_ROUTE.companyCardsWorkspace.slice(1), element: gate(FINANCE_CAPABILITY.companyCardsWorkspace, <CompanyCardsPage />) },
   { path: FINANCE_ROUTE.openItemsList.slice(1), element: gate(FINANCE_CAPABILITY.openItemsList, <OpenItemListPage />) },
   {
     path: FINANCE_ROUTE.openItemsDetail.slice(1),

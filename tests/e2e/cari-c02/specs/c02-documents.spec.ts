@@ -98,7 +98,7 @@ async function createParty(page: Page, suffix: string): Promise<string> {
   await page.getByLabel(KIND_LABEL).selectOption({ label: LEGAL_PERSON_KIND })
   await page.getByLabel(new RegExp(`^${LEGAL_NAME_LABEL}`)).fill(`${LEGAL_NAME} ${suffix}`)
   const created = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/counterparties')
-  await page.getByRole('button', { name: SUBMIT_LABEL }).click()
+  await page.getByRole('button', { name: SUBMIT_LABEL, exact: true }).click()
   const response = await created
   expect(response.status()).toBe(201)
   return String(((await response.json()) as Record<string, unknown>).id)

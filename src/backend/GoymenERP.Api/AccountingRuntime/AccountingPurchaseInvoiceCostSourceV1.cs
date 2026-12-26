@@ -24,6 +24,7 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
             || source.Receipts is not { Count: <= 10000 } || source.Positions is not { Count: <= 10000 }
             || source.InitialRecognitions is { Count: > 10000 }
             || source.Receipts.Count == 0 && source.InitialRecognitions is not { Count: > 0 }) throw Invalid();
+        var classes = ReadClasses<ClassedEvent>(envelope.PayloadJson);
         var receiptIds = new HashSet<(Guid, Guid)>();
         foreach (var receipt in source.Receipts)
         {
@@ -31,18 +32,21 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
                 || receipt.MovementId == Guid.Empty || receipt.MovementLineNumber < 1 || receipt.LabelId == Guid.Empty
                 || receipt.ProductId == Guid.Empty || receipt.LocationId == Guid.Empty || receipt.MatchedQuantity <= 0
                 || receipt.AcceptedQuantity < receipt.MatchedQuantity || receipt.ReceiptCostStampVersion < 1
-                || !receiptIds.Add((receipt.InvoiceLineId, receipt.AcceptanceId)) || Sign(receipt.InvoicedKg) <= 0
+                || Sign(receipt.InvoicedKg) <= 0
                 || Sign(receipt.InvoiceTlValue) < 0 || Sign(receipt.PreviouslyRecognizedTlValue) < 0
                 || Add(receipt.PreviouslyRecognizedTlValue, receipt.SourceDifference) != Ratio(receipt.InvoiceTlValue)) throw Invalid();
         }
-        var positionIds = new HashSet<(Guid, Guid)>();
+        var positionIds = new HashSet<(Guid, Guid, string?)>();
+        var receiptKeys = source.Receipts.Select((x, index) => (x.ProductId, x.LocationId, ClassAt(classes.Receipts, index))).ToArray();
+        RequireReceiptShares(source.Receipts, receiptKeys, receiptIds);
         var components = new List<AccountingInventoryCostComponentV1>();
         var sum = new AccountingInventoryCostRatioV1("0", "1");
-        foreach (var position in source.Positions)
+        for (var index = 0; index < source.Positions.Count; index++)
         {
+            var position = source.Positions[index]; var costClass = ClassAt(classes.Positions, index);
             if (position is null || position.ProductId == Guid.Empty || position.LocationId == Guid.Empty || position.PoolVersion < 0
-                || !positionIds.Add((position.ProductId, position.LocationId))) throw Invalid();
-            var receipts = source.Receipts.Where(x => x.ProductId == position.ProductId && x.LocationId == position.LocationId).ToArray();
+                || !positionIds.Add((position.ProductId, position.LocationId, costClass))) throw Invalid();
+            var receipts = source.Receipts.Where((_, at) => receiptKeys[at] == (position.ProductId, position.LocationId, costClass)).ToArray();
             if (receipts.Length == 0) throw Invalid();
             var receiptDifference = receipts.Aggregate(new AccountingInventoryCostRatioV1("0", "1"),
                 (total, receipt) => AccountingInventoryCostAmountsV1.Add(total, Ratio(receipt.SourceDifference)));
@@ -55,11 +59,12 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
             var proof = JsonSerializer.Serialize(new { source.CompanyId, source.InvoiceId, source.InvoiceVersion, source.SourceEventId,
                 source.AdmissionId, source.InvoiceDate, source.OfficialDocument, source.SourceSha256, source.CostDifferenceEventId,
                 position, receipts }, Json);
-            components.Add(new(AccountingInventoryCostTraceV1.PurchaseComponent(position.ProductId, position.LocationId), position.ProductId,
-                null, null, position.LocationId, residual, proof, AccountingInventoryCostSourceValidationV1.Sha256(proof)));
+            AddPosition(components, new(AccountingInventoryCostTraceV1.PurchaseComponent(position.ProductId, position.LocationId, costClass), position.ProductId,
+                null, null, position.LocationId, residual, proof, AccountingInventoryCostSourceValidationV1.Sha256(proof),
+                CostClass: AccountingInventoryCostClassV1.Canonical(costClass)));
         }
-        if (source.Receipts.Any(x => !positionIds.Contains((x.ProductId, x.LocationId)))) throw Invalid();
-        sum = ReadFirstRecognitions(source, receiptIds, components, sum);
+        if (receiptKeys.Any(key => !positionIds.Contains(key))) throw Invalid();
+        sum = ReadFirstRecognitions(source, classes, receiptIds, components, sum);
         if (sum != Ratio(source.UnabsorbedTlDifference)) throw Invalid();
         var result = new AccountingInventoryCostSourceV1(companyId, envelope.EventId, AccountingInventoryCostKindV1.PurchaseInvoiceDifference,
             source.InvoiceId, source.InvoiceVersion, source.AdmissionId, source.InvoiceDate, null, null,

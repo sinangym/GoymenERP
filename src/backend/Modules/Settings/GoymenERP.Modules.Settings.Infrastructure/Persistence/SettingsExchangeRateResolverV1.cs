@@ -79,6 +79,45 @@ internal static class ExchangeRateResolution
         }
     }
 
+    /// <summary>
+    /// FNS-D283: the rate day's rates per currency under two answers for that one day, by the same calculator. Read only; a side without a
+    /// rate is null. A currency with no rate on either side is left out unless it is one of <paramref name="wanted"/> (it has open amounts).
+    /// </summary>
+    public static async Task<IReadOnlyList<ExchangeRateHalfDayComparison>> CompareHalfDayAsync(SettingsDbContext database, DateOnly rateDay,
+        string previousState, string proposedState, IReadOnlyCollection<string> wanted, CancellationToken cancellationToken)
+    {
+        long window = InitialWindowDays;
+        while (true)
+        {
+            var from = rateDay.DayNumber - window <= DateOnly.MinValue.DayNumber
+                ? DateOnly.MinValue
+                : DateOnly.FromDayNumber((int)(rateDay.DayNumber - window));
+            var rows = await ExchangeRateRows.ReadAsync(database, from, rateDay, track: false, cancellationToken);
+            var days = rows.BulletinDays();
+            var otherMarks = rows.HalfDayMarks().Where(mark => mark.Date != rateDay).ToArray();
+            var ranPastWindow = false;
+
+            ExchangeRateHalfDaySide? Side(string currencyCode, string state)
+            {
+                var result = RateDayExchangeRate.Resolve(new RateDayExchangeRateRequest(rateDay, ExchangeRateBulletinSource.Tcmb,
+                        ExchangeRateCurrencyIdentitiesV1.ForIsoCode(currencyCode), SettingsCurrencyIdentitiesV1.TurkishLira), days,
+                    [.. otherMarks, new ExchangeRateHalfDayMark(rateDay, ExchangeRateRows.HalfDayStatus(state))]);
+                ranPastWindow |= !result.IsResolved && result.StoppedAt is { } stop && stop < from;
+                return result.IsResolved ? new ExchangeRateHalfDaySide(result.Rate!.Value.Rate, result.BulletinDate!.Value) : null;
+            }
+
+            var lines = rows.Rates.Select(rate => rate.CurrencyCode).Concat(wanted).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+                .Select(code => new ExchangeRateHalfDayComparison(code, Side(code, previousState), Side(code, proposedState)))
+                .Where(line => line.Previous is not null || line.Proposed is not null || wanted.Contains(line.CurrencyCode)).ToArray();
+            if (!ranPastWindow || from == DateOnly.MinValue || !await ExchangeRateRows.AnyBeforeAsync(database, from, cancellationToken))
+            {
+                return lines;
+            }
+
+            window *= WindowGrowth;
+        }
+    }
+
     private static ExchangeRateResolutionV1 Map(RateDayExchangeRateResult result, ExchangeRateRows rows)
     {
         var currencyCode = CurrencyCodeOf(result.SourceCurrencyId, rows);
@@ -86,7 +125,7 @@ internal static class ExchangeRateResolution
         {
             return new ExchangeRateResolutionV1(result.RateDay, result.SourceCurrencyId, result.TargetCurrencyId, currencyCode,
                 ExchangeRateResolutionStatesV1.Unavailable, ExchangeRateSourcesV1.Tcmb, result.HalfDayRuleApplied,
-                result.PreviousFullBusinessDay, null, null, null, null, null, result.Code, result.StoppedAt);
+                result.PreviousFullBusinessDay, null, null, null, null, null, UnavailableCode(result, rows, currencyCode), result.StoppedAt);
         }
 
         var bulletinDate = result.BulletinDate!.Value;
@@ -102,7 +141,18 @@ internal static class ExchangeRateResolution
             record.RecordVersion.ToString(CultureInfo.InvariantCulture), null, null);
     }
 
+    /// <summary>"Kur bekliyor": the stopping day has no official rate of the currency, but a manual one waits for its second approval.</summary>
+    private static string? UnavailableCode(RateDayExchangeRateResult result, ExchangeRateRows rows, string? currencyCode) =>
+        result.Code == PreviousBusinessDayExchangeRateCodes.CurrencyMissing && currencyCode is not null
+        && result.StoppedAt is { } stoppedAt && rows.PendingManualRates(stoppedAt).ContainsKey(currencyCode)
+            ? ExchangeRateProblemCodesV1.AwaitingApproval
+            : result.Code;
+
     private static string? CurrencyCodeOf(Guid currencyId, ExchangeRateRows rows) =>
         rows.Rates.Select(rate => rate.CurrencyCode).Distinct(StringComparer.Ordinal)
             .FirstOrDefault(code => ExchangeRateCurrencyIdentitiesV1.ForIsoCode(code) == currencyId);
 }
+
+internal sealed record ExchangeRateHalfDaySide(decimal Rate, DateOnly BulletinDate);
+
+internal sealed record ExchangeRateHalfDayComparison(string CurrencyCode, ExchangeRateHalfDaySide? Previous, ExchangeRateHalfDaySide? Proposed);

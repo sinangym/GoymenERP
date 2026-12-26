@@ -23,7 +23,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
         var posting = new AccountingStore(fault == "other-context" ? other : db, company,
             fault == "other-collector" ? new CostCollector() : collector, TimeProvider.System, null!,
             normalApprovalAuditWriter: fault == "missing-writer" ? null : writer);
-        var store = new ManufacturingCostDifferenceStoreV1(db, posting, company, null!, null!, collector, TimeProvider.System);
+        var store = new ManufacturingCostDifferenceStoreV1(db, posting, company, null!, null!, collector, TimeProvider.System, voucherOwners: new SyntheticVoucherOwner());
         var caller = CostCaller();
         if (fault == "dirty") db.Commands.Add(caller);
         if (fault == "pending") collector.Enqueue(CostCallerAudit());
@@ -58,7 +58,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
         var company = new CostCompany(); var user = new CostUser();
         await using var db = CostDb(company); var collector = new CostCollector(); collector.Enqueue(CostCallerAudit()); var writer = new CostEntryWriter(collector);
         var core = new AccountingStore(db, company, collector, TimeProvider.System, null!, normalApprovalAuditWriter: writer);
-        var store = new ManufacturingCostDifferenceStoreV1(db, core, company, null!, null!, collector, TimeProvider.System);
+        var store = new ManufacturingCostDifferenceStoreV1(db, core, company, null!, null!, collector, TimeProvider.System, voucherOwners: new SyntheticVoucherOwner());
         var authority = new CostAuthority(); using var cancellation = new CancellationTokenSource();
         authority.AfterRead = () =>
         {
@@ -155,7 +155,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
     // Explicit synthetic lifecycle protocol only. It proves no relational transaction, rollback or durable Audit.
     private sealed class SyntheticCostApprovalProtocolStore : IManufacturingCostDifferenceStoreV1, IAccountingCommandLog
     {
-        public bool ReplayOnly; public string? FailureBeforeWrite; public Action? AfterFind; public int Effects, Finds; public List<AccountingCommandRecord> Commands { get; } = [];
+        public bool ReplayOnly, Hold; public string? FailureBeforeWrite; public Action? AfterFind; public int Effects, Finds; public List<AccountingCommandRecord> Commands { get; } = [];
         public async Task<AccountingApiResult<ManufacturingCostDifferenceViewV1>> RunApprovalAsync(Func<bool, Task<AccountingApiResult<ManufacturingCostDifferenceViewV1>>> attempt,
             Func<CancellationToken, Task> fence, CancellationToken token = default)
         {
@@ -166,7 +166,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
         { Finds++; var answer = Commands.SingleOrDefault(c => c.CommandName == command && c.IdempotencyKeyHash == key); AfterFind?.Invoke(); return Task.FromResult(answer); }
         public Task RecordCommandAsync(AccountingCommandRecord command, CancellationToken token = default) { Commands.Add(command); return Task.CompletedTask; }
         public async Task<ManufacturingCostDifferenceViewV1> ApproveAsync(Guid id, long version, Guid actor, Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default)
-        { await fence(token); if (FailureBeforeWrite is { } failure) throw new AccountingStoreException(failure, "SENTETIK native refusal before save"); Effects++; var value = View() with { Status = "Posted", Version = version + 1, ApprovedBy = actor, JournalId = Guid.NewGuid() }; Commands.Add(metadata.Completion!(value)); return value; }
+        { await fence(token); if (Hold) throw AccountingCostCorrectionGeneralManagerHoldV1.Refusal(); if (FailureBeforeWrite is { } failure) throw new AccountingStoreException(failure, "SENTETIK native refusal before save"); Effects++; var value = View() with { Status = "Posted", Version = version + 1, ApprovedBy = actor, JournalId = Guid.NewGuid() }; Commands.Add(metadata.Completion!(value)); return value; }
         public Task AcceptAsync(GoymenERP.BuildingBlocks.Messaging.WorkInboxEventV1 envelope, ManufacturingCostDifferenceEventV1 source, CancellationToken token = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<ManufacturingCostDifferenceViewV1>> ListAsync(CancellationToken token = default) => throw new NotSupportedException();
         public Task<ManufacturingCostDifferenceViewV1?> FindAsync(Guid id, CancellationToken token = default) => throw new NotSupportedException();

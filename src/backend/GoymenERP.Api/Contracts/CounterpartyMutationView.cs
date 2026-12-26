@@ -43,9 +43,24 @@ internal static class CounterpartyMutationViewProjector
             ? null
             : submittedCommand.TradeName.Trim();
         var expectedVersion = 1L;
-        if (submittedCommand.TaxIdentityNumber is null)
+        if (!submittedCommand.HasIdentity)
         {
             if (createdTaxIdentityEvidence is not null) throw InvalidProjection();
+        }
+        else if (submittedCommand.TaxIdentityNumber is null)
+        {
+            // KIM-D74: the foreign branch binds the same evidence to its own fingerprint.
+            string? country; string? foreignNumber;
+            try { (country, foreignNumber) = Party.NormalizeForeignTaxIdentity(submittedCommand.ForeignTaxCountryCode, submittedCommand.ForeignTaxNumber); }
+            catch (ArgumentException) { throw InvalidProjection(); }
+            if (country is null) throw InvalidProjection();
+            var expectedHash = IdempotencyHash.ComputePayload(new CounterpartyCreateForeignTaxIdentityFingerprintV1(
+                submittedCommand.Kind, submittedCommand.LegalName.Trim(), normalizedTradeName, submittedCommand.Roles, country, foreignNumber));
+            if (createdTaxIdentityEvidence is not { } evidence
+                || evidence.CommandName != CounterpartyCreatedTaxIdentityEvidenceV1.CreateCommandName
+                || source is null || evidence.PartyId != source.Id || evidence.CompanyId != activeCompanyId
+                || evidence.PartyVersion != 2 || evidence.PayloadHash != expectedHash) throw InvalidProjection();
+            expectedVersion = 2;
         }
         else
         {

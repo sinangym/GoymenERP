@@ -6,7 +6,7 @@
  * risk could not be read. The category decides nothing: the Logistics gate and the server decide the hold, and every exception or
  * credit-limit command is measured afresh by the server. It never carries or derives an amount (SAT-D162).
  */
-import type { RiskCheck } from './riskCheck'
+import { isCashNotice, type RiskCheck } from './riskCheck'
 
 export const RISK_HOLD_CATEGORIES = ['OverLimit', 'CreditLimitNotSet', 'SourceUnavailable'] as const
 export type RiskHoldCategory = (typeof RISK_HOLD_CATEGORIES)[number]
@@ -28,4 +28,12 @@ export function riskHoldCategory(check: Pick<RiskCheck, 'result' | 'reasons' | '
         ? 'CreditLimitNotSet'
         : 'SourceUnavailable'
   }
+}
+
+/**
+ * True when the server said the customer works in cash: the payment is checked at the shipment, so no credit-limit hold or risk
+ * exception is offered. It decides nothing: the Logistics payment gate and the server decide the shipment.
+ */
+export function isCashCustomer(check: Pick<RiskCheck, 'reasons'>): boolean {
+  return check.reasons.some(isCashNotice)
 }

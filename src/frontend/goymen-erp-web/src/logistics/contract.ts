@@ -39,6 +39,7 @@ export const instructionDetailPath = (id: string) => `${LOGISTICS_PATH}/${encode
 export const issuePath = (id: string) => `${instructionDetailPath(id)}/issue`
 /** F-020: cancel the instruction itself (LOJ-D6), refused once a shipment is recorded on it (LOJ-D8). */
 export const cancelInstructionPath = (id: string) => `${instructionDetailPath(id)}/cancel`
+export const closeRemainderPath = (id: string) => `${instructionDetailPath(id)}/close-remainder`
 export const loadsPath = (id: string, lineId: string) => `${instructionDetailPath(id)}/lines/${encodeURIComponent(lineId)}/loads`
 /** AT-053: the instruction's manual weighbridge record (one per instruction). */
 export const weighingsPath = (id: string) => `${instructionDetailPath(id)}/weighings`
@@ -69,7 +70,8 @@ export const MEASUREMENT = { measured: 'Measured', allocatedFromVehicleWeight: '
 export type Measurement = (typeof MEASUREMENT)[keyof typeof MEASUREMENT]
 const MEASUREMENTS: readonly string[] = Object.values(MEASUREMENT)
 
-export const SHARE_KIND = { loaded: 'Loaded', shipped: 'Shipped', delivered: 'Delivered' } as const
+// AG-081: a definite shipment that was cancelled keeps its row under its own kind.
+export const SHARE_KIND = { loaded: 'Loaded', shipped: 'Shipped', delivered: 'Delivered', shipmentCancelled: 'ShipmentCancelled' } as const
 export type ShareKind = (typeof SHARE_KIND)[keyof typeof SHARE_KIND]
 const SHARE_KINDS: readonly string[] = Object.values(SHARE_KIND)
 
@@ -110,6 +112,10 @@ export interface InstructionLineRequest {
   readonly unitId: string
   /** Exact decimal text (Ö2), sent as typed after canonicalisation, never a number. */
   readonly quantity: string
+  /** S29: the Sales shipment request this line is opened for (never together with `independentShipment`). */
+  readonly salesShipmentRequestId?: string
+  /** S29: the person declared this line an independent shipment (no request served). */
+  readonly independentShipment?: true
 }
 
 /** `CreateLoadingInstructionRequest`. No company, actor, product or version: the server's scope and the owners own those. */
@@ -222,6 +228,10 @@ export interface InstructionSummary {
   readonly cancelledBy: string | null
   readonly cancelledAtUtc: string | null
   readonly cancelReason: string | null
+  /** SAT-D539: who closed the unshipped remainder, when and why; all null while open. */
+  readonly closedBy: string | null
+  readonly closedAtUtc: string | null
+  readonly closeReason: string | null
   /** LOJ-D17 (3): `Missing` is "indirme kaydı yok"; only a Cancelled instruction is ever `Missing` or `Recorded`. */
   readonly unloadRecord: UnloadRecord
 }
@@ -244,12 +254,18 @@ export interface InstructionLine {
   readonly shippedNotDelivered: string
   readonly isBlocked: boolean
   readonly approvedPlanExcess?: string
+  /** SAT-D319: kilograms weighed above the instruction inside the tolerance (no approval). */
+  readonly toleratedWeighingExcess?: string
   /**
    * AK-4 (KLN-D119): a piece (non-kg) line's physical kilograms loaded / shipped so far (exact text, "0" is a value). The backend
    * writes both on a piece line and neither on a kg line, whose quantities already are kg — so their presence marks a piece line.
    */
   readonly loadedKg?: string
   readonly shippedKg?: string
+  /** S29: the Sales shipment request the line was opened for; absent on a line recorded before the link or with no choice. */
+  readonly salesShipmentRequestId?: string
+  /** S29: present (true) only when the line was declared an independent shipment. */
+  readonly independentShipment?: true
 }
 
 /** AK-4: a piece line is one the backend published physical kilograms for; its loads and shipments must send `quantityKg`. */
@@ -270,6 +286,7 @@ export interface LoadingShare {
   readonly recordedBy: string | null
   /** AK-4: the physical kg of a piece line's load or shipment; absent on a kg line and on a delivery. */
   readonly quantityKg?: string
+  readonly pieceCount?: number
 }
 
 /**
@@ -330,6 +347,7 @@ export interface DispatchNoteLine {
   readonly quantity: string
   /** AK-4: the physical kg of a piece line's shipment (the share's own kg); absent on a kg line. */
   readonly quantityKg?: string
+  readonly pieceCount?: number
 }
 
 /**
@@ -434,6 +452,10 @@ export const LOGISTICS_PROBLEM_CODE = {
   planExcessApprovalRequired: 'logistics_plan_excess_approval_required',
   sameKeyPayloadMismatch: 'same_key_payload_mismatch',
   concurrentChange: 'concurrent_change',
+  /** F-017: another command holds the order line right now; nothing was recorded, the same request may be sent again. */
+  salesOrderLineBusy: 'sales_order_line_busy',
+  /** Inventory owner code on a definite shipment: the label does not hold the weighed kilograms. */
+  physicalStockInsufficient: 'inventory_physical_stock_insufficient',
   unsupportedUnit: 'unsupported_unit',
   serviceUnavailable: 'service_unavailable',
 } as const
@@ -471,6 +493,20 @@ export interface ApprovedOrderLine {
   readonly quantity: string
   readonly requestedDeliveryDate: string | null
   readonly revision: number
+  /**
+   * S29: the line's open Sales shipment requests; absent when the server does not compose the request owner. A non-empty list
+   * means a new instruction line must name one of them or be declared an independent shipment.
+   */
+  readonly openShipmentRequests?: readonly OpenShipmentRequest[]
+}
+
+/** S29: one open Sales shipment request of an order line (open quantity as exact text). */
+export interface OpenShipmentRequest {
+  readonly requestId: string
+  readonly revision: number
+  readonly openQuantity: string
+  readonly requestedDate: string
+  readonly deliveryAddress: string | null
 }
 
 export interface ApprovedOrderLinePage {
@@ -578,6 +614,7 @@ function exact(value: unknown, keys: readonly string[]): Obj | null {
 const SUMMARY_KEYS = [
   'id', 'companyId', 'status', 'version', 'customerPartyId', 'companyAccountId', 'effectiveOn',
   'createdAtUtc', 'updatedAtUtc', 'lineCount', 'cancelledBy', 'cancelledAtUtc', 'cancelReason', 'unloadRecord',
+  'closedBy', 'closedAtUtc', 'closeReason',
 ] as const
 
 /**
@@ -603,7 +640,10 @@ export function decodeInstructionSummary(value: unknown): InstructionSummary | n
     !isNullable(o.cancelledAtUtc, isInstant) ||
     !isNullable(o.cancelReason, isReason) ||
     typeof o.unloadRecord !== 'string' ||
-    !UNLOAD_RECORDS.includes(o.unloadRecord)
+    !UNLOAD_RECORDS.includes(o.unloadRecord) ||
+    !isNullable(o.closedBy, isActor) ||
+    !isNullable(o.closedAtUtc, isInstant) ||
+    !isNullable(o.closeReason, isReason)
   ) {
     return null
   }
@@ -612,6 +652,10 @@ export function decodeInstructionSummary(value: unknown): InstructionSummary | n
   if (o.status === INSTRUCTION_STATUS.cancelled ? !cancelled : !notCancelled) return null
   // LOJ-D17: only a cancelled instruction has an unload to record.
   if (o.status !== INSTRUCTION_STATUS.cancelled && o.unloadRecord !== UNLOAD_RECORD.notApplicable) return null
+  // SAT-D539: the three close marks come together, and only on an Issued instruction.
+  const closed = o.closedBy !== null && o.closedAtUtc !== null && o.closeReason !== null
+  if (!closed && (o.closedBy !== null || o.closedAtUtc !== null || o.closeReason !== null)) return null
+  if (closed && o.status !== INSTRUCTION_STATUS.issued) return null
   return {
     id: o.id,
     companyId: o.companyId,
@@ -627,6 +671,9 @@ export function decodeInstructionSummary(value: unknown): InstructionSummary | n
     cancelledAtUtc: o.cancelledAtUtc,
     cancelReason: o.cancelReason,
     unloadRecord: o.unloadRecord as UnloadRecord,
+    closedBy: o.closedBy,
+    closedAtUtc: o.closedAtUtc,
+    closeReason: o.closeReason,
   }
 }
 
@@ -640,9 +687,15 @@ const presentOptional = (value: unknown, keys: readonly string[]): string[] =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? keys.filter((key) => Object.hasOwn(value, key)) : []
 
 function decodeLine(value: unknown): InstructionLine | null {
-  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg'])
+  const optional = presentOptional(value, ['approvedPlanExcess', 'loadedKg', 'shippedKg', 'salesShipmentRequestId', 'independentShipment',
+    'toleratedWeighingExcess'])
+  const hasRequest = optional.includes('salesShipmentRequestId')
+  const hasIndependent = optional.includes('independentShipment')
+  // S29: one request or the independent declaration, never both.
+  if (hasRequest && hasIndependent) return null
   const hasExcess = optional.includes('approvedPlanExcess')
   const hasKg = optional.includes('loadedKg')
+  const hasTolerated = optional.includes('toleratedWeighingExcess')
   // AK-4: the two physical-kg members travel together (a piece line) or not at all (a kg line).
   if (hasKg !== optional.includes('shippedKg')) return null
   const o = exact(value, [...LINE_KEYS, ...optional])
@@ -664,7 +717,10 @@ function decodeLine(value: unknown): InstructionLine | null {
     !isQuantityText(o.shippedNotDelivered) ||
     typeof o.isBlocked !== 'boolean' ||
     hasExcess && !isPositiveQuantityText(o.approvedPlanExcess) ||
-    hasKg && (!isQuantityText(o.loadedKg) || !isQuantityText(o.shippedKg))
+    hasTolerated && !isPositiveQuantityText(o.toleratedWeighingExcess) ||
+    hasKg && (!isQuantityText(o.loadedKg) || !isQuantityText(o.shippedKg)) ||
+    hasRequest && !isReferenceId(o.salesShipmentRequestId) ||
+    hasIndependent && o.independentShipment !== true
   ) {
     return null
   }
@@ -686,6 +742,9 @@ function decodeLine(value: unknown): InstructionLine | null {
     isBlocked: o.isBlocked,
     ...(hasExcess ? { approvedPlanExcess: o.approvedPlanExcess as string } : {}),
     ...(hasKg ? { loadedKg: o.loadedKg as string, shippedKg: o.shippedKg as string } : {}),
+    ...(hasRequest ? { salesShipmentRequestId: o.salesShipmentRequestId as string } : {}),
+    ...(hasIndependent ? { independentShipment: true as const } : {}),
+    ...(hasTolerated ? { toleratedWeighingExcess: o.toleratedWeighingExcess as string } : {}),
   }
 }
 
@@ -695,7 +754,9 @@ const SHARE_KEYS = [
 
 function decodeShare(value: unknown): LoadingShare | null {
   const hasKg = presentOptional(value, ['quantityKg']).length > 0
-  const o = exact(value, hasKg ? [...SHARE_KEYS, 'quantityKg'] : SHARE_KEYS)
+  // KIM-D66: a kg line's shipped pieces.
+  const hasPieces = presentOptional(value, ['pieceCount']).length > 0
+  const o = exact(value, [...SHARE_KEYS, ...(hasKg ? ['quantityKg'] : []), ...(hasPieces ? ['pieceCount'] : [])])
   if (
     o === null ||
     !isReferenceId(o.shareId) ||
@@ -707,7 +768,8 @@ function decodeShare(value: unknown): LoadingShare | null {
     !isNullable(o.sourceShipmentId, isReferenceId) ||
     !isInstant(o.recordedAtUtc) ||
     !isNullable(o.recordedBy, isActor) ||
-    hasKg && !isPositiveQuantityText(o.quantityKg)
+    hasKg && !isPositiveQuantityText(o.quantityKg) ||
+    hasPieces && (hasKg || !isPositiveInt(o.pieceCount, 2147483647))
   ) {
     return null
   }
@@ -716,8 +778,10 @@ function decodeShare(value: unknown): LoadingShare | null {
   if (kind === SHARE_KIND.loaded && (o.measurement === null || o.sourceShipmentId !== null)) return null
   if (kind === SHARE_KIND.shipped && (o.measurement !== null || o.sourceShipmentId !== null)) return null
   if (kind === SHARE_KIND.delivered && (o.measurement !== null || o.sourceShipmentId === null)) return null
+  if (kind === SHARE_KIND.shipmentCancelled && (o.measurement !== null || o.sourceShipmentId !== null)) return null
   // AK-4: only a load or a shipment carries physical kg; a delivery never does.
   if (hasKg && kind === SHARE_KIND.delivered) return null
+  if (hasPieces && kind !== SHARE_KIND.shipped && kind !== SHARE_KIND.shipmentCancelled) return null
   return {
     shareId: o.shareId,
     lineId: o.lineId,
@@ -728,6 +792,7 @@ function decodeShare(value: unknown): LoadingShare | null {
     recordedAtUtc: o.recordedAtUtc,
     recordedBy: o.recordedBy,
     ...(hasKg ? { quantityKg: o.quantityKg as string } : {}),
+    ...(hasPieces ? { pieceCount: o.pieceCount as number } : {}),
   }
 }
 
@@ -843,7 +908,9 @@ const DISPATCH_NOTE_LINE_KEYS = [
 
 function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
   const hasKg = presentOptional(value, ['quantityKg']).length > 0
-  const o = exact(value, hasKg ? [...DISPATCH_NOTE_LINE_KEYS, 'quantityKg'] : DISPATCH_NOTE_LINE_KEYS)
+  // KIM-D66: a kg line's shipped pieces.
+  const hasPieces = presentOptional(value, ['pieceCount']).length > 0
+  const o = exact(value, [...DISPATCH_NOTE_LINE_KEYS, ...(hasKg ? ['quantityKg'] : []), ...(hasPieces ? ['pieceCount'] : [])])
   if (
     o === null ||
     !isPositiveInt(o.lineNo, LIMITS.lines) ||
@@ -854,7 +921,8 @@ function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
     !isReferenceId(o.productId) ||
     !isReferenceId(o.unitId) ||
     !isPositiveQuantityText(o.quantity) ||
-    hasKg && !isPositiveQuantityText(o.quantityKg)
+    hasKg && !isPositiveQuantityText(o.quantityKg) ||
+    hasPieces && (hasKg || !isPositiveInt(o.pieceCount, 2147483647))
   ) {
     return null
   }
@@ -868,6 +936,7 @@ function decodeDispatchNoteLine(value: unknown): DispatchNoteLine | null {
     unitId: o.unitId,
     quantity: o.quantity,
     ...(hasKg ? { quantityKg: o.quantityKg as string } : {}),
+    ...(hasPieces ? { pieceCount: o.pieceCount as number } : {}),
   }
 }
 
@@ -969,11 +1038,13 @@ function decodeDispatchNotes(value: unknown, lines: readonly InstructionLine[], 
       if (
         (live && linked.has(line.shipmentId)) ||
         shipment === undefined ||
-        shipment.kind !== SHARE_KIND.shipped ||
+        // Only a cancelled note may still name a cancelled shipment.
+        (shipment.kind !== SHARE_KIND.shipped && (live || shipment.kind !== SHARE_KIND.shipmentCancelled)) ||
         shipment.lineId !== line.instructionLineId ||
         shipment.quantity !== line.quantity ||
         // AK-4: the note line carries the shipment's own physical kg, nothing else.
         shipment.quantityKg !== line.quantityKg ||
+        shipment.pieceCount !== line.pieceCount ||
         source === undefined ||
         source.sourceOrderId !== line.sourceOrderId ||
         source.sourceOrderLineId !== line.sourceOrderLineId ||
@@ -1115,8 +1186,28 @@ export const APPROVED_ORDER_LINE_KEYS = [
 const isOwnerVersion = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= 128
 
 /** Exactly the sixteen members; a body with any other member (a price, a discount, a payment term) is refused. */
+function decodeOpenShipmentRequest(value: unknown): OpenShipmentRequest | null {
+  const o = exact(value, ['requestId', 'revision', 'openQuantity', 'requestedDate', 'deliveryAddress'])
+  if (o === null || !isReferenceId(o.requestId) || !isPositiveInt(o.revision, Number.MAX_SAFE_INTEGER)
+    || !isPositiveQuantityText(o.openQuantity) || !isDateOnly(o.requestedDate)
+    || !isNullable(o.deliveryAddress, (v): v is string => isText(v, 1000))) return null
+  return { requestId: o.requestId, revision: o.revision, openQuantity: o.openQuantity, requestedDate: o.requestedDate,
+    deliveryAddress: o.deliveryAddress }
+}
+
 export function decodeApprovedOrderLine(value: unknown): ApprovedOrderLine | null {
-  const o = exact(value, APPROVED_ORDER_LINE_KEYS)
+  const hasRequests = presentOptional(value, ['openShipmentRequests']).length > 0
+  const o = exact(value, hasRequests ? [...APPROVED_ORDER_LINE_KEYS, 'openShipmentRequests'] : APPROVED_ORDER_LINE_KEYS)
+  let openShipmentRequests: OpenShipmentRequest[] | undefined
+  if (o !== null && hasRequests) {
+    if (!Array.isArray(o.openShipmentRequests)) return null
+    openShipmentRequests = []
+    for (const entry of o.openShipmentRequests) {
+      const request = decodeOpenShipmentRequest(entry)
+      if (request === null || openShipmentRequests.some((seen) => seen.requestId === request.requestId)) return null
+      openShipmentRequests.push(request)
+    }
+  }
   if (
     o === null ||
     !isReferenceId(o.orderId) ||
@@ -1155,6 +1246,7 @@ export function decodeApprovedOrderLine(value: unknown): ApprovedOrderLine | nul
     quantity: o.quantity,
     requestedDeliveryDate: o.requestedDeliveryDate,
     revision: o.revision,
+    ...(openShipmentRequests === undefined ? {} : { openShipmentRequests }),
   }
 }
 
@@ -1247,4 +1339,23 @@ export function decodeSalesOrderDispatchNotes(value: unknown, expectedOrderId: s
       number: item.number, eDispatchNumber: item.eDispatchNumber, createdAtUtc: item.createdAtUtc, lines })
   }
   return { salesOrderId: o.salesOrderId, items, hasMore: o.hasMore }
+}
+
+/** Exact decimal text → scaled BigInt (no JS number, Ö2); null when the text is not a plain decimal. */
+function scaledDecimal(text: string, scale: number): bigint | null {
+  const match = /^([0-9]+)(?:\.([0-9]+))?$/.exec(text)
+  if (match === null || (match[2] ?? '').length > scale) return null
+  return BigInt(match[1] + (match[2] ?? '').padEnd(scale, '0'))
+}
+
+/** S29: how much the entered quantity is above the chosen request's open remainder, as exact text; null when not above. */
+export function requestExcessText(entered: string, open: string): string | null {
+  const scale = Math.max(entered.split('.')[1]?.length ?? 0, open.split('.')[1]?.length ?? 0)
+  const a = scaledDecimal(entered, scale)
+  const b = scaledDecimal(open, scale)
+  if (a === null || b === null || a <= b) return null
+  const digits = (a - b).toString().padStart(scale + 1, '0')
+  const whole = digits.slice(0, digits.length - scale)
+  const fraction = scale === 0 ? '' : digits.slice(digits.length - scale).replace(/0+$/, '')
+  return fraction === '' ? whole : `${whole}.${fraction}`
 }

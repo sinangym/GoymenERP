@@ -128,7 +128,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             new AccountingAmountScaleVerifier(services.GetRequiredService<ISettingsPrerequisiteProvider>()));
         var service = new AccountingSourceDocumentAdmissionServiceV1(services.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
             services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new HostAuthority(), company,
-            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), helper);
+            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), helper,
+            voucherOwners: services.GetRequiredService<IAccountingVoucherOwnerReadPortV1>());
         var admitted = await service.AdmitAsync(request);
         Assert.Equal(AccountingSourceDocumentAdmissionOutcomeV1.Admitted, admitted.Outcome);
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM accounting.FiscalClassificationRevisions WHERE CompanyId=@c", ("@c", CompanyA)));
@@ -163,7 +164,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             Lines = [request.Lines[0] with { ItemType = "goods", LinePurpose = "production-input",
                 QuantityProof = new(Guid.Parse("e0420000-0000-4000-8000-000000000017"), Guid.Parse("e0420000-0000-4000-8000-000000000018"),
                     Guid.Parse("e0420000-0000-4000-8000-000000000019"), 10m, Guid.Parse("e0420000-0000-4000-8000-000000000020"), 7, 3) },
-                request.Lines[1] with { ItemType = "service", LinePurpose = "service" }] };
+                request.Lines[1] with { ItemType = "goods", LinePurpose = "production-input" }] };
     }
     private static async Task<AccountingFiscalClassificationWriteV1> RecordFiscalSql(Run run,
         AccountingSourceDocumentAdmissionRequestV1 request, string key, decimal quantity = 7m, bool failAfterAudit = false,

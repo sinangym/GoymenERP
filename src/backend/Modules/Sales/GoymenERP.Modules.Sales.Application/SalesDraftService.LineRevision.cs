@@ -42,6 +42,7 @@ public sealed partial class SalesDraftService
         }
 
         var added = request.Added ?? [];
+        RequireCertificateRequests([.. added.Select(line => line.CertificateRequest)], "added");
         var removed = request.Removed ?? [];
         // SAT-D212: the day an added line is read for — the server's business day now (an unresolvable zone is 503, never UTC).
         // A removal alone reads nothing dated. SAT-D212 (EK36, Q5 "Revizyon günü"): a replacement line (a product change) is read
@@ -60,6 +61,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.ReviseLinesV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -290,7 +292,8 @@ public sealed partial class SalesDraftService
                         slice.RequestedDeliveryDate))
                     .ToArray();
                 inputs.Add(new SalesDraftLineInput(line.LineId, product, orderUnit, line.Quantity, LineQuantity(line.Quantity, at),
-                    line.RequestedDeliveryDate, line.Note, Commercial: Commercial(line, at, product, draft.Money), RequestedDeliverySlices: slices));
+                    line.RequestedDeliveryDate, line.Note, Commercial: Commercial(line, at, product, draft.Money), RequestedDeliverySlices: slices,
+                    CertificateRequest: line.CertificateRequest));
             });
         }
 

@@ -1,4 +1,4 @@
-using GoymenERP.BuildingBlocks.Multitenancy;
+﻿using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Domain.Events;
 using Microsoft.EntityFrameworkCore;
@@ -34,6 +34,7 @@ public sealed class AccountingPersistenceModelTests
         typeof(ManufacturingCostAttributionRow), typeof(ManufacturingCostAttributionShareRow), typeof(InvoiceCogsEconomicClaimRow),
         typeof(InvoiceCogsEconomicClaimSuccessionRow),
         typeof(PurchaseCostAttributionSourceRow), typeof(PurchaseCostAttributionCandidateRow), typeof(PurchaseCostAttributionApprovalRow),
+        typeof(AccountingSubledgerControlAccountRow),
     ];
 
     [Fact]
@@ -195,7 +196,7 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddDeliveryRequestHash", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddPeriodApproval", StringComparison.Ordinal));
         Assert.Contains(context.Database.GetMigrations(), migration => migration.EndsWith("_AddNormalJournalDrafts", StringComparison.Ordinal));
-        Assert.Equal(["20261117005516_AddCreditMovementProposals",
+        Assert.Equal([
                 "20261117095844_AddInvoiceLineCogsCorrections", "20261117102540_AddFinanceJournalSources",
                 "20261117123611_AddSourceVoucherLifecycle", "20261117154311_AddPeriodClosureCarryAndReopening",
                 "20261117171929_WidenPostingMappingsToCogs", "20261117175214_AddInventoryCostProposals",
@@ -203,9 +204,35 @@ public sealed class AccountingPersistenceModelTests
                 "20261117205436_AddPostedPurchaseCostAttribution", "20261117213704_AllowCashExchangeJournalSources",
                 "20261117223234_AddInventoryCostComponentCancellations", "20261117232712_AddInvoiceCogsClaimSuccessions",
                 "20261126223339_AddStaleCostProposalClosure", "20261128190952_AddAccountingFiscalClassificationRevisions",
-                "20261129111600_AddAccountingFiscalCorrections"],
-            context.Database.GetMigrations().TakeLast(16));
+                "20261129111600_AddAccountingFiscalCorrections", "20261219173625_AddSubledgerControlAccounts",
+                "20261220180933_AddFinanceRejectionReversals", "20261222124434_AddJournalReversalGeneralManagerStep",
+                "20261222141444_AddFinanceRejectionTransferReversals", "20261222173848_AddFinanceSourceVouchers",
+                "20261222205656_AddFinancePartyReversals", "20261222230911_AddOpeningJournalUniqueness",
+                "20261222231513_AddNormalJournalDraftGeneralManagerStep", "20261223083714_AddEmployeeAdvanceFinanceRejectionReversalKind",
+                "20261223083725_AddSourceVoucherReturnsAndWeighingDifference", "20261223120722_AddPartyAdvanceVouchers",
+                "20261223121318_AddNormalJournalDraftSupportingDocument", "20261223122410_AddForeignJournalLines",
+                "20261223155644_AddRejectedExpenseReceivable", "20261223173602_AddProductionCostFacts",
+                "20261223183746_AddProductAccounts", "20261223184338_AddOpeningCutoffDates",
+                "20261223220029_AddCostComparisonRecords", "20261223235150_AddPurchaseCostReversals",
+                "20261224042524_AddStockClassTransfers"],
+            context.Database.GetMigrations().TakeLast(35));
         Assert.False(context.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Cost_comparison_records_name_a_second_person_and_a_Down_refuses_before_it_drops()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingCostComparisonRecordRow))!;
+        Assert.Equal(("CostComparisonRecords", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.Equal(new[] { AccountingDbContext.CostComparisonActCheck, AccountingDbContext.CostComparisonIdentityCheck }.Order(StringComparer.Ordinal),
+            row.GetCheckConstraints().Select(check => check.Sql).Order(StringComparer.Ordinal));
+        Assert.Equal(new[] { "CompanyId", "FromMonth", "ToMonth", "Sequence" }, Assert.Single(row.GetIndexes(), index => index.IsUnique).Properties.Select(property => property.Name));
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddCostComparisonRecords();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52757", Assert.IsType<SqlOperation>(migration.DownOperations[0]).Sql, StringComparison.Ordinal);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
     }
 
     [Fact]
@@ -255,6 +282,301 @@ public sealed class AccountingPersistenceModelTests
         Assert.Contains("UPDLOCK", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("HOLDLOCK", guard.Sql, StringComparison.Ordinal);
         Assert.Equal("FiscalCorrections", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void Finance_rejection_reversals_keep_one_rejection_per_source_link_one_proposal_and_refuse_rollback_while_any_exists()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingFinanceRejectionReversalRow))!;
+        Assert.Equal(("FinanceRejectionReversals", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Equal(new[] { "CompanyId", "EventId" }, row.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.True(row.FindProperty(nameof(AccountingFinanceRejectionReversalRow.RowVersion))!.IsConcurrencyToken);
+        Assert.True(row.FindProperty(nameof(AccountingFinanceRejectionReversalRow.ProposalId))!.IsNullable);
+        var source = Assert.Single(row.GetIndexes(), index => index.Properties.Select(x => x.Name)
+            .SequenceEqual(new[] { "CompanyId", "SourceKind", "SourceId" }));
+        Assert.True(source.IsUnique);
+        var proposal = Assert.Single(row.GetIndexes(), index => index.Properties.Select(x => x.Name)
+            .SequenceEqual(new[] { "CompanyId", "ProposalId" }));
+        Assert.True(proposal.IsUnique);
+        Assert.Equal("[ProposalId] IS NOT NULL", proposal.GetFilter());
+        var key = Assert.Single(row.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(AccountingJournalReversalProposalRow));
+        Assert.Equal(new[] { "CompanyId", "Id" }, key.PrincipalKey.Properties.Select(x => x.Name));
+        Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior);
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(6, checks.Count);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalIdentityCheck, checks["CK_FinanceRejectionReversals_Identity"]);
+        Assert.Contains("[RejectedBy] <> [RecordedBy]", checks["CK_FinanceRejectionReversals_Identity"], StringComparison.Ordinal);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalKindCheck, checks["CK_FinanceRejectionReversals_Kind"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalReasonCheck, checks["CK_FinanceRejectionReversals_Reason"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalStatusCheck, checks["CK_FinanceRejectionReversals_Status"]);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddFinanceRejectionReversals();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("FinanceRejectionReversals", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52618", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("FinanceRejectionReversals", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void Virman_and_exchange_rejections_keep_a_parent_row_for_the_book_value_part_a_replay_progress_row_and_refuse_rollback_while_any_exists()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var row = model.FindEntityType(typeof(AccountingFinanceRejectionReversalRow))!;
+        Assert.True(row.FindProperty(nameof(AccountingFinanceRejectionReversalRow.ParentEventId))!.IsNullable);
+        var parent = Assert.Single(row.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(AccountingFinanceRejectionReversalRow));
+        Assert.Equal(new[] { "CompanyId", "ParentEventId" }, parent.Properties.Select(x => x.Name));
+        Assert.Equal(new[] { "CompanyId", "EventId" }, parent.PrincipalKey.Properties.Select(x => x.Name));
+        Assert.Equal(DeleteBehavior.Restrict, parent.DeleteBehavior);
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalParentCheck, checks["CK_FinanceRejectionReversals_Parent"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalKindCheck, checks["CK_FinanceRejectionReversals_Kind"]);
+        Assert.StartsWith("[SourceKind] IN ('expense-payment', 'cash-transfer', 'cash-exchange', 'cash-exchange-book-value'",
+            checks["CK_FinanceRejectionReversals_Kind"], StringComparison.Ordinal);
+        Assert.Contains("[Status] = 6 AND [ProposalId] IS NULL AND [SourceKind] IN ('cash-exchange', 'employee-advance')",
+            checks["CK_FinanceRejectionReversals_Status"], StringComparison.Ordinal);
+
+        var replay = model.FindEntityType(typeof(AccountingFinanceRejectionReplayRow))!;
+        Assert.Equal(("FinanceRejectionReplays", "accounting"), (replay.GetTableName(), replay.GetSchema()));
+        Assert.Equal(new[] { "CompanyId" }, replay.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Single(replay.GetDeclaredQueryFilters());
+        Assert.True(replay.FindProperty(nameof(AccountingFinanceRejectionReplayRow.RowVersion))!.IsConcurrencyToken);
+        Assert.True(replay.FindProperty(nameof(AccountingFinanceRejectionReplayRow.Position))!.IsNullable);
+        Assert.Equal(256, replay.FindProperty(nameof(AccountingFinanceRejectionReplayRow.Position))!.GetMaxLength());
+        Assert.True(replay.FindProperty(nameof(AccountingFinanceRejectionReplayRow.CompletedAtUtc))!.IsNullable);
+        var replayChecks = replay.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReplayCountsCheck, replayChecks["CK_FinanceRejectionReplays_Counts"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReplayCompletionCheck, replayChecks["CK_FinanceRejectionReplays_Completion"]);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddFinanceRejectionTransferReversals();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("FinanceRejectionReplays", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(x => x.Name, x => x.Sql);
+        // FNS-D252 widened status 6 to employee-advance (AddEmployeeAdvanceFinanceRejectionReversalKind); this migration's text stays.
+        Assert.Equal("([Status] IN (1,2,4) AND [ProposalId] IS NULL) OR ([Status] IN (3,5) AND [ProposalId] IS NOT NULL) OR ([Status] = 6 AND [ProposalId] IS NULL AND [SourceKind] = 'cash-exchange')", added["CK_FinanceRejectionReversals_Status"]);
+        // S9p widened the kind check again (AddFinancePartyReversals); this migration's own text stays as it was applied.
+        Assert.Equal("[SourceKind] IN ('expense-payment', 'cash-transfer', 'cash-exchange', 'cash-exchange-book-value')",
+            added["CK_FinanceRejectionReversals_Kind"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalParentCheck, added["CK_FinanceRejectionReversals_Parent"]);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52620", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[SourceKind] <> 'expense-payment' OR [ParentEventId] IS NOT NULL OR [Status] = 6", guard.Sql, StringComparison.Ordinal);
+        Assert.DoesNotContain("FinanceRejectionReplays", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Party_reversals_name_their_reversal_movement_once_relax_the_identity_check_only_for_party_kinds_and_refuse_rollback_while_any_exists()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var row = model.FindEntityType(typeof(AccountingFinanceRejectionReversalRow))!;
+        foreach (var name in new[] { nameof(AccountingFinanceRejectionReversalRow.ReversalSourceId),
+                     nameof(AccountingFinanceRejectionReversalRow.ReversalSourceVersion), nameof(AccountingFinanceRejectionReversalRow.OriginalSourceVersion),
+                     nameof(AccountingFinanceRejectionReversalRow.OriginalRecordedBy), nameof(AccountingFinanceRejectionReversalRow.ReversalAmount),
+                     nameof(AccountingFinanceRejectionReversalRow.ReversalCurrencyId), nameof(AccountingFinanceRejectionReversalRow.OriginalPreparedBy),
+                     nameof(AccountingFinanceRejectionReversalRow.ReversesRecordedBy), nameof(AccountingFinanceRejectionReversalRow.ReversesPreparedBy),
+                     nameof(AccountingFinanceRejectionReversalRow.ReversalPreparedBy) })
+            Assert.True(row.FindProperty(name)!.IsNullable);
+        // S9p part 2: the amount and currency the reversal takes back are kept exactly (fail-closed partial reversal guard).
+        Assert.Equal((38, 18), (row.FindProperty(nameof(AccountingFinanceRejectionReversalRow.ReversalAmount))!.GetPrecision(),
+            row.FindProperty(nameof(AccountingFinanceRejectionReversalRow.ReversalAmount))!.GetScale()));
+        var reversal = Assert.Single(row.GetIndexes(), index => index.Properties.Select(x => x.Name)
+            .SequenceEqual(new[] { "CompanyId", "ReversalSourceId" }));
+        Assert.True(reversal.IsUnique);
+        Assert.Equal("[ReversalSourceId] IS NOT NULL", reversal.GetFilter());
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalPartyCheck, checks["CK_FinanceRejectionReversals_Party"]);
+        Assert.EndsWith("AND ([RejectedBy] <> [RecordedBy] OR [SourceKind] IN ('party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset'))",
+            checks["CK_FinanceRejectionReversals_Identity"], StringComparison.Ordinal);
+        Assert.Contains("'party-payment'", checks["CK_FinanceRejectionReversals_Kind"], StringComparison.Ordinal);
+        Assert.Contains("[Status] NOT IN (3,5) OR [OriginalRecordedBy] IS NOT NULL", checks["CK_FinanceRejectionReversals_Party"], StringComparison.Ordinal);
+        Assert.Contains("[ReversalAmount] > 0 AND [ReversalCurrencyId] IS NOT NULL", checks["CK_FinanceRejectionReversals_Party"], StringComparison.Ordinal);
+        // S9p part 2b / FNS-D237: only a bank receipt names a draft preparer, and it is known once a proposal stands.
+        Assert.Contains("[Status] NOT IN (3,5) OR [SourceKind] <> 'party-bank-receipt' OR [OriginalPreparedBy] IS NOT NULL",
+            checks["CK_FinanceRejectionReversals_Party"], StringComparison.Ordinal);
+        Assert.Contains("[OriginalRecordedBy] IS NULL AND [OriginalPreparedBy] IS NULL", checks["CK_FinanceRejectionReversals_Party"], StringComparison.Ordinal);
+        Assert.Contains("[ReversalAmount] IS NULL AND [ReversalCurrencyId] IS NULL)", checks["CK_FinanceRejectionReversals_Party"], StringComparison.Ordinal);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddFinancePartyReversals();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(x => x.Name, x => x.Sql);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalPartyCheck, added["CK_FinanceRejectionReversals_Party"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalIdentityCheck, added["CK_FinanceRejectionReversals_Identity"]);
+        // FNS-D252 widened the kind check again (AddEmployeeAdvanceFinanceRejectionReversalKind); this text stays as it was applied.
+        Assert.Equal("[SourceKind] IN ('expense-payment', 'cash-transfer', 'cash-exchange', 'cash-exchange-book-value', "
+            + "'party-payment', 'party-cash-receipt', 'party-bank-receipt', 'party-offset')", added["CK_FinanceRejectionReversals_Kind"]);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52623", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[ReversalSourceId] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void General_manager_steps_keep_one_step_per_proposal_the_widened_status_checks_and_refuse_rollback_while_any_exists()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var row = model.FindEntityType(typeof(AccountingJournalReversalGeneralManagerStepRow))!;
+        Assert.Equal(("JournalReversalGeneralManagerSteps", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Equal(new[] { "CompanyId", "ProposalId" }, row.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.True(row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.RowVersion))!.IsConcurrencyToken);
+        Assert.True(row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.LimitTl))!.IsNullable);
+        Assert.Equal((19, 2), (row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.LimitTl))!.GetPrecision(),
+            row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.LimitTl))!.GetScale()));
+        Assert.Equal((38, 18), (row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.TotalDebit))!.GetPrecision(),
+            row.FindProperty(nameof(AccountingJournalReversalGeneralManagerStepRow.TotalDebit))!.GetScale()));
+        var key = Assert.Single(row.GetForeignKeys(), x => x.PrincipalEntityType.ClrType == typeof(AccountingJournalReversalProposalRow));
+        Assert.Equal(new[] { "CompanyId", "Id" }, key.PrincipalKey.Properties.Select(x => x.Name));
+        Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior);
+        var checks = row.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(4, checks.Count);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepIdentityCheck, checks["CK_JournalReversalGeneralManagerSteps_Identity"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepFactsCheck, checks["CK_JournalReversalGeneralManagerSteps_Facts"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepStatusCheck, checks["CK_JournalReversalGeneralManagerSteps_Status"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepMakerCheckerCheck,
+            checks["CK_JournalReversalGeneralManagerSteps_MakerChecker"]);
+        Assert.Contains("[DecidedBy] <> [ManagerApprovedBy]", checks["CK_JournalReversalGeneralManagerSteps_MakerChecker"], StringComparison.Ordinal);
+        var proposals = model.FindEntityType(typeof(AccountingJournalReversalProposalRow))!.GetCheckConstraints()
+            .ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.JournalReversalProposalStatusCheck, proposals["CK_JournalReversalProposals_Status"]);
+        Assert.Contains("[Status] = 4 AND [ReversalJournalId] IS NULL", proposals["CK_JournalReversalProposals_Status"], StringComparison.Ordinal);
+        Assert.Contains("[Status] IN (3,5) AND [ProposalId] IS NOT NULL", AccountingDbContext.FinanceRejectionReversalStatusCheck,
+            StringComparison.Ordinal);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddJournalReversalGeneralManagerStep();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("JournalReversalGeneralManagerSteps", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(x => x.Name, x => x.Sql);
+        Assert.Equal(AccountingDbContext.JournalReversalProposalStatusCheck, added["CK_JournalReversalProposals_Status"]);
+        // S9b widened this check again (status 6); the S26b migration keeps the check it added.
+        Assert.Equal("([Status] IN (1,2,4) AND [ProposalId] IS NULL) OR ([Status] IN (3,5) AND [ProposalId] IS NOT NULL)",
+            added["CK_FinanceRejectionReversals_Status"]);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52628", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[JournalReversalGeneralManagerSteps] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[JournalReversalProposals] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 4", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] = 5", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("JournalReversalGeneralManagerSteps", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void S26c_normal_draft_general_manager_steps_keep_the_shared_checks_and_refuse_rollback_while_a_new_kind_step_exists()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var step = model.FindEntityType(typeof(AccountingNormalJournalDraftGeneralManagerStepRow))!;
+        Assert.Equal(("accounting", "NormalJournalDraftGeneralManagerSteps"), (step.GetSchema(), step.GetTableName()));
+        Assert.Equal(["CompanyId", "DraftId"], step.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.NotEmpty(step.GetDeclaredQueryFilters());
+        var checks = step.GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.NormalJournalDraftGeneralManagerStepIdentityCheck,
+            checks["CK_NormalJournalDraftGeneralManagerSteps_Identity"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepFactsCheck, checks["CK_NormalJournalDraftGeneralManagerSteps_Facts"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepStatusCheck, checks["CK_NormalJournalDraftGeneralManagerSteps_Status"]);
+        Assert.Equal(AccountingDbContext.JournalReversalGeneralManagerStepMakerCheckerCheck,
+            checks["CK_NormalJournalDraftGeneralManagerSteps_MakerChecker"]);
+        Assert.Equal(AccountingDbContext.NormalJournalDraftStatusCheck, model.FindEntityType(typeof(NormalJournalDraftRow))!
+            .GetCheckConstraints().Single(x => x.Name == "CK_NormalJournalDrafts_Status").Sql);
+        Assert.Contains("[Status] IN (1, 3, 4) AND [ApprovedByUserId] IS NULL", AccountingDbContext.NormalJournalDraftStatusCheck,
+            StringComparison.Ordinal);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddNormalJournalDraftGeneralManagerStep();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("NormalJournalDraftGeneralManagerSteps", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        Assert.Equal(AccountingDbContext.NormalJournalDraftStatusCheck,
+            Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52630", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[NormalJournalDraftGeneralManagerSteps] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[NormalJournalDrafts] WITH (UPDLOCK, HOLDLOCK) WHERE [Status] IN (3, 4)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] AS [rejection]", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("NormalJournalDraftGeneralManagerSteps", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void FNS_D264_adds_the_optional_supporting_document_all_or_none_and_refuses_rollback_while_a_draft_carries_one()
+    {
+        using var context = Context();
+        var draft = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(NormalJournalDraftRow))!;
+        foreach (var name in new[] { nameof(NormalJournalDraftRow.SupportingDocumentType), nameof(NormalJournalDraftRow.SupportingDocumentNumber),
+            nameof(NormalJournalDraftRow.SupportingDocumentDate), nameof(NormalJournalDraftRow.SupportingAttachmentId),
+            nameof(NormalJournalDraftRow.Reason) })
+            Assert.True(draft.FindProperty(name)!.IsNullable, name);
+        // FNS-D264 C: the preparer's reason, nullable, in the same not-yet-shipped migration.
+        Assert.Equal(GoymenERP.Modules.Accounting.Application.NormalJournalDraftReasonRulesV1.MaximumLength, draft.FindProperty(nameof(NormalJournalDraftRow.Reason))!.GetMaxLength());
+        Assert.Equal(100, draft.FindProperty(nameof(NormalJournalDraftRow.SupportingDocumentType))!.GetMaxLength());
+        Assert.Equal(100, draft.FindProperty(nameof(NormalJournalDraftRow.SupportingDocumentNumber))!.GetMaxLength());
+        Assert.Equal("date", draft.FindProperty(nameof(NormalJournalDraftRow.SupportingDocumentDate))!.GetColumnType());
+        Assert.Equal(AccountingDbContext.NormalJournalDraftSupportingDocumentCheck,
+            draft.GetCheckConstraints().Single(x => x.Name == "CK_NormalJournalDrafts_SupportingDocument").Sql);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddNormalJournalDraftSupportingDocument();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal(5, migration.UpOperations.OfType<AddColumnOperation>().Count(x => x.IsNullable));
+        Assert.Contains(migration.UpOperations.OfType<AddColumnOperation>(), x => x.Name == "Reason" && x.MaxLength == 500);
+        Assert.Equal(AccountingDbContext.NormalJournalDraftSupportingDocumentCheck,
+            Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>()).Sql);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52708", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[NormalJournalDrafts] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("OR [Reason] IS NOT NULL", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("Reason", Assert.IsType<DropColumnOperation>(migration.DownOperations[1]).Name);
+        Assert.Equal("CK_NormalJournalDrafts_SupportingDocument",
+            Assert.IsType<DropCheckConstraintOperation>(migration.DownOperations[2]).Name);
+        Assert.Equal(5, migration.DownOperations.OfType<DropColumnOperation>().Count());
+    }
+
+    [Fact]
+    public void FNS_D252_widens_only_the_rejection_kind_check_with_employee_advance_and_refuses_rollback_while_such_a_row_exists()
+    {
+        using var context = Context();
+        var checks = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingFinanceRejectionReversalRow))!
+            .GetCheckConstraints().ToDictionary(x => x.Name!, x => x.Sql);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalKindCheck, checks["CK_FinanceRejectionReversals_Kind"]);
+        Assert.Contains("'party-offset', 'employee-advance')", AccountingDbContext.FinanceRejectionReversalKindCheck, StringComparison.Ordinal);
+        foreach (var other in new[] { AccountingDbContext.FinanceRejectionReversalIdentityCheck, AccountingDbContext.FinanceRejectionReversalPartyCheck,
+            AccountingDbContext.FinanceRejectionReversalParentCheck })
+        {
+            Assert.DoesNotContain("employee-advance", other, StringComparison.Ordinal);
+        }
+
+        // Status 6 (NoOriginalJournal) is allowed for cash-exchange and employee-advance only; nothing else in the check changed.
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalStatusCheck, checks["CK_FinanceRejectionReversals_Status"]);
+        Assert.Equal("([Status] IN (1,2,4) AND [ProposalId] IS NULL) OR ([Status] IN (3,5) AND [ProposalId] IS NOT NULL) OR ([Status] = 6 AND [ProposalId] IS NULL AND [SourceKind] IN ('cash-exchange', 'employee-advance'))",
+            AccountingDbContext.FinanceRejectionReversalStatusCheck);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddEmployeeAdvanceFinanceRejectionReversalKind();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var widened = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(x => x.Name, x => x.Sql);
+        Assert.Equal(2, widened.Count);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalKindCheck, widened["CK_FinanceRejectionReversals_Kind"]);
+        Assert.Equal(AccountingDbContext.FinanceRejectionReversalStatusCheck, widened["CK_FinanceRejectionReversals_Status"]);
+        Assert.Equal(["CK_FinanceRejectionReversals_Kind", "CK_FinanceRejectionReversals_Status"],
+            migration.UpOperations.OfType<DropCheckConstraintOperation>().Select(x => x.Name));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52682", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[FinanceRejectionReversals] WITH (UPDLOCK, HOLDLOCK) WHERE [SourceKind] = N'employee-advance'", guard.Sql,
+            StringComparison.Ordinal);
+        Assert.Equal("CK_FinanceRejectionReversals_Kind", Assert.IsType<DropCheckConstraintOperation>(migration.DownOperations[1]).Name);
+        var restored = Assert.IsType<AddCheckConstraintOperation>(migration.DownOperations[2]);
+        Assert.DoesNotContain("employee-advance", restored.Sql, StringComparison.Ordinal);
+        Assert.Equal("CK_FinanceRejectionReversals_Status", Assert.IsType<DropCheckConstraintOperation>(migration.DownOperations[3]).Name);
+        var restoredStatus = Assert.IsType<AddCheckConstraintOperation>(migration.DownOperations[4]);
+        Assert.Equal(("CK_FinanceRejectionReversals_Status", "([Status] IN (1,2,4) AND [ProposalId] IS NULL) OR ([Status] IN (3,5) AND [ProposalId] IS NOT NULL) OR ([Status] = 6 AND [ProposalId] IS NULL AND [SourceKind] = 'cash-exchange')"), (restoredStatus.Name, restoredStatus.Sql));
+        Assert.Equal(5, migration.DownOperations.Count);
     }
 
     [Fact]
@@ -342,6 +664,166 @@ public sealed class AccountingPersistenceModelTests
     }
 
     [Fact]
+    public void Subledger_control_accounts_keep_one_active_row_per_account_maker_checker_and_a_forward_fix_down()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingSubledgerControlAccountRow))!;
+        Assert.Equal(("accounting", "SubledgerControlAccounts"), (row.GetSchema(), row.GetTableName()));
+        Assert.Equal(["CompanyId", "Id"], row.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        var active = Assert.Single(row.GetIndexes(), index => index.GetDatabaseName() == "UX_SubledgerControlAccounts_ActiveAccount");
+        Assert.True(active.IsUnique);
+        Assert.Equal(["CompanyId", "AccountId"], active.Properties.Select(property => property.Name));
+        Assert.Equal("[IsActive] = 1", active.GetFilter());
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.Version))!.IsConcurrencyToken);
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.ScopeId))!.IsNullable);
+        Assert.True(row.FindProperty(nameof(AccountingSubledgerControlAccountRow.CurrencyId))!.IsNullable);
+        var checks = row.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
+        Assert.Equal(3, checks.Count);
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountKindCheck, checks["CK_SubledgerControlAccounts_Kind"]);
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountApprovalCheck, checks["CK_SubledgerControlAccounts_Approval"]);
+        Assert.Contains("[ApprovedByUserId] <> [ApprovedRequestedByUserId]", checks["CK_SubledgerControlAccounts_Approval"],
+            StringComparison.Ordinal);
+        Assert.All(new[]
+            {
+                nameof(AccountingSubledgerControlAccountRow.PendingIsActive), nameof(AccountingSubledgerControlAccountRow.RequestedByUserId),
+                nameof(AccountingSubledgerControlAccountRow.RequestedAtUtc), nameof(AccountingSubledgerControlAccountRow.ApprovedByUserId),
+                nameof(AccountingSubledgerControlAccountRow.ApprovedAtUtc),
+                nameof(AccountingSubledgerControlAccountRow.ApprovedRequestedByUserId),
+            },
+            name => Assert.True(row.FindProperty(name)!.IsNullable));
+        Assert.Equal(AccountingDbContext.SubledgerControlAccountIdentityCheck, checks["CK_SubledgerControlAccounts_Identity"]);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddSubledgerControlAccounts();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("SubledgerControlAccounts", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52671", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[accounting].[SubledgerControlAccounts]", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("SubledgerControlAccounts", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void One_opening_journal_per_company_and_currency_is_a_filtered_unique_index_with_a_forward_fix_down()
+    {
+        using var context = Context();
+        var journal = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(JournalRow))!;
+        var opening = Assert.Single(journal.GetIndexes(), index => index.GetDatabaseName() == "UX_Journals_Opening");
+        Assert.True(opening.IsUnique);
+        Assert.Equal(["CompanyId", "CurrencyId"], opening.Properties.Select(property => property.Name));
+        Assert.Equal("[Kind] = 1 AND [PostingPurpose] = N'accounting.opening-balance'", opening.GetFilter());
+        Assert.Equal(AccountingDbContext.OpeningJournalFilter, opening.GetFilter());
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddOpeningJournalUniqueness();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Contains("UX_Journals_Opening", migration.UpOperations.OfType<CreateIndexOperation>().Select(index => index.Name));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52661", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("FROM [accounting].[Journals] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("N'accounting.opening-balance'", guard.Sql, StringComparison.Ordinal);
+        // YOL-D151: the same guard keeps the purpose, purpose-history and root tables while any row exists (THROW 52698).
+        Assert.Contains("THROW 52698", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal(["AccountRoots", "OpeningStockPurposeChanges", "OpeningStockPurposes"],
+            migration.UpOperations.OfType<CreateTableOperation>().Select(table => table.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["AccountRoots", "OpeningStockPurposeChanges", "OpeningStockPurposes"],
+            migration.DownOperations.OfType<DropTableOperation>().Select(table => table.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("UX_Journals_Opening", Assert.Single(migration.DownOperations.OfType<DropIndexOperation>()).Name);
+    }
+
+    [Fact]
+    public void The_opening_stock_purpose_history_and_the_account_root_table_carry_their_checks_and_unique_indexes()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var purposes = model.FindEntityType(typeof(AccountingOpeningStockPurposeRow))!;
+        Assert.Equal(AccountingDbContext.OpeningStockPurposeCheck, Assert.Single(purposes.GetCheckConstraints()).Sql);
+        var changes = model.FindEntityType(typeof(AccountingOpeningStockPurposeChangeRow))!;
+        Assert.Equal(AccountingDbContext.OpeningStockPurposeChangeCheck, Assert.Single(changes.GetCheckConstraints()).Sql);
+        var codeVersion = Assert.Single(changes.GetIndexes());
+        Assert.True(codeVersion.IsUnique);
+        Assert.Equal(["CompanyId", "MikroCode", "Version"], codeVersion.Properties.Select(property => property.Name));
+        var roots = model.FindEntityType(typeof(AccountingAccountRootRow))!;
+        Assert.Equal([AccountingDbContext.AccountRootApprovalCheck, AccountingDbContext.AccountRootIdentityCheck],
+            roots.GetCheckConstraints().OrderBy(check => check.Name, StringComparer.Ordinal).Select(check => check.Sql));
+        var active = Assert.Single(roots.GetIndexes());
+        Assert.Equal(("UX_AccountRoots_ActiveRoot", true, "[IsActive] = 1"), (active.GetDatabaseName(), active.IsUnique, active.GetFilter()));
+        Assert.Equal(["CompanyId", "RootCode"], active.Properties.Select(property => property.Name));
+    }
+
+    [Fact]
+    public void The_opening_cutoff_date_is_one_maker_checker_row_per_company_with_a_forward_fix_down()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingOpeningCutoffDateRow))!;
+        Assert.Equal(("OpeningCutoffDates", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Equal(["CompanyId"], row.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.True(row.FindProperty(nameof(AccountingOpeningCutoffDateRow.Version))!.IsConcurrencyToken);
+        Assert.Equal("date", row.FindProperty(nameof(AccountingOpeningCutoffDateRow.CutoffDate))!.GetColumnType());
+        Assert.All(new[]
+            {
+                nameof(AccountingOpeningCutoffDateRow.CutoffDate), nameof(AccountingOpeningCutoffDateRow.ApprovedByUserId),
+                nameof(AccountingOpeningCutoffDateRow.ApprovedAtUtc), nameof(AccountingOpeningCutoffDateRow.ApprovedProposedByUserId),
+            },
+            name => Assert.True(row.FindProperty(name)!.IsNullable));
+        Assert.False(row.FindProperty(nameof(AccountingOpeningCutoffDateRow.ProposedByUserId))!.IsNullable);
+        Assert.Equal("Latin1_General_100_BIN2", row.FindProperty(nameof(AccountingOpeningCutoffDateRow.Status))!.GetCollation());
+        var checks = row.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
+        Assert.Equal(3, checks.Count);
+        Assert.Equal(AccountingDbContext.OpeningCutoffDateIdentityCheck, checks["CK_OpeningCutoffDates_Identity"]);
+        Assert.Equal(AccountingDbContext.OpeningCutoffDateStatusCheck, checks["CK_OpeningCutoffDates_Status"]);
+        Assert.Equal(AccountingDbContext.OpeningCutoffDateApprovalCheck, checks["CK_OpeningCutoffDates_Approval"]);
+        Assert.Contains("[ApprovedByUserId] <> [ApprovedProposedByUserId]", checks["CK_OpeningCutoffDates_Approval"],
+            StringComparison.Ordinal);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddOpeningCutoffDates();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.Equal("OpeningCutoffDates", Assert.Single(migration.UpOperations.OfType<CreateTableOperation>()).Name);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52751", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("FROM [accounting].[OpeningCutoffDates] WITH (UPDLOCK, HOLDLOCK)", guard.Sql, StringComparison.Ordinal);
+        Assert.Equal("OpeningCutoffDates", Assert.IsType<DropTableOperation>(migration.DownOperations[1]).Name);
+    }
+
+    [Fact]
+    public void The_opening_cutoff_date_changes_only_its_maker_checker_state_and_is_never_deleted()
+    {
+        using var context = Context();
+        var row = Attach(context, new AccountingOpeningCutoffDateRow
+        {
+            CompanyId = CompanyA, Status = "Proposed", ProposedCutoffDate = new DateOnly(2026, 12, 31),
+            ProposedByUserId = Guid.NewGuid(), ProposedAtUtc = At, Version = 1, CreatedByUserId = Guid.NewGuid(),
+            CreatedAtUtc = At, UpdatedByUserId = Guid.NewGuid(), UpdatedAtUtc = At,
+        });
+        row.CreatedByUserId = Guid.NewGuid();
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        context.Entry(row).Property(x => x.CreatedByUserId).IsModified = false;
+        context.OpeningCutoffDates.Remove(row);
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    [Fact]
+    public void A_subledger_control_account_changes_only_its_maker_checker_state_and_update_trace()
+    {
+        using var context = Context();
+        var row = Attach(context, new AccountingSubledgerControlAccountRow
+        {
+            CompanyId = CompanyA, Id = Guid.NewGuid(), AccountId = Guid.NewGuid(), AccountCode = "120.SENTETIK",
+            SubledgerKind = "Party", IsActive = true, Version = 1, CreatedByUserId = Guid.NewGuid(), CreatedAtUtc = At,
+            UpdatedByUserId = Guid.NewGuid(), UpdatedAtUtc = At,
+        });
+        row.SubledgerKind = "Stock";
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        context.Entry(row).Property(x => x.SubledgerKind).IsModified = false;
+        row.SubledgerKind = "Party";
+        context.SubledgerControlAccounts.Remove(row);
+        Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+    }
+
+    [Fact]
     public void Posting_account_mappings_keep_one_active_version_maker_checker_and_a_forward_fix_down()
     {
         using var context = Context();
@@ -365,7 +847,8 @@ public sealed class AccountingPersistenceModelTests
             index => index.GetDatabaseName() == "UX_PostingAccountMappingRows_Selector");
         Assert.True(selector.IsUnique);
         Assert.Null(selector.GetFilter());
-        Assert.Equal(["CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode"],
+        Assert.Equal(["CompanyId", "MappingVersion", "Purpose", "MappingKey", "ItemType", "LinePurpose", "IsExport", "VatRateCode",
+                "TreasuryAccountId", "ExpenseItemId", "CostCenterDepartmentId", "ProductFamilyId"],
             selector.Properties.Select(property => property.Name));
         var rowChecks = designModel.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal(AccountingDbContext.PostingAccountMappingRowKeyCheck, rowChecks["CK_PostingAccountMappingRows_Key"]);
@@ -406,6 +889,225 @@ public sealed class AccountingPersistenceModelTests
         Assert.Single(migration.DownOperations, x => x is SqlOperation);
     }
 
+    /// <summary>AG-078: one migration opens the Finance documents, their exact account selectors and the frozen waiting content.</summary>
+    [Fact]
+    public void Finance_source_vouchers_are_pure_ddl_with_exact_checks_and_a_rollback_that_refuses_before_any_drop()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddFinanceSourceVouchers();
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+        var expected = new Dictionary<string, (Type Row, string Sql)>
+        {
+            ["CK_PostingAccountMappingRows_FinanceSelector"] = (typeof(AccountingPostingAccountMappingEntryRow), AccountingDbContext.PostingAccountMappingRowFinanceSelectorCheck),
+            ["CK_SourceDocumentAdmissions_Request"] = (typeof(AccountingSourceDocumentAdmissionRow), AccountingDbContext.SourceDocumentAdmissionRequestCheck),
+            ["CK_SourceDocumentAdmissions_OwnerProfile"] = (typeof(AccountingSourceDocumentAdmissionRow), AccountingDbContext.SourceDocumentAdmissionOwnerProfileCheck),
+            ["CK_FinanceJournalSources_Source"] = (typeof(FinanceJournalSourceRow), AccountingDbContext.FinanceJournalSourceKindCheck),
+        };
+        Assert.All(expected, check =>
+        {
+            Assert.Equal(check.Value.Sql, added[check.Key]);
+            Assert.Equal(check.Value.Sql, model.FindEntityType(check.Value.Row)!.GetCheckConstraints().Single(row => row.Name == check.Key).Sql);
+        });
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        Assert.All(migration.UpOperations.OfType<AddColumnOperation>(), column => Assert.True(column.IsNullable));
+        Assert.Null(context.Model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetIndexes()
+            .Single(index => index.GetDatabaseName() == "UX_PostingAccountMappingRows_Selector").GetFilter());
+
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52625", guard.Sql, StringComparison.Ordinal);
+        foreach (var kept in new[] { "TreasuryAccountId", "ExpenseItemId", "CostCenterDepartmentId", "RequestJson", "OwnerProfileId", "EmployeeId", "manual-receipt" })
+        {
+            Assert.Contains(kept, guard.Sql, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>AG-078: the weighing difference only widens three checks of 52625, and a closed voucher no longer blocks its document's next one.</summary>
+    [Fact]
+    public void Voucher_returns_and_the_weighing_difference_are_pure_ddl_and_a_rollback_that_refuses_before_any_drop()
+    {
+        using var context = Context();
+        var drafts = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingSourceDocumentVoucherDraftRow))!;
+        var rows = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!;
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddSourceVoucherReturnsAndWeighingDifference();
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+        // Later migrations widened these three; this migration keeps the text it had.
+        string[] widenedLater = ["CK_PostingAccountMappingRows_Key", "CK_SourceDocumentVoucherDrafts_FinanceAmounts", "CK_SourceDocumentVoucherDrafts_Owner"];
+        Assert.Equal([.. widenedLater, "CK_SourceDocumentVoucherDrafts_Return"], added.Keys.Order());
+        Assert.All(widenedLater, name => Assert.True(added[name].Contains("N'weighing-difference", StringComparison.Ordinal)
+            && !added[name].Contains("advance-allocation", StringComparison.Ordinal) && !added[name].Contains("party-advance", StringComparison.Ordinal)));
+        Assert.All(added.Where(check => !widenedLater.Contains(check.Key)), check => Assert.Equal(check.Value, drafts.GetCheckConstraints().Concat(rows.GetCheckConstraints()).Single(row => row.Name == check.Key).Sql));
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal(("ReturnReason", true, 500), (column.Name, column.IsNullable, column.MaxLength));
+        var index = drafts.GetIndexes().Single(x => x.GetDatabaseName() == "UX_SourceDocumentVoucherDrafts_Source");
+        Assert.Equal((true, "[Status] <> 3"), (index.IsUnique, index.GetFilter()));
+
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52670", guard.Sql, StringComparison.Ordinal);
+    }
+
+    /// <summary>FNS-D249: three checks are widened and nothing else changes; Down refuses before any drop.</summary>
+    [Fact]
+    public void Rejected_expense_migration_only_widens_checks_and_refuses_an_unsafe_rollback()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var checks = model.FindEntityType(typeof(AccountingSourceDocumentVoucherDraftRow))!.GetCheckConstraints()
+            .Concat(model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetCheckConstraints()).ToDictionary(check => check.Name!, check => check.Sql);
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddRejectedExpenseReceivable();
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+
+        Assert.Equal(["CK_PostingAccountMappingRows_Key", "CK_SourceDocumentVoucherDrafts_FinanceAmounts", "CK_SourceDocumentVoucherDrafts_Owner"], added.Keys.Order());
+        // The mapping keys were widened again by AddProductAccounts; its own test compares that check with the model.
+        Assert.All(added.Where(check => check.Key != "CK_PostingAccountMappingRows_Key"), check => Assert.Equal(checks[check.Key], check.Value));
+        Assert.Contains("rejected-expense-receivable", added["CK_PostingAccountMappingRows_Key"], StringComparison.Ordinal);
+        Assert.All(migration.UpOperations, operation => Assert.True(operation is AddCheckConstraintOperation or DropCheckConstraintOperation));
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52742", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Production_cost_facts_are_kept_per_company_once_a_revision_and_the_rollback_refuses_while_one_exists()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingProductionCostFactRow))!;
+        Assert.Equal(("ProductionCostFacts", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Equal(new[] { "CompanyId", "Id" }, row.FindPrimaryKey()!.Properties.Select(x => x.Name));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        var index = Assert.Single(row.GetIndexes(), item => item.IsUnique);
+        Assert.Equal(new[] { "CompanyId", "Kind", "SubjectId", "Revision" }, index.Properties.Select(x => x.Name));
+        Assert.Equal(AccountingDbContext.ProductionCostFactIdentityCheck, row.GetCheckConstraints().Single(x => x.Name == "CK_ProductionCostFacts_Identity").Sql);
+        Assert.All(row.GetProperties(), property => Assert.False(property.IsNullable));
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddProductionCostFacts();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52726", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_stock_class_transfer_is_kept_once_a_change_and_the_rollback_refuses_while_one_exists()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingStockClassTransferRow))!;
+        Assert.Equal(("StockClassTransfers", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.Equal(["CompanyId,ChangeId"], row.GetIndexes().Where(x => x.IsUnique).Select(x => string.Join(',', x.Properties.Select(y => y.Name))));
+        Assert.Equal(AccountingDbContext.StockClassTransferIdentityCheck, row.GetCheckConstraints().Single(x => x.Name == "CK_StockClassTransfers_Identity").Sql);
+        Assert.DoesNotContain(row.GetProperties(), x => x.IsNullable);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddStockClassTransfers();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52725", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_purchase_cost_reversal_is_kept_once_an_invoice_and_the_rollback_refuses_while_one_exists()
+    {
+        using var context = Context();
+        var row = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(AccountingPurchaseCostReversalRow))!;
+        Assert.Equal(("PurchaseCostReversals", "accounting"), (row.GetTableName(), row.GetSchema()));
+        Assert.Single(row.GetDeclaredQueryFilters());
+        Assert.Equal(["CompanyId,CancellationId", "CompanyId,InvoiceId", "CompanyId,ReversedDifferenceEventId"],
+            row.GetIndexes().Where(x => x.IsUnique).Select(x => string.Join(',', x.Properties.Select(y => y.Name))).Order(StringComparer.Ordinal));
+        Assert.Equal(AccountingDbContext.PurchaseCostReversalIdentityCheck, row.GetCheckConstraints().Single(x => x.Name == "CK_PurchaseCostReversals_Identity").Sql);
+        Assert.Equal(["ReversedDifferenceEventId"], row.GetProperties().Where(x => x.IsNullable).Select(x => x.Name));
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddPurchaseCostReversals();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52758", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Product_account_rows_hold_one_rule_in_force_a_day_and_the_rollback_refuses_while_a_choice_exists()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var rule = model.FindEntityType(typeof(AccountingProductAccountRuleRow))!;
+        var mark = model.FindEntityType(typeof(AccountingAccountPostingMarkRow))!;
+        Assert.Equal(("ProductAccountRules", "accounting", "AccountPostingMarks", "accounting"), (rule.GetTableName(), rule.GetSchema(), mark.GetTableName(), mark.GetSchema()));
+        var inForce = Assert.Single(rule.GetIndexes(), item => item.IsUnique);
+        Assert.Equal(new[] { "CompanyId", "ProductId", "Role", "LocationId", "BranchId", "ValidFrom" }, inForce.Properties.Select(x => x.Name));
+        Assert.Equal("[Status] = 2", inForce.GetFilter());
+        var one = Assert.Single(mark.GetIndexes(), item => item.IsUnique);
+        Assert.Equal((new[] { "CompanyId", "AccountId" }.Aggregate(string.Concat), "[Status] = 2"), (one.Properties.Select(x => x.Name).Aggregate(string.Concat), one.GetFilter()));
+        Assert.Equal(AccountingDbContext.ProductAccountRuleCheck, rule.GetCheckConstraints().Single(x => x.Name == "CK_ProductAccountRules_Rule").Sql);
+        foreach (var row in new[] { rule, mark })
+        {
+            Assert.Single(row.GetDeclaredQueryFilters());
+            Assert.Equal(AccountingDbContext.TwoPersonRuleDecisionCheck, row.GetCheckConstraints().Single(x => x.Name!.EndsWith("_Decision", StringComparison.Ordinal)).Sql);
+        }
+
+        var mapping = model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!;
+        Assert.True(mapping.FindProperty("ProductFamilyId")!.IsNullable);
+        Assert.Equal(AccountingDbContext.PostingAccountMappingRowProductFamilyCheck, mapping.GetCheckConstraints().Single(x => x.Name == "CK_PostingAccountMappingRows_ProductFamily").Sql);
+        Assert.Equal("ProductFamilyId", mapping.GetIndexes().Single(x => x.GetDatabaseName() == "UX_PostingAccountMappingRows_Selector").Properties[^1].Name);
+
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddProductAccounts();
+        Assert.Equal(AccountingDbContext.PostingAccountMappingRowKeyCheck,
+            Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>(), check => check.Name == "CK_PostingAccountMappingRows_Key").Sql);
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52741", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Party_advance_migration_adds_a_nullable_amount_and_refuses_an_unsafe_rollback()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var checks = model.FindEntityType(typeof(AccountingSourceDocumentVoucherDraftRow))!.GetCheckConstraints()
+            .Concat(model.FindEntityType(typeof(AccountingPostingAccountMappingEntryRow))!.GetCheckConstraints()).ToDictionary(check => check.Name!, check => check.Sql);
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddPartyAdvanceVouchers();
+        var added = migration.UpOperations.OfType<AddCheckConstraintOperation>().ToDictionary(check => check.Name, check => check.Sql);
+
+        Assert.Equal(["CK_PostingAccountMappingRows_Key", "CK_SourceDocumentVoucherDrafts_Advance", "CK_SourceDocumentVoucherDrafts_FinanceAmounts"], added.Keys.Order());
+        Assert.Equal(checks["CK_SourceDocumentVoucherDrafts_Advance"], added["CK_SourceDocumentVoucherDrafts_Advance"]);
+        Assert.All(added.Values, check => Assert.DoesNotContain("rejected-expense", check, StringComparison.Ordinal));
+        var column = Assert.Single(migration.UpOperations.OfType<AddColumnOperation>());
+        Assert.Equal(("AdvanceAmount", true, 38, 18), (column.Name, column.IsNullable, column.Precision, column.Scale));
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52687", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Foreign_amounts_are_optional_on_every_voucher_line_and_a_rollback_refuses_before_any_drop()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var migration = new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddForeignJournalLines();
+        foreach (var type in new[] { typeof(JournalLineRow), typeof(NormalJournalDraftLineRow), typeof(AccountingSourceDocumentVoucherDraftLineRow) })
+        {
+            var line = model.FindEntityType(type)!;
+            Assert.Equal(AccountingDbContext.ForeignLineCheck, line.GetCheckConstraints().Single(check => check.Name == $"CK_{line.GetTableName()}_Foreign").Sql);
+            Assert.Equal(6, migration.UpOperations.OfType<AddColumnOperation>().Count(column => column.Table == line.GetTableName() && column.IsNullable));
+            Assert.Equal((19, 4), (line.FindProperty("ForeignAmount")!.GetPrecision(), line.FindProperty("ForeignAmount")!.GetScale()));
+            Assert.Equal((19, 8), (line.FindProperty("ExchangeRate")!.GetPrecision(), line.FindProperty("ExchangeRate")!.GetScale()));
+        }
+
+        Assert.Equal(18, migration.UpOperations.OfType<AddColumnOperation>().Count());
+        var change = model.FindEntityType(typeof(JournalDraftLineRateChangeRow))!;
+        Assert.Equal(AccountingDbContext.RateChangeCheck, Assert.Single(change.GetCheckConstraints()).Sql);
+        Assert.Single(change.GetDeclaredQueryFilters());
+        Assert.True(Assert.Single(change.GetIndexes(), index => index.Properties.Count == 5).IsUnique);
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52716", guard.Sql, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Cogs_mapping_constraint_only_adds_explicit_class_keys_and_refuses_an_unsafe_rollback()
     {
@@ -414,7 +1116,7 @@ public sealed class AccountingPersistenceModelTests
         Assert.IsType<DropCheckConstraintOperation>(migration.UpOperations[0]);
         var added = Assert.IsType<AddCheckConstraintOperation>(migration.UpOperations[1]);
         Assert.Equal("CK_PostingAccountMappingRows_Key", added.Name);
-        Assert.Equal(AccountingDbContext.PostingAccountMappingRowKeyCheck, added.Sql);
+        Assert.StartsWith(added.Sql, AccountingDbContext.PostingAccountMappingRowKeyCheck, StringComparison.Ordinal);
         Assert.Contains("N'cost-of-goods-sold'", added.Sql, StringComparison.Ordinal);
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
         var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);

@@ -6,6 +6,7 @@ using GoymenERP.BuildingBlocks.Messaging;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Application.Inbox;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Periods;
@@ -22,7 +23,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbContext db,
     AccountingStore posting, ICompanyContext company, IActiveAccountPlanReaderV1 accountPlans,
     ISettingsMoneyCandidateReader currencies, IAuditEventCollector audit, TimeProvider clock,
-    ManufacturingPostedCostAttributionStoreV1? attributions = null)
+    ManufacturingPostedCostAttributionStoreV1? attributions = null, IAccountingVoucherOwnerReadPortV1? voucherOwners = null)
     : IManufacturingCostDifferenceStoreV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
@@ -66,8 +67,20 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
         var companyId = Company();
         var rows = await db.ManufacturingCostDifferences.AsNoTracking().OrderByDescending(x => x.SourceOccurredAtUtc)
             .ThenBy(x => x.Id).ToListAsync(cancellationToken);
+        var views = rows.Select(View).ToArray();
+        var holds = new Dictionary<DateOnly, string?>();
+        for (var i = 0; i < views.Length; i++)
+        {
+            if (views[i].Status is not ("AwaitingPreparation" or "Prepared")) continue;
+            var date = views[i].AccountingDate ?? AccountingCostComparisonRulesV1.Day(views[i].SourceOccurredAtUtc);
+            if (!holds.TryGetValue(date, out var hold))
+                holds[date] = hold = await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, companyId, AccountingVoucherOwnerRulesV1.ManufacturingCost, date, cancellationToken);
+            if (hold is null) continue;
+            var mikro = hold == AccountingSourceDocumentAdmissionReasonsV1.VoucherOwnerMikro;
+            views[i] = views[i] with { MikroOwned = mikro ? true : null, OwnerUnknown = mikro ? null : true };
+        }
         RequireCompany(companyId);
-        return rows.Select(View).ToArray();
+        return views;
     }
 
     public async Task<ManufacturingCostDifferenceViewV1?> FindAsync(Guid proposalId, CancellationToken cancellationToken = default)
@@ -137,6 +150,9 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
             var row = await Load(proposalId, expectedVersion, cancellationToken, owned ? freshAuthorityFence : null);
             if (row.Status != 2 || row.PreparedBy is null || actorId == Guid.Empty || row.PreparedBy == actorId)
                 throw Refuse("cost_difference_approval_refused");
+            // YOL-D258 owner gate
+            if (await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, companyId, AccountingVoucherOwnerRulesV1.ManufacturingCost,
+                    row.AccountingDate!.Value, cancellationToken) is not null) throw Refuse(AccountingVoucherOwnerRulesV1.CostApprovalRefused);
             await RequireOpenPeriod(row.PeriodId!.Value, row.AccountingDate!.Value, cancellationToken, owned ? freshAuthorityFence : null);
             var plan = await ActivePlan(companyId, row.DebitAccountId!.Value, row.CreditAccountId!.Value, cancellationToken, owned ? freshAuthorityFence : null);
             var preparedPlan = JsonSerializer.Deserialize<ManufacturingCostDifferenceAccountPlanV1>(row.AccountPlanProofJson!, Json);
@@ -144,6 +160,8 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
                 || preparedPlan is null || preparedPlan.PackageId != plan.PackageId || preparedPlan.PackageVersion != plan.Version
                 || preparedPlan.CatalogVersion != plan.CatalogVersion
                 || await TlCurrency(cancellationToken, owned ? freshAuthorityFence : null) != row.CurrencyId) throw Refuse("cost_difference_source_changed");
+            // FNS-D265 GM hold
+            HoldForGeneralManager();
             await freshAuthorityFence(cancellationToken);
             RequireCompany(companyId);
             var before = JsonSerializer.Serialize(View(row), Json);
@@ -228,6 +246,9 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
             || plan.Package.Mirror.CompanyId != companyId) throw Refuse("cost_difference_account_plan_missing");
         if (plan.Package.Mirror.Lookup(new AccountRef(companyId, debit)) is null
             || plan.Package.Mirror.Lookup(new AccountRef(companyId, credit)) is null) throw Refuse("cost_difference_account_not_in_plan");
+        var closed = await AccountingPostingAccountMappingStoreV1.ClosedAccountsAsync(db, [debit, credit], cancellationToken);
+        if (approvalFence is not null) await approvalFence(cancellationToken);
+        if (closed.Count > 0) throw Refuse("cost_difference_account_closed");
         return plan;
     }
 
@@ -279,6 +300,9 @@ public sealed partial class ManufacturingCostDifferenceStoreV1(AccountingDbConte
             throw Refuse("cost_difference_approval_refused");
     }
     private static string Text(decimal value) => value.ToString("0.############################", CultureInfo.InvariantCulture);
+    /// <summary>FNS-D265 (temporary): the user-chosen debit/credit accounts need the General Manager; no journal until that step exists.</summary>
+    private static void HoldForGeneralManager() => AccountingCostCorrectionGeneralManagerHoldV1.RefuseUntilGeneralManagerStep();
+
     private static AccountingStoreException Refuse(string code, Exception? inner = null) =>
         new AccountingStoreException(code, "Üretim maliyet farkı işlemi tamamlanamadı.", inner);
 

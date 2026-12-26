@@ -23,6 +23,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { productRoutes } from './productRoutes'
 import { PRODUCT_CAPABILITY } from './capabilities'
 import { COGS_SOURCE } from './cogsClassification/contract'
+import { PURPOSE_SOURCE } from './purposeProfile/contract'
 
 export const COMPANY_A = 'aaaaaaaa-0000-0000-0000-000000000001'
 export const COMPANY_B = 'bbbbbbbb-0000-0000-0000-000000000002'
@@ -266,6 +267,15 @@ export function installFetch(config: HarnessConfig = {}) {
       const productId = decodeURIComponent(url.split('/product-cogs-classifications/')[1].split(/[?#]/)[0])
       return json({ companyId: headers['X-Company-Id'] ?? null, productId, productVersion: '7', classificationVersion: '0',
         classification: null, changedInCompanyId: null, updatedAtUtc: null, sourceVersion: COGS_SOURCE })
+    }
+    // Z-01: the card purpose profile reads as "never set" unless a test answers it.
+    if (url.includes('/product-purpose-profiles/')) {
+      if (method !== 'GET') return json({}, 403)
+      const productId = decodeURIComponent(url.split('/product-purpose-profiles/')[1].split(/[?#/]/)[0])
+      return json({ companyId: headers['X-Company-Id'] ?? null, productId, productVersion: '7', isDraft: false,
+        roles: { purchasable: null, sellable: null, productionInput: null, productionOutput: null }, derivedRoles: [], profileVersion: '0',
+        boughtForResale: null, customerGoodsProcessing: null, defaultPurchasePurpose: null, workCenters: [], allowedClasses: [], updatedAtUtc: null, pending: null,
+        sourceVersion: PURPOSE_SOURCE })
     }
     if (url.includes('/products/code-groups')) {
       return (await config.onGroups?.()) ?? json(codeGroups())

@@ -68,3 +68,19 @@ export const scrapItem = {
   labelCode: SCRAP_LABEL_CODE,
 } as const
 export const scrapDetail = { item: scrapItem } as const
+/** The decoded kilogram scrap: the shared facts, the three kilogram members carried as its quantity (ebe9bb5b). */
+const { bookKg: _book, scrapKg: _scrap, remainingKg: _remaining, ...scrapFacts } = scrapItem
+export const scrapDecoded = { ...scrapFacts, quantity: { measure: 'kg', book: '100', scrap: '6', remaining: '94' } } as const
+/** The fixed piece and metre units (Settings `SettingsUnitIdentitiesV1`), and a SENTETIK unit no table names. */
+export const PIECE_UNIT = '5e0cbe45-61cc-541a-834a-366355de36e5'
+export const METRE_UNIT = '564b68b4-02a8-5e72-af2a-4f5cb9b91702'
+export const OTHER_UNIT = '6a6a6a6a-0000-4000-8000-0000000000a9'
+export const UNIT_PROFILE = '6b6b6b6b-0000-4000-8000-0000000000b1'
+/** A piece or metre scrap (ebe9bb5b): no kilogram members, `baseQuantity` in the label's own unit profile instead. */
+export function baseScrapItem(baseQuantity: Record<string, unknown> = {}) {
+  return {
+    ...scrapFacts,
+    baseQuantity: { unitId: PIECE_UNIT, unitCode: 'adet', unitProfileId: UNIT_PROFILE, unitProfileVersion: '3', quantityScale: 0,
+      bookQuantity: '10', scrapQuantity: '4', remainingQuantity: '6', ...baseQuantity },
+  }
+}

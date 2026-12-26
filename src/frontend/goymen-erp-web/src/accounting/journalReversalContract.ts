@@ -11,7 +11,12 @@
 
 import { isDateOnly } from '../finance/dateOnly'
 
-export const JOURNAL_REVERSAL_STATUSES = ['Pending', 'Approved', 'Rejected'] as const
+/**
+ * `AwaitingGeneralManager` is proposal status 4: read-only
+ * here, never approvable on this screen. #1441 contract 1c5e51b1 §8a (a DB check constraint enforces it): decidedBy,
+ * decidedAtUtc, decisionReason and reversalJournalId are all null together.
+ */
+export const JOURNAL_REVERSAL_STATUSES = ['Pending', 'Approved', 'Rejected', 'AwaitingGeneralManager'] as const
 export type JournalReversalStatus = (typeof JOURNAL_REVERSAL_STATUSES)[number]
 
 /** Server `AccountingJournalReversalPolicyV1.ReasonMaximumLength`, counted in UTF-16 units as the server does. */
@@ -104,6 +109,8 @@ export function decodeJournalReversalProposal(value: unknown, companyId: string,
   // names its checker (never the proposer) and exactly one reversal journal distinct from the source.
   if (status === 'Pending') {
     if (v.decidedBy !== null || v.decidedAtUtc !== null || v.reversalJournalId !== null) return null
+  } else if (status === 'AwaitingGeneralManager') {
+    if (v.reversalJournalId !== null || v.decidedBy !== null || v.decidedAtUtc !== null || v.decisionReason !== null) return null
   } else {
     if (v.decidedBy === null || v.decidedAtUtc === null || sameGuid(v.decidedBy, v.proposedBy)) return null
     if (status === 'Approved') {

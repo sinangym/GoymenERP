@@ -116,7 +116,8 @@ public sealed partial class SalesStore : ISalesReportReadStore
         }
 
         var lost = (int)SalesQuoteState.Lost;
-        var query = dbContext.Quotes.AsNoTracking().Where(row => row.CompanyId == companyId && row.State == lost && row.LostAtUtc != null);
+        var query = dbContext.Quotes.AsNoTracking().VisibleTo(filter.Visibility)
+            .Where(row => row.CompanyId == companyId && row.State == lost && row.LostAtUtc != null);
         if (filter.LostFromUtc is { } from)
         {
             query = query.Where(row => row.LostAtUtc >= from);
@@ -172,7 +173,7 @@ public sealed partial class SalesStore : ISalesReportReadStore
     {
         var open = (int)SalesDraftState.Draft;
         var approved = (int)InternalApprovalState.Approved;
-        var drafts = dbContext.Drafts.AsNoTracking()
+        var drafts = dbContext.Drafts.AsNoTracking().VisibleTo(filter.Visibility)
             .Where(row => row.CompanyId == companyId && row.State == open
                 && (row.ApprovalState == approved
                     || dbContext.DraftRevisions.Any(revision => revision.CompanyId == companyId && revision.DraftId == row.Id)));

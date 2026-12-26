@@ -16,6 +16,7 @@
  * The client sends no product: the Sales owner answers it from the approved line on the server.
  */
 
+import { decimalInputText } from '../ui/decimalInput'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
@@ -25,6 +26,7 @@ import {
   LOGISTICS_PATH,
   isDateOnly,
   parseQuantityInput,
+  requestExcessText,
   type ApprovedOrderLine,
   type CreateInstructionRequest,
   type InstructionLineRequest,
@@ -94,7 +96,12 @@ interface PickedLine {
   readonly sourceOrderLineId: string
   readonly unitId: string
   readonly quantityText: string
+  /** S29: '' (not chosen), 'independent', or the chosen open shipment request's id. */
+  readonly shipmentChoice: string
 }
+
+const INDEPENDENT = 'independent'
+
 
 interface CreateFormSnapshot {
   readonly effectiveOn: string
@@ -111,7 +118,8 @@ function createFormSnapshot(payload: CreateInstructionRequest): CreateFormSnapsh
       sourceOrderId: line.sourceOrderId,
       sourceOrderLineId: line.sourceOrderLineId,
       unitId: line.unitId,
-      quantityText: line.quantity,
+      quantityText: decimalInputText(line.quantity),
+      shipmentChoice: line.salesShipmentRequestId ?? (line.independentShipment === true ? INDEPENDENT : ''),
     })),
   }
 }
@@ -293,7 +301,9 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
           const match = /^lines\[(\d+)\]/.exec(error.field)
           const line = match === null ? undefined : snapshot.payload.lines[Number(match[1])]
           if (line === undefined) unplaced.push(message)
-          else fieldErrors[`logistics-line-${line.lineId}-quantity`] = message
+          else if (error.field.endsWith('.salesShipmentRequestId')) {
+            fieldErrors[`logistics-line-${line.lineId}-request`] = T.requestLinkCode[error.code] ?? message
+          } else fieldErrors[`logistics-line-${line.lineId}-quantity`] = message
         }
         setErrors(fieldErrors)
         setServerMessages(unplaced)
@@ -312,6 +322,11 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
     if (picked.length > LIMITS.lines) found['logistics-lines'] = T.validation.tooManyLines
     const requestLines: InstructionLineRequest[] = []
     for (const line of picked) {
+      // S29: a line with open shipment requests names one of them or is declared independent; no silent guess.
+      const open = allLines.find((source) => source.lineId === line.sourceOrderLineId)?.openShipmentRequests ?? []
+      const chosen = open.some((request) => request.requestId === line.shipmentChoice) ? line.shipmentChoice
+        : line.shipmentChoice === INDEPENDENT ? INDEPENDENT : ''
+      if (open.length > 0 && chosen === '') found[`logistics-line-${line.lineId}-request`] = T.validation.requestChoiceRequired
       const parsed = parseQuantityInput(line.quantityText)
       if (!parsed.ok) {
         found[`logistics-line-${line.lineId}-quantity`] = quantityError(parsed.error)
@@ -323,6 +338,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
         sourceOrderLineId: line.sourceOrderLineId,
         unitId: line.unitId,
         quantity: parsed.value,
+        ...(chosen === INDEPENDENT ? { independentShipment: true as const } : chosen === '' ? {} : { salesShipmentRequestId: chosen }),
       })
     }
     if (Object.keys(found).length > 0 || customer === null) return { ok: false, errors: found }
@@ -373,7 +389,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
       if (on) {
         return existing !== undefined
           ? current
-          : [...current, { lineId: generateClientId(), sourceOrderId: source.orderId, sourceOrderLineId: source.lineId, unitId: source.unitId, quantityText: '' }]
+          : [...current, { lineId: generateClientId(), sourceOrderId: source.orderId, sourceOrderLineId: source.lineId, unitId: source.unitId, quantityText: '', shipmentChoice: '' }]
       }
       return current.filter((line) => line.sourceOrderLineId !== source.lineId)
     })
@@ -429,7 +445,7 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
           </p>
         ) : (
           <p role="status" className={styles.notice} data-tone="unknown" data-testid="logistics-no-approved">
-            {T.noApprovedDrafts}
+            {nextCursor === null ? T.noApprovedDrafts : T.noApprovedDraftsYet}
           </p>
         )
       ) : null
@@ -592,6 +608,42 @@ function CreateForm({ binding, companyId }: { readonly binding: string; readonly
                                 }
                               />
                               {fieldError(quantityId)}
+                              {(line.openShipmentRequests ?? []).length === 0 ? null : (
+                                <>
+                                  <label htmlFor={`logistics-line-${pick.lineId}-request`}>{T.picker.shipmentRequest}</label>
+                                  <select
+                                    id={`logistics-line-${pick.lineId}-request`}
+                                    aria-invalid={errors[`logistics-line-${pick.lineId}-request`] !== undefined ? true : undefined}
+                                    aria-describedby={[`logistics-line-${pick.lineId}-request-note`,
+                                      ...(errors[`logistics-line-${pick.lineId}-request`] !== undefined ? [`logistics-line-${pick.lineId}-request-error`] : [])].join(' ')}
+                                    value={pick.shipmentChoice}
+                                    onChange={(event) =>
+                                      setPicked((current) => current.map((p) => (p.lineId === pick.lineId ? { ...p, shipmentChoice: event.target.value } : p)))
+                                    }
+                                  >
+                                    <option value="">{T.picker.chooseRequest}</option>
+                                    {(line.openShipmentRequests ?? []).map((request) => (
+                                      <option key={request.requestId} value={request.requestId}>
+                                        {T.picker.requestOption(request.revision, request.openQuantity, line.unitCode,
+                                          formatBusinessDate(request.requestedDate), request.deliveryAddress)}
+                                      </option>
+                                    ))}
+                                    <option value={INDEPENDENT}>{T.picker.independentShipment}</option>
+                                  </select>
+                                  <p id={`logistics-line-${pick.lineId}-request-note`} className={styles.muted}>{T.picker.shipmentRequestNote}</p>
+                                  {(() => {
+                                    const request = (line.openShipmentRequests ?? []).find((item) => item.requestId === pick.shipmentChoice)
+                                    const entered = parseQuantityInput(pick.quantityText)
+                                    const excess = request === undefined || !entered.ok ? null : requestExcessText(entered.value, request.openQuantity)
+                                    return excess === null || request === undefined ? null : (
+                                      <p role="note" className={styles.muted} data-testid={`logistics-line-${pick.lineId}-request-excess`}>
+                                        {T.picker.requestExcess(request.openQuantity, excess, line.unitCode)}
+                                      </p>
+                                    )
+                                  })()}
+                                  {fieldError(`logistics-line-${pick.lineId}-request`)}
+                                </>
+                              )}
                             </>
                           )}
                         </td>

@@ -44,7 +44,7 @@ public sealed partial class SalesDraftService
             if (disclosure.Disclosure == SalesPriceDisclosure.Withheld || finalPrice == SalesPriceDisclosure.Withheld)
                 result = result with { Detail = result.Detail with { Lines = result.Detail.Lines.Select(line => line with
                     { UnitPrice = null, PriceUnitId = null, DiscountPercent = null, PriceDisclosure = SalesPriceDisclosure.Withheld }).ToArray() } };
-            result = result with { Detail = result.Detail with { IsOwnDecisionRestricted = result.Detail.IsOwnDraft && scope.IsSalesSupport } };
+            result = result with { Detail = result.Detail with { IsOwnDecisionRestricted = result.Detail.IsOwnDraft } };
             return result.OriginalRemainderDecisionReceipt is { } receipt
                 ? result with { OriginalRemainderDecisionReceipt = receipt with { CurrentResponseDigest = SalesRemainderDecisionDigestsV1.CurrentResponseDigest(result) } }
                 : result;

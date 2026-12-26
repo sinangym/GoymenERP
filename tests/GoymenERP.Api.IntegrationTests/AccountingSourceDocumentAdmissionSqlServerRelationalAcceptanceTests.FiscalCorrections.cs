@@ -97,7 +97,8 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var service = new AccountingSourceDocumentAdmissionServiceV1(
             services.GetRequiredService<IAccountingSourceDocumentAdmissionStoreV1>(),
             services.GetRequiredService<IAccountingPostingAccountMappingResolverV1>(), new HostAuthority(), company,
-            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), classification);
+            services.GetRequiredService<GoymenERP.BuildingBlocks.Observability.ICorrelationContext>(), classification,
+            voucherOwners: services.GetRequiredService<IAccountingVoucherOwnerReadPortV1>());
         return await service.AdmitAsync(request);
     }
 
@@ -270,7 +271,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
             var company = services.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
             var db = services.GetRequiredService<AccountingDbContext>();
             var line = await db.JournalLines.AsNoTracking().SingleAsync(x => x.JournalId == posted.JournalId
-                && x.AccountId == Inventory150 && x.Debit > 0m);
+                && x.AccountId == Inventory150 && x.Debit == 1000m); // The second line of the invoice is 200 on the same account.
             // Reproduce the original preparation mismatch without weakening the real Settings guard.
             Assert.False(services.GetRequiredService<GoymenERP.BuildingBlocks.Security.ICurrentUser>().IsAuthenticated);
             var unavailableProfile = await Assert.ThrowsAsync<AccountingAmountScaleException>(() =>

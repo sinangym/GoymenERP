@@ -197,6 +197,15 @@ public sealed class PurchaseInvoiceCostRateReadPortTests
         Assert.Throws<InvalidOperationException>(() => PurchaseInvoiceCostRateReadPort.CoverageRefusal(10m, -1m, 5m, false));
     }
 
+    [Fact]
+    public void ALS_D127_returned_goods_that_were_invoiced_do_not_stand_in_for_the_goods_that_stayed()
+    {
+        // 100 received, 80 invoiced, 20 of those 80 returned: 20 of the 80 that stayed have no invoice, so the rate is not final.
+        Assert.Equal(PurchaseInvoiceCostRateReasonsV1.InvoiceCoverageIncomplete, PurchaseInvoiceCostRateReadPort.CoverageRefusal(100m, 20m, 80m, false, 20m));
+        Assert.Null(PurchaseInvoiceCostRateReadPort.CoverageRefusal(100m, 20m, 100m, false, 20m));
+        Assert.Null(PurchaseInvoiceCostRateReadPort.CoverageRefusal(100m, 20m, 80m, false, 0m));
+    }
+
     private static decimal D(string value) => decimal.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
 
     private static (PurchasingDbContext Context, PurchaseInvoiceCostRateReadPort Port) Port(bool resolved)

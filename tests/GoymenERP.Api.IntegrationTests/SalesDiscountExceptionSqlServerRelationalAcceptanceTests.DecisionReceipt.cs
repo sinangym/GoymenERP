@@ -85,26 +85,35 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
         }
     }
 
+    /// <summary>The name is pinned by the SQL regression manifest; since SAT-D555 the maker is denied listed or not (no self exception).</summary>
     [SqlServerFact]
     public async Task Selected_discount_actual_listed_and_unlisted_read_contract_keeps_price_disclosure_and_self_exception_separate()
     {
         await using var run = await Run.StartAsync();
         foreach (var listed in new[] { false, true })
         {
-            var draft = await SeedSafeDiscount(run, listed); await using var safe = SafeDiscountScope(run, actor: run.Actor);
+            var draft = await SeedSafeDiscount(run, listed);
+            await using (var maker = SafeDiscountScope(run, actor: run.Actor))
+            {
+                maker.Authority.PriceGranted = false;
+                var denied = await maker.Service.ReadDiscountDecisionAsync(draft.Id, _ => Task.CompletedTask);
+                Assert.Equal(SalesDiscountDecisionReadStateV1.Denied, denied.State); Assert.Null(denied.Detail);
+            }
+
+            await using var safe = SafeDiscountScope(run);
             safe.Authority.PriceGranted = false;
             var read = await safe.Service.ReadDiscountDecisionAsync(draft.Id, _ => Task.CompletedTask);
-            Assert.Equal(listed ? SalesDiscountDecisionReadStateV1.Denied : SalesDiscountDecisionReadStateV1.Found, read.State);
-            if (listed) Assert.Null(read.Detail);
-            else
+            Assert.Equal(SalesDiscountDecisionReadStateV1.Found, read.State);
+            Assert.NotNull(read.Detail); Assert.True(read.Detail.ApprovalSupported); Assert.Equal(SalesPriceDisclosure.Withheld, read.Detail.PriceDisclosure);
+            Assert.All(read.Detail.Lines, x => { Assert.Null(x.Pricing); Assert.Null(x.DiscountCheck!.ListUnitPrice); });
+            if (!listed)
             {
-                Assert.NotNull(read.Detail); Assert.True(read.Detail.ApprovalSupported); Assert.Equal(SalesPriceDisclosure.Withheld, read.Detail.PriceDisclosure);
-                Assert.All(read.Detail.Lines, x => { Assert.Null(x.Pricing); Assert.Null(x.DiscountCheck!.ListUnitPrice); });
+                // The Work item names the list-less line's maker and excludes them (SAT-D555); the price stays withheld.
                 var snapshot = Assert.IsType<WorkApprovalDecisionSnapshotV1>(await DiscountSource(safe).ReadDecisionAsync(DiscountContext(safe), draft.Id, default));
-                Assert.Null(snapshot.Item.PreparedBy); Assert.False(snapshot.Item.Excludes(run.Actor)); Assert.False(snapshot.SalesDiscountProof!.PriceDisclosed);
-                Assert.False((await safe.Service.ApproveDiscountExceptionsAsync(draft.Id, SafeDiscountRequest(draft), SafeDiscountMetadata("SENTETIK-unlisted-self"))).IsReplay);
+                Assert.Equal(run.Actor, snapshot.Item.PreparedBy); Assert.True(snapshot.Item.Excludes(run.Actor)); Assert.False(snapshot.SalesDiscountProof!.PriceDisclosed);
             }
-            Assert.Equal(listed ? 0 : 1, await DiscountDecisionCount(run, draft.Id)); Assert.Equal(listed ? 0 : 1, await DiscountAuditCount(run, draft.Id));
+            Assert.False((await safe.Service.ApproveDiscountExceptionsAsync(draft.Id, SafeDiscountRequest(draft), SafeDiscountMetadata($"SENTETIK-other-{listed}"))).IsReplay);
+            Assert.Equal(1, await DiscountDecisionCount(run, draft.Id)); Assert.Equal(1, await DiscountAuditCount(run, draft.Id));
         }
     }
 

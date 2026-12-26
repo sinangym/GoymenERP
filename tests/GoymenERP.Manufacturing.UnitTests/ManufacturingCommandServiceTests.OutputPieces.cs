@@ -11,7 +11,7 @@ namespace GoymenERP.Manufacturing.UnitTests;
 /// <summary>
 /// AK-7 (URT-D112): the output declaration asks the Product owner whether the product is counted in pieces; a counted
 /// product's output carries the piece count with the weighed kg and the captured theoretical kg per piece, an uncounted
-/// one carries none; a card without a figure, or an unreadable owner, refuses fail-closed; the correction forwards the
+/// one carries none; a card without a figure leaves it empty, an unreadable owner refuses fail-closed; the correction forwards the
 /// pieces it takes back; the order read shows the real/theoretical kg per piece deviation without a threshold.
 /// </summary>
 public sealed partial class ManufacturingCommandServiceTests
@@ -51,11 +51,11 @@ public sealed partial class ManufacturingCommandServiceTests
         var asked = Assert.Single(fixture.ProductPieces.Asked);
         Assert.Equal((Product, SettingsUnitIdentitiesV1.Piece, DateOnly.FromDateTime(At.AddMinutes(1).UtcDateTime)), asked);
         var pieces = Assert.Single(fixture.ReturnOutputs.Outputs).Pieces!;
-        Assert.Equal((48, 0.4m), (pieces.Count.Value, pieces.Theoretical.KilogramsPerPiece));
+        Assert.Equal((48, 0.4m), (pieces.Count.Value, pieces.Theoretical!.KilogramsPerPiece));
         Assert.Equal(
             "product:12;formula:product-unit-conversion.v1;dimension:4;weight-table:-;policy:-;unit-profile:"
             + PieceProfile.ToString("D") + "/1;unit-semantics:unit-semantics.v1",
-            pieces.Theoretical.SourceVersion);
+            pieces.Theoretical!.SourceVersion);
         Assert.Equal(20m, Assert.Single(order.Outputs).Mass.Value);
         // 20 kg / 48 = 0.41666… real against 0.4 theoretical: +0.017 kg per piece, +4.17 %; no threshold applied.
         var view = Assert.Single(result.Resource!.OutputPieces!);
@@ -102,19 +102,30 @@ public sealed partial class ManufacturingCommandServiceTests
     [Theory]
     [InlineData(ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource, ProductTheoreticalKilogramsPerUnitCodesV1.NoSource)]
     [InlineData(ProductTheoreticalKilogramsPerUnitOutcomeV1.Refused, ProductTheoreticalKilogramsPerUnitCodesV1.WeightConflict)]
-    public async Task A_counted_product_whose_card_gives_no_theoretical_figure_is_refused_fail_closed(
+    public async Task A_counted_product_whose_card_gives_no_theoretical_figure_is_recorded_without_one(
         ProductTheoreticalKilogramsPerUnitOutcomeV1 outcome, string code)
     {
         var fixture = new Fixture();
         fixture.ProductPieces.Answer = ProductTheoreticalKilogramsPerUnitAnswerV1.Without(outcome, code);
         var order = await IssuedOrderAsync(fixture);
 
+        var missing = await fixture.Service.DeclareInventoryOutputAsync(order.Id, PieceOutputRequest(order, null),
+            "piece-no-source-uncounted-" + outcome, Permission, CancellationToken.None);
+        Assert.Equal((ManufacturingApiStatus.Unprocessable, ManufacturingRuleCodes.OutputPiecesRequired),
+            (missing.Status, missing.Code));
+        Assert.Empty(fixture.ReturnOutputs.Outputs);
+
         var result = await fixture.Service.DeclareInventoryOutputAsync(order.Id, PieceOutputRequest(order, 48),
             "piece-no-source-" + outcome, Permission, CancellationToken.None);
 
-        Assert.Equal((ManufacturingApiStatus.Unprocessable, ManufacturingOutputPieceCodesV1.KilogramsPerPieceSourceMissing),
-            (result.Status, result.Code));
-        Assert.Empty(fixture.ReturnOutputs.Outputs);
+        Assert.Equal(ManufacturingApiStatus.Ok, result.Status);
+        var pieces = Assert.Single(fixture.ReturnOutputs.Outputs).Pieces!;
+        Assert.Equal((48, (OutputTheoreticalKilogramsPerPiece?)null), (pieces.Count.Value, pieces.Theoretical));
+        // The real kg per piece is still shown; nothing stands in for the missing theoretical figure.
+        var view = Assert.Single(result.Resource!.OutputPieces!);
+        Assert.Equal((48, "20", (string?)null, "0.417", (string?)null, (string?)null),
+            (view.NetPieceCount, view.NetKg, view.TheoreticalKgPerPiece, view.RealKgPerPiece, view.DeviationKgPerPiece,
+                view.DeviationPercent));
     }
 
     [Theory]
@@ -241,9 +252,9 @@ public sealed partial class ManufacturingCommandServiceTests
     private static (ProductionOrder Order, Guid OutputId) CountedCorrectableOrder(Fixture fixture)
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.CutToLength,
-            [new PlannedInput(Roll, new Kilograms(1000m))],
+            [CutPlanFacts.Input(Company, Roll, 1000m)],
             cutToLengthSpec: new CutToLengthSpec([new CutToLengthLine(CorrectionCutLine, 1, 6000m, 3)]));
-        plan.WithDueDate().Approve(plan.Version, Actor, At);
+        plan = plan.ApprovedOrStored(Actor, At, null, CutPlanFacts.Settings());
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         fixture.Store.Orders[order.Id] = order;
         order.IssueInput(order.Version, Guid.NewGuid(), Roll, new Kilograms(20m), At);

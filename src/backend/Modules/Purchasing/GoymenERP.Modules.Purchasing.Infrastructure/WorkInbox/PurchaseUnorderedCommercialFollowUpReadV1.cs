@@ -16,7 +16,8 @@ namespace GoymenERP.Modules.Purchasing.Infrastructure.WorkInbox;
 /// <summary>Read-only projection of native commercial candidates. Deliberately NOT IWorkInboxSourceV1:
 /// it registers no approval/rule/duration, assigns no person and persists nothing.</summary>
 public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContext db, ICompanyContext company,
-    ICurrentUser user, IErpAuthorityRevalidationService authority, IPurchaseUnorderedCommercialReviewServiceV1 commercial)
+    ICurrentUser user, IErpAuthorityRevalidationService authority, IPurchaseUnorderedCommercialReviewServiceV1 commercial,
+    IPurchasingRecordGateV1? records = null)
     : IPurchaseUnorderedCommercialFollowUpReadV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -27,8 +28,16 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
     {
         var scope = await RequireAsync(token);
         var continuation = ReadCursor(cursor, scope.Company);
+        // ROL-D60: only the invoices the person sees are walked, so neither an item nor a cursor names another one.
+        if (continuation is not null) await records.RequireVisibleAsync(PurchasingRecordKindV1.IncomingInvoice, scope.Company, scope.Actor, continuation.InvoiceId, token);
+        return await records.ReadVisibleAsync(scope.Company, scope.Actor, visibility => ListAsync(scope, continuation, visibility, token), token);
+    }
+
+    private async Task<PurchaseUnorderedCommercialFollowUpPageV1> ListAsync((Guid Company, string Actor) scope, Cursor? continuation,
+        RecordVisibilityV1 visibility, CancellationToken token)
+    {
         if (db.Database.CurrentTransaction is not null || System.Transactions.Transaction.Current is not null || db.ChangeTracker.HasChanges()) throw Failure(503);
-        var snapshot = continuation is null ? await FirstAfterAsync(null, token)
+        var snapshot = continuation is null ? await FirstAfterAsync(null, visibility, token)
             : await CurrentAsync(continuation.InvoiceId, token);
         await Fence(scope, token);
         if (snapshot is null)
@@ -45,7 +54,7 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
             || continuation.LineNumber == 0 && lines.Length != 0)) throw Failure(409);
         IReadOnlyList<PurchaseUnorderedCommercialFactsV1> candidates = [];
         string? next;
-        if (line is null) next = await NextInvoiceAsync(invoice.Id, scope.Company, token);
+        if (line is null) next = await NextInvoiceAsync(invoice.Id, scope.Company, visibility, token);
         else
         {
             var page = await commercial.ReadCandidatesAsync(new(invoice.Id, line.Id, Text(invoice.Version), continuation?.CandidatePage ?? 0), token);
@@ -57,7 +66,7 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
             var nextLine = lines.FirstOrDefault(x => x.LineNo > line.LineNo);
             next = page.HasNext ? Encode(new(scope.Company, invoice.Id, Text(invoice.Version), line.LineNo, checked(page.PageIndex + 1)))
                 : nextLine is not null ? Encode(new(scope.Company, invoice.Id, Text(invoice.Version), nextLine.LineNo, 0))
-                : await NextInvoiceAsync(invoice.Id, scope.Company, token);
+                : await NextInvoiceAsync(invoice.Id, scope.Company, visibility, token);
         }
         var result = new List<PurchaseUnorderedCommercialFollowUpItemV1>();
         foreach (var facts in candidates)
@@ -87,17 +96,23 @@ public sealed class PurchaseUnorderedCommercialFollowUpReadV1(PurchasingDbContex
             .OrderByDescending(x => x.Version).FirstOrDefaultAsync(token);
         return row is null || row.Status != (int)PurchaseIncomingInvoiceStatus.Recorded ? null : Restore(row);
     }
-    private async Task<PurchaseIncomingInvoiceSnapshot?> FirstAfterAsync(Guid? id, CancellationToken token)
+    private async Task<PurchaseIncomingInvoiceSnapshot?> FirstAfterAsync(Guid? id, RecordVisibilityV1 visibility, CancellationToken token)
     {
         var query = db.IncomingInvoiceRevisions.AsNoTracking().Where(x => x.Status == (int)PurchaseIncomingInvoiceStatus.Recorded
             && x.Version == db.IncomingInvoiceRevisions.Where(other => other.CompanyId == x.CompanyId && other.InvoiceId == x.InvoiceId).Max(other => other.Version));
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            var visible = db.IncomingInvoices.AsNoTracking().VisibleTo(visibility, db);
+            query = query.Where(x => visible.Any(invoice => invoice.InvoiceId == x.InvoiceId));
+        }
+
         if (id is { } after) query = query.Where(x => x.InvoiceId.CompareTo(after) > 0);
         var row = await query.OrderBy(x => x.InvoiceId).FirstOrDefaultAsync(token);
         return row is null ? null : Restore(row);
     }
-    private async Task<string?> NextInvoiceAsync(Guid id, Guid companyId, CancellationToken token)
+    private async Task<string?> NextInvoiceAsync(Guid id, Guid companyId, RecordVisibilityV1 visibility, CancellationToken token)
     {
-        var next = await FirstAfterAsync(id, token);
+        var next = await FirstAfterAsync(id, visibility, token);
         if (next is null) return null;
         var invoice = next.Restore();
         var first = invoice.Lines.Where(line => PurchaseUnorderedCommercialReviewRulesV1.SupportsCandidateLine(invoice, line))

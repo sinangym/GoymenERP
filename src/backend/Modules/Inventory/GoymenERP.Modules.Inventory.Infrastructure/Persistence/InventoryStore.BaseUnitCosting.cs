@@ -46,9 +46,9 @@ public sealed partial class InventoryStore
                 stamp.Reason = "base_unit_typed_cost_projection_required";
                 if (!own) { stamp.Reason = "stock_outside_company_cost_pool"; dbContext.MovementCostStamps.Add(stamp); continue; }
                 var row = dbContext.ExactCostPools.Local.SingleOrDefault(row => row.CompanyId == movement.CompanyId
-                    && row.LocationId == position.LocationId && row.ProductId == position.ProductId && row.CurrencyId == currency)
+                    && row.LocationId == position.LocationId && row.ProductId == position.ProductId && row.CurrencyId == currency && row.CostClass == InventoryCostClasses.NotChosen)
                     ?? await dbContext.ExactCostPools.SingleOrDefaultAsync(row => row.LocationId == position.LocationId
-                        && row.ProductId == position.ProductId && row.CurrencyId == currency, token);
+                        && row.ProductId == position.ProductId && row.CurrencyId == currency && row.CostClass == InventoryCostClasses.NotChosen, token);
                 var costBinding = new AverageCostBaseUnitBindingV1(binding.CompanyId, binding.UnitId, binding.ProfileId,
                     binding.ProfileVersion, binding.Scale, currency);
                 var pool = ReadBaseCostPool(row, costBinding);

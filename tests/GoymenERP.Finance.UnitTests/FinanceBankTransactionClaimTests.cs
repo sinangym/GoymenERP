@@ -11,7 +11,7 @@ public sealed class FinanceBankTransactionClaimTests
 {
     private static FinanceBankTransactionRequestV1 Facts(Guid company) => new(company, Guid.NewGuid(), Guid.NewGuid(),
         "125.00", new(2026, 11, 28), FinanceBankDirectionV1.Outgoing, FinanceBankSourceV1.CreditMovement, Guid.NewGuid());
-    private static FinanceVerifiedBankTransactionV1 Proof(FinanceBankTransactionRequestV1 facts) => new(facts, "SENTETIK-bank-transaction", Guid.NewGuid(), "1");
+    private static FinanceVerifiedBankTransactionV1 Proof(FinanceBankTransactionRequestV1 facts) => new(facts, "SENTETIK-bank-transaction", Guid.NewGuid(), "1", ConfirmedBy: "SENTETIK-bank-confirmer");
 
     [Theory]
     [InlineData("missing")]

@@ -479,6 +479,8 @@ public sealed class BrowserSuiteHostEnvelopeTests
             Assert.False(registered.IsService(typeof(IFinanceRecordedReceiptFixtureReadStore)));
             Assert.True(registered.IsService(typeof(IApprovedAccountingSourceCatalogStoreV1)));
             Assert.IsType<ApprovedAccountingSourceCatalogStoreV1>(
+                host.Services.GetRequiredService<IApprovedAccountingSourceCatalogStoreV1>());
+            Assert.IsType<FinanceNormalJournalRuleResolverV1>(
                 host.Services.GetRequiredService<IApprovedNormalJournalSourceBindingCatalogV1>());
         });
     }

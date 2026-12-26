@@ -809,6 +809,37 @@ public sealed partial class SalesDraftServiceTests
     }
 
     /// <summary>
+    /// proje kuralı (YOL-D23 alignment): a preparer WITHOUT the sales support persona is told the order decision
+    /// is not theirs (IsOwnDecisionRestricted) and the server refuses their approve and reject with 403 — the flag and the
+    /// fence are the same fact, so the screen never offers a button the server refuses. Nothing is recorded.
+    /// </summary>
+    [Fact]
+    public async Task A_preparer_without_the_support_persona_is_restricted_in_the_detail_and_refused_403_on_approve_and_reject()
+    {
+        var world = new World();
+        var created = (await world.Service().CreateDraftAsync(Request(), Metadata("k-own-plain"))).Detail;
+        Assert.DoesNotContain(ErpPersonaRoleCodes.SalesSupport, world.ActiveRoleCodes.Codes);
+        Assert.Equal((true, true), (created.IsOwnDraft, created.IsOwnDecisionRestricted));
+        await world.Service().SubmitDraftAsync(created.Draft.Id, Command("2"), Metadata("k-own-plain-submit"));
+        var detail = await world.Service().GetDraftDetailAsync(created.Draft.Id);
+        Assert.Equal((true, true), (detail.IsOwnDraft, detail.IsOwnDecisionRestricted));
+        var (transitions, refusals) = (world.Store.Transitions.Count, world.Store.Refusals.Count);
+
+        var approve = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
+            world.Service().ApproveDraftAsync(created.Draft.Id, Command("3"), Metadata("k-own-plain-approve")));
+        var reject = await Assert.ThrowsAsync<SalesDraftServiceException>(() =>
+            world.Service().RejectDraftAsync(created.Draft.Id, Command("3", "SENTETIK"), Metadata("k-own-plain-reject")));
+
+        Assert.Equal((403, "forbidden", 403, "forbidden"), (approve.Status, approve.Code, reject.Status, reject.Code));
+        Assert.Equal((transitions, refusals), (world.Store.Transitions.Count, world.Store.Refusals.Count));
+
+        // Another reader of the same order is not restricted.
+        world.User.Id = "synthetic-other-reader";
+        var other = await world.Service().GetDraftDetailAsync(created.Draft.Id);
+        Assert.Equal((false, false), (other.IsOwnDraft, other.IsOwnDecisionRestricted));
+    }
+
+    /// <summary>
     /// YOL-D23 as Sinan settled it on 2026-12-02 (PR #1210, Issue #1189; 5750987986 point 2): A prepares, B submits;
     /// A needs another approver, B holding the approve name decides.
     /// </summary>
@@ -936,8 +967,9 @@ public sealed partial class SalesDraftServiceTests
 
         var detail = await world.Service().GetDraftDetailAsync(created.Draft.Id);
 
+        // The order-decision restriction no longer depends on the persona: the preparer stays restricted after the change.
         Assert.True(detail.IsOwnDraft);
-        Assert.False(detail.IsOwnDecisionRestricted);
+        Assert.True(detail.IsOwnDecisionRestricted);
     }
 
     [Fact]
@@ -1701,6 +1733,8 @@ public sealed partial class SalesDraftServiceTests
         public bool NoFutureAllocations { get; set; }
         /// <summary>X1 / KLN-D28 (9): the host's future allocation release participant; null = not composed (future ones block).</summary>
         public ISalesOrderFutureAllocationReleaseParticipantV1? FutureAllocationRelease { get; set; }
+        /// <summary>URT-D113: the host participant that opens the planner's decisions; null = not composed (linked production blocks).</summary>
+        public ISalesOrderCancellationProductionDecisionParticipantV1? ProductionDecisions { get; set; }
         public ISalesOrderFutureDemandReductionParticipantV1? FutureDemandReduction { get; set; } = new FakeFutureDemandReduction();
         /// <summary>DEC-SAL-005: the loading owner's read port (Logistics); null = not composed.</summary>
         public ISalesOrderLoadingReadPortV1? Loadings { get; set; }
@@ -1745,12 +1779,15 @@ public sealed partial class SalesDraftServiceTests
         /// <summary>Plan S2: the server company context the draft service gets instead of the resolved test company (null = the default).</summary>
         public ICompanyContext? CompanyOverride { get; set; }
 
+        /// <summary>Soru 11: true runs the production submission rule (a priceless line is refused); false is the fixture exception.</summary>
+        public bool PriceRequiredOnSubmission { get; set; }
+
         public SalesDraftService Service()
         {
             var resolved = new CompanyContext();
             resolved.Set(Company);
             var company = CompanyOverride ?? resolved;
-            return new SalesDraftService(company, User, Authority, ActiveRoleCodes, new FixedCorrelation(), Accounts, Settings,
+            var service = new SalesDraftService(company, User, Authority, ActiveRoleCodes, new FixedCorrelation(), Accounts, Settings,
                 NoProducts ? null : Products, Store, Bindings, Clock, NoContactInformation ? null : ContactInformation, Deliveries,
                 Allocations, Loadings, PriceReferences, CustomerReturns, Requests, Quotes ??= new FakeQuoteStore(Store, Requests, () => Clock),
                 SalesPolicies, DiscountLimitGroups, PartyRisk, QuotePolicies, NoUserDisplays ? null : UserDisplays, SalesOwners, Reports, PartyDisplays,
@@ -1758,8 +1795,22 @@ public sealed partial class SalesDraftServiceTests
                 InvoiceRecords, PostedShares,
                 NoFutureAllocations ? null : FutureAllocations ?? (Allocations is null ? null : new NoFutureSupplyAllocations()),
                 FutureAllocationRelease, NoPlannedQuantities ? null : PlannedQuantities ?? new ApprovedLessShippedPlan(this), FutureDemandReduction, MarginCosts,
-                InvoicedQuantities, KilogramsPerUnit);
+                InvoicedQuantities, KilogramsPerUnit, readyAllocations: ReadyAllocations, unitIdentities: UnitIdentities,
+                productionDecisions: ProductionDecisions);
+            // Soru 11 FIXTURE EXCEPTION (reviewers: deliberate): these pre-Soru-11 synthetic orders carry no price, so this ONE test
+            // world opts out through the internal, test-only switch; the rule itself is pinned by its own facts, which set
+            // PriceRequiredOnSubmission = true and run the production rule.
+            return PriceRequiredOnSubmission ? service : service.WithPricelessSubmissionForSyntheticTestFixtures();
         }
+
+        /// <summary>
+        /// S17: the allocation owner's per-unit physical read
+        /// for the order's "hazır" (Inventory); null = not composed (the figure is Unavailable).
+        /// </summary>
+        public ISalesOrderAllocationReadPortV3? ReadyAllocations { get; set; }
+        /// <summary>S17: the Settings unit names of the "hazır" units (the approved catalogue by default); null = not composed.</summary>
+        public GoymenERP.Modules.Settings.Application.Contracts.V1.ISettingsUnitIdentityCatalogV1? UnitIdentities { get; set; } =
+            new GoymenERP.Modules.Settings.Application.ApprovedSettingsUnitIdentityCatalog();
 
         /// <summary>
         /// SAT-D406: the Logistics shipment-plan owner's read for the risk remainder; null = the default SYNTHETIC plan, which plans
@@ -1853,6 +1904,8 @@ public sealed partial class SalesDraftServiceTests
         public (string Permission, int AfterCall)? LostLater { get; set; }
         public Action<string, int>? OnRead { get; set; }
         public List<string> Measured { get; } = [];
+        /// <summary>AG-006: whether the actor holds the "all sales records" name (asked only once it is catalogued).</summary>
+        public bool SeesAllRecords { get; set; } = true;
 
         internal Func<string?> BatchActor = () => Actor;
         internal bool BatchUnavailable;
@@ -1875,6 +1928,12 @@ public sealed partial class SalesDraftServiceTests
 
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default)
         {
+            if (permission == SalesDraftServiceBindings.ProposedRecordsAllRead)
+            {
+                // AG-006: the record visibility is a filter, not the operation's own permission: outside the exact measurement lists.
+                return Task.FromResult(PermissionScope.Denied with { IsGranted = SeesAllRecords, IsCompanyWide = SeesAllRecords });
+            }
+
             Calls++;
             LastPermission = permission;
             Measured.Add(permission);
@@ -1986,6 +2045,9 @@ public sealed partial class SalesDraftServiceTests
         public Guid CompanyId { get; private set; }
         public string ActorId { get; private set; } = "";
         public IReadOnlyList<Guid> Asked { get; private set; } = [];
+        public List<int> BatchSizes { get; } = [];
+        public int FailBatch { get; set; }
+        public int DenyBatch { get; set; }
 
         public Task<SalesPartyDisplayBatchAnswerV1> GetAuthorizedBatchAsync(
             SalesPartyDisplayBatchRequestV1 request,
@@ -1996,7 +2058,11 @@ public sealed partial class SalesDraftServiceTests
             CompanyId = request.CompanyId;
             ActorId = request.ActorId;
             Asked = [.. request.PartyIds];
+            BatchSizes.Add(request.PartyIds.Count);
             OnRead?.Invoke();
+            if (Calls == FailBatch) throw new InvalidOperationException("synthetic batch failure");
+            if (Calls == DenyBatch)
+                return Task.FromResult(new SalesPartyDisplayBatchAnswerV1(SalesPartyDisplayBatchOutcomeV1.Denied, []));
             if (Fault == "throw") throw new InvalidOperationException("synthetic provider failure");
             if (Fault == "null") return Task.FromResult<SalesPartyDisplayBatchAnswerV1>(null!);
             if (Fault == "denied")
@@ -2111,6 +2177,8 @@ public sealed partial class SalesDraftServiceTests
         public string Fault { get; set; } = "";
         /// <summary>#1293 B P1-1: products answered as service (HZM) cards (no stock unit) beside goods cards in one draft.</summary>
         public HashSet<Guid> ServiceProducts { get; } = [];
+        /// <summary>SAT-D558: the card's stock unit when it is not the order unit (a piece sheet stocked in kilograms); null = the order unit.</summary>
+        public Guid? StockUnit { get; set; }
         public bool VersionConflict { get; set; }
         public int Calls { get; set; }
         public Action? BeforeErrorsEnumerated { get; set; }
@@ -2141,9 +2209,10 @@ public sealed partial class SalesDraftServiceTests
             }
             if (Fault == "field-errors") return Task.FromResult(new ProductSalesEligibilityV1(null, [new("productId", ProductApiV1.LifecycleConflict)]));
             var unit = new ProductSalesUnitProfileV1(Company, Fault == "other-unit" ? Guid.NewGuid() : selection.OrderUnitId, KgProfile, "4");
+            var stock = StockUnit is { } stockUnit ? new ProductSalesUnitProfileV1(Company, stockUnit, KgProfile, "4") : unit;
             return Task.FromResult(new ProductSalesEligibilityV1(
                 new ProductSalesSnapshotV1(selection.ProductId, "7", "GDC-001", "Sentetik bant",
-                    Fault == "service" || ServiceProducts.Contains(selection.ProductId) ? null : unit, unit, unit,
+                    Fault == "service" || ServiceProducts.Contains(selection.ProductId) ? null : stock, unit, unit,
                     selection.EffectiveOn), []));
         }
     }
@@ -2394,7 +2463,8 @@ public sealed partial class SalesDraftServiceTests
 
         public async Task<SalesDraftStateResult?> ForceCloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             Guid draftId, Func<SalesOrderDraft, SalesForceClosurePlan, DateTimeOffset, ForceClosureFacts> mutate, SalesDraftStateAudit audit,
-            Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default)
+            Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default,
+            Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
         {
             if (commandName != SalesDraftCommands.ForceCloseV1) throw new ArgumentException("wrong command", nameof(commandName));
             SalesForceClosurePlan? plan = null;
@@ -2402,7 +2472,11 @@ public sealed partial class SalesDraftServiceTests
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
                 (target, now) => recorded = mutate(target, plan!, now), audit,
-                async token => plan = await beforeWrite(draft!, token), cancellationToken);
+                async token =>
+                {
+                    plan = await beforeWrite(draft!, token);
+                    if (withinTransaction is not null) await withinTransaction(draft!, token);
+                }, cancellationToken);
             if (recorded is not null) ForceClosures.Add(recorded);
             return result;
         }
@@ -2411,15 +2485,39 @@ public sealed partial class SalesDraftServiceTests
 
         public async Task<SalesDraftStateResult?> CloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             Guid draftId, Func<SalesOrderDraft, DateTimeOffset, UserClosureFacts> mutate, SalesDraftStateAudit audit,
-            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+            Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
         {
             if (commandName != SalesDraftCommands.CloseV1) throw new ArgumentException("wrong command", nameof(commandName));
             UserClosureFacts? recorded = null;
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
                 (target, now) => recorded = mutate(target, now), audit,
-                token => beforeWrite(draft!, token), cancellationToken);
+                async token =>
+                {
+                    await beforeWrite(draft!, token);
+                    if (withinTransaction is not null) await withinTransaction(draft!, token);
+                }, cancellationToken);
             if (recorded is not null) UserClosures.Add(recorded);
+            return result;
+        }
+
+        public List<CashConversionFacts> CashConversions { get; } = [];
+
+        public bool ConversionLockOffered { get; private set; }
+
+        public async Task<SalesDraftStateResult?> ConvertDraftToCashAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
+            Guid draftId, Func<SalesOrderDraft, DateTimeOffset, CashConversionFacts> mutate, SalesDraftStateAudit audit,
+            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+            Func<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, SalesOrderDraft, CancellationToken, Task>? lockLines = null)
+        {
+            ConversionLockOffered = lockLines is not null;
+            if (commandName != SalesDraftCommands.ConvertToCashV1) throw new ArgumentException("wrong command", nameof(commandName));
+            CashConversionFacts? recorded = null;
+            var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
+            var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
+                (target, now) => recorded = mutate(target, now), audit, token => beforeWrite(draft!, token), cancellationToken);
+            if (recorded is not null) CashConversions.Add(recorded);
             return result;
         }
 
@@ -2451,7 +2549,7 @@ public sealed partial class SalesDraftServiceTests
         public async Task<SalesDraftStateResult?> CloseLineAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             Guid draftId, Func<SalesOrderDraft, LineClosureInput, DateTimeOffset, LineClosureFacts> mutate,
             SalesDraftStateAudit audit, Func<SalesOrderDraft, CancellationToken, Task<LineClosureInput>> beforeWrite,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null)
         {
             if (commandName != SalesDraftCommands.CloseLineV1) throw new ArgumentException("wrong command", nameof(commandName));
             LineClosureInput? input = null;
@@ -2459,7 +2557,11 @@ public sealed partial class SalesDraftServiceTests
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
                 (target, now) => recorded = mutate(target, input!, now), audit,
-                async token => input = await beforeWrite(draft!, token), cancellationToken);
+                async token =>
+                {
+                    input = await beforeWrite(draft!, token);
+                    if (withinTransaction is not null) await withinTransaction(draft!, token);
+                }, cancellationToken);
             if (input is not null) LineClosureInputs.Add(input);
             if (recorded is not null) LineClosureRecords.Add(recorded);
             return result;
@@ -2500,16 +2602,28 @@ public sealed partial class SalesDraftServiceTests
 
         public List<RemainderChangeFacts> RemainderChanges { get; } = [];
 
+        /// <summary>S15: how many remainder approvals reached the release callback (the store's same-transaction hook).</summary>
+        public int RemainderReleaseTransactions { get; private set; }
+
         public async Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
             Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default)
+            Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+            Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null)
         {
             if (!SalesDraftCommands.IsRemainderCommand(commandName)) throw new ArgumentException("wrong command", nameof(commandName));
+            if (withinTransaction is not null && commandName != SalesDraftCommands.ApproveRemainderChangeV1)
+                throw new ArgumentException("only an approval releases", nameof(withinTransaction));
             RemainderChangeFacts? recorded = null;
             var draft = _drafts.SingleOrDefault(candidate => candidate.Id == draftId);
             var result = await UpdateDraftStateAsyncCore(envelope, requestHash, commandName, draftId,
                 (target, now) => recorded = mutate(target, now), audit,
-                token => beforeWrite(draft!, token), cancellationToken);
+                token => beforeWrite(draft!, token), cancellationToken,
+                withinTransaction: withinTransaction is null ? null : async (target, _, token) =>
+                {
+                    RemainderReleaseTransactions++;
+                    using var transaction = new SyntheticStateTransaction();
+                    await withinTransaction(target, transaction, token);
+                });
             if (recorded is not null) RemainderChanges.Add(recorded);
             return result;
         }
@@ -2539,11 +2653,11 @@ public sealed partial class SalesDraftServiceTests
         {
             if (Fault is not null) throw new SalesDraftStoreException(Fault, "synthetic");
             OnStore?.Invoke();
-            if (Race is "draft-at-store" or "empty-at-store")
+            if (Race is "draft-at-store" or "empty-at-store" or "legacy-taken-won" or "legacy-taken")
             {
                 var race = Race;
                 Race = null;
-                if (race == "draft-at-store")
+                if (race is "draft-at-store" or "legacy-taken-won")
                 {
                     Winner = build("SO-2026-000099");
                     Winner.RequireStorable();
@@ -2552,7 +2666,9 @@ public sealed partial class SalesDraftServiceTests
                     _attempts[(SalesDraftCommands.CreateV1, envelope.IdempotencyKey)] = (envelope.ActorId, requestHash, Winner, null, "winner-correlation", null);
                 }
 
-                throw new SalesDraftStoreException(SalesDraftStoreCodes.ConcurrentChange, "synthetic race");
+                // YOL-D259 inceleme A6: the old line's claim index refused this write — the same key's winner may hold it.
+                throw new SalesDraftStoreException(race.StartsWith("legacy", StringComparison.Ordinal)
+                    ? SalesDraftStoreCodes.LegacyOrderLineTaken : SalesDraftStoreCodes.ConcurrentChange, "synthetic race");
             }
 
             var draft = build($"SO-2026-{_drafts.Count + 1:D6}");
@@ -2612,7 +2728,7 @@ public sealed partial class SalesDraftServiceTests
             return Task.FromResult(_drafts.SingleOrDefault(draft => draft.Id == draftId));
         }
 
-        public Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+        public Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
             InternalApprovalState? approvalState = null)
         {
             if (Fault is not null) throw new SalesDraftStoreException(Fault, "synthetic");

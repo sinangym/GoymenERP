@@ -87,7 +87,7 @@ describe('P-01 request line source (A1-2, read-only)', () => {
     await screen.findByText(REQUEST, { exact: true })
 
     const row = screen.getAllByRole('row')[1]
-    expect(within(row).getByText('—')).toBeTruthy()
+    expect(within(row).getAllByRole('cell')[4].textContent).toBe('—')
     expect(within(row).queryByText('Manuel')).toBeNull()
   })
 

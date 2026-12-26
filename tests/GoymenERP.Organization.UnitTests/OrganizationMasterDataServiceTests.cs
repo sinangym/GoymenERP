@@ -440,6 +440,68 @@ public sealed class OrganizationMasterDataServiceTests
     }
 
     [Fact]
+    public async Task An_external_warehouse_kind_is_chosen_changed_and_kept_with_who_when_and_why()
+    {
+        var database = await SeedAsync();
+        var run = new Run(database, CompanyA, CompanyWide());
+        Assert.Null((await run.Db.Locations.SingleAsync(x => x.Id == ExternalLocation)).ExternalKind);
+        var first = new SetLocationExternalKind("Storage", 1, "Yalnız depolama");
+        var metadata = run.Metadata("kind-1");
+
+        var chosen = await run.Service.SetLocationExternalKindAsync(ExternalLocation, first, metadata, CancellationToken.None);
+        var again = new Run(database, CompanyA, CompanyWide());
+        var replay = await again.Service.SetLocationExternalKindAsync(ExternalLocation, first, metadata, CancellationToken.None);
+        var stale = await again.Service.SetLocationExternalKindAsync(ExternalLocation, first with { Kind = "Subcontractor" },
+            again.Metadata("kind-stale"), CancellationToken.None);
+        var other = new Run(database, CompanyA, CompanyWide(), actor: "SENTETIK-other");
+        var changed = await other.Service.SetLocationExternalKindAsync(ExternalLocation,
+            new("Subcontractor", 2, "Artık fasoncu"), other.Metadata("kind-2"), CancellationToken.None);
+        var same = new Run(database, CompanyA, CompanyWide());
+        var noChange = await same.Service.SetLocationExternalKindAsync(ExternalLocation,
+            new("Subcontractor", 3, "Doğrulandı"), same.Metadata("kind-3"), CancellationToken.None);
+
+        Assert.Equal((CommandResult.Succeeded, true, CommandResult.VersionConflict, CommandResult.Succeeded, CommandResult.Succeeded),
+            (chosen.Result, replay.IsReplay, stale.Result, changed.Result, noChange.Result));
+        var audit = Assert.Single(run.Audit.Drafts);
+        Assert.Equal(("organization.location.external-kind.changed.v1", (long?)1, (long?)2), (audit.EventType, audit.EntityVersionBefore, audit.EntityVersionAfter));
+        Assert.Equal("NoChange", Assert.Single(same.Audit.Drafts).Operation);
+        var reads = new Run(database, CompanyA, CompanyWide());
+        var history = await reads.Service.ReadLocationExternalKindChangesAsync(ExternalLocation, CancellationToken.None);
+        Assert.Equal([(3L, "Storage", "Subcontractor", "SENTETIK-other", "Artık fasoncu"), (2L, null, "Storage", Actor, "Yalnız depolama")],
+            history!.Select(row => (row.LocationVersion, row.PreviousKind, row.Kind, row.ChangedBy, row.Reason)));
+        Assert.Equal("Subcontractor", (await reads.Reads.GetLocationAsync(ExternalLocation, CancellationToken.None))!.ExternalKind);
+        Assert.Null(await reads.Service.ReadLocationExternalKindChangesAsync(Guid.NewGuid(), CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("Depot")]
+    [InlineData("storage")]
+    [InlineData("1")]
+    [InlineData("")]
+    public async Task A_kind_that_is_not_defined_is_refused_before_anything_is_read(string kind)
+    {
+        var run = new Run(await SeedAsync(), CompanyA, CompanyWide());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => run.Service.SetLocationExternalKindAsync(ExternalLocation,
+            new(kind, 1, "Deneme"), run.Metadata("kind-bad"), CancellationToken.None));
+
+        Assert.Empty(await run.Db.CommandExecutions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task An_own_warehouse_has_no_external_kind()
+    {
+        var run = new Run(await SeedAsync(), CompanyA, CompanyWide());
+
+        var refused = await run.Service.SetLocationExternalKindAsync(Hall, new("Storage", 1, "İç depo"), run.Metadata("kind-hall"),
+            CancellationToken.None);
+
+        Assert.Equal((CommandResult.ExternalKindNotApplicable, 422), (refused.Result, refused.Response.StatusCode));
+        Assert.Empty(await run.Db.LocationExternalKindChanges.ToListAsync());
+        Assert.Empty(run.Audit.Drafts);
+    }
+
+    [Fact]
     public async Task Internal_location_and_ineligible_party_are_terminal_without_mutating_the_location()
     {
         var database = await SeedAsync();

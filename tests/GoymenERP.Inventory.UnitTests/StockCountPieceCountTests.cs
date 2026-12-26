@@ -66,6 +66,20 @@ public sealed class StockCountPieceCountTests
         Assert.Equal(InventoryRuleCodes.InvalidPieceCount, error.Code);
     }
 
+    [Fact]
+    public void Kilograms_left_without_a_piece_are_counted_only_to_zero()
+    {
+        var count = Count(5m, 0m, 0, 0);
+
+        var line = Assert.Single(count.Adjustment(Guid.NewGuid(), At).Lines);
+        Assert.Equal((StockDirection.Out, 5m, (PieceCount?)PieceCount.Zero), (line.Direction, line.Quantity.Value, line.Pieces));
+        foreach (var (counted, pieces) in new[] { (5m, 0), (3m, 0), (12m, 1) })
+        {
+            Assert.Equal(InventoryRuleCodes.InvalidPieceCount,
+                Assert.Throws<InventoryRuleException>(() => Count(5m, counted, 0, pieces)).Code);
+        }
+    }
+
     private static StockCount Count(decimal book, decimal counted, int? bookPieces, int? countedPieces) =>
         new(CountId, CompanyA, Position(), Kilograms.Of(book), Kilograms.Of(counted), At, "SENTETIK sayım",
             bookPieces is { } b ? PieceCount.Of(b) : null, countedPieces is { } c ? PieceCount.Of(c) : null);

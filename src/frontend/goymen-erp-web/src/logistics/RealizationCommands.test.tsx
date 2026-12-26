@@ -65,6 +65,34 @@ describe('LOG5 owner UI, synthetic NOT_ENV', () => {
     expect(screen.getByTestId('logistics-line-1-loaded-not-shipped').textContent).toBe('2')
   })
 
+  it('asks a kg line tracked in pieces for the shipped count, refuses more than held and sends it beside the kg', async () => {
+    let current = loaded()
+    const harness = installFetch({ capabilities: [...ALL_LOGISTICS, C.shipment, C.allocation], onDetail: () => json(current),
+      onAllocations: () => json(allocations({ allocatedPieces: 6, remainingPieces: 6 })),
+      onShipment: (_, call) => {
+        const body = JSON.parse(call.body!)
+        current = shipped({ ...shippedShare, shareId: body.shipmentId, recordedAtUtc: body.occurredAtUtc, pieceCount: 2 } as typeof shippedShare)
+        return json(mutation(current))
+      } })
+    renderLogisticsApp(path)
+    const form = await screen.findByTestId('shipment-1')
+    await screen.findByRole('option', { name: /Etiket ref/ })
+    expect(within(form).queryByLabelText(T.shippedPieces)).toBeNull()
+    await userEvent.selectOptions(within(form).getByLabelText(T.allocation), ALLOCATION)
+    await userEvent.type(within(form).getByLabelText(T.quantity), '2')
+    const pieces = within(form).getByLabelText(T.shippedPieces)
+    await userEvent.type(pieces, '7')
+    await userEvent.click(within(form).getByTestId('shipment-1-submit'))
+    expect(await within(form).findByText(T.invalidShippedPieces)).toBeDefined()
+    expect(harness.calls.some((call) => call.method === 'POST')).toBe(false)
+    await userEvent.clear(pieces)
+    await userEvent.type(pieces, '2')
+    await userEvent.click(within(form).getByTestId('shipment-1-submit'))
+    await waitFor(() => expect(screen.getByTestId('shipment-1-notice').textContent).toBe(D.command.completed))
+    expect(JSON.parse(harness.calls.find((call) => call.method === 'POST')!.body!)).toMatchObject({ quantity: '2', pieceCount: 2 })
+    await waitFor(() => expect(screen.getByText(/\(2 adet\)/)).toBeDefined())
+  })
+
   it('unknown shipment retry freezes every identifier/version/event time and retains the same key', async () => {
     let attempts = 0
     const harness = installFetch({ capabilities: [...ALL_LOGISTICS, C.shipment, C.allocation], onDetail: () => json(loaded()),

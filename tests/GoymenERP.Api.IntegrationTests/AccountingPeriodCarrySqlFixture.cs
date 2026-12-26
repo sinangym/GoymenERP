@@ -20,9 +20,9 @@ namespace GoymenERP.Api.IntegrationTests;
 internal static class AccountingPeriodCarrySqlFixture
 {
     public static IAccountingPeriodCarryForwardPortV1 Port(AccountingDbContext database, ICompanyContext company,
-        AuditEventCollector audit, IAuditTransactionWriterV1 auditOwner, Guid actor) => new FinancePeriodCarryForwardPortV1(database,
-            company, new User(actor, company.CompanyId), new Authority(company.CompanyId), new FinancePermissions(), audit,
-            auditOwner);
+        AuditEventCollector audit, IAuditTransactionWriterV1 auditOwner, Guid actor, IServiceProvider services) =>
+        new FinancePeriodCarryForwardPortV1(database, company, new User(actor, company.CompanyId), new Authority(company.CompanyId),
+            new FinancePermissions(), audit, auditOwner, services);
 
     public static async Task PrepareAsync(SqlServerRelationalApiFactory factory, Guid companyId, Guid periodId, Guid actor)
     {
@@ -51,6 +51,50 @@ internal static class AccountingPeriodCarrySqlFixture
         return await store.ClosePeriodAsync(periodId, expectedVersion, actor,
             metadata with { ActorId = actor.ToString("D"), PermissionCode = AccountingPermissionManifestV1.PeriodsClose });
     }
+    /// <summary>FNS-D264 safe hold setup: closes the period (real close and carry), then reopens it with a proposal by
+    /// <paramref name="proposer"/> and an approval by <paramref name="approver"/>. Asserts the period is open again.</summary>
+    public static async Task ReopenAfterCloseAsync(SqlServerRelationalApiFactory factory, Guid companyId, Guid periodId,
+        Guid proposer, Guid approver)
+    {
+        long Version(AccountingDbContext db) => db.Periods.AsNoTracking().Single(x => x.Id == periodId).Version;
+        long closedVersion;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            closedVersion = Version(scope.ServiceProvider.GetRequiredService<AccountingDbContext>());
+        }
+        await CloseAsync(factory, companyId, periodId, closedVersion, approver,
+            Metadata(approver, AccountingPermissionManifestV1.PeriodsClose));
+        long periodVersion;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            periodVersion = Version(scope.ServiceProvider.GetRequiredService<AccountingDbContext>());
+        }
+        var reopening = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            var store = (IAccountingPeriodReopeningStoreV1)Store(scope.ServiceProvider, factory.Services, proposer);
+            await store.ProposeReopeningAsync(periodId, new(periodVersion, reopening, "SENTETIK yeniden acma"), proposer,
+                Metadata(proposer, AccountingPermissionManifestV1.PeriodsPropose), default);
+        }
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            var store = (IAccountingPeriodReopeningStoreV1)Store(scope.ServiceProvider, factory.Services, approver);
+            await store.ApproveReopeningAsync(periodId, reopening, new(1, periodVersion), approver,
+                Metadata(approver, AccountingPermissionManifestV1.PeriodsReopen), default);
+        }
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            var db = scope.ServiceProvider.GetRequiredService<AccountingDbContext>();
+            Assert.True(await db.Periods.AsNoTracking().AnyAsync(p => p.Id == periodId && p.Status == (int)AccountingPeriodStatus.Open
+                && db.PeriodReopenings.Any(r => r.PeriodId == p.Id && r.ApprovedBy != null)));
+        }
+    }
+
     public static AccountingStore Store(IServiceProvider services, IServiceProvider root, Guid actor)
     {
         var company = services.GetRequiredService<ICompanyContext>();
@@ -58,7 +102,7 @@ internal static class AccountingPeriodCarrySqlFixture
         var audit = (AuditEventCollector)services.GetRequiredService<IAuditEventCollector>();
         return new AccountingStore(database, company, audit, TimeProvider.System,
             new AccountingAmountScaleVerifier(services.GetRequiredService<ISettingsPrerequisiteProvider>()),
-            Port(database, company, audit, services.GetRequiredService<IAuditTransactionWriterV1>(), actor));
+            Port(database, company, audit, services.GetRequiredService<IAuditTransactionWriterV1>(), actor, services));
     }
     private static AccountingCommandMetadata Metadata(Guid actor, string permission) => new(actor.ToString("D"), permission,
         [], "SENTETIK period carry setup", null, Guid.NewGuid().ToString("D"), "Web");

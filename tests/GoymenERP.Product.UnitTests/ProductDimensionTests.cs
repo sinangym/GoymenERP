@@ -98,8 +98,8 @@ public sealed class ProductDimensionTests
     {
         using var context = Context();
         Assert.Equal(["AddProductCardDimensions", "AddProductProfileWeightImports", "AddProductPackageStandards",
-                "AddProductSectionFamilies", "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships"],
-            context.Database.GetMigrations().TakeLast(6).Select(name => name.Split('_', 2)[1]));
+                "AddProductSectionFamilies", "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships", "AddBarAngleRebarWeightRows"],
+            context.Database.GetMigrations().TakeLast(7).Select(name => name.Split('_', 2)[1]));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new AddProductCardDimensions();
@@ -118,8 +118,8 @@ public sealed class ProductDimensionTests
     public void The_section_families_migration_precedes_the_package_standard_approval_and_its_Down_refuses_first_with_51737()
     {
         using var context = Context();
-        Assert.Equal(["AddProductSectionFamilies", "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships"],
-            context.Database.GetMigrations().TakeLast(3).Select(name => name.Split('_', 2)[1]));
+        Assert.Equal(["AddProductSectionFamilies", "AddProductPackageStandardApprovalAndFiles", "AddProductPaintMemberships", "AddBarAngleRebarWeightRows"],
+            context.Database.GetMigrations().TakeLast(4).Select(name => name.Split('_', 2)[1]));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new AddProductSectionFamilies();
@@ -136,7 +136,9 @@ public sealed class ProductDimensionTests
             operation => operation.Name == "CK_ProductCardDimensions_Texts" && operation.Sql == ProductPriceListDbContext.DimensionTextCheck);
         Assert.Contains(migration.UpOperations.OfType<AddCheckConstraintOperation>(),
             operation => operation.Name == "CK_ProductProfileWeightLines_Shape"
-                && operation.Sql == ProductPriceListDbContext.ProfileWeightLineShapeCheck);
+                // AG-020 widened the row check in AddBarAngleRebarWeightRows; this migration keeps its own three kinds.
+                && operation.Sql.Contains("'StructuralProfile'", StringComparison.Ordinal)
+                && !operation.Sql.Contains("'FlatBar'", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -296,13 +298,15 @@ public sealed class ProductDimensionTests
     [Fact]
     public void The_weight_table_source_is_chosen_per_kind_and_only_profiles_demand_one()
     {
-        // URN-D16 / KLN-D87: ERW kinds read the round tube / profile rows, a structural profile its own rows; every other family
-        // has no table source yet (its kg/m stays unavailable, fail-closed, KLN-D66).
+        // URN-D16 / KLN-D87: ERW kinds read the round tube / profile rows, a structural profile its own rows; AG-020: bars,
+        // angles and rebar their own rows, never demanded. Every other family has no table source yet (its kg/m stays unavailable, fail-closed, KLN-D66).
         var expected = new Dictionary<string, string?>
         {
             ["RoundTube"] = "RoundTube", ["ErwTube"] = "RoundTube", ["PaintedErwTube"] = "RoundTube",
             ["Profile"] = "Profile", ["ErwProfile"] = "Profile", ["PaintedErwProfile"] = "Profile",
             ["StructuralProfile"] = "StructuralProfile",
+            ["FlatBar"] = "FlatBar", ["NarrowFlatBar"] = "FlatBar", ["SquareBar"] = "SquareBar",
+            ["EqualAngle"] = "EqualAngle", ["UnequalAngle"] = "UnequalAngle", ["Rebar"] = "Rebar",
         };
         foreach (var kind in ProductDimensionSectionKindsV1.All)
         {

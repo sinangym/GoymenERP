@@ -16,6 +16,7 @@ import {
   ITEMS_REDACTED,
   ITEMS_TOO_MANY_FACTS,
   ITEMS_TOO_MANY_OPEN,
+  PENDING_CASH_NOTE,
   TRY_TOTAL_UNAVAILABLE,
   TRY_TOTAL_WITHHELD,
 } from './partyAccountsText'
@@ -81,6 +82,8 @@ function account(withheld = false, openItems: unknown[] = []) {
     openItemsDisclosure: withheld ? 'Redacted' : 'Visible',
     openItems,
     tryEquivalent: withheld ? withheldTotal : tryTotal('1000.10'),
+    pendingApprovalReceipts: [],
+    pendingApprovalReceiptsTruncated: false,
   }
 }
 
@@ -106,6 +109,8 @@ describe('open party accounts (M-03)', () => {
     expect(row.getAttribute('data-party-account')).toBe(KEY)
     expect(row.textContent).toContain('1.000,10')
     expect(row.textContent).toContain('400,00')
+    // 2A: the list says a pending cash receipt is in these sums but not yet in the limit or the shipment.
+    expect(screen.getByTestId('finance-pending-cash-note').textContent).toBe(PENDING_CASH_NOTE)
     const link = screen.getByRole('link', { name: /Ekstreyi aç: C-100/ })
     expect(link.getAttribute('href')).toContain(LEDGER_ACCOUNT)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -180,6 +185,18 @@ describe('open party accounts (M-03)', () => {
 })
 
 describe('party account open items (M-03)', () => {
+  it('shows the cash receipts waiting for the second person apart from the open items (FNS-D241)', async () => {
+    reply({ ...account(false, []), pendingApprovalReceipts: [{ sourceId: SOURCE, documentNumber: null, occurredOn: '2026-12-22',
+      amount: money('75.50') }] })
+    renderFinance(<PartyAccountOpenItems companyId={COMPANY_A} partyId={LEDGER_PARTY} companyAccountId={LEDGER_ACCOUNT} />,
+      { port: null })
+    const pending = await screen.findByRole('table', { name: 'Onay bekleyen tahsilatlar' })
+    expect(pending.textContent).toContain('22.12.2026')
+    expect(pending.textContent).toContain('75,50')
+    expect(pending.textContent).toContain('Onay bekliyor')
+    expect(screen.getByText('Bu cari hesabın açık kalemi yok.')).toBeTruthy()
+  })
+
   it('lists the open items in the server order with their amounts', async () => {
     const fetchMock = reply(account(false, [
       item(ITEM_SOON, 'Payable', '2026-10-01', '400.00'),
@@ -197,6 +214,8 @@ describe('party account open items (M-03)', () => {
     expect(rows[1].textContent).toContain('1.000,10')
     const [url] = fetchMock.mock.calls[0] as [string]
     expect(url).toMatch(new RegExp(`/finance/party-accounts/${LEDGER_PARTY}/${LEDGER_ACCOUNT}$`))
+    // 2A: the items move at once with a pending cash receipt; the screen says the limit does not count it yet.
+    expect(screen.getByTestId('finance-pending-cash-note').textContent).toBe(PENDING_CASH_NOTE)
   })
 
   it('shows the server TL total of the account above its open items', async () => {

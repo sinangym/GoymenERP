@@ -76,6 +76,18 @@ public sealed class PlanProcessSpecTests
     }
 
     [Fact]
+    public void A_four_decimal_unit_kg_entered_on_the_plan_is_computed_not_refused()
+    {
+        var plan = Draft(ManufacturingProcess.TubeProfile,
+            new PlanProcessSpec(packageCount: 1, piecesPerPackage: 3, pieceLengthMm: 6_000m, unitKg: 1.2345m));
+        var calculation = ProductionPlanCalculatorV1.Calculate(plan, PlanCalculationParameters.FromCapturedSnapshots(
+            plan.Inputs, Snapshot(ManufacturingProcess.TubeProfile, ("lineSpeedMetresPerMinute", "m/min", 12m))));
+        var mass = calculation.PlanAnswers.Single(answer => answer.Formula == "TUB-004");
+        Assert.Equal((EngineOutcome.Computed, false), (mass.Outcome, calculation.HasRefusal));
+        Assert.Equal(3.704m, mass.Values.Single(value => value.Name == "totalKg").Value);
+    }
+
+    [Fact]
     public void The_engines_read_the_plan_values_and_still_name_what_is_absent()
     {
         // Tube / Profile: 2 × 5 pieces × 6 m = 60 m at the profile's 12 m/min = 5 minutes; 10 pieces × 12.5 kg = 125 kg.

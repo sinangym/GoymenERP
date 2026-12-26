@@ -14,6 +14,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(LogisticsPermissionManifestV1.LoadsRecord, [], token); RequireOwnedContext();
+        await RequireInstructionAsync(scope, instructionId, token);
         if (instructionId == Guid.Empty || lineId == Guid.Empty || request.LoadId == Guid.Empty) throw Error(400, Invalid);
         var quantity = Quantity(request.Quantity); var expected = Version(request.ExpectedVersion);
         var measurement = request.Measurement switch { "Measured" => MeasurementKind.Measured,

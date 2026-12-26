@@ -191,9 +191,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             await using var db = new FinanceDbContext(new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(audit, company)).Options, company);
-            var owner = new FinanceInvoiceOpenItemAdmissionService(db, company, new FixedCurrentUser(Actor, owners.Company),
+            var owner = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, new FixedCurrentUser(Actor, owners.Company),
                 new PaidRiskInvoiceInputs(owners), new PaidRiskInvoiceInputs(owners), audit,
-                new("synthetic.risk.invoice-admit", ["SENTETIK-FINANCE"], "Web"), TimeProvider.System);
+                new("synthetic.risk.invoice-admit", ["SENTETIK-FINANCE"], "Web"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             Assert.Equal(CommandOutcome.Succeeded, (await owner.AdmitAsync(new(owners.Company, Actor, $"risk-{Guid.NewGuid():N}", null),
                 Key("risk-paid-admit"), invoice, default)).Outcome);
         }

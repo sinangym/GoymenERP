@@ -207,6 +207,16 @@ public sealed class WorkSalesPriceFloorDecisionHostTests
         Assert.Equal(0, r.Source.Reads); Assert.Equal(0, r.Native.Calls);
     }
 
+    /// <summary>SAT-D553: the "you worked on it" refusal reaches Work under its own neutral code; no other owner code does.</summary>
+    [Fact]
+    public async Task The_same_actor_refusal_is_named_by_works_own_code()
+    {
+        var r = new Rig(); r.Native.Refusal = new(422, "validation_failed",
+            [new("lines[0]", GoymenERP.Modules.Sales.Domain.SalesRuleCodes.PriceFloorExceptionSameActor)]);
+        var failure = await Assert.ThrowsAsync<WorkDecisionException>(() => r.Decide(Request()));
+        Assert.Equal((422, WorkDecisionException.SameActor), (failure.Status, failure.Code)); Assert.Equal(0, r.Native.Effects);
+    }
+
     [Theory] [InlineData(409, "version_conflict")] [InlineData(422, "validation_failed")]
     public async Task Native_refusal_code_replay_and_original_correlation_are_preserved(int status, string code)
     {

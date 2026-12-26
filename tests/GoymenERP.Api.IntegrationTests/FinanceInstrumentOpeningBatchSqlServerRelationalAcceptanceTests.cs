@@ -13,6 +13,7 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -58,12 +59,13 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
                 "MIKRO,X-3,Received,Note,Bounced,SNT-C-2,SENTETIK Keşideci,,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,",
                 "MIKRO,X-4,Given,Cheque,Issued,SNT-V-2,SENTETIK,,SENTETIK Şube,CAR-000302,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-01",
                 "MIKRO,X-5,Received,Cheque,AtBank,SNT-C-3,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2027-01-02,2026-12-31,2027-01-15,TRY,10,,,SNT-YOK,,",
-                "MIKRO,X-6,Received,Cheque,InPortfolio,SNT-C-4,,,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10.005,2,20,,,",
+                "MIKRO,X-6,Received,Cheque,InPortfolio,SNT-C-4,,,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10.0050,2,20,,,",
                 "MIKRO,X-7,Given,Cheque,Issued,SNT-V-3,,,,CAR-000302,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,SNT-BNK-TL-IBANSIZ",
                 "MIKRO,X-8,Received,Cheque,Endorsed,SNT-C-5,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,CAR-000301,",
                 "MIKRO,X-9,Received,Cheque,InPortfolio,SNT-C-6,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,",
                 "MIKRO,X-10,Received,Cheque,InPortfolio,SNT-C-6,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,11,,,,,",
-                "MIKRO,X-11,Received,Cheque,InPortfolio,SNT-C-7,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-30,2027-01-15,TRY,10,,,,,");
+                "MIKRO,X-11,Received,Cheque,InPortfolio,SNT-C-7,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-30,2027-01-15,TRY,10,,,,,",
+                "MİKRO,X-12,Received,Cheque,InPortfolio,SNT-C-8,SENTETIK Keşideci,SENTETIK Banka,,CAR-000301,2026-12-01,2026-12-31,2027-01-15,TRY,10,,,,,");
             var bad = await scope.Service.PreviewAsync("SENTETIK-hatali.csv", refused, default);
             Assert.Equal([
                     (2, "partyCode", FinanceInstrumentOpeningBatchCodesV1.PartyUnknown),
@@ -81,7 +83,8 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
                     (8, "ownBankAccountCode", FinanceInstrumentOpeningBatchCodesV1.BankAccountIneligible),
                     (9, "endorseePartyCode", FinanceInstrumentOpeningBatchCodesV1.PartyRoleMissing),
                     (11, "serialNumber", FinanceInstrumentOpeningBatchCodesV1.SerialDuplicate),
-                    (12, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateMismatch)],
+                    (12, "asOfDate", FinanceInstrumentOpeningBatchCodesV1.AsOfDateMismatch),
+                    (13, "sourceSystem", FinanceInstrumentOpeningBatchCodesV1.SourceSystemNotAscii)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<FinanceInstrumentOpeningBatchException>(() => scope.Service.SubmitAsync(
                 "SENTETIK-hatali.csv", refused, bad.ContentSha256, scope.Context, Key("bad"), default))).Status);
@@ -258,6 +261,11 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
         Assert.Equal(2, await run.ScalarAsync<int>(
             "SELECT COUNT(*) FROM audit.AuditEvents WHERE EventType LIKE N'finance.%-instrument.opening-reversed.v1'"));
 
+        // Moving the cut-off: the batch still holds one instrument; no opening instrument or step of it is a dated record.
+        await using (var scope = run.Open(Preparer))
+            Assert.Equal(new FinanceCutoffDependentAcceptancesV1(true, 0, null, null, ApprovedOpenings: 1),
+                await new FinanceOpeningCutoffDependentAcceptanceReadPort(scope.Db, scope.Company).ReadAsync(CompanyA, new DateOnly(2027, 1, 31)));
+
         // The serial and the source record are free again: the corrected file loads.
         await run.SubmitAndApproveAsync(Csv(
             "MIKRO,R-1,Received,Cheque,InPortfolio,SNT-C-301,SENTETIK Keşideci,SENTETIK Banka,,CAR-000311,2026-11-20,2026-12-31,2027-01-15,TRY,110,,,,,",
@@ -317,7 +325,7 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
 
     private sealed record Party(string PartyCode, Guid PartyId, Guid CompanyAccountId);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
         private readonly List<FinanceOpeningPartyCodeV1> accounts = [];
@@ -333,6 +341,24 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
 
         /// <summary>The synthetic Settings opening period's answer (a test switch).</summary>
         public OpeningPeriodState Period { get; set; } = OpeningPeriodState.Open;
+
+        /// <summary>kural: the synthetic opening journal gate and last day (default: not posted).</summary>
+        public SyntheticOpeningLateTransfer Late { get; } = new();
+
+        /// <summary>YOL-D259: the company's opening cut-off (SENTETIK); every instrument of these files is stated as of it.</summary>
+        public IFinanceOpeningCutoffDateReadPortV1 Cutoff { get; set; } =
+            SyntheticFinanceOpeningCutoffDate.Found(new DateOnly(2026, 12, 31));
+        /// <summary>FNS-D310: the release gate and the accounting months of the ledger day, and the clock (SENTETIK switches).</summary>
+        public SyntheticFinanceOpeningRelease Release { get; } = new();
+        public SyntheticFinanceRecordPeriods Periods { get; } = new();
+        public SyntheticFinanceLateDeadline Deadline { get; } = new(new DateOnly(2027, 1, 15));
+        public TimeProvider Clock { get; set; } = TimeProvider.System;
+
+        /// <summary>When set, every context <see cref="Open"/> builds from then on carries the opening cut-off guard over these ports.</summary>
+        public ServiceProvider? GuardServices { get; set; }
+
+        /// <summary>When set, the periods of a line are read by this rule on the line's own context (the real Accounting reader).</summary>
+        public Func<FinanceDbContext, ICompanyContext, ICurrentUser, IFinanceOpeningLedgerPeriodPortV1>? PeriodsFor { get; set; }
 
         /// <summary>When set, the synthetic Cari port throws it (a test switch).</summary>
         public Exception? PartyFailure { get; set; }
@@ -491,15 +517,18 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema))
-                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext))
-                .Options;
-            var dbContext = new FinanceDbContext(options, companyContext);
+                .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext));
+            if (GuardServices is not null) options.AddInterceptors(new FinanceOpeningCutoffGuard(GuardServices));
+            var dbContext = new FinanceDbContext(options.Options, companyContext);
             var correlation = new CorrelationContext();
             correlation.Set(Correlation, null, "Web", null, null);
+            var periods = PeriodsFor?.Invoke(dbContext, companyContext, currentUser) ?? Periods;
             var service = new FinanceInstrumentOpeningBatchService(dbContext, new SyntheticParties(this), new SyntheticCandidates(),
                 new SyntheticProfiles(), new SyntheticPeriod(this), companyContext, currentUser, new SyntheticAuthority(actor), collector,
-                correlation, TimeProvider.System);
-            return new Scope(dbContext, companyContext, service, new FinanceContext(companyId, actor, Correlation, null));
+                correlation, Clock, Late, Late, Cutoff, Release, periods);
+            var late = new FinanceOpeningLateLedgerServiceV1(dbContext, companyContext, currentUser, new SyntheticAuthority(actor), collector,
+                correlation, Clock, Cutoff, Release, Deadline, periods);
+            return new Scope(dbContext, companyContext, service, late, new FinanceContext(companyId, actor, Correlation, null));
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)
@@ -544,11 +573,12 @@ public sealed partial class FinanceInstrumentOpeningBatchSqlServerRelationalAcce
     }
 
     private sealed class Scope(FinanceDbContext dbContext, CompanyContext company, FinanceInstrumentOpeningBatchService service,
-        FinanceContext context) : IAsyncDisposable
+        IFinanceOpeningLateLedgerServiceV1 late, FinanceContext context) : IAsyncDisposable
     {
         public FinanceDbContext Db => dbContext;
         public CompanyContext Company => company;
         public FinanceInstrumentOpeningBatchService Service => service;
+        public IFinanceOpeningLateLedgerServiceV1 Late => late;
         public FinanceContext Context => context;
 
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();

@@ -51,7 +51,13 @@ internal sealed class LogisticsSalesOrderLoadingReadPort(LogisticsDbContext dbCo
                     on new { line.CompanyId, line.InstructionId } equals new { instruction.CompanyId, InstructionId = instruction.Id }
                 where line.CompanyId == companyId && line.SourceOrderId == orderId
                     && instruction.Status != (int)LoadingInstructionStatus.Cancelled
-                select line)
+                // SAT-D539: a closed remainder counts only what was shipped.
+                select new
+                {
+                    line.SourceOrderLineId, line.UnitId, line.Shipped, line.Delivered, line.ApprovedPlanExcess, line.ToleratedWeighingExcess,
+                    Instructed = instruction.ClosedAtUtc == null ? line.Instructed : line.Shipped,
+                    Loaded = instruction.ClosedAtUtc == null ? line.Loaded : line.Shipped,
+                })
             .GroupBy(line => new { line.SourceOrderLineId, line.UnitId })
             .Select(group => new
             {
@@ -59,7 +65,8 @@ internal sealed class LogisticsSalesOrderLoadingReadPort(LogisticsDbContext dbCo
                 group.Key.UnitId,
                 Count = group.Count(),
                 Instructed = group.Sum(line => line.Instructed),
-                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess),
+                // Consumers check loaded ≤ instructed + permitted excess: the tolerated weighing excess is permitted too.
+                ApprovedPlanExcess = group.Sum(line => line.ApprovedPlanExcess + line.ToleratedWeighingExcess),
                 Loaded = group.Sum(line => line.Loaded),
                 Shipped = group.Sum(line => line.Shipped),
                 Delivered = group.Sum(line => line.Delivered),
@@ -81,10 +88,13 @@ internal sealed class LogisticsSalesOrderLoadingReadPort(LogisticsDbContext dbCo
                 .CountAsync(cancellationToken)
             : 0;
 
+        // S29: a cancelled instruction never carries a shipment (above), so the linked parts are read over every line of the order.
+        var links = await LogisticsShipmentRequestLinks.ReadAsync(dbContext, [orderId], cancellationToken);
         return new SalesOrderLoadingReadAnswerV1(companyId, orderId,
             [.. totals.OrderBy(total => total.SourceOrderLineId).ThenBy(total => total.UnitId)
                 .Select(total => new SalesOrderLineLoadingV1(total.SourceOrderLineId, total.UnitId, total.Count, total.Instructed,
-                    total.Loaded, total.Shipped, total.Delivered, total.ApprovedPlanExcess == 0m ? null : total.ApprovedPlanExcess))],
+                    total.Loaded, total.Shipped, total.Delivered, total.ApprovedPlanExcess == 0m ? null : total.ApprovedPlanExcess,
+                    LogisticsShipmentRequestLinks.ByRequestOf(links, orderId, total.SourceOrderLineId, total.UnitId)))],
             activeApprovedDispatchNoteCount);
     }
 }

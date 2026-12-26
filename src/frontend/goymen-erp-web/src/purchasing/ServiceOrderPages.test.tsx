@@ -81,6 +81,14 @@ describe('ALC-S7 user workflow source (synthetic, NOT_ENV)', () => {
     await waitFor(() => expect(submitServiceOrder).toHaveBeenCalledTimes(2))
     expect(vi.mocked(submitServiceOrder).mock.calls[1]).toEqual(first)
   })
+  it('says where to record the missing document number format instead of a changed record', async () => {
+    vi.mocked(submitServiceOrder).mockResolvedValue({ type: 'failed', status: 409, code: 'settings_number_series_format_missing', isReplay: false })
+    mount('detail'); await screen.findByText(T.withheld)
+    fireEvent.change(screen.getByLabelText(T.reason), { target: { value: 'SENTETIK' } })
+    fireEvent.click(screen.getByRole('button', { name: T.approve }))
+    expect(await screen.findByText(/Ayarlar > Belge numara serileri'nden girilmeli/)).toBeTruthy()
+    expect(screen.queryByText(T.conflict)).toBeNull()
+  })
   it('hides writes when the current capability set lacks approval or acceptance', async () => {
     currentShell = { ...currentShell, activeContext: { ...currentShell.activeContext!, capabilities: [C.detail] } }
     mount('detail'); await screen.findByText(T.withheld)

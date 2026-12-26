@@ -171,8 +171,10 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
 
         // FNS-D213/D215: a rejected record-first payment stays recorded (its outflow above is unchanged history); its
         // rejection brings the exact amount back into the same account on the rejection day.
+        // FNS-D249: a rejection into the payee's receivable brings nothing back; only a reversal is an inflow.
         var expenseRejections = await dbContext.ExpensePaymentRejections.AsNoTracking()
-            .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind && row.TreasuryAccountId == accountId)
+            .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind && row.TreasuryAccountId == accountId
+                && row.Disposition == ExpensePaymentRejectionDispositions.Reversal)
             .Where(row => !throughDate.HasValue || row.OccurredOn <= throughDate.Value)
             .Select(row => new { row.CurrencyId, row.AmountText }).ToListAsync(cancellationToken);
         foreach (var row in expenseRejections)
@@ -180,6 +182,45 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             if (row.CurrencyId != currencyId) return null;
             incoming.Add(row.AmountText);
         }
+        // İP-15 3b-2 c (additive): an employee advance payment is an outflow of its account and a refund an inflow, from the
+        // record (record-first); a rejected one stays (unchanged history) and its reversal moves the amount back on its day.
+        // FNS-D249: a receivable opening (no money moved) is not a treasury movement.
+        var advanceMovements = await dbContext.EmployeeAdvanceMovements.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind && row.TreasuryAccountId == accountId
+                && row.Kind != FinanceEmployeeAdvanceMovementKinds.Receivable)
+            .Select(row => new { row.Kind, row.Status, row.CurrencyId, row.AmountText, row.OccurredOn, row.ReversalOn })
+            .ToListAsync(cancellationToken);
+        foreach (var row in advanceMovements)
+        {
+            if (row.CurrencyId != currencyId || row.Kind is not (FinanceEmployeeAdvanceMovementKinds.Payment
+                    or FinanceEmployeeAdvanceMovementKinds.Refund)) return null;
+            var payment = row.Kind == FinanceEmployeeAdvanceMovementKinds.Payment;
+            // kural: an employee advance refund is money in only once an independent person
+            // approved it (on the day it was received); a waiting or rejected refund never entered (no reversal either). Only this
+            // movement changes; every other record-first movement keeps its rule.
+            if (!payment)
+            {
+                if (row.Status == FinanceEmployeeAdvanceMovementStatuses.Approved && (!throughDate.HasValue || row.OccurredOn <= throughDate.Value))
+                    incoming.Add(row.AmountText);
+                continue;
+            }
+            if (!throughDate.HasValue || row.OccurredOn <= throughDate.Value) (payment ? outgoing : incoming).Add(row.AmountText);
+            if (row.ReversalOn is { } reversed && (!throughDate.HasValue || reversed <= throughDate.Value))
+                (payment ? incoming : outgoing).Add(row.AmountText);
+        }
+
+        // FNS-D142 (additive): an approved claim's cash payment is an outflow from the record; its rejection's reversal an inflow.
+        var claimPayments = await dbContext.ExpenseClaimCashPayments.AsNoTracking()
+            .Where(row => row.CompanyId == companyId && row.SourceKind == storedKind && row.TreasuryAccountId == accountId)
+            .Select(row => new { row.CurrencyId, row.AmountText, row.OccurredOn, row.ReversalOn })
+            .ToListAsync(cancellationToken);
+        foreach (var row in claimPayments)
+        {
+            if (row.CurrencyId != currencyId) return null;
+            if (!throughDate.HasValue || row.OccurredOn <= throughDate.Value) outgoing.Add(row.AmountText);
+            if (row.ReversalOn is { } reversed && (!throughDate.HasValue || reversed <= throughDate.Value)) incoming.Add(row.AmountText);
+        }
+
         var transferKind = kind == ExpensePaymentSourceKind.Bank
             ? CashTransferAccountKinds.Bank : CashTransferAccountKinds.Cash;
         var transfers = await dbContext.CashTransfers.AsNoTracking()
@@ -201,6 +242,36 @@ internal sealed class FinanceTreasuryLedger(FinanceDbContext dbContext, ICompany
             {
                 if (row.TargetCurrencyId != currencyId) return null;
                 incoming.Add(row.TargetAmountText);
+            }
+        }
+
+        // FNS-D213/D215: a rejected virman's own reversal, dated its rejection day, brings the source leg back to the source
+        // account and takes the target leg out of the target account. The legs are the transfer's own (joined, not copied);
+        // the transfer itself stays on its own day above, so past days do not change.
+        var reversals = await (
+                from decision in dbContext.CashTransferDecisions.AsNoTracking()
+                join transfer in dbContext.CashTransfers.AsNoTracking()
+                    on new { decision.CompanyId, Id = decision.TransferId } equals new { transfer.CompanyId, transfer.Id }
+                where decision.CompanyId == companyId && decision.Decision == CashTransferDecisions.Rejected
+                    && ((transfer.SourceKind == transferKind && transfer.SourceAccountId == accountId)
+                        || (transfer.TargetKind == transferKind && transfer.TargetAccountId == accountId))
+                select new { decision.ReversalOccurredOn, transfer.SourceKind, transfer.SourceAccountId, transfer.SourceCurrencyId,
+                    transfer.SourceAmountText, transfer.TargetKind, transfer.TargetAccountId, transfer.TargetCurrencyId,
+                    transfer.TargetAmountText })
+            .ToListAsync(cancellationToken);
+        foreach (var row in reversals)
+        {
+            if (row.ReversalOccurredOn is not { } reversedOn) return null;
+            if (throughDate.HasValue && reversedOn > throughDate.Value) continue;
+            if (row.SourceKind == transferKind && row.SourceAccountId == accountId)
+            {
+                if (row.SourceCurrencyId != currencyId) return null;
+                incoming.Add(row.SourceAmountText);
+            }
+            if (row.TargetKind == transferKind && row.TargetAccountId == accountId)
+            {
+                if (row.TargetCurrencyId != currencyId) return null;
+                outgoing.Add(row.TargetAmountText);
             }
         }
 

@@ -197,6 +197,114 @@ export interface SourceDetail {
   readonly allocationPositions?: readonly FinanceAllocationPosition[]
   /** E-35: present exactly when the summary carries `cashApprovalStatus`, with the same status. */
   readonly cashApproval?: CashReceiptApprovalView
+  /**
+   * AG-078: present only on the receipt a cheque / note collection created; `instrumentId` null means the link is not
+   * known (still a collection). Absent on every other receipt.
+   */
+  readonly collectedInstrument?: { readonly instrumentId: string | null }
+  /** FNS-D263: what the money is for and who said so; absent when nobody did. */
+  readonly purpose?: ReceiptPurpose
+  readonly purposeChosenBy?: string
+  /** The supplier advance (payment) this money pays back, and the part of it that is that refund once recorded. */
+  readonly refundsAdvanceId?: string
+  readonly advanceRefund?: AmountView
+  /** The part that may be an advance refund and closes no invoice until it is explained. */
+  readonly underAdvanceReview?: AmountView
+  /** The open advances confirmed with "müşteri tahsilatı", and the account's open advances now. */
+  readonly confirmedOpenAdvance?: AmountView
+  readonly openAdvance?: AmountView
+  /** FNS-D312: the supplier return this money pays, and the part of it that does once recorded. */
+  readonly refundsReturnId?: string
+  readonly returnRefund?: AmountView
+}
+
+export type ReceiptPurpose = 'CustomerReceipt' | 'SupplierAdvanceRefund' | 'SupplierReturnRefund'
+
+export interface ReceiptOpenAdvance {
+  readonly paymentId: string
+  readonly occurredOn: string
+  readonly bankReference: string | null
+  readonly description: string | null
+  readonly orderLinked: boolean
+  readonly amount: AmountView
+  readonly left: AmountView
+}
+
+/** FNS-D263: `GET /finance/manual-receipts/open-advances` — the account's open supplier advances in one currency. */
+export interface ReceiptOpenAdvances {
+  readonly total: AmountView
+  readonly items: readonly ReceiptOpenAdvance[]
+  /** FNS-D312: supplier returns still to be paid back; empty when the server names none. */
+  readonly returns: readonly ReceiptOpenReturn[]
+}
+
+export interface ReceiptOpenReturn {
+  readonly returnId: string
+  readonly documentId: string
+  readonly businessDate: string
+  readonly amount: AmountView
+  readonly left: AmountView
+}
+
+const ADVANCE_AMOUNT_KEYS = ['advanceRefund', 'underAdvanceReview', 'confirmedOpenAdvance', 'openAdvance', 'returnRefund'] as const
+const ADVANCE_KEYS = ['purpose', 'purposeChosenBy', 'refundsAdvanceId', 'refundsReturnId', ...ADVANCE_AMOUNT_KEYS] as const
+
+/** The FNS-D263 members of a receipt detail, each absent when there is none; null when they do not belong together. */
+function decodeReceiptPurpose(value: Record<string, unknown>, currencyId: string): Partial<SourceDetail> | null {
+  const has = (key: string) => Object.hasOwn(value, key)
+  const { purpose, purposeChosenBy, refundsAdvanceId, refundsReturnId } = value
+  if (has('purpose') ? purpose !== 'CustomerReceipt' && purpose !== 'SupplierAdvanceRefund' && purpose !== 'SupplierReturnRefund'
+    : has('purposeChosenBy')) return null
+  if (has('purpose') && (typeof purposeChosenBy !== 'string' || purposeChosenBy.trim().length === 0)) return null
+  if (has('refundsAdvanceId') !== (purpose === 'SupplierAdvanceRefund') || (has('refundsAdvanceId') && !isBoundUuid(refundsAdvanceId))) return null
+  if (has('refundsReturnId') !== (purpose === 'SupplierReturnRefund') || (has('refundsReturnId') && !isBoundUuid(refundsReturnId))
+    || (has('returnRefund') && purpose !== 'SupplierReturnRefund')) return null
+  if ((has('advanceRefund') && purpose !== 'SupplierAdvanceRefund') || (has('confirmedOpenAdvance') && purpose !== 'CustomerReceipt')) return null
+  const amounts: Partial<Record<(typeof ADVANCE_AMOUNT_KEYS)[number], AmountView>> = {}
+  for (const key of ADVANCE_AMOUNT_KEYS) {
+    if (!has(key)) continue
+    const amount = decodeAmountView(value[key], currencyId, true)
+    if (amount === null) return null
+    amounts[key] = amount
+  }
+  return {
+    ...(has('purpose') ? { purpose: purpose as ReceiptPurpose, purposeChosenBy: purposeChosenBy as string } : {}),
+    ...(has('refundsAdvanceId') ? { refundsAdvanceId: refundsAdvanceId as string } : {}),
+    ...(has('refundsReturnId') ? { refundsReturnId: refundsReturnId as string } : {}),
+    ...amounts,
+  }
+}
+
+export function decodeReceiptOpenAdvances(companyAccountId: string, currencyId: string): (value: unknown) => Decoded<ReceiptOpenAdvances> {
+  return (value) => {
+    if (!isRecord(value) || !hasExactKeys(value, ['companyAccountId', 'currencyId', 'total', 'items', ...(Object.hasOwn(value, 'returns') ? ['returns'] : [])])
+      || value.companyAccountId !== companyAccountId || value.currencyId !== currencyId || !Array.isArray(value.items)) return FAIL
+    const total = decodeAmountView(value.total, currencyId, true)
+    if (total === null) return FAIL
+    const items: ReceiptOpenAdvance[] = []
+    for (const item of value.items as unknown[]) {
+      if (!isRecord(item) || !hasExactKeys(item, ['paymentId', 'occurredOn', 'bankReference', 'description', 'orderLinked', 'amount', 'left'])
+        || !isBoundUuid(item.paymentId) || typeof item.occurredOn !== 'string' || !isDateOnly(item.occurredOn)
+        || !isNullableText(item.bankReference) || !isNullableText(item.description) || typeof item.orderLinked !== 'boolean') return FAIL
+      const amount = decodeAmountView(item.amount, currencyId, true)
+      const left = decodeAmountView(item.left, currencyId, true)
+      if (amount === null || left === null) return FAIL
+      items.push({ paymentId: item.paymentId, occurredOn: item.occurredOn, bankReference: item.bankReference,
+        description: item.description, orderLinked: item.orderLinked, amount, left })
+    }
+    if (!Object.hasOwn(value, 'returns')) return ok({ total, items, returns: [] })
+    if (!Array.isArray(value.returns) || value.returns.length === 0) return FAIL
+    const returns: ReceiptOpenReturn[] = []
+    for (const item of value.returns as unknown[]) {
+      if (!isRecord(item) || !hasExactKeys(item, ['returnId', 'documentId', 'businessDate', 'amount', 'left'])
+        || !isBoundUuid(item.returnId) || !isBoundUuid(item.documentId) || typeof item.businessDate !== 'string' || !isDateOnly(item.businessDate)) return FAIL
+      const amount = decodeAmountView(item.amount, currencyId, true)
+      const left = decodeAmountView(item.left, currencyId, true)
+      if (amount === null || left === null) return FAIL
+      returns.push({ returnId: item.returnId, documentId: item.documentId, businessDate: item.businessDate, amount, left })
+    }
+    return ok({ total, items, returns })
+  }
 }
 
 export type ReversalProposalStatus = 'Pending' | 'Approved' | 'Rejected'
@@ -453,13 +561,20 @@ export function decodeSourceDetail(value: unknown, companyId: string): Decoded<S
   const metadataKeys = value.allocationPositions === undefined ? keys : [...keys, 'allocationPositions']
   const numberedKeys = Object.hasOwn(value, 'documentNumber') ? [...metadataKeys, 'documentNumber'] : metadataKeys
   const hasCashApproval = Object.hasOwn(value, 'cashApproval')
-  if (!hasExactKeys(value, hasCashApproval ? [...numberedKeys, 'cashApproval'] : numberedKeys)) return FAIL
+  const approvalKeys = hasCashApproval ? [...numberedKeys, 'cashApproval'] : numberedKeys
+  const hasCollectedInstrument = Object.hasOwn(value, 'collectedInstrument')
+  if (!hasExactKeys(value, [...approvalKeys, ...(hasCollectedInstrument ? ['collectedInstrument'] : []),
+    ...ADVANCE_KEYS.filter((key) => Object.hasOwn(value, key))])) return FAIL
+  if (hasCollectedInstrument && !(isRecord(value.collectedInstrument) && hasExactKeys(value.collectedInstrument, ['instrumentId'])
+    && (value.collectedInstrument.instrumentId === null || isBoundUuid(value.collectedInstrument.instrumentId)))) return FAIL
   const documentNumber = decodeFinanceDocumentNumber(value.documentNumber)
   if (documentNumber === null) return FAIL
   const source = decodeSummary(value.source, companyId)
   const profile = decodeProfile(value.profile)
   if (source === null || profile === null || documentNumber !== undefined
     && (source.stage === 'Draft' || source.sourceNumber !== documentNumber.number || value.recordedAtUtc === null)) return FAIL
+  const purposeFacts = decodeReceiptPurpose(value, source.currencyId)
+  if (purposeFacts === null) return FAIL
   // E-35: the approval is there exactly when the summary names its status, and they agree; a cash receipt has no POS.
   const cashApproval = source.cashApprovalStatus === undefined ? undefined : decodeCashApproval(value.cashApproval, source.cashApprovalStatus)
   if (hasCashApproval !== (source.cashApprovalStatus !== undefined) || cashApproval === null
@@ -496,6 +611,8 @@ export function decodeSourceDetail(value: unknown, companyId: string): Decoded<S
     ...(positions === undefined ? {} : { allocationPositions: positions }),
     ...(documentNumber === undefined ? {} : { documentNumber }),
     ...(cashApproval === undefined ? {} : { cashApproval }),
+    ...(hasCollectedInstrument ? { collectedInstrument: { instrumentId: (value.collectedInstrument as { instrumentId: string | null }).instrumentId } } : {}),
+    ...purposeFacts,
   })
 }
 
@@ -715,6 +832,13 @@ export interface ReceiptPreparation {
   readonly pos?: PosCollectionInput
   /** E-35 / FNS-D206: only a cash receipt sends `Cash`; a bank receipt omits the member (its idempotency hash is unchanged). */
   readonly treasuryKind?: 'Cash'
+  /** FNS-D263: omitted while nobody has said what the money is for. */
+  readonly purpose?: ReceiptPurpose
+  readonly refundsAdvanceId?: string
+  /** FNS-D312: with `SupplierReturnRefund`, the return it pays. */
+  readonly refundsReturnId?: string
+  /** With `CustomerReceipt` on an account with open advances: their total as shown and confirmed. */
+  readonly confirmedOpenAdvance?: string
 }
 
 /** Create sends `draftId` and `expectedVersion` both null; update sends both (README). */

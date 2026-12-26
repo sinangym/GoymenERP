@@ -14,6 +14,9 @@ export interface SupplierReturnInvoicedSelection {
   readonly quantityKg: string
 }
 
+export type SupplierReturnPriceSource = 'PurchaseInvoice' | 'PurchaseOrder'
+const PRICE_SOURCES: readonly unknown[] = ['PurchaseInvoice', 'PurchaseOrder']
+
 /** One receipt's part of a stored return (GET …/supplier-returns). The unit cost is null when the price is withheld. */
 export interface SupplierReturnLineagePart {
   readonly goodsAcceptanceId: string
@@ -33,6 +36,8 @@ export interface SupplierReturnLineagePart {
   readonly supplierPieceQuantity?: number
   /** SAT-D453/SAT-D456: the kuruş-rounded amount the document bills; present exactly when the supplier price is. */
   readonly supplierAmountTry?: string
+  /** SAT-D536: which document the price came from; absent on a return recorded before it was kept, and when the price is withheld. */
+  readonly supplierPriceSource?: SupplierReturnPriceSource
 }
 
 export interface SupplierReturnInvoicedPart {
@@ -189,8 +194,10 @@ export function decodeSupplierReturnLineageParts(value: unknown, header: {
     const choicePresent = Object.hasOwn(source, 'pendingKg')
     const pricePresent = Object.hasOwn(source, 'supplierUnitPriceTry')
     const supplierPiecesPresent = Object.hasOwn(source, 'supplierPieceQuantity')
+    const priceSourcePresent = Object.hasOwn(source, 'supplierPriceSource')
     const fields = [...PART_FIELDS, ...(piecePresent ? ['pieceCount'] : []), ...(choicePresent ? ['pendingKg', 'invoiced'] : []),
-      ...(pricePresent ? ['supplierUnitPriceTry', 'supplierAmountTry'] : []), ...(supplierPiecesPresent ? ['supplierPieceQuantity'] : [])]
+      ...(pricePresent ? ['supplierUnitPriceTry', 'supplierAmountTry'] : []), ...(supplierPiecesPresent ? ['supplierPieceQuantity'] : []),
+      ...(priceSourcePresent ? ['supplierPriceSource'] : [])]
     if (!exact(source, fields) || !isPurchasingGuid(source.goodsAcceptanceId) || !isPurchasingGuid(source.purchaseOrderId)
       || !isPurchasingGuid(source.purchaseOrderLineId) || !isPurchasingGuid(source.returnLineId)
       || !isPurchasingGuid(source.inventoryMovementId) || !positiveKg(source.quantityKg)
@@ -203,6 +210,7 @@ export function decodeSupplierReturnLineageParts(value: unknown, header: {
         || !COST.test(source.supplierUnitPriceTry) || source.supplierUnitPriceTry === '0'
         || typeof source.supplierAmountTry !== 'string' || !/^(0|[1-9]\d{0,15})(\.\d?[1-9])?$/.test(source.supplierAmountTry)
         || source.supplierAmountTry === '0')
+      || priceSourcePresent && (!pricePresent || !PRICE_SOURCES.includes(source.supplierPriceSource))
       // SAT-D455: the document's return pieces belong to a quantity return only. A piece count is not a price: it stays visible
       // when the price is withheld (the backend masks only the price members); with the price visible it goes with the price.
       || supplierPiecesPresent && (header.lineageMode !== 'Quantity' || header.priceVisible && !pricePresent

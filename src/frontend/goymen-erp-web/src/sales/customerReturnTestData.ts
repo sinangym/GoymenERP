@@ -73,7 +73,11 @@ const ACTORS: Record<string, Wire> = {
   },
 }
 
-const VERSION: Record<string, string> = { Draft: '1', PendingApproval: '2', Approved: '3', Finalized: '4', Rejected: '3', Cancelled: '2' }
+// KT-16: closed after Finance's permanent refusal — the approval's facts; the closure is read on its own route.
+ACTORS.FinanceRefusedClosed = ACTORS.Approved
+
+const VERSION: Record<string, string> = { Draft: '1', PendingApproval: '2', Approved: '3', Finalized: '4', Rejected: '3', Cancelled: '2',
+  FinanceRefusedClosed: '4' }
 
 /** A TL return of the synthetic invoice in `state`, with exactly the actor facts that state has passed through. */
 export function returnView(state = 'Draft', over: Wire = {}): Wire {

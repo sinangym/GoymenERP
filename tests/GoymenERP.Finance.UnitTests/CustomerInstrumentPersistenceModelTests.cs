@@ -199,7 +199,7 @@ public sealed class CustomerInstrumentPersistenceModelTests
         Assert.Contains(movements.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentMovements_Status"
             && check.Sql == FinanceDbContext.CustomerInstrumentMovementStatusCheck);
         Assert.Contains(movements.GetCheckConstraints(), check => check.Name == "CK_CustomerInstrumentMovements_Endorsee"
-            && check.Sql == FinanceDbContext.CustomerInstrumentMovementEndorseeCheck);
+            && check.Sql == FinanceDbContext.CustomerInstrumentMovementRevocationEndorseeCheck);
         var endorsement = Assert.Single(movements.GetIndexes(),
             index => index.GetDatabaseName() == "UX_CustomerInstrumentMovements_Endorsement");
         Assert.Equal((true, "[ToStatus] = 7"), (endorsement.IsUnique, endorsement.GetFilter()));
@@ -332,7 +332,7 @@ public sealed class CustomerInstrumentPersistenceModelTests
         var facts = design.FindEntityType(typeof(FinanceRealizedExchangeDifferenceRow))!;
         Assert.Contains(facts.GetCheckConstraints(), check => check.Name == "CK_RealizedExchangeDifferences_Shape"
             && check.Sql == FinanceDbContext.RealizedExchangeDifferenceCheck
-            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5) ", StringComparison.Ordinal));
+            && check.Sql!.StartsWith("[SourceKind] IN (1, 2, 3, 4, 5, 6) ", StringComparison.Ordinal));
 
         var migration = new AddEndorsementAllocationFxAndTransfer();
         Assert.Empty(migration.UpOperations.OfType<SqlOperation>());

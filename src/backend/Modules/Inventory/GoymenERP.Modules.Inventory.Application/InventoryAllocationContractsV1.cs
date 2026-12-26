@@ -29,6 +29,8 @@ public static class InventoryAllocationDemandKindsV1
 /// <see cref="PieceCount"/> (KLN-D119, SAT-D434; AK-4b) is the number of pieces reserved with the kilograms: required when
 /// the label's free stock tracks pieces (omitted → 422 <see cref="InventoryAllocationCodesV1.PieceCountRequired"/>,
 /// fail-closed) and refused on a kg-only label (<see cref="InventoryAllocationCodesV1.PieceCountNotTracked"/>, no backfill).
+/// <see cref="ChoosesDifferentProduct"/> (SAT-D564) is the user's own choice of a label the server never suggests: another quality or size
+/// beyond the tolerance. It is stored as a substitute with the reason and the actor, and never comes together with IsSubstitute.
 /// </summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CreatePhysicalSalesAllocationV1(
@@ -43,7 +45,8 @@ public sealed record CreatePhysicalSalesAllocationV1(
     [property: JsonRequired] string Reason,
     DateTimeOffset? ReservedUntilUtc,
     bool IsSubstitute = false,
-    int? PieceCount = null);
+    int? PieceCount = null,
+    bool ChoosesDifferentProduct = false);
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ReleasePhysicalAllocationV1(
@@ -117,7 +120,10 @@ public sealed record InventoryPhysicalAllocationViewV1(
     // KLN-D119 (AK-4b): the reserved and still-held pieces of an allocation on a piece-tracking label; omitted on an
     // allocation without pieces, so every stored result and audit payload of such an allocation keeps its bytes.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? AllocatedPieces = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RemainingPieces = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? RemainingPieces = null,
+    // KLN-D39: the reserved label's own product when it is a substitute; ProductId stays the ordered one. Only the allocation read answers it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? LabelProductId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LabelProductVersion = null);
 
 public sealed record InventoryPhysicalAllocationResultV1(
     InventoryPhysicalAllocationViewV1 Allocation,
@@ -186,6 +192,10 @@ public static class InventoryAllocationCodesV1
     /// line's own product. A label of another product without the flag stays <see cref="InvalidReference"/>.
     /// </summary>
     public const string SubstituteNotSimilar = "inventory_allocation_substitute_not_similar";
+
+    /// <summary>409 (SAT-D564): the delivery document does not name the loaded product yet, so another product cannot be chosen.</summary>
+    public const string LoadedProductNotOnDocument = "inventory_allocation_loaded_product_not_on_document";
+
     /// <summary>422 (KLN-D119): the label's free stock (or the allocation) tracks pieces and the request names none. Fail-closed.</summary>
     public const string PieceCountRequired = "inventory_allocation_piece_count_required";
 

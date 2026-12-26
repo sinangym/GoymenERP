@@ -60,6 +60,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.CloseLineV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -90,7 +91,8 @@ public sealed partial class SalesDraftService
                     // The last fence that can still prevent the write; none after the commit (ORG #321 P3-1).
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                     return input;
-                }, cancellationToken);
+                }, cancellationToken,
+                OrderEndShareRelease(() => scope, permission, envelope, SalesOrderEndKind.Closed, request.LineId));
         }
         catch (SalesVersionConflictException exception)
         {

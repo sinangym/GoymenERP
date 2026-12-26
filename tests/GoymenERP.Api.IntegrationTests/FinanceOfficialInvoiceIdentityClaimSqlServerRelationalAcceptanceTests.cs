@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace GoymenERP.Api.IntegrationTests;
 
 /// <summary>
-/// FIN-S5 / FNS-D19 (D5) over disposable real SQL: a v2 official invoice file is uploaded, approved by another actor
+/// FIN-S5 / FNS-D19 (D5) over disposable real SQL: a v3 official invoice file is uploaded, approved by another actor
 /// and admitted through <see cref="FinanceOpenItemSourceAdmissionService"/>; its documents claim their official
 /// number and ETTN, a second acceptance of an identity whose receivable is not cancelled is refused, and the claim
 /// migration refuses its rollback while claims exist. Every row, actor and permission is SENTETIK test data.
@@ -75,7 +75,7 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
     }
 
     [SqlServerFact]
-    public async Task A_v1_file_claims_no_identity()
+    public async Task A_v1_or_v2_file_has_no_invoice_date_and_is_refused_whole_with_the_v3_template_named()
     {
         await using var run = await Run.StartAsync();
         var batch = Guid.Parse("81200000-0000-0000-0000-000000000001");
@@ -85,7 +85,19 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
         var approved = await run.ApproveAsync(batch,
             Encoding.UTF8.GetBytes(FinanceOfficialInvoiceImportTemplateV1.Header + "\n" + v1 + "\n"));
 
-        Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync(approved, "admit-v1")).Outcome);
+        // YOL-D259: without an invoice date the receivable cannot be placed before or after the opening cut-off.
+        var v2 = await run.ApproveAsync(Guid.Parse("81200000-0000-0000-0000-000000000002"), Encoding.UTF8.GetBytes(
+            FinanceOfficialSalesInvoiceImportTemplateV2.Header + "\n"
+            + RowV2(Guid.Parse("83200000-0000-0000-0000-000000000002"), Guid.Parse("82200000-0000-0000-0000-000000000002"), 1,
+                "SNT2026000000120", EttnA) + "\n"));
+        foreach (var (file, key) in new[] { (approved, "admit-v1"), (v2, "admit-v2") })
+        {
+            var refused = await run.AdmitAsync(file, key);
+            Assert.Equal(CommandOutcome.ValidationFailed, refused.Outcome);
+            Assert.Equal(new ValidationIssue("source", "finance_official_invoice_import_date_missing_use_v3"), Assert.Single(refused.Issues));
+        }
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItems"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OpenItemSourceBatches"));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OfficialInvoiceIdentityClaims"));
     }
 
@@ -128,6 +140,15 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync(approved, "admit-rollback")).Outcome);
 
         await using var context = run.Context();
+        // The V3 file carries the document date, so the later migration that keeps verified dates refuses first (52450).
+        var dates = await Assert.ThrowsAsync<SqlException>(() =>
+            context.GetService<IMigrator>().MigrateAsync(PreviousMigration));
+        Assert.Equal(52450, dates.Number);
+        Assert.EndsWith("_RetainInvoiceEconomicDates",
+            (await context.Database.GetAppliedMigrationsAsync()).Last(), StringComparison.Ordinal);
+
+        // SENTETIK: a store whose dates were never verified passes that guard; the claims still refuse on their own.
+        await run.ExecuteAsync("UPDATE finance.OpenItems SET EconomicDate = NULL");
         var error = await Assert.ThrowsAsync<SqlException>(() =>
             context.GetService<IMigrator>().MigrateAsync(PreviousMigration));
 
@@ -139,9 +160,14 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
     }
 
     private static byte[] Csv(params string[] rows) => Encoding.UTF8.GetBytes(
-        FinanceOfficialSalesInvoiceImportTemplateV2.Header + "\n" + string.Join("\n", rows) + "\n");
+        FinanceOfficialSalesInvoiceImportTemplateV3.Header + "\n" + string.Join("\n", rows) + "\n");
 
-    private static string Row(Guid openItem, Guid document, int installment, string officialNo, string ettn) =>
+    /// <summary>A v3 row of a 1200.00 invoice, dated after the SENTETIK opening cut-off unless the test says otherwise.</summary>
+    private static string Row(Guid openItem, Guid document, int installment, string officialNo, string ettn, DateOnly? invoiceDate = null) =>
+        RowV2(openItem, document, installment, officialNo, ettn)
+        + $",{invoiceDate ?? SyntheticFinanceOpeningCutoffDate.DocumentDate:yyyy-MM-dd},1200.00";
+
+    private static string RowV2(Guid openItem, Guid document, int installment, string officialNo, string ettn) =>
         string.Join(',', openItem, document, Guid.Parse($"84000000-0000-0000-{installment:D4}-{document.ToString("N")[^12..]}"),
             "invoice-v2", Party, Account, Currency, "600.00", "2026-11-30",
             officialNo, ettn, "1000.00", "200.00", "0");
@@ -199,16 +225,19 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
         }
 
         public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(Approved approved, string key,
-            IFinanceSalesInvoiceIdentityReadPortV1? legacyIdentities = null)
+            IFinanceSalesInvoiceIdentityReadPortV1? legacyIdentities = null, IFinanceOpeningCutoffDateReadPortV1? openingCutoff = null)
         {
             var company = CompanyScope();
             var collector = new AuditEventCollector();
-            await using var db = Context(company, collector);
+            var cutoff = openingCutoff ?? SyntheticFinanceOpeningCutoffDate.Default;
+            // As in the host: the save also passes the cut-off guard, which reads the same cut-off.
+            await using var services = new ServiceCollection().AddSingleton<ICompanyContext>(company).AddSingleton(cutoff).BuildServiceProvider();
+            await using var db = Context(company, collector, services);
             const string actor = "SENTETIK-admitter";
             var service = new FinanceOpenItemSourceAdmissionService(db, company, new User(actor),
                 new AllowSourceAuthority(), new FixedApprovedSource(approved.Batch), new ActiveParty(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.open-item-source.admit", ["SENTETIK-FINANCE"], "Integration"),
-                TimeProvider.System, legacyIdentities);
+                TimeProvider.System, legacyIdentities, cutoff);
             return await service.AdmitAsync(new FinanceContext(Company, actor, $"fin-s5-{Guid.NewGuid():N}", null),
                 new CommandMetadata(key),
                 new FinanceOpenItemSourceReference(approved.BatchId, approved.Batch.BatchVersion,
@@ -277,11 +306,12 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
             return company;
         }
 
-        private FinanceDbContext Context(ICompanyContext company, AuditEventCollector? collector)
+        private FinanceDbContext Context(ICompanyContext company, AuditEventCollector? collector, IServiceProvider? guardServices = null)
         {
             var options = new DbContextOptionsBuilder<FinanceDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString,
                     sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", FinanceDbContext.Schema));
+            if (guardServices is not null) options.AddInterceptors(new FinanceOpeningCutoffGuard(guardServices));
             if (collector is not null)
             {
                 options.AddInterceptors(new AuditSaveChangesInterceptor(collector, company));

@@ -9,6 +9,7 @@ import type {
   CustomerInstrumentRiskBucketName,
   CustomerInstrumentStatus,
 } from './customerInstrumentContract'
+import { PURPOSE_ISSUE_TEXT } from './outgoingPaymentPurposeText'
 
 export const PORTFOLIO_TITLE = 'Çek / senet portföyü'
 export const PORTFOLIO_SUBJECT = 'çek/senet portföyü'
@@ -54,7 +55,9 @@ export function actionLabel(action: CustomerInstrumentAction, kind: CustomerInst
     case 'Endorse':
       return 'Tedarikçiye ciro et'
     case 'SettleEndorsement':
-      return 'Ciro edilen evrakı ödendi olarak kaydet'
+      return 'Ciro edilen evrakın tahsilini belgeyle teyit et'
+    case 'RevokeEndorsementSettlement':
+      return kind === 'Cheque' ? 'Tahsil teyidini geri al (karşılıksız döndü)' : 'Tahsil teyidini geri al (protesto edildi)'
   }
 }
 
@@ -169,8 +172,23 @@ export const MESSAGE = {
   done: 'İşlem kaydedildi.',
 } as const
 
+/**
+ * Soru 9: the warnings a SUCCESSFUL receive carries (a cheque or note from a passive account is always taken). Kept apart
+ * from ISSUE_TEXT: the same code (`passive_party_open_balance_unavailable`) also refuses an endorsement to a passive
+ * supplier, and a refusal must never say the cheque was taken.
+ */
+export const RECEIVE_WARNING_TEXT: Readonly<Record<string, string>> = {
+  passive_party_open_balance_unavailable: 'Pasif cari: carinin açık borcu okunamadı. Çek/senet alındı; tutarın borcu aşıp aşmadığını cari ekstreden kontrol edin.',
+  passive_party_receipt_exceeds_open_balance: 'Pasif cariden fazla tahsilat: tutar carinin açık borcunu aşıyor. Çek/senet alındı; fazla kısım carinin alacağı olarak kalır ve avans iadesiyle geri ödenebilir.',
+}
+
 /** A refusal code in the user's words where one is known; the code itself otherwise (never hidden). */
 export const ISSUE_TEXT: Readonly<Record<string, string>> = {
+  // inceleme-A: the bank number's confirmer never finalises the source.
+  bank_transaction_confirmer_excluded: 'Bu banka numarasını teyit eden kişi bu kaydı kesinleştiremez, hazırlamış veya kaydetmiş olamaz; kaydı başka bir kişi kesinleştirmeli.',
+  passive_party_open_balance_unavailable: 'Pasif cari: carinin açık bakiyesi okunamadı; işlem kaydedilmedi.',
+  passive_party_amount_exceeds_open_balance: 'Pasif cari: tutar carinin açık bakiyesini aşıyor; işlem kaydedilmedi.',
+  passive_party_has_no_open_balance: 'Pasif cari: carinin açık bakiyesi yok; işlem kaydedilmedi.',
   instrument_duplicate: 'Bu çek/senet portföyde zaten kayıtlı.',
   instrument_bank_name_required: 'Çekin bankası zorunludur.',
   instrument_transition_not_allowed: 'Bu durumdayken bu işlem yapılamaz.',
@@ -191,6 +209,20 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   instrument_endorsed_on_required: 'Ciro tarihi zorunludur.',
   instrument_date_before_allocation: 'Karşılıksız tarihi, ciro dağıtımının tarihinden önce olamaz.',
   instrument_settlement_items_invalid: 'Toplu ödeme için 1 ile 100 arasında farklı evrak seçin.',
+  // FNS-D276: the evidence of the endorsee's collection (422) and its reuse (409).
+  instrument_settlement_evidence_required: 'Tahsil teyidi için belge bilgisi zorunludur.',
+  instrument_settlement_evidence_not_applicable: 'Belge bilgisi yalnız ciro tahsil teyidinde verilir.',
+  instrument_settlement_evidence_kind_invalid: 'Belge türü geçersiz.',
+  instrument_settlement_evidence_reference_required: 'Belge numarası / referansı zorunludur.',
+  instrument_settlement_evidence_reference_too_long: 'Belge numarası en fazla 128 karakter olabilir.',
+  instrument_settlement_evidence_description_required: '"Diğer" belge türünde açıklama zorunludur.',
+  instrument_settlement_evidence_description_too_long: 'Belge açıklaması en fazla 500 karakter olabilir.',
+  instrument_settlement_evidence_after_settlement: 'Belge tarihi tahsil teyit tarihinden sonra olamaz.',
+  instrument_settlement_evidence_before_endorsement: 'Belge tarihi ciro tarihinden önce olamaz.',
+  endorsement_evidence_reused: 'Bu belge başka bir evrakın tahsil teyidinde kullanılmış; aynı belge ikinci kez hak doğurmaz.',
+  instrument_settlement_revoke_reason_required: 'Teyidi geri alma gerekçesi zorunludur.',
+  instrument_allocation_state_unreadable: 'Ciro dağıtım durumu okunamadı; Finans ile görüşün.',
+  concurrent_change: 'Kayıt aynı anda başka bir işlemle değişti; yeniden açıp tekrar deneyin.',
   version_conflict: 'Kayıt başka bir işlemle değişti; listeyi yenileyip tekrar deneyin.',
   finance_allocation_exceeds_source: 'Tutar, cironun dağıtılmamış kısmını aşıyor.',
   finance_allocation_exceeds_open_item: 'Tutar, fatura satırının açık tutarını aşıyor.',
@@ -206,6 +238,8 @@ export const ISSUE_TEXT: Readonly<Record<string, string>> = {
   finance_allocation_economic_date_invalid: 'Dağıtım tarihi ciro tarihinden önce olamaz.',
   finance_allocation_state_invalid: 'Dağıtım bu durumdayken değiştirilemez.',
   finance_allocation_id_in_use: 'Bu dağıtım kimliği başka bir dağıtımda kullanılmış; formu yeniden açıp tekrar deneyin.',
+  // FNS-D166: the outgoing payment purpose (422, field "purpose").
+  ...PURPOSE_ISSUE_TEXT,
 }
 
 // Risk view (user decision 2026-09-27): facts only, no limit or warning (OPEN-010).
@@ -307,3 +341,56 @@ export const RELEASE_KIND_LABEL: Readonly<Record<'Command' | 'Dishonour' | 'Invo
   Dishonour: 'Karşılıksız — ters kayıtla geri alındı',
   InvoiceCancellation: 'Fatura iptaliyle geri alındı',
 }
+
+/**
+ * FNS-D276: ciro edilen evrak müşteri için ancak cirantanın (tedarikçinin) tahsili belgeyle teyit edilince
+ * sayılır. Teslim, ciro veya vade tek başına hak doğurmaz. Aynı belge ikinci kez kullanılamaz.
+ */
+export const EVIDENCE = {
+  legend: 'Tahsil teyit belgesi',
+  notice: 'Ciro edilen evrak, tedarikçinin tahsili belgeyle teyit edilmeden müşteri için ödeme sayılmaz. Belge bu evrakla '
+    + 'eşleşmeli; aynı belge başka bir evrakta kullanılamaz.',
+  kind: 'Belge türü',
+  kindPlaceholder: 'Belge türü seçin',
+  reference: 'Belge numarası / referansı',
+  documentOn: 'Belge tarihi',
+  description: 'Belge açıklaması',
+  descriptionOptional: 'Belge açıklaması (opsiyonel)',
+  required: 'Belge türü, numarası ve tarihi zorunludur.',
+  descriptionRequired: '"Diğer" belge türünde açıklama zorunludur.',
+  itemLegend: (serial: string) => `Tahsil teyit belgesi: ${serial}`,
+  shown: (kind: string, reference: string, documentOn: string) => `belge: ${kind} ${reference} (${documentOn})`,
+} as const
+
+export const EVIDENCE_KIND_LABEL: Readonly<Record<'EndorseeWrittenConfirmation' | 'BankStatementLine' | 'Other', string>> = {
+  EndorseeWrittenConfirmation: 'Tedarikçinin yazılı tahsil teyidi',
+  BankStatementLine: 'Banka ekstresi satırı',
+  Other: 'Diğer belge',
+}
+
+/** FNS-D276: the revoked settlement — the used part stays, the unused right disappears, Finance reviews it. */
+export const REVOKE = {
+  reason: 'Geri alma gerekçesi',
+  reasonRequired: 'Gerekçe zorunludur.',
+  notice: 'Teyit geri alınınca müşterinin alacağı ve tedarikçinin borcu yeniden açılır. Faturaya dağıtılmış (kullanılmış) '
+    + 'kısım geri alınmaz ve silinmez; kullanılmamış hak düşer ve kayıt Finans incelemesine gider.',
+} as const
+
+export const REVIEW = {
+  title: 'Geri alınan ciro teyitleri — Finans incelemesi',
+  subject: 'ciro teyidi inceleme listesi',
+  notice: 'Tahsil teyidi geri alınan cirolu evraklar. Kullanılmış kısım geri alınmadı; inceleme Finans tarafından yapılır.',
+  empty: 'İncelenecek geri alınmış ciro teyidi yok.',
+  windowFull: 'Liste en yeni 200 kaydı gösteriyor.',
+  caption: 'Geri alınan ciro teyitleri',
+  columnSerial: 'Seri / belge no',
+  columnKind: 'Tür',
+  columnRevokedOn: 'Geri alma tarihi',
+  columnFace: 'Nominal tutar',
+  columnUsed: 'Kullanılmış',
+  columnUnused: 'Düşen (kullanılmamış)',
+  columnCurrency: 'Para birimi',
+  columnReason: 'Gerekçe',
+  columnBy: 'Kaydeden',
+  open: 'Açık',
+} as const

@@ -69,7 +69,7 @@ internal sealed class JournalRow : IAccountingTenantRow
 }
 
 /// <summary>One line of a stored journal: an account of the journal's company and one positive side. Append-only.</summary>
-internal sealed class JournalLineRow : IAccountingTenantRow
+internal sealed class JournalLineRow : IAccountingTenantRow, IAccountingForeignLineRow
 {
     public Guid CompanyId { get; set; }
     public Guid JournalId { get; set; }
@@ -77,6 +77,12 @@ internal sealed class JournalLineRow : IAccountingTenantRow
     public Guid AccountId { get; set; }
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
+    public Guid? ForeignCurrencyId { get; set; }
+    public decimal? ForeignAmount { get; set; }
+    public decimal? ExchangeRate { get; set; }
+    public DateOnly? RateDate { get; set; }
+    public string? RateType { get; set; }
+    public string? RateSource { get; set; }
 }
 
 /// <summary>
@@ -189,10 +195,21 @@ internal sealed class NormalJournalDraftRow : IAccountingTenantRow
     public DateTimeOffset PostingRuleApprovedAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    /// <summary>FNS-D264 A4: the optional supporting document (type, number and date together or none; immutable).</summary>
+    public string? SupportingDocumentType { get; set; }
+    public string? SupportingDocumentNumber { get; set; }
+    public DateOnly? SupportingDocumentDate { get; set; }
+
+    /// <summary>FNS-D264 A4: an optional in-app document reference (no cross-module FK).</summary>
+    public Guid? SupportingAttachmentId { get; set; }
+
+    /// <summary>FNS-D264 C: the preparer's trimmed reason (immutable; null when the draft has none).</summary>
+    public string? Reason { get; set; }
 }
 
 /// <summary>An immutable proposed line of a durable normal-journal draft.</summary>
-internal sealed class NormalJournalDraftLineRow : IAccountingTenantRow
+internal sealed class NormalJournalDraftLineRow : IAccountingTenantRow, IAccountingForeignLineRow
 {
     public Guid CompanyId { get; set; }
     public Guid DraftId { get; set; }
@@ -201,6 +218,12 @@ internal sealed class NormalJournalDraftLineRow : IAccountingTenantRow
     public int Side { get; set; }
     public Guid AccountId { get; set; }
     public decimal Amount { get; set; }
+    public Guid? ForeignCurrencyId { get; set; }
+    public decimal? ForeignAmount { get; set; }
+    public decimal? ExchangeRate { get; set; }
+    public DateOnly? RateDate { get; set; }
+    public string? RateType { get; set; }
+    public string? RateSource { get; set; }
 }
 
 /// <summary>Organization's company, referenced by identity only (the table is Organization's, not migrated here).</summary>

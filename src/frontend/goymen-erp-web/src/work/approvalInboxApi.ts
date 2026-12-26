@@ -25,6 +25,8 @@ import {
   type ApprovalKind,
   type ApprovalPage,
 } from './approvalInboxContract'
+import { isGmJournalKind, type GmJournalKind } from './gmJournalDecisionContract'
+import { fetchGmJournalPageWire } from './gmJournalDecisionApi'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1'
 const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'company-a-user'
@@ -77,12 +79,25 @@ export function fetchApprovalPage<K extends ApprovalKind>(
   companyId: string,
   signal?: AbortSignal,
 ): Promise<ViewOutcome<ApprovalPage<ApprovalItemOf<K>>>> {
+  if (isGmJournalKind(kind)) return fetchGmJournalPage<K>(kind as K, companyId, signal)
   const params = new URLSearchParams()
   if (kind !== FINANCE_OFFICIAL_INVOICE_IMPORT_KIND) params.set('kind', kind)
   if (cursor !== null) params.set('cursor', cursor)
   const query = params.size === 0 ? '' : `?${params.toString()}`
   return read(`${WORK_APPROVALS_PATH}${query}`, companyId, workApprovalContractOf(kind), signal, (body) => decodeApprovalPage(body, kind),
     (page) => page.companyId.toLowerCase() === companyId.toLowerCase())
+}
+
+/**
+ * WRK-03 (KLN-D129): the General Manager journal rows are the Work inbox items of the kind, judged by the same page decoder
+ * (one company, no repeated record, exact item keys).
+ */
+async function fetchGmJournalPage<K extends ApprovalKind>(kind: K, companyId: string,
+  signal: AbortSignal | undefined): Promise<ViewOutcome<ApprovalPage<ApprovalItemOf<K>>>> {
+  const wire = await fetchGmJournalPageWire(kind as GmJournalKind, companyId, signal)
+  if (wire.type !== 'ok-single') return wire as unknown as ViewOutcome<never>
+  const page = decodeApprovalPage(wire.data, kind)
+  return page === null || page.companyId.toLowerCase() !== companyId.toLowerCase() ? { type: 'malformed' } : { type: 'ok-single', data: page }
 }
 
 export function fetchApprovalDetail(

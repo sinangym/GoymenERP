@@ -9,6 +9,7 @@ using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
+using GoymenERP.Modules.Organization.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -139,6 +140,49 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task A_receipt_without_an_order_that_picks_a_cost_class_is_refused_whole_and_the_same_goods_without_one_are_received()
+    {
+        await using var run = await Run.StartAsync(); await using var scope = run.Factory.Services.CreateAsyncScope();
+        var company = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
+        var db = scope.ServiceProvider.GetRequiredService<PurchasingDbContext>(); await db.Database.MigrateAsync();
+        var audit = scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(); var writer = scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>();
+        var source = await RecordPhysicalOccurrence(run, db, company, audit, writer);
+        var request = new RecordPurchaseUnorderedPhysicalReceiptV1(Guid.NewGuid(), "1", Guid.NewGuid(), Guid.NewGuid(),
+            "SYN-NOPO-CLASS", null, null, await run.LocationOfAsync(CompanyA), Guid.NewGuid(), source.Source.AcceptedQuantity);
+        var correlation = new CorrelationContext(); correlation.Set("SENTETIK-nopo-class", null, "Integration", null, null);
+        var host = new PurchaseUnorderedPhysicalReceiptHostV1(db, company, new FixedCurrentUser(run.Actor, CompanyA), new UnorderedReloadAuthority(), correlation,
+            new PurchaseUnorderedPhysicalReceiptStoreV1(db, company, audit, writer, TimeProvider.System), new AcceptedOccurrence(), GoodsReceiptSettings(run),
+            new OpenLocations(), null!, writer, TimeProvider.System);
+        var before = await WrittenAsync();
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => RecordAsync(request with { CostClass = PurchaseReceiptCostClassV1.Trade }, "nopo-class"));
+        Assert.Equal((422, PurchaseGoodsReceiptCodesV1.CostClassUnavailable), (refused.Status, refused.Code));
+        Assert.Equal(before, await WrittenAsync()); Assert.Null(db.Database.CurrentTransaction); Assert.False(writer.HasPendingDrafts);
+
+        // Nothing is kept under the key either: the same key without a class receives the goods.
+        Assert.False((await RecordAsync(request, "nopo-class")).IsReplay);
+        Assert.Equal((before.Movements + 1, before.Labels + 1, 1), await WrittenAsync());
+
+        Task<PurchaseUnorderedPhysicalReceiptWriteV1> RecordAsync(RecordPurchaseUnorderedPhysicalReceiptV1 physical, string key) =>
+            host.RecordAsync(source.Source.AcceptanceId, source.Source.AcceptanceLineId, physical, new(key, "SENTETIK-nopo-class", null, GoodsReceiptTime));
+        async Task<(int Movements, int Labels, int Claims)> WrittenAsync() => (await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"),
+            await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Labels"), await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedPhysicalReceipts"));
+    }
+
+    private sealed class AcceptedOccurrence : IPurchaseUnorderedAcceptancePrerequisitesV1
+    {
+        public Task ValidateAsync(Guid companyId, RecordPurchaseUnorderedAcceptanceV1 request, Func<CancellationToken, Task> requireStill, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+        public Task ValidateOccurrenceAsync(Guid companyId, RecordPurchaseUnorderedAcceptanceV2 request, Func<CancellationToken, Task> requireStill, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class OpenLocations : IOrganizationLocationStatusReaderV1
+    {
+        public Task<OrganizationLocationStatusV1?> ReadAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<OrganizationLocationStatusV1?>(new(locationId, true, false));
+    }
+
+    [SqlServerFact]
     public async Task Unordered_native_physical_and_claim_rollback_together_after_the_actual_audit_append()
     {
         await using var run = await Run.StartAsync();
@@ -171,12 +215,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     private static async Task<PurchaseUnorderedAcceptanceRecordV1> RecordPhysicalOccurrence(Run run, PurchasingDbContext db,
-        ICompanyContext company, IAuditEventCollector audit, IAuditTransactionWriterV1 writer)
+        ICompanyContext company, IAuditEventCollector audit, IAuditTransactionWriterV1 writer, Guid? unit = null, string quantity = "12.345", DateOnly? on = null)
     {
-        var day = new DateOnly(2026, 9, 23);
-        var profile = await GoodsReceiptSettings(run).GetUnitProfileAsync(SettingsUnitIdentitiesV1.Kilogram, day);
+        var day = on ?? new DateOnly(2026, 9, 23);
+        var time = on is null ? GoodsReceiptTime : new DateTimeOffset(day, new(9, 0), TimeSpan.Zero);
+        var profile = await GoodsReceiptSettings(run).GetUnitProfileAsync(unit ?? SettingsUnitIdentitiesV1.Kilogram, day);
         var request = new RecordPurchaseUnorderedAcceptanceV1(Guid.NewGuid(), Guid.NewGuid(), "0", Guid.NewGuid(), Guid.NewGuid(), "1", "1",
-            new PurchaseUnorderedGoodsSubjectV1(Product, "product-v1"), profile.UnitId, profile.Profile, "12.345", GoodsReceiptTime,
+            new PurchaseUnorderedGoodsSubjectV1(Product, "product-v1"), profile.UnitId, profile.Profile, quantity, time,
             new(Guid.NewGuid(), 1, new string('a', 64), "actual-source-line"), []);
         var occurrence = new RecordPurchaseUnorderedAcceptanceV2(request, day, null);
         var envelope = PhysicalEnvelope(run, "nopo-real-occurrence", "nopo-occurrence");
@@ -185,7 +230,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             _ => Task.FromResult(new PurchaseUnorderedAcceptanceRecordV1(new(CompanyA, request.AcceptanceId, request.AcceptanceLineId, 1,
                 request.SupplierPartyId, request.CompanyAccountId, request.Subject, request.UnitId, request.AcceptedQuantity, request.AcceptedQuantity,
                 request.OccurredAtUtc, request.Evidence, request.ControlEvidence) { Declaration = new(day, null) }, "1", "1", request.UnitProfile,
-                envelope.ActorId, GoodsReceiptTime)), _ => Task.CompletedTask, default);
+                envelope.ActorId, time)), _ => Task.CompletedTask, default);
         return write.Record;
     }
     private sealed class UnorderedReloadAuthority : IErpAuthorityRevalidationService

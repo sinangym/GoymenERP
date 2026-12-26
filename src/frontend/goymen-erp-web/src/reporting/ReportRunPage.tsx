@@ -11,8 +11,11 @@ import { useReportCatalog } from './useReportCatalog'
 import { useReportDownloadScope } from './useReportDownloadScope'
 import { createSavedView, exportReport, fetchSavedViews, passivateSavedView, runReport, updateSavedView } from './reportingApi'
 import { REPORTING_ROUTE, requiredColumns, type ReportColumn, type ReportDefinition, type ReportTable, type SavedView } from './reportingContract'
+import { cellLink } from './reportingLinks'
 import { namedProblem, refusalText } from './reportingProblems'
 import { REPORTING_TEXT as T } from './reportingText'
+import { ReportChartPanel } from './ReportChart'
+import { REPORT_CHARTS } from './reportCharts'
 import styles from './Reporting.module.css'
 
 const PAGE_SIZE = 50
@@ -62,6 +65,7 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
   })
   const table = run.data?.type === 'ok-single' ? run.data.data : null
   const problem = namedProblem(run.data)
+  const chart = REPORT_CHARTS[definition.id]
 
   async function download(format: 'csv' | 'xlsx') {
     if (submitted === null) return
@@ -108,6 +112,9 @@ function ReportScreen({ company, definition }: { readonly company: string; reado
             subject={T.subject} onRetry={() => void run.refetch()} />
           : <ReportResult table={table} definition={definition} selected={selected} page={page} onPage={setPage}
             onExport={definition.canExport ? download : null} />}
+    {/* AG-032: the report's chart, fed by the same answer as the table (same query, same authorization). */}
+    {submitted === null || chart === undefined ? null
+      : <ReportChartPanel title={title} outcome={run.data} problem={problem} onRetry={() => void run.refetch()} spec={chart} />}
     {message === null ? null : <p role="status">{message}</p>}
   </section>
 }
@@ -117,9 +124,18 @@ function withRequiredColumns(definition: ReportDefinition, columns: readonly str
   return definition.columns.map((column) => column.id).filter((id) => columns.includes(id) || required.includes(id))
 }
 
-function Cell({ reportId, column, value }: { readonly reportId: string; readonly column: ReportColumn; readonly value: string | null }) {
-  if (value === null) return <td className={styles.note}>{T.unknownCell}</td>
+function Cell({ reportId, column, value, cell }: {
+  readonly reportId: string; readonly column: ReportColumn; readonly value: string | null; readonly cell: (columnId: string) => string | null
+}) {
+  if (value === null) return <td className={styles.note}>{T.emptyCellLabels[reportId] ?? T.unknownCell}</td>
+  const highlight = T.rowHighlights[reportId]
+  // YOL-D144: the highlight flag says its meaning in text (the row colour is never the only mark).
+  if (column.kind === 'flag' && highlight?.column === column.id && value === 'true') return <td><strong className={styles.badge}>{highlight.text}</strong></td>
   if (column.kind === 'flag') return <td>{value === 'true' ? T.flagTrue : T.flagFalse}</td>
+  const linkText = T.cellLinks[reportId]?.[column.id]
+  const to = linkText === undefined ? null : cellLink(reportId, column.id, value, cell)
+  // Each link names its row (the label code) for assistive technology, so the row's links are told apart.
+  if (to !== null) return <td><Link to={to} aria-label={T.cellLinkName(linkText, cell('labelCode'))}>{linkText}</Link></td>
   const label = T.cellValueLabels[reportId]?.[column.id]?.[value]
   if (label !== undefined) return <td>{label}</td>
   if (column.kind === 'instant') return <td><time dateTime={value}>{value}</time></td>
@@ -127,7 +143,29 @@ function Cell({ reportId, column, value }: { readonly reportId: string; readonly
 }
 
 function summaryLabel(id: string) {
-  return id.startsWith('bucketKg:') ? T.bucketPrefix + id.slice('bucketKg:'.length) : T.summaryLabels[id] ?? id
+  if (id.startsWith('bucketKg:')) return T.bucketPrefix + id.slice('bucketKg:'.length)
+  // YOL-D144: a per-unit card ("readyPhysicalBase:m") names its unit as the server sent it.
+  const unit = Object.entries(T.summaryUnitPrefixes).find(([prefix]) => id.startsWith(prefix))
+  return unit === undefined ? T.summaryLabels[id] ?? id : unit[1](id.slice(unit[0].length))
+}
+
+function isCard(reportId: string, id: string) {
+  return (T.summaryCards[reportId] ?? []).includes(id) || (T.summaryCardPrefixes[reportId] ?? []).some((prefix) => id.startsWith(prefix))
+}
+
+function inGroup(group: { readonly ids: readonly string[]; readonly prefixes: readonly string[] }, id: string) {
+  return group.ids.includes(id) || group.prefixes.some((prefix) => id.startsWith(prefix))
+}
+
+/** AG-038: fixed cards in their order, then the per-unit cards in the server's order. */
+function cardsOf(summary: ReportTable['summary'], ids: readonly string[], member: (id: string) => boolean) {
+  return [...ids.flatMap((id) => summary.filter((item) => item.id === id)), ...summary.filter((item) => !ids.includes(item.id) && member(item.id))]
+}
+
+function CardList({ items, label }: { readonly items: ReportTable['summary']; readonly label: string }) {
+  return <ul className={styles.cards} aria-label={label}>{items.map((item) => <li key={item.id} className={styles.card}>
+    <span className={styles.note}>{summaryLabel(item.id)}</span> <strong className={styles.cardValue}>{item.value}</strong>
+  </li>)}</ul>
 }
 
 function ReportResult({ table, definition, selected, page, onPage, onExport }: {
@@ -136,13 +174,31 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
 }) {
   const shown = definition.columns.map((column, index) => ({ column, index })).filter(({ column }) => selected.includes(column.id))
   const title = T.reports[definition.id] ?? definition.id
+  // The highlight needs its text column on screen (it is a required column; never colour only).
+  const highlight = selected.includes(T.rowHighlights[definition.id]?.column ?? '') ? T.rowHighlights[definition.id] : undefined
+  // YOL-D144: the summary items a report presents as cards (in the server's values), the rest as the plain list. Fixed cards keep
+  // their order; per-unit cards follow in the server's order.
+  const cards = cardsOf(table.summary, T.summaryCards[definition.id] ?? [], (id) => isCard(definition.id, id))
+  // AG-038: further card groups (ready stock: customer / fason / emanet goods), each titled and never added to the own cards.
+  const groups = (T.summaryCardGroups[definition.id] ?? [])
+    .map((group) => ({ title: group.title, items: cardsOf(table.summary, group.ids, (id) => inGroup(group, id)) }))
+    .filter((group) => group.items.length > 0)
+  const grouped = (id: string) => (T.summaryCardGroups[definition.id] ?? []).some((group) => inGroup(group, id))
+  const listed = table.summary.filter((item) => !isCard(definition.id, item.id) && !grouped(item.id))
+  const ownTitle = T.summaryCardTitles[definition.id]
   return <>
     {table.rows.length === 0 ? <StateBlock state={{ kind: 'empty-filtered' }} subject={T.subject} />
       : <div className={styles.tableWrap} role="region" aria-label={title} tabIndex={0}>
         <table className={styles.table}>
           <caption>{title} — {T.page} {table.page}</caption>
           <thead><tr>{shown.map(({ column }) => <th key={column.id} scope="col">{T.columnLabels[column.id] ?? column.id}</th>)}</tr></thead>
-          <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} />)}</tr>)}</tbody>
+          <tbody>{table.rows.map((row, rowIndex) => {
+            const cell = (columnId: string) => { const at = definition.columns.findIndex((column) => column.id === columnId); return at < 0 ? null : row[at] }
+            const highlighted = highlight !== undefined && cell(highlight.column) === 'true'
+            return <tr key={rowIndex} className={highlighted ? styles.highlighted : undefined} data-highlighted={highlighted ? 'true' : undefined}>
+              {shown.map(({ column, index }) => <Cell key={column.id} reportId={definition.id} column={column} value={row[index]} cell={cell} />)}
+            </tr>
+          })}</tbody>
         </table>
       </div>}
     <div className={styles.actions}>
@@ -155,8 +211,16 @@ function ReportResult({ table, definition, selected, page, onPage, onExport }: {
       </>}
     </div>
     <h2>{T.summary}</h2>
-    <p className={styles.note}>{T.pageOnly}</p>
-    <dl>{table.summary.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl>
+    <p className={styles.note}>{T.summaryScope[definition.id] ?? T.pageOnly}</p>
+    {cards.length === 0 ? null : <>
+      {ownTitle === undefined ? null : <h3>{ownTitle}</h3>}
+      <CardList items={cards} label={ownTitle ?? T.summary} />
+    </>}
+    {groups.map((group) => <section key={group.title} aria-label={group.title}>
+      <h3>{group.title}</h3>
+      <CardList items={group.items} label={group.title} />
+    </section>)}
+    <dl>{listed.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl>
     {table.sourceStatuses.length === 0 ? null : <><h2>{T.sourceStatus}</h2>
       <dl>{table.sourceStatuses.map((item) => <div key={item.id}><dt>{summaryLabel(item.id)}</dt><dd>{item.value}</dd></div>)}</dl></>}
     <p className={styles.note}>{T.generatedAt}: <time dateTime={table.generatedAtUtc}>{table.generatedAtUtc}</time></p>

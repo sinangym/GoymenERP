@@ -159,6 +159,10 @@ public sealed class InventoryTransferHttpAcceptanceTests(GoymenErpApiFactory fac
     [InlineData(409, InventoryTransferCodesV1.TransferVersionConflict)]
     [InlineData(422, InventoryTransferCodesV1.OutgoingDocumentNotFound)]
     [InlineData(422, InventoryTransferCodesV1.OutgoingDocumentBindingMismatch)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderRequired)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderNotFound)]
+    [InlineData(422, InventoryTransferSubcontractCodesV1.OrderMismatch)]
+    [InlineData(409, InventoryTransferSubcontractCodesV1.OrderNotOpen)]
     public async Task Owner_dispatch_refusals_carry_their_closed_code(int status, string code)
     {
         var command = new StubCommand { Failure = new InventoryTransferException(status, code) };
@@ -648,6 +652,30 @@ public sealed class InventoryTransferDestinationHostPortTests
 
         Assert.Equal(InventoryTransferDestinationStatusV1.ContextMismatch,
             await port.CheckAsync(Company, Location, "Counterparty", Operator));
+    }
+
+    [Theory]
+    [InlineData(false, null, InventoryTransferDestinationPurposeV1.Internal)]
+    [InlineData(true, null, InventoryTransferDestinationPurposeV1.Undecided)]
+    [InlineData(true, "Subcontractor", InventoryTransferDestinationPurposeV1.Subcontractor)]
+    [InlineData(true, "Storage", InventoryTransferDestinationPurposeV1.Storage)]
+    public async Task The_external_warehouse_kind_reaches_Inventory_as_the_card_says(bool external, string? kind,
+        InventoryTransferDestinationPurposeV1 expected)
+    {
+        var port = new OrganizationInventoryTransferDestinationPort(
+            new Destinations(new OrganizationTransferDestinationV1(Location, true, external, external ? Operator : null, 1, kind)));
+
+        Assert.Equal(expected, await port.ReadPurposeAsync(Company, Location));
+    }
+
+    [Fact]
+    public async Task An_unknown_warehouse_kind_is_a_fault_and_a_missing_card_has_no_purpose()
+    {
+        var unknown = new OrganizationInventoryTransferDestinationPort(
+            new Destinations(new OrganizationTransferDestinationV1(Location, true, true, Operator, 1, "Depot")));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unknown.ReadPurposeAsync(Company, Location));
+        Assert.Null(await new OrganizationInventoryTransferDestinationPort(new Destinations(null)).ReadPurposeAsync(Company, Location));
     }
 
     [Fact]

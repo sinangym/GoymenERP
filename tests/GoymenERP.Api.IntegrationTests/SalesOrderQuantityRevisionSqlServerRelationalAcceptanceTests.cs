@@ -346,7 +346,9 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
             SalesPermissionManifestV1.OrdersDiscountExceptionApprove);
         using var client = run.Client(subject, CompanyA);
         // Submission and revision stay with the maker; native approval/rejection use a distinct actor.
-        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove);
+        // SAT-D555: the price's writer never approves its discount exception; the checker does.
+        var checker = await run.GrantAsync(TestUsers.CompanyAViewer, CompanyA, SalesPermissionManifestV1.OrdersApprove,
+            SalesPermissionManifestV1.OrdersDiscountExceptionApprove, SalesPermissionManifestV1.OrdersPriceRead);
         Assert.NotEqual(subject, checker);
         using var decisionClient = run.Client(checker, CompanyA);
         var draftPath = $"{SalesEndpoints.DraftsPath}/{draft.Id:D}";
@@ -365,8 +367,15 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         Assert.Equal(("Partial", "AwaitingReapproval", JsonValueKind.Null), (waiting.GetProperty("state").GetString(),
             waiting.GetProperty("gate").GetString(), waiting.GetProperty("priceBasisRevision").ValueKind));
 
-        // SAT-D43/D45: the manual price is approved (self-approvable without a list price), submitted and REJECTED.
-        using (var approved = await client.SendAsync(Post($"{draftPath}/discount-exception-approval", "SENTETIK-discount",
+        // SAT-D43/D555: the manual price's writer is refused (422, nothing written); another person approves it; it is submitted and REJECTED.
+        using (var own = await client.SendAsync(Post($"{draftPath}/discount-exception-approval", "SENTETIK-discount-own",
+                   new SalesDraftDiscountExceptionApprovalRequest("5", [new SalesDraftDiscountExceptionApprovalLineV1(orderLine.Id, "SENTETIK kendi fiyatım")]))))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, own.StatusCode);
+            Assert.Contains("sales_discount_exception_same_actor", await own.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        }
+
+        using (var approved = await decisionClient.SendAsync(Post($"{draftPath}/discount-exception-approval", "SENTETIK-discount",
                    new SalesDraftDiscountExceptionApprovalRequest("5", [new SalesDraftDiscountExceptionApprovalLineV1(orderLine.Id, "SENTETIK liste dışı fiyat")]))))
         {
             Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
@@ -571,7 +580,9 @@ public sealed class SalesOrderQuantityRevisionSqlServerRelationalAcceptanceTests
         public static async Task<Run> StartAsync(Action<IServiceCollection>? configureServices = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureServices);
+            // Soru 11 fixture exception: these real-route facts store priceless synthetic orders (SalesPricelessSubmissionFixture).
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString,
+                services => { SalesPricelessSubmissionFixture.Apply(services); configureServices?.Invoke(services); });
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

@@ -110,6 +110,7 @@ public interface ISalesOrderSignedApprovalServiceV1
 /// <param name="CustomerAcceptedRevision">The revision the customer last accepted, or null.</param>
 /// <param name="CurrentRevisionRejected">SAT-D115: the customer rejected the current revision (it is never accepted).</param>
 public sealed record SalesOrderSignedApprovalOrderFactsV1(Guid OrderId, long Version, int Revision, bool IsOpen, bool IsApproved,
+    string CreatedBy, Guid? SalesOwnerUserId,
     bool CustomerAcceptanceRequired = false, int? CustomerAcceptedRevision = null, bool CurrentRevisionRejected = false)
 {
     /// <summary>The current revision still awaits the customer's acceptance (the signed approval performs it).</summary>

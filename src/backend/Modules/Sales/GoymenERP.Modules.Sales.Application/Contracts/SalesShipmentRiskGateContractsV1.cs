@@ -34,6 +34,19 @@ public enum SalesShipmentRiskHoldReasonV1
 
     /// <summary>An owner of a risk input or the limit could not be read, or the evaluation itself failed (FNS-D30).</summary>
     SourceUnavailable = 3,
+
+    /// <summary>
+    /// The order was converted to cash (SAT-D538): its vehicle is the payment gate's to release, and a single-shipment risk exception
+    /// can NOT release it (SAT-D527 (1): a credit exception never overrides the payment control). Answered with
+    /// <see cref="SalesShipmentRiskResultV1.Unavailable"/> where the host does not call the payment gate, or with the order's
+    /// <see cref="SalesShipmentRiskResultV1.Over"/>/<see cref="SalesShipmentRiskResultV1.Unavailable"/> result where it does.
+    /// The consumer never passes it with an exception. SAT-D549: it means "the risk gate makes no
+    /// decision; the payment gate does" — the vehicle passes the risk side exactly when the payment gate, really called for this
+    /// vehicle, answers cash Covered (or CoveredWithWeighingDebt); a Hold, an absent or unreadable payment gate stops it. On a
+    /// mixed vehicle the payment answer covers the WHOLE vehicle (SAT-D538), so a credit order's limit answer on that vehicle is
+    /// not applied either; vehicles of credit orders alone keep the limit check unchanged.
+    /// </summary>
+    CashGateRequired = 4,
 }
 
 /// <summary>
@@ -63,7 +76,8 @@ public sealed record SalesShipmentRiskGateReadV1(
 /// (fail-closed). Any other failure of the evaluation is <c>SourceUnavailable</c>.</item>
 /// <item>The gate rule is the consumer's: <c>Within</c> passes; every other result passes only when <see cref="SalesShipmentRiskGateReadV1.Exception"/>
 /// is <see cref="SalesShipmentRiskExceptionStatusV1.Valid"/> (SAT-D310 — CreditLimitNotSet included), with the exception consumed by that
-/// one shipment (SAT-D285).</item>
+/// one shipment (SAT-D285) — EXCEPT <see cref="SalesShipmentRiskHoldReasonV1.CashGateRequired"/>, which no exception passes (SAT-D527 (1),
+/// SAT-D538).</item>
 /// </list>
 /// </summary>
 public interface ISalesShipmentRiskGateReadPortV1
@@ -102,6 +116,17 @@ public static class SalesShipmentRiskGateDecisions
     /// <summary>The decision of an evaluation that could not be made, or of an order this company cannot read.</summary>
     public static SalesShipmentRiskGateDecisionV1 SourceUnavailable { get; } =
         new(SalesShipmentRiskResultV1.Unavailable, SalesShipmentRiskHoldReasonV1.SourceUnavailable);
+
+    /// <summary>A converted (cash) order where nobody asks the payment gate: held, and no risk exception applies (SAT-D527 (1)).</summary>
+    public static SalesShipmentRiskGateDecisionV1 CashGateRequired { get; } =
+        new(SalesShipmentRiskResultV1.Unavailable, SalesShipmentRiskHoldReasonV1.CashGateRequired);
+
+    /// <summary>
+    /// SAT-D538 + SAT-D527 (1): a converted order's non-"within" decision keeps its result but its hold reason becomes
+    /// <see cref="SalesShipmentRiskHoldReasonV1.CashGateRequired"/>, so no single-shipment risk exception can release the vehicle.
+    /// </summary>
+    public static SalesShipmentRiskGateDecisionV1 ForCashOrder(SalesShipmentRiskGateDecisionV1 decision) =>
+        decision.Result == SalesShipmentRiskResultV1.Within ? decision : new(decision.Result, SalesShipmentRiskHoldReasonV1.CashGateRequired);
 
     /// <summary>Null (the calculator found the risk within the limit) is <see cref="Within"/>; otherwise the assessment's category.</summary>
     public static SalesShipmentRiskGateDecisionV1 From(SalesOrderRiskAssessment? assessment) => assessment switch

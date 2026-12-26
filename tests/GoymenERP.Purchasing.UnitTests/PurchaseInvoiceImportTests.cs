@@ -130,7 +130,7 @@ public sealed class PurchaseInvoiceImportTests
         public Guid Id { get; } = Guid.NewGuid(); public int Reads { get; private set; } public bool Saved { get; private set; }
         public PurchasingWriteEnvelope? Envelope { get; private set; } public Action? BeforeFence { get; set; }
         private PurchaseInvoiceImportReservationV1 Reservation => new(Id, CompanyId, "1", "synthetic-actor", DateTimeOffset.UtcNow);
-        public Task<PurchaseInvoiceImportReservationPageV1> ListAsync(int pageIndex, CancellationToken token = default)
+        public Task<PurchaseInvoiceImportReservationPageV1> ListAsync(int pageIndex, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken token = default)
         { Reads++; BeforeFence?.Invoke(); return Task.FromResult(new PurchaseInvoiceImportReservationPageV1(CompanyId, pageIndex, false, [Reservation])); }
         public Task<PurchaseInvoiceImportReservationV1?> FindAsync(Guid id, CancellationToken token = default)
         { Reads++; return Task.FromResult<PurchaseInvoiceImportReservationV1?>(id == Id ? Reservation : null); }

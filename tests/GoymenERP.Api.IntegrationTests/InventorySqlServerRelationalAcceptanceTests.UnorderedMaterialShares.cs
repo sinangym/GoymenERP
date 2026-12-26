@@ -50,31 +50,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var reviewer = Guid.NewGuid();
         var reviews = new PurchaseUnorderedCommercialReviewServiceV1(db, company, new FixedCurrentUser(reviewer, CompanyA), new CommercialReviewAuthority(),
             correlation, physicalOwner, audit, writer, TimeProvider.System);
-        async Task<(PurchaseIncomingInvoice Invoice, Guid ReviewId)> AddInvoice(decimal quantity, bool legacy)
-        {
-            var line = Guid.NewGuid();
-            var import = new PurchaseInvoiceImportProof(Guid.NewGuid(), "synthetic.v1", "{}",
-                JsonSerializer.Serialize(new[] { new { lineId = line, productId = product.ProductId, unitId = source.UnitId, sourceLineId = "actual-line" } }),
-                Guid.NewGuid(), 1, Guid.NewGuid(), 1,
-                JsonSerializer.Serialize(new[] { new { id = "actual-line", unitId = source.UnitId,
-                    profile = new { profileId = occurrence.UnitProfile.ProfileId, version = occurrence.UnitProfile.Version }, scale = 3 } }), null,
-                FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version);
-            var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), CompanyA, source.SupplierPartyId, source.CompanyAccountId, currency, currency, 2, 2, null,
-                new(Guid.NewGuid(), 1, new string('d', 64), "SYN-MATERIAL-" + Guid.NewGuid().ToString("N"), Guid.NewGuid(), new(2026, 9, 23), import),
-                new(100m, 20m, 0m), null, [new(line, 1, product.ProductId, source.UnitId, quantity, "material", "resale", 20m, new(100m, 20m, 0m), null)],
-                [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 10, 23), 120m, null)], run.Actor.ToString("D"), GoodsReceiptTime);
-            db.IncomingInvoices.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, SupplierPartyId = invoice.SupplierPartyId,
-                Ettn = invoice.Source.Ettn, OfficialNumber = invoice.Source.OfficialNumber, DocumentId = invoice.Source.DocumentId,
-                DocumentVersion = 1, DocumentSha256 = invoice.Source.Sha256 });
-            db.IncomingInvoiceRevisions.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, Version = 1, Status = 1,
-                SnapshotJson = JsonSerializer.Serialize(PurchaseIncomingInvoiceSnapshot.Capture(invoice), PurchasingJson.Options), RecordedAtUtc = GoodsReceiptTime });
-            await db.SaveChangesAsync(); db.ChangeTracker.Clear();
-            var request = new RecordPurchaseUnorderedCommercialReviewV1(Guid.NewGuid(), "0", invoice.Id, "1", line,
-                source.AcceptanceId, source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted, "SYN actual invoice price accepted",
-                legacy ? null : PurchaseAcceptanceParticipantContractV1.FormatQuantity(quantity));
-            await reviews.RecordAsync(request, new("review-" + invoice.Id.ToString("N"), "material-review", null, GoodsReceiptTime));
-            return (invoice, request.ReviewId);
-        }
+        Task<(PurchaseIncomingInvoice Invoice, Guid ReviewId)> AddInvoice(decimal quantity, bool legacy) =>
+            AddMaterialInvoiceAsync(run, db, reviews, occurrence, currency, quantity, legacy, 3);
         var whole = await AddInvoice(accepted, true); var partial = await AddInvoice(4m, false); var tail = await AddInvoice(accepted - 4m, false);
         var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA); var authority = new UnorderedInvoiceAuthority(actor);
         var nativeSource = new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner);
@@ -125,6 +102,34 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements WHERE Id=@id", ("@id", physical.MovementId)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseOrders"));
         Assert.Equal(source.AcceptedQuantity, occurrence.Source.UninvoicedQuantity);
+    }
+
+    private static async Task<(PurchaseIncomingInvoice Invoice, Guid ReviewId)> AddMaterialInvoiceAsync(Run run, PurchasingDbContext db,
+        PurchaseUnorderedCommercialReviewServiceV1 reviews, PurchaseUnorderedAcceptanceRecordV1 occurrence, Guid currency, decimal quantity, bool legacy, int scale)
+    {
+        var source = occurrence.Source; var product = Assert.IsType<PurchaseUnorderedGoodsSubjectV1>(source.Subject);
+        var line = Guid.NewGuid();
+        var import = new PurchaseInvoiceImportProof(Guid.NewGuid(), "synthetic.v1", "{}",
+            JsonSerializer.Serialize(new[] { new { lineId = line, productId = product.ProductId, unitId = source.UnitId, sourceLineId = "actual-line" } }),
+            Guid.NewGuid(), 1, Guid.NewGuid(), 1,
+            JsonSerializer.Serialize(new[] { new { id = "actual-line", unitId = source.UnitId,
+                profile = new { profileId = occurrence.UnitProfile.ProfileId, version = occurrence.UnitProfile.Version }, scale } }), null,
+            FiscalQuantityProofVersion: PurchaseInvoiceFiscalQuantityProofReaderV1.Version);
+        var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), CompanyA, source.SupplierPartyId, source.CompanyAccountId, currency, currency, 2, 2, null,
+            new(Guid.NewGuid(), 1, new string('d', 64), "SYN-MATERIAL-" + Guid.NewGuid().ToString("N"), Guid.NewGuid(), new(2026, 9, 23), import),
+            new(100m, 20m, 0m), null, [new(line, 1, product.ProductId, source.UnitId, quantity, "material", "resale", 20m, new(100m, 20m, 0m), null)],
+            [new(Guid.NewGuid(), Guid.NewGuid(), 1, new(2026, 10, 23), 120m, null)], run.Actor.ToString("D"), GoodsReceiptTime);
+        db.IncomingInvoices.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, SupplierPartyId = invoice.SupplierPartyId,
+            Ettn = invoice.Source.Ettn, OfficialNumber = invoice.Source.OfficialNumber, DocumentId = invoice.Source.DocumentId,
+            DocumentVersion = 1, DocumentSha256 = invoice.Source.Sha256 });
+        db.IncomingInvoiceRevisions.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, Version = 1, Status = 1,
+            SnapshotJson = JsonSerializer.Serialize(PurchaseIncomingInvoiceSnapshot.Capture(invoice), PurchasingJson.Options), RecordedAtUtc = GoodsReceiptTime });
+        await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        var request = new RecordPurchaseUnorderedCommercialReviewV1(Guid.NewGuid(), "0", invoice.Id, "1", line,
+            source.AcceptanceId, source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted, "SYN actual invoice price accepted",
+            legacy ? null : PurchaseAcceptanceParticipantContractV1.FormatQuantity(quantity));
+        await reviews.RecordAsync(request, new("review-" + invoice.Id.ToString("N"), "material-review", null, GoodsReceiptTime));
+        return (invoice, request.ReviewId);
     }
 
     private sealed class MaterialClaimBarrierSource(IPurchaseUnorderedInvoiceMatchSourceV1 inner, ServiceClaimReadBarrier barrier) : IPurchaseUnorderedInvoiceMatchSourceV1

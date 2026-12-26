@@ -55,11 +55,23 @@ public sealed record CreateCounterparty(
     string LegalName,
     string? TradeName = null,
     PartyRole Roles = PartyRole.None,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaxIdentityNumber = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TaxIdentityNumber = null,
+    // KIM-D74: manual creation takes either the domestic VKN/TCKN or the foreign identity (country + optional number), never both.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ForeignTaxCountryCode = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ForeignTaxNumber = null)
+{
+    /// <summary>True when the request carries any identity, so it takes the atomic creation branch.</summary>
+    [JsonIgnore]
+    public bool HasIdentity => TaxIdentityNumber is not null || ForeignTaxCountryCode is not null || ForeignTaxNumber is not null;
+}
 
 /// <summary>Canonical hash shape for the optional atomic first-entry branch; never the legacy four-field fingerprint.</summary>
 public sealed record CounterpartyCreateTaxIdentityFingerprintV1(
     PartyKind Kind, string LegalName, string? TradeName, PartyRole Roles, string TaxIdentityNumber);
+
+/// <summary>KIM-D74: canonical hash shape of the atomic creation with a foreign identity (normalized country, optional number).</summary>
+public sealed record CounterpartyCreateForeignTaxIdentityFingerprintV1(
+    PartyKind Kind, string LegalName, string? TradeName, PartyRole Roles, string ForeignTaxCountryCode, string? ForeignTaxNumber);
 
 /// <summary>Immutable native creation evidence. No tax number, input text or grant is copied into this proof.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -227,6 +239,9 @@ public enum CounterpartyCommandResult
     /// request (409).
     /// </summary>
     ForeignTaxNumberEntryIsDirect = 40,
+
+    /// <summary>AG-046: the person to assign is not an active member of the active company (422).</summary>
+    ResponsibleUserNotEligible = 41,
 }
 
 public static class CounterpartyProblemCodesV1
@@ -338,6 +353,9 @@ public static class CounterpartyProblemCodesV1
     /// <summary>KIM-D84: the number of the stored lone foreign country is entered directly, not requested.</summary>
     public const string ForeignTaxNumberEntryIsDirect = "foreign_tax_number_entry_is_direct";
 
+    /// <summary>AG-046: the responsible person is not an active member of the company.</summary>
+    public const string ResponsibleUserNotEligible = "responsible_user_not_eligible";
+
     public static string RequiredForProblem(CounterpartyCommandResult result)
     {
         return result switch
@@ -381,6 +399,7 @@ public static class CounterpartyProblemCodesV1
             CounterpartyCommandResult.ForeignTaxIdentityChangeRequiresApproval => ForeignTaxIdentityChangeRequiresApproval,
             CounterpartyCommandResult.TaxIdentityKindConflict => TaxIdentityKindConflict,
             CounterpartyCommandResult.ForeignTaxNumberEntryIsDirect => ForeignTaxNumberEntryIsDirect,
+            CounterpartyCommandResult.ResponsibleUserNotEligible => ResponsibleUserNotEligible,
             _ => throw new InvalidOperationException(
                 $"Cari terminal sonucu stable ProblemDetails koduyla eşleşmiyor: {result}."),
         };

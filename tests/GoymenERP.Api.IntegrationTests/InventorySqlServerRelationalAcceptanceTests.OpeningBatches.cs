@@ -38,7 +38,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var approver = Guid.NewGuid();
         var secondApprover = Guid.NewGuid();
         var file = Csv(locationCode, ("STOKERP", "S-1", "SYN-BATCH-1", "SYN-OLD-1", "1250.5"),
-            ("STOKERP", "S-2", "SYN-BATCH-2", "SYN-OLD-1", "980"), ("STOKERP", "S-3", "SYN-BATCH-3", "SYN-OLD-1", "12.125"));
+            ("STOKERP", "S-2", "SYN-BATCH-2", "SYN-OLD-1", "980"), ("STOKERP", "S-3", "SYN-BATCH-3", "SYN-OLD-1", "12.1250"));
+        // YOL-D268: 12.125 kg comes as the converter's system form "12.1250" ("12.125" is the refused ambiguous shape);
+        // the approval writes it to the count the same way, so the batch is applied with the same value.
 
         InventoryOpeningBatchPreviewV1 preview;
         await using (var scope = BatchService(run, submitter, codes))
@@ -50,7 +52,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var refused = Csv(locationCode, ("STOKERP", "B-1", "SYN-BAD-1", "SYN-OLD-1", "1"), ("STOKERP", "B-1", "SYN-BAD-1", "SYN-OLD-9", "0"))
             .Concat(Encoding.UTF8.GetBytes($"STOKERP,B-3,NOWHERE,SYN-BAD-3,SYN-OLD-1,MIKRO-1,,,5,,Weighed,,\n"
                 + $"STOKERP,B-4,{locationCode},SYN-BAD-4,SYN-OLD-1,,,,,0,X,CARI-1,\n"
-                + $"SAYIM,B-5,{locationCode},SYN-BAD-5,SYN-OLD-1,MIKRO-1,,,3,,Theoretical,,\n")).ToArray();
+                + $"SAYIM,B-5,{locationCode},SYN-BAD-5,SYN-OLD-1,MIKRO-1,,,3,,Theoretical,,\n"
+                + $"MİKRO,B-6,{locationCode},SYN-BAD-6,SYN-OLD-1,MIKRO-1,,,3,,Weighed,,\n")).ToArray();
         await using (var scope = BatchService(run, submitter, codes))
         {
             var bad = await scope.Service.PreviewAsync("SYN-hatali.csv", refused, CountedOn, default);
@@ -64,7 +67,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     (5, "mikroStockCode", InventoryOpeningBatchCodesV1.Required),
                     (5, "ownerPartyCode", InventoryOpeningBatchCodesV1.OwnerUnknown), (5, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountInvalid),
                     (5, "quantityKg", InventoryOpeningBatchCodesV1.QuantityInvalid), (5, "weightBasis", InventoryOpeningBatchCodesV1.ValueInvalid),
-                    (6, "note", InventoryOpeningBatchCodesV1.NoteRequired)],
+                    (6, "note", InventoryOpeningBatchCodesV1.NoteRequired),
+                    (7, "sourceSystem", InventoryOpeningBatchCodesV1.SourceSystemNotAscii)],
                 bad.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
             Assert.Equal(422, (await Assert.ThrowsAsync<InventoryOpeningBatchException>(() => scope.Service.SubmitAsync("SYN-hatali.csv",
                 refused, CountedOn, bad.ContentSha256, Metadata(run, "batch-bad", "corr-bad"), default))).Status);
@@ -320,9 +324,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                     Approver(run, approver, "exc-approve"), default))));
         }
 
-        // Meanwhile a single opening count takes the second line's label code (the race the approval cannot see).
+        // Meanwhile a single opening count takes the second line's label code (the race the approval cannot see). The single
+        // route is closed by default; this race is shown with the setting on.
         var single = OpeningRequest(location, ("SYN-EXC-2", Product, "5"));
-        await using (var scope = BatchService(run, counter, codes))
+        await using (var scope = BatchService(run, counter, codes,
+            singleEntry: Microsoft.Extensions.Options.Options.Create(new InventoryOpeningCountOptions { SingleEntryEnabled = true })))
             await scope.Counts.RecordAsync(single, Metadata(run, "exc-single", "corr-exc-single") with { ActorId = counter.ToString("D") }, default);
 
         InventoryOpeningBatchPendingLinesV1 pending;
@@ -553,7 +559,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         // SINAN-CEVAP 7547327950: a supplier (consignment, goods awaiting return) may own an opening line too.
         codes.Owners.Add(new InventoryOpeningOwnerCodeV1("CAR-SYN-TEDARIKCI", Guid.NewGuid(), Guid.NewGuid(), true, HasCustomerRole: false,
             HasSupplierRole: true));
-        var header = string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n";
+        var header = string.Join(',', InventoryOpeningBatchFormatV1.Columns.SkipLast(1)) + "\n";
         // KIM-D90: the ERP card by its code, the Mikro code only as a comparison; KIM-D128: pieces; YOL-D82: a SAYIM row, an
         // unweighed label with its note, and a consignment row under its owner.
         var file = Encoding.UTF8.GetBytes(header
@@ -623,8 +629,93 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(52552, refusedDown.Number);
     }
 
+    /// <summary>AG-020 (KIM-D66, KIM-D128): a file line of a family counted in pieces needs its count; another family does not.</summary>
+    [SqlServerFact]
+    public async Task Opening_batch_asks_for_the_pieces_of_a_family_counted_in_pieces()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locationCode = await run.ScalarAsync<string>("SELECT Code FROM organization.Locations WHERE Id = @id", ("@id", location));
+        var codes = new BatchCodes(locationCode, location, ("SYN-BORU", Product), ("SYN-SAC", OtherProduct));
+        await using var scope = BatchService(run, run.Actor, codes, batchProducts: new Products { Counted = Product });
+
+        var preview = await scope.Service.PreviewAsync("SYN-adet.csv", Encoding.UTF8.GetBytes(
+            string.Join(',', InventoryOpeningBatchFormatV1.Columns.SkipLast(1)) + "\n"
+            + $"SAYIM,P-1,{locationCode},SYN-BORU-1,SYN-BORU,MIKRO-1,,,100,,Weighed,,\n"
+            + $"SAYIM,P-2,{locationCode},SYN-BORU-2,SYN-BORU,MIKRO-1,,,100,10,Weighed,,\n"
+            + $"SAYIM,P-3,{locationCode},SYN-BORU-3,SYN-BORU,MIKRO-1,,,100,0,Weighed,,\n"
+            + $"SAYIM,P-4,{locationCode},SYN-SAC-1,SYN-SAC,MIKRO-1,,,20,,Weighed,,\n"), CountedOn, default);
+
+        Assert.Equal([(2, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired),
+                (4, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountInvalid)],
+            preview.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+    }
+
+    /// <summary>
+    /// AG-020 (KIM-D66, KIM-D128): the preview names every line of a family counted in pieces whose count is empty, each by its
+    /// file line, and only those; a kilogram-only family needs no count. The corrected file (1200 kg with 100 pieces next to a
+    /// kilogram-only line) previews clean, is approved by another person and records both pieces as written. SENTETIK codes only.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Opening_batch_preview_names_each_line_missing_its_pieces_and_records_1200_kg_with_100_pieces()
+    {
+        await using var run = await Run.StartAsync();
+        var location = await run.LocationOfAsync(CompanyA);
+        var locationCode = await run.ScalarAsync<string>("SELECT Code FROM organization.Locations WHERE Id = @id", ("@id", location));
+        var codes = new BatchCodes(locationCode, location, ("SYN-BORU", Product), ("SYN-SAC", OtherProduct));
+        var header = string.Join(',', InventoryOpeningBatchFormatV1.Columns.SkipLast(1)) + "\n";
+        var products = new Products { Counted = Product };
+
+        await using (var scope = BatchService(run, run.Actor, codes, coreProducts: products, batchProducts: products))
+        {
+            var missing = await scope.Service.PreviewAsync("SYN-adet-eksik.csv", Encoding.UTF8.GetBytes(header
+                + $"SAYIM,Q-1,{locationCode},SYN-BORU-Q1,SYN-BORU,MIKRO-1,,,1200,,Weighed,,\n"
+                + $"SAYIM,Q-2,{locationCode},SYN-BORU-Q2,SYN-BORU,MIKRO-1,,,1200,100,Weighed,,\n"
+                + $"SAYIM,Q-3,{locationCode},SYN-SAC-Q3,SYN-SAC,MIKRO-2,,,20,,Weighed,,\n"
+                + $"SAYIM,Q-4,{locationCode},SYN-BORU-Q4,SYN-BORU,MIKRO-1,,,50,,Weighed,,\n"), CountedOn, default);
+
+            // Lines 2 and 5 (the counted family without a count) are named; line 3 (1200 kg / 100) and line 4 (kg only) are not.
+            Assert.Equal(4, missing.LineCount);
+            Assert.Equal([(2, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired),
+                    (5, "pieceCount", InventoryOpeningBatchCodesV1.PieceCountRequired)],
+                missing.Issues.Select(issue => (issue.LineNumber, issue.Field, issue.Code)));
+            Assert.Equal(2, missing.Issues.Count(issue => issue.Code == InventoryOpeningBatchCodesV1.PieceCountRequired));
+            Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.OpeningBatches"));
+        }
+
+        var file = Encoding.UTF8.GetBytes(header
+            + $"SAYIM,R-1,{locationCode},SYN-BORU-R1,SYN-BORU,MIKRO-1,,,1200,100,Weighed,,\n"
+            + $"SAYIM,R-2,{locationCode},SYN-SAC-R2,SYN-SAC,MIKRO-2,,,20,,Weighed,,\n");
+        var approver = Guid.NewGuid();
+        InventoryOpeningBatchPreviewV1 preview;
+        InventoryOpeningBatchSubmitResultV1 submitted;
+        await using (var scope = BatchService(run, run.Actor, codes, coreProducts: products, batchProducts: products))
+        {
+            preview = await scope.Service.PreviewAsync("SYN-adet.csv", file, CountedOn, default);
+            Assert.Empty(preview.Issues);
+            Assert.Equal(2, preview.LineCount);
+            submitted = await scope.Service.SubmitAsync("SYN-adet.csv", file, CountedOn, preview.ContentSha256,
+                Metadata(run, "adet-submit", "corr-adet-submit"), default);
+        }
+
+        await using (var decider = BatchService(run, approver, codes, coreProducts: products, batchProducts: products))
+        {
+            var decided = await decider.Service.DecideAsync(submitted.View.BatchId,
+                new DecideInventoryOpeningBatchV1(true, submitted.View.Version, preview.ContentSha256, null),
+                Approver(run, approver, "adet-approve"), default);
+            Assert.Equal((InventoryOpeningBatchStatusesV1.Approved, 2), (decided.Result.Batch.Status, decided.Result.Batch.AppliedPieces));
+        }
+
+        Assert.Equal("SYN-BORU-R1|1200.000|100;SYN-SAC-R2|20.000|", await run.ScalarAsync<string>("""
+            SELECT STRING_AGG(CONCAT(l.Code, '|', b.QuantityKg, '|', b.PieceCount), ';') WITHIN GROUP (ORDER BY l.Code)
+            FROM inventory.Balances b JOIN inventory.Labels l ON l.CompanyId = b.CompanyId AND l.Id = b.LabelId
+            WHERE l.Code IN (N'SYN-BORU-R1', N'SYN-SAC-R2')
+            """));
+    }
+
+    /// <summary>Files prepared before the cost class column existed (URT-D128); they still load.</summary>
     private static byte[] Csv(string locationCode, params (string System, string Source, string Label, string Product, string Kg)[] lines) =>
-        Encoding.UTF8.GetBytes(string.Join(',', InventoryOpeningBatchFormatV1.Columns) + "\n"
+        Encoding.UTF8.GetBytes(string.Join(',', InventoryOpeningBatchFormatV1.Columns.SkipLast(1)) + "\n"
             + string.Concat(lines.Select(line => $"{line.System},{line.Source},{locationCode},{line.Label},{line.Product},MIKRO-1,,,{line.Kg},,Weighed,,\n")));
 
     /// <summary>
@@ -635,8 +726,12 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     /// </summary>
     private static BatchScope BatchService(Run run, Guid actor, BatchCodes codes, IInventoryLocationStatusPort? batchLocations = null,
         IInventoryProductStockPort? coreProducts = null, IInventoryLocationStatusPort? coreLocations = null, Guid? company = null,
-        IInterceptor? interceptor = null, IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null)
+        IInterceptor? interceptor = null, IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null,
+        Microsoft.Extensions.Options.IOptions<InventoryOpeningCountOptions>? singleEntry = null,
+        IInventoryOpeningPeriodReaderV1? openingPeriod = null, IInventoryOpeningPeriodReaderV1? corePeriod = null,
+        IInventoryProductStockPort? batchProducts = null)
     {
+        openingPeriod ??= new OpeningPeriod();
         var companyId = company ?? CompanyA;
         var store = interceptor is null ? run.Store(companyId) : run.Store(companyId, interceptor);
         var context = new CompanyContext();
@@ -645,9 +740,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         var authority = new BatchAuthority();
         var active = new Locations((codes.LocationId, InventoryLocationStatus.Active));
         var counts = new InventoryOpeningCommandService(store.DbContext, store.Store, coreLocations ?? active,
-            coreProducts ?? new Products(), context, user, authority, TimeProvider.System, ownerAccounts ?? new OwnerAccounts());
-        return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active, new Products(),
-            context, user, authority, ownerAccounts ?? new OwnerAccounts()));
+            coreProducts ?? new Products(), context, user, authority, TimeProvider.System, ownerAccounts ?? new OwnerAccounts(),
+            singleEntry, corePeriod ?? openingPeriod);
+        return new BatchScope(store, counts, new InventoryOpeningBatchService(store.Store, counts, codes, batchLocations ?? active,
+            batchProducts ?? new Products(),
+            context, user, authority, ownerAccounts ?? new OwnerAccounts(), openingPeriod));
     }
 
     private sealed class BatchScope(StoreScope store, InventoryOpeningCommandService counts, InventoryOpeningBatchService service) : IAsyncDisposable
@@ -655,6 +752,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         public InventoryOpeningBatchService Service => service;
 
         public InventoryOpeningCommandService Counts => counts;
+
+        public StoreScope Store => store;
 
         public ValueTask DisposeAsync() => store.DisposeAsync();
     }

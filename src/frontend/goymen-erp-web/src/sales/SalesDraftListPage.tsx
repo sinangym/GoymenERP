@@ -16,7 +16,7 @@
  * continuation on Button and the state on StatusIndicator. Long Cari names wrap; nothing is cut.
  */
 
-import { useCallback, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { fetchDraftPage } from './api'
@@ -37,11 +37,13 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { createRequestFence } from '../purchasing/requestFence'
 import { Button } from '../ui/Button'
 import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { Field } from '../ui/Field'
 import { StatusIndicator, type StatusTone } from '../ui/StatusIndicator'
 import { formatBusinessDate, formatInstant } from './format'
+import { SalesListExport } from './SalesListExport'
 import styles from './SalesDraftListPage.module.css'
 
 /** The record-bound Cari: a link to its card only with the card's own capability, plain text otherwise. */
@@ -127,6 +129,11 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined)
   const [continuation, setContinuation] = useState<'idle' | 'loading' | RemoteViewState<unknown>>('idle')
   const loadingRef = useRef(false)
+  const pageFence = useRef(createRequestFence())
+  useEffect(() => {
+    const fence = pageFence.current
+    return () => fence.invalidate()
+  }, [])
 
   const firstPage = first.data?.type === 'ok-single' ? first.data.data : null
   const nextCursor = cursor === undefined ? (firstPage?.nextCursor ?? null) : cursor
@@ -135,8 +142,11 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
     if (loadingRef.current || nextCursor === null || companyId === null) return
     loadingRef.current = true
     setContinuation('loading')
+    const token = pageFence.current.capture()
     const snapshot = boundary.capture()
-    const outcome = await fetchDraftPage(nextCursor, companyId, undefined, approvalFilter)
+    const outcome = await fetchDraftPage(nextCursor, companyId, token.signal, approvalFilter)
+    // A page asked for under the previous filter never joins the list of the new one.
+    if (!pageFence.current.isCurrent(token)) return
     loadingRef.current = false
     if (outcome.type === 'http') boundary.report(outcome.status, snapshot)
     if (outcome.type === 'ok-single') {
@@ -189,6 +199,8 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
               value={approvalFilter ?? ''}
               onChange={(event) => {
                 const value = event.target.value
+                pageFence.current.invalidate()
+                loadingRef.current = false
                 setMore([])
                 setCursor(undefined)
                 setContinuation('idle')
@@ -224,7 +236,7 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
     return (
       <section className={styles.page} aria-labelledby="sales-list-heading">
         {header}
-        <StateBlock state={{ kind: 'empty-no-data' }} subject={ORDER_LIST_TEXT.stateSubject} />
+        <StateBlock state={{ kind: approvalFilter === null ? 'empty-no-data' : 'empty-filtered' }} subject={ORDER_LIST_TEXT.stateSubject} />
       </section>
     )
   }
@@ -268,6 +280,7 @@ function DraftList({ namespace }: { readonly namespace: string | null }) {
   return (
     <section className={styles.page} aria-labelledby="sales-list-heading">
       {header}
+      <SalesListExport list="orders" filter={approvalFilter} />
       {cards ? (
         <ul className={styles.cards} aria-label={ORDER_LIST_TEXT.caption} data-testid="sales-draft-cards">
           {rows.map((row) => (

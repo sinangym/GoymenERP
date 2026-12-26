@@ -267,6 +267,29 @@ public sealed class ProductStockDisplayReferenceTests
     }
 
     [Fact]
+    public async Task A_long_product_is_refused_alone_where_a_thickness_and_width_are_stated_and_still_answers_a_length_filter()
+    {
+        const string values = "outer-diameter=60;wall-thickness=3;length=6000;steel-grade=S235JRH;coating=uncoated";
+        const string coil = "thickness=3;width=1250;steel-grade=S235JR;coating=uncoated";
+        ProductStoredRecord Card(Guid id, string family, string attributes) => Record(id, 7, "P-1", "SENTETIK", 1m, 1m) with
+        {
+            FamilyId = ProductReleasedTechnicalDefinitionTests.Family(family).Id,
+            ReferencesJson = JsonSerializer.Serialize(ProductReleasedTechnicalDefinitionTests.References(family, attributes), new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+        };
+        var service = new World([Card(FirstId, "erw-round-tube", values), Card(SecondId, "hr-coil", coil)], ProductReleasedTechnicalDefinitionV1.Definition()).Service();
+
+        var read = await service.ReadAsync(new([new(FirstId, "7"), new(SecondId, "7")]));
+        Assert.Equal((null, "familyId", ProductFamilyPolicyCodesV1.RuleSetUnavailable),
+            (read.Items[0].Technical, Assert.Single(read.Items[0].Errors).Field, read.Items[0].Errors[0].Code));
+        Assert.Equal((3m, 1250m), (read.Items[1].Technical!.ThicknessMm, read.Items[1].Technical!.WidthMm));
+
+        ProductStockTechnicalMatchSelectionV1[] both = [new(FirstId, "7"), new(SecondId, "7")];
+        Assert.Equal(both, (await service.MatchAsync(new(both, null, null, null, null, null, null, null))).Matches);
+        Assert.Equal([both[1]], (await service.MatchAsync(new(both, null, null, null, null, null, 1000m, null))).Matches);
+        Assert.Equal([both[0]], (await service.MatchAsync(new(both, null, null, null, null, null, null, null, 6000m, null, null))).Matches);
+    }
+
+    [Fact]
     public async Task Technical_match_never_treats_a_missing_width_as_zero_or_as_an_unfiltered_match()
     {
         var missingWidth = Record(FirstId, 7, "P-1", "Genişliği eksik bant", 1.25m, null);

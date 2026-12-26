@@ -46,6 +46,7 @@ import { createRequestFence } from './requestFence'
 import { ORDER_LIST_TEXT as LIST_TEXT, PURCHASE_ORDER_STATUS_LABEL as STATUS } from './purchasingText'
 import { PURCHASE_ORDER_STATUS_TONE } from './purchaseOrderStatus'
 import { KilogramTotals, ReceiptBadge } from './PurchaseOrderQuantities'
+import { PurchasingListExport } from './PurchasingListExport'
 import styles from './PurchaseOrderListPage.module.css'
 
 /** The dot's colour only — the status text carries the meaning. */
@@ -416,6 +417,7 @@ function PurchaseOrderList({ namespace }: { readonly namespace: string | null })
     <section className={styles.page} aria-labelledby={HEADING_ID} data-testid="purchase-order-list">
       {header}
       <p className={styles.scope}>{LIST_TEXT.scope}</p>
+      {rows.length === 0 || companyId === null ? null : <PurchasingListExport companyId={companyId} list="orders" status={status} supplierPartyId={supplierPartyId} />}
       {rows.length === 0 ? (
         <StateBlock state={{ kind: status === null && supplierPartyId === null ? 'empty-no-data' : 'empty-filtered' }} subject={LIST_TEXT.subject} />
       ) : cards ? (

@@ -112,3 +112,23 @@ describe('invoice line COGS exact key sets', () => {
       expect(decodeCogsOptions(body, COMPANY_A), label).toBeNull()
   })
 })
+describe('FNS-D265 General Manager hold', () => {
+  it('maps the hold to a definite refusal that says who it waits for and keeps the prepared proposal', async () => {
+    const requests = installFetch({ identityUserId: APPROVER, capabilities: [ACCOUNTING_CAPABILITY.invoiceLineCogsApprove], respond: (url, init) => {
+      if (init?.method === 'POST') return json({ code: 'accounting_cost_correction_general_manager_pending' }, 422)
+      return url.includes('/invoice-line-cogs/') ? json(historyFixture()) : undefined
+    } })
+    renderAt(invoiceLineCogsPath(invoice, line, 'approve'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Satır düzeltmesini onayla' }))
+    const alert = await screen.findByText(/Genel Müdür onayı gerekiyor/)
+    expect(alert.textContent).toContain('Genel Müdür onay adımı devreye alınana kadar fiş yazılmaz. Öneri ve tutar korunur.')
+    expect(screen.queryByText('Aynı komutu yeniden gönder')).toBeNull()
+    expect(requestsFor(requests, '/approval', 'POST')).toHaveLength(1)
+    expect(screen.getAllByText(/Onay bekliyor/).length).toBeGreaterThan(0)
+  })
+  it('treats the hold code as a definite 422 refusal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ code: 'accounting_cost_correction_general_manager_pending' }, 422)))
+    expect(await sendCogsCorrection(COMPANY_A, { invoiceId: invoice, lineId: line, proposalId: proposal, operation: 'approve',
+      key: 'SENTETIK-key', request: { expectedVersion: 1 } })).toEqual({ type: 'refused', status: 422, code: 'accounting_cost_correction_general_manager_pending' })
+  })
+})

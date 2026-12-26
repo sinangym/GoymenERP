@@ -10,6 +10,7 @@ using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -328,7 +329,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         new ExpensePaymentDraftSaveRequest(null, null,
             new ExpensePaymentPreparation(ExpensePaymentSourceKind.Bank, bank, SingleExpenseItemCatalog.GeneralExpenseId,
                 new MoneyText(Amount, Currency), new ProfileReference(Profile.ToString("D"), "1"), OccurredOn, null, null,
-                description));
+                description, SyntheticExpensePayees.Employee));
 
     private sealed partial class Run : IAsyncDisposable
     {
@@ -343,11 +344,11 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         public SqlServerRelationalApiFactory Factory { get; }
         public string Correlation { get; } = $"fin-s15-{Guid.NewGuid():N}";
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(Action<IServiceCollection>? configureServices = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureServices);
             var run = new Run(baseConnectionString, factory);
             try
             {
@@ -420,7 +421,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                     Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove),
                     Envelope(FinancePermissionNames.ExpensePaymentRecord)),
-                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                TimeProvider.System, documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(), payeeParties: SyntheticExpensePayees.Instance, payeeEmployees: SyntheticExpensePayees.Instance);
             return new Scope(dbContext, payments, new FinanceContext(company, actor, Correlation, null));
         }
 

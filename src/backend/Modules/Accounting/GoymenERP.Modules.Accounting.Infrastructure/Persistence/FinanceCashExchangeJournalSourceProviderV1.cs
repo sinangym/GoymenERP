@@ -36,7 +36,7 @@ public sealed class FinanceCashExchangeJournalSourceProviderV1(AccountingDbConte
         var context = new FinanceContext(companyId, actor, correlation.CorrelationId, correlation.CausationId);
         var actual = await bookValues.GetAsync(context, recorded.Source.Id, cancellationToken);
         if (!Same(companyId, actor) || actual is not { Outcome: ReadOutcome.Found, Resource: { } resource }
-            || resource.CompanyId != companyId || resource.Transfer != recorded.Source
+            || resource.CompanyId != companyId || !SameRecordedContent(resource.Transfer, recorded.Source)
             || resource.Proposals.Count(x => x.Id == sourceId && x == recorded.BookValue) != 1
             || resource.Proposals.Count(x => x.Status == CashExchangeBookValueStatusV1.Approved) != 1) return null;
         var lines = CashExchangeJournalAmountsV1.TryCreate(recorded.BookValue.SourceBookValueTl, targetFunctional);
@@ -52,6 +52,17 @@ public sealed class FinanceCashExchangeJournalSourceProviderV1(AccountingDbConte
             recorded.BookValue.Version, profile.ProfileId, profile.Version, CashExchangeJournalAmountsV1.Text(total), lines);
         return NormalJournalDraftSourcePreparationV1.TryCreate(companyId, sourceId, source) is null ? null : source;
     }
+
+    /// <summary>
+    /// Q7: the live exchange must still be the recorded one in everything the recorded snapshot
+    /// fixes — id, company, preparation (kind, legs, accounts, amounts, currencies, profiles, deal rate, dates, reference,
+    /// description), recorder, record time, confirmation, version (it stays the recorded "1" after a decision, FNS-D220), the
+    /// exchange snapshot (TCMB/TL references) and the document number. The approval (status, decider, time, rejection reason,
+    /// reversal day) is the one post-record decision (FNS-D208/D221) and is NOT compared: after a rejection the book value
+    /// journal that was never drafted can still come into being, then be reversed (S9a: the original, then its reversal).
+    /// </summary>
+    internal static bool SameRecordedContent(CashTransferView? live, CashTransferView recorded) =>
+        live is not null && live with { Approval = null } == recorded with { Approval = null };
 
     private bool Current(Guid companyId, out string actor)
     {

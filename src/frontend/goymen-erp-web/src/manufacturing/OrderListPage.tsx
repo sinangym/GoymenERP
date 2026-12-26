@@ -15,7 +15,7 @@
  *    server enforces either way.
  */
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { fetchOrders } from './api'
@@ -33,6 +33,9 @@ import { useShellState } from '../shell/shellContext'
 import { contextKey, contextKeyString, hasCapability } from '../shell/shellState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
+import { ManufacturingListExport } from './ManufacturingListExport'
+import { createRequestFence } from '../purchasing/requestFence'
+import { operationName } from './outputWidthText'
 import styles from './OrderListPage.module.css'
 import { Button } from '../ui/Button'
 
@@ -75,6 +78,11 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
   const [cursor, setCursor] = useState<string | null | undefined>(undefined)
   const [continuation, setContinuation] = useState<'idle' | 'loading' | RemoteViewState<unknown>>('idle')
   const loadingRef = useRef(false)
+  const pageFence = useRef(createRequestFence())
+  useEffect(() => {
+    const fence = pageFence.current
+    return () => fence.invalidate()
+  }, [])
 
   const first = useQuery({
     queryKey: [
@@ -102,8 +110,11 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
     if (loadingRef.current || nextCursor === null || companyId === null) return
     loadingRef.current = true
     setContinuation('loading')
+    const token = pageFence.current.capture()
     const snapshot = boundary.capture()
-    const outcome = await fetchOrders(companyId, { cursor: nextCursor, status: statusFilter })
+    const outcome = await fetchOrders(companyId, { cursor: nextCursor, status: statusFilter }, token.signal)
+    // A page asked for under the previous filter never joins the list of the new one.
+    if (!pageFence.current.isCurrent(token)) return
     loadingRef.current = false
     if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
       boundary.report(outcome.status, snapshot)
@@ -134,6 +145,8 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
             value={statusFilter ?? ''}
             onChange={(event) => {
               const value = event.target.value
+              pageFence.current.invalidate()
+              loadingRef.current = false
               setMore([])
               setCursor(undefined)
               setContinuation('idle')
@@ -194,7 +207,7 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
     return (
       <section className={styles.page} aria-labelledby="mfg-order-list-heading">
         {header}
-        <StateBlock state={{ kind: 'empty-no-data' }} subject={ORDER_LIST_TEXT.subject} />
+        <StateBlock state={{ kind: statusFilter === null ? 'empty-no-data' : 'empty-filtered' }} subject={ORDER_LIST_TEXT.subject} />
       </section>
     )
   }
@@ -203,6 +216,7 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
     <section className={styles.page} aria-labelledby="mfg-order-list-heading" data-testid="order-list">
       {header}
       <p className={styles.help}>{ORDER_LIST_TEXT.labelNote}</p>
+      {companyId === null ? null : <ManufacturingListExport companyId={companyId} list="orders" status={statusFilter} />}
       <div className={styles.tableWrap}>
         <table className={styles.table}>
           <caption className={styles.caption}>{ORDER_LIST_TEXT.caption}</caption>
@@ -245,7 +259,7 @@ function OrderList({ namespace }: { readonly namespace: string | null }) {
                     <div className={styles.muted}>{formatInstant(row.closedAtUtc)}</div>
                   ) : null}
                 </td>
-                <td>{row.process}</td>
+                <td>{operationName(row)}</td>
                 <td className={styles.numeric}>{row.plannedRollCount}</td>
                 <td className={styles.numeric} data-testid="planned-input-kg">
                   {row.plannedInputKg}

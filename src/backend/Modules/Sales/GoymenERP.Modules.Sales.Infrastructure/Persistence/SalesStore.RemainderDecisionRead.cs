@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,7 +7,7 @@ namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
 public sealed partial class SalesStore : ISalesRemainderDecisionReadStoreV1
 {
     private Func<CancellationToken, Task>? remainderDecisionReadFence;
-    public async Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take,
+    public async Task<IReadOnlyList<SalesRemainderPendingV1>> ListPendingRemainderDecisionSourceAsync(int take, RecordVisibilityV1 visibility,
         Func<CancellationToken, Task> freshFence, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(take); ArgumentNullException.ThrowIfNull(freshFence); EnterRemainderRead(freshFence);
@@ -14,7 +15,7 @@ public sealed partial class SalesStore : ISalesRemainderDecisionReadStoreV1
         {
             var company = RequireResolvedCompany();
             return await RemainderReadAsync(() => (from change in dbContext.DraftRemainderChanges.AsNoTracking()
-                join draft in dbContext.Drafts.AsNoTracking() on new { change.CompanyId, Id = change.DraftId } equals new { draft.CompanyId, draft.Id }
+                join draft in dbContext.Drafts.AsNoTracking().VisibleTo(visibility) on new { change.CompanyId, Id = change.DraftId } equals new { draft.CompanyId, draft.Id }
                 where change.CompanyId == company && !dbContext.DraftRemainderDecisions.Any(d => d.CompanyId == company && d.DraftId == change.DraftId && d.ChangeNo == change.ChangeNo)
                 orderby change.RequestedAtUtc, change.DraftId, change.ChangeNo
                 select new SalesRemainderPendingV1(company, draft.Id, draft.DocumentNo, draft.CreatedBy, draft.Version, change.ChangeNo, change.Revision,

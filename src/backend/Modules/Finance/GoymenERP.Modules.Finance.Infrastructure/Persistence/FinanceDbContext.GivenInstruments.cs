@@ -12,6 +12,14 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// </summary>
 internal sealed class GivenInstrumentRow : IFinanceTenantRow
 {
+    /// <summary>FNS-D166: <see cref="GoymenERP.Modules.Finance.Contracts.FinanceOutgoingPurposeV1"/> as an int; null before it.</summary>
+    public int? Purpose { get; set; }
+    /// <summary>
+    /// FNS-D150/D166: the part of this money in the advance account (customer 340 / supplier 159) at the end of its recording
+    /// save, frozen once; "0" none; null unknown (not recorded yet, an unspecified purpose, or recorded before this field).
+    /// </summary>
+    public string? AdvanceAmountText { get; set; }
+
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public long Version { get; set; }
@@ -135,6 +143,12 @@ public sealed partial class FinanceDbContext
     /// <summary>A live (issued or paid) instrument holds its bank account, kind and serial; returned / cancelled free it.</summary>
     internal const string GivenInstrumentLiveSerialFilter = "[Status] IN (1, 2)";
 
+    /// <summary>
+    /// inceleme (FNS-D166): the chosen outgoing purpose is one of <see cref="FinanceOutgoingPurposeV1"/> (1 supplier
+    /// payment, 2 supplier advance, 3 customer advance refund) or not chosen; on given instruments and instrument steps.
+    /// </summary>
+    internal const string OutgoingPurposeCheck = "[Purpose] IS NULL OR [Purpose] IN (1,2,3)";
+
     private void ConfigureGivenInstruments(ModelBuilder model)
     {
         var entity = model.Entity<GivenInstrumentRow>();
@@ -152,6 +166,7 @@ public sealed partial class FinanceDbContext
             table.HasCheckConstraint("CK_GivenInstruments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_GivenInstruments_State", GivenInstrumentStateCheck);
             table.HasCheckConstraint("CK_GivenInstruments_Amount", GivenInstrumentAmountCheck);
+            table.HasCheckConstraint("CK_GivenInstruments_Purpose", OutgoingPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -164,6 +179,7 @@ public sealed partial class FinanceDbContext
         entity.Property(x => x.OpeningOn).HasColumnType("date");
         // No local digit limit: the shared ExactPositiveDecimalV1 contract sets none.
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileVersion).HasMaxLength(20).IsUnicode(false).IsRequired();
         entity.Property(x => x.Description).HasMaxLength(GivenInstrumentRules.DescriptionMaximumLength);

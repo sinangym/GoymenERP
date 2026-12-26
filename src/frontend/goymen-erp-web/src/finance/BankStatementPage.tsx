@@ -16,6 +16,7 @@ import { confirmStatementMatch, fetchStatementDetail, fetchStatementImports, par
   reverseStatementMatch, type Reply } from './BankStatementHttp'
 import type { StatementFormat, StatementIssue, StatementLine } from './BankStatementContract'
 import { BANK_STATEMENT_TEXT as T } from './BankStatementText'
+import { BankConfirmationPanel } from './BankConfirmationPanel'
 import styles from './Finance.module.css'
 
 function ReadStatus<TValue>({ outcome, loading, onRetry }: { readonly outcome?: ViewOutcome<TValue>; readonly loading: boolean; readonly onRetry?: () => void }) {
@@ -201,5 +202,7 @@ function StatementScreen({ namespace, companyId, entry, canImport, canMatch }: {
       <li key={index}>{issue.lineNumber}: {issue.field} — {issue.code}</li>)}</ul></div>}
     {unknown && pending !== null ? <button type="button" onClick={() => void run(pending)}>{T.retry}</button> : null}
     {message === null ? null : <p role="status">{message}</p>}
+    {/* S02: bank numbers and the intraday reconciliation lists; the server checks each source's own permission. */}
+    <BankConfirmationPanel namespace={namespace} companyId={companyId} entry={entry} />
   </section>
 }

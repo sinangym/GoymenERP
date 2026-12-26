@@ -27,6 +27,8 @@ const scenario = vi.hoisted(() => ({
   companyId: '11111111-1111-1111-1111-111111111111', namespace: 'SENTETIK-a' as string | null,
   generation: 1, canReadProduct: true, canReadLabel: true, canOpenOpening: true, report: vi.fn(),
 }))
+vi.mock('./LabelCostClassPanel', () => ({ LabelCostClassPanel: () => null })) // Has its own tests.
+vi.mock('./LabelLotTracePanel', () => ({ LabelLotTracePanel: () => null })) // Has its own tests.
 vi.mock('./labelDetailApi', () => ({ fetchInventoryLabelDetail: api.detail }))
 vi.mock('./labelPhysicalApiV2', () => ({ fetchInventoryLabelPhysicalV2: api.physical }))
 vi.mock('../documents/DocumentsPanel', () => ({

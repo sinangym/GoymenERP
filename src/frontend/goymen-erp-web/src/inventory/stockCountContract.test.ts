@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countCostRefusalText,
   decodeLabelStockCounts,
   decodeStockCountView,
   describesDecision,
@@ -38,8 +39,21 @@ describe('stock count contract', () => {
     expect(decodeStockCountView(surplus({ costStatus: 'Known', amount: '123' }))).toBeNull()
     expect(decodeStockCountView(wire({ status: 'Approved', decision: { ...decision, costStatus: 'NotCalculated' } }))).toBeNull()
     expect(decodeStockCountView(wire({ status: 'Rejected', decision: { ...decision, decision: 'Rejected', adjustmentMovementId: null, costStatus: 'Known' } }))).toBeNull()
-    expect(stockCountRefusalText(503, 'inventory_stock_count_cost_not_calculated'))
-      .toBe('Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.')
+    expect(stockCountRefusalText(409, 'inventory_stock_count_cost_not_calculated'))
+      .toBe('Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; sayım eksiği uygulanmadı. Önce maliyeti eksik etiketlerin maliyetini onaylayın.')
+  })
+  it('names the labels whose cost is missing, and falls back to the general text without a readable list', () => {
+    const code = 'inventory_stock_count_cost_not_calculated'
+    const general = stockCountRefusalText(409, code)
+    expect(countCostRefusalText({ code, unpricedLabels: { codes: ['B'], total: 1 } }))
+      .toBe('Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; maliyeti eksik etiketler: B. Önce maliyetlerini onaylayın.')
+    expect(countCostRefusalText({ code, unpricedLabels: { codes: ['B', 'C'], total: 5 } })).toContain('B, C ve 3 etiket daha.')
+    for (const unpricedLabels of [undefined, null, [], { codes: [], total: 0 }, { codes: ['B', 7], total: 2 }, { codes: ['B'], total: 0 }, { codes: ['B'], total: '1' }]) {
+      expect(countCostRefusalText({ code, unpricedLabels })).toBe(general)
+    }
+    for (const body of [null, 'x', [], {}, { code: 'inventory_stock_count_stale', unpricedLabels: { codes: ['B'], total: 1 } }]) {
+      expect(countCostRefusalText(body)).toBeNull()
+    }
   })
   it('computes counted − book as canonical signed kilograms', () => {
     expect(differenceKilograms('100', '97.5')).toBe('-2.5')

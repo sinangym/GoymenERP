@@ -290,6 +290,29 @@ public sealed class CounterpartyMutationViewProjectorTests
         Assert.Throws<InvalidOperationException>(() => CounterpartyMutationViewProjector.ProjectPartyCreate(ValidResource(), CompanyId, command with { TaxIdentityNumber = null }, evidence));
     }
 
+    [Fact]
+    public void A_foreign_identity_creation_binds_its_own_fingerprint_and_never_exposes_the_number()
+    {
+        var source = ValidResource() with { Version = 2 };
+        var command = new CreateCounterparty(source.Kind, source.LegalName, source.TradeName, source.CompanyAccounts[0].Roles,
+            ForeignTaxCountryCode: " de ", ForeignTaxNumber: " DE123456789 ");
+        var (country, number) = GoymenERP.Modules.Counterparty.Domain.Parties.Party.NormalizeForeignTaxIdentity(" de ", " DE123456789 ");
+        var hash = IdempotencyHash.ComputePayload(new CounterpartyCreateForeignTaxIdentityFingerprintV1(source.Kind,
+            source.LegalName, source.TradeName, command.Roles, country!, number));
+        var evidence = new CounterpartyCreatedTaxIdentityEvidenceV1(CounterpartyCreatedTaxIdentityEvidenceV1.CreateCommandName,
+            source.Id, CompanyId, 2, hash);
+        Assert.True(command.HasIdentity);
+        var result = CounterpartyMutationViewProjector.ProjectPartyCreate(source, CompanyId, command, evidence);
+        Assert.Equal("2", result.Version);
+        Assert.DoesNotContain("DE123456789", JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)), StringComparison.Ordinal);
+        // The domestic fingerprint never settles a foreign creation, and a changed number is another payload.
+        var domestic = IdempotencyHash.ComputePayload(new CounterpartyCreateTaxIdentityFingerprintV1(source.Kind,
+            source.LegalName, source.TradeName, command.Roles, "1234567890"));
+        Assert.Throws<InvalidOperationException>(() => CounterpartyMutationViewProjector.ProjectPartyCreate(source, CompanyId, command, evidence with { PayloadHash = domestic }));
+        Assert.Throws<InvalidOperationException>(() => CounterpartyMutationViewProjector.ProjectPartyCreate(source, CompanyId, command with { ForeignTaxNumber = "DE999" }, evidence));
+        Assert.Throws<InvalidOperationException>(() => CounterpartyMutationViewProjector.ProjectPartyCreate(source, CompanyId, command));
+    }
+
     private static void AssertSafeWireShape(string json, Guid expectedCompanyId)
     {
         using var document = JsonDocument.Parse(json);

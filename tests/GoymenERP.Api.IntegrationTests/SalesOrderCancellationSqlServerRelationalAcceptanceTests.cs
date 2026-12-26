@@ -42,7 +42,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// The draft is stored and approved through the real Sales store from ISOLATED SYNTHETIC owner snapshots (the AT-024
 /// precedent); every grant is a fresh synthetic role. SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class SalesOrderCancellationSqlServerRelationalAcceptanceTests
+public sealed partial class SalesOrderCancellationSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -416,10 +416,10 @@ public sealed class SalesOrderCancellationSqlServerRelationalAcceptanceTests
         public string Actor { get; } = "SENTETIK-preparer-" + Guid.NewGuid().ToString("N");
         public string Correlation { get; } = $"sales-dec-sal-005-{Guid.NewGuid():N}";
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(Action<IServiceCollection>? configureHost = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, configureHost);
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

@@ -47,6 +47,10 @@ export type RemnantClassification = (typeof REMNANT_CLASSIFICATIONS)[number]
 /** BS-14: the screen preselects SecondQuality, the same default the server applies when no choice is sent. */
 export const DEFAULT_REMNANT_CLASSIFICATION: RemnantClassification = 'SecondQuality'
 
+/** The stock account an output of ours goes to: semi-finished (151) or finished (152). */
+export const OUTPUT_ACCOUNT_CLASSES = ['SemiFinished', 'FinishedProduced'] as const
+export type OutputAccountClass = (typeof OUTPUT_ACCOUNT_CLASSES)[number]
+
 /** URT-D43 (2): a new production output starts as a good product. */
 export const DEFAULT_OUTPUT_CLASS: InventoryOutputClass = 'GoodProduct'
 
@@ -63,11 +67,16 @@ export interface ManufacturingOutputProductCandidate {
 /**
  * URT-D112 (AK-7b): the closed set of `ManufacturingOutputProductCandidateV1.pieceCounting`.
  * `Counted` — declared with a piece count + weighed kg; `NotCounted` — kg only, a piece count is refused;
- * `SourceMissing` — the card names the piece unit but has no theoretical kg/piece source, the declaration is refused;
+ * `SourceMissing` — the card names the piece unit but has no theoretical kg/piece source: declared like `Counted`, no deviation;
  * `Unavailable` — could not be read, the server decides.
  */
 export const OUTPUT_PIECE_COUNTINGS = ['Counted', 'NotCounted', 'SourceMissing', 'Unavailable'] as const
 export type OutputPieceCounting = (typeof OUTPUT_PIECE_COUNTINGS)[number]
+
+/** Whether an output of the product is declared with a piece count. */
+export function countsPieces(counting: OutputPieceCounting | undefined): boolean {
+  return counting === 'Counted' || counting === 'SourceMissing'
+}
 
 export interface ManufacturingOutputProductCandidates {
   readonly items: readonly ManufacturingOutputProductCandidate[]
@@ -298,6 +307,8 @@ export interface ProductionPlanView {
   readonly requestedDueDate: string | null
   /** F-010a: how many times the termin was set, changed or removed; the next termin request sends it back. 0 for legacy JSON. */
   readonly dueDateRevision: number
+  /** URT-D124: the special case of the process the bands make; omitted by the server when there is none. */
+  readonly operation?: ManufacturingOperation | null
 }
 
 /** U2-b: the sales order line as Sales answered for it when the link was made, and who linked it, when (an id only). */
@@ -375,6 +386,25 @@ export interface ProductionOrderView {
    * server omits the member for an order without a counted output (legacy JSON too): decoded as an empty list.
    */
   readonly outputPieces: readonly OutputPieceView[]
+  /** URT-D124: the special case of the process the plan's bands make; the server omits it when there is none. */
+  readonly operation?: ManufacturingOperation | null
+  /** URT-D124: the widths of the slit rolls; omitted by the server when there is nothing to tell. */
+  readonly outputWidths?: readonly OutputWidthView[]
+}
+
+/** URT-D124: the closed set of `ManufacturingOperationNamesV1`. */
+export type ManufacturingOperation = 'EdgeTrim'
+
+/** URT-D124: `OutputWidthViewV1`. A null planned or parent width is unknown, a null measured one was not measured. */
+export interface OutputWidthView {
+  readonly outputId: string
+  readonly parentRollId: string
+  readonly outputClass: InventoryOutputClass
+  readonly netKg: string
+  readonly parentWidthMm: string | null
+  readonly plannedWidthMm: string | null
+  readonly measuredWidthMm: string | null
+  readonly differenceMm: string | null
 }
 
 /**
@@ -389,7 +419,8 @@ export interface OutputPieceView {
   readonly declaredPieceCount: number
   readonly netPieceCount: number
   readonly netKg: string
-  readonly theoreticalKgPerPiece: string
+  /** Null when the card gave no kg per piece at declaration: the deviation is then not calculable. */
+  readonly theoreticalKgPerPiece: string | null
   readonly realKgPerPiece: string | null
   readonly deviationKgPerPiece: string | null
   readonly deviationPercent: string | null
@@ -853,6 +884,8 @@ export function decodeTechnicalSnapshot(value: unknown): CapturedPlanTechnicalSn
  */
 export function decodePlan(body: unknown): ProductionPlanView | null {
   if (!isObject(body)) return null
+  const operation = decodeOperation(body.operation)
+  if (operation === undefined) return null
   const planId = guid(body.planId)
   const companyId = guid(body.companyId)
   const workCenterId = guid(body.workCenterId)
@@ -974,6 +1007,7 @@ export function decodePlan(body: unknown): ProductionPlanView | null {
     companyId,
     workCenterId,
     process: body.process,
+    operation,
     status: body.status,
     version: planVersion,
     inputs,
@@ -1142,8 +1176,9 @@ function pieceCountOut(value: unknown, minimum: number): number | null {
 }
 
 /**
- * AK-7: the counted outputs, fail-closed — exact keys, a positive theoretical figure, a net count within the declared
- * one, and the three deviation figures present together exactly when a net piece is left. Absent or null is none.
+ * AK-7: the counted outputs, fail-closed — exact keys, a positive theoretical figure or none, a net count within the
+ * declared one, the real figure exactly when a net piece is left, and the two deviation figures exactly when both exist.
+ * Absent or null is none.
  */
 export function decodeOutputPieces(value: unknown): OutputPieceView[] | null {
   if (value === undefined || value === null) return []
@@ -1156,18 +1191,19 @@ export function decodeOutputPieces(value: unknown): OutputPieceView[] | null {
     const declared = pieceCountOut(raw.declaredPieceCount, 1)
     const net = pieceCountOut(raw.netPieceCount, 0)
     const netKg = kg(raw.netKg)
-    const theoretical = kg(raw.theoreticalKgPerPiece)
+    const theoretical = raw.theoreticalKgPerPiece === null ? null : kg(raw.theoreticalKgPerPiece)
     const real = raw.realKgPerPiece === null ? null : kg(raw.realKgPerPiece)
     const deviation = raw.deviationKgPerPiece === null ? null : kg(raw.deviationKgPerPiece, true)
     const percent = raw.deviationPercent === null ? null : kg(raw.deviationPercent, true)
     if (outputId === null || parentRollId === null || declared === null || net === null || net > declared
-      || netKg === null || theoretical === null || theoretical === '0'
+      || netKg === null || (raw.theoreticalKgPerPiece !== null && theoretical === null) || theoretical === '0'
       || !(INVENTORY_OUTPUT_CLASSES as readonly unknown[]).includes(raw.outputClass)
       || !requiredText(raw.formulaVersion) || raw.deviationThresholdApplied !== false
       || (raw.realKgPerPiece !== null && real === null) || (raw.deviationKgPerPiece !== null && deviation === null)
       || (raw.deviationPercent !== null && percent === null)
-      || (net > 0) !== (real !== null && deviation !== null && percent !== null)
-      || (net === 0 && (real !== null || deviation !== null || percent !== null))
+      || (net > 0) !== (real !== null)
+      || (net > 0 && theoretical !== null) !== (deviation !== null)
+      || (net > 0 && theoretical !== null) !== (percent !== null)
       || result.some((entry) => entry.outputId === outputId)) return null
     result.push({
       outputId, parentRollId, outputClass: raw.outputClass as InventoryOutputClass, declaredPieceCount: declared,
@@ -1178,8 +1214,49 @@ export function decodeOutputPieces(value: unknown): OutputPieceView[] | null {
   return result
 }
 
+/** Absent or null is none; a name this screen does not know is not the contract (`undefined`). */
+export function decodeOperation(value: unknown): ManufacturingOperation | null | undefined {
+  return value === undefined || value === null ? null : value === 'EdgeTrim' ? value : undefined
+}
+
+const OUTPUT_WIDTH_KEYS = [
+  'outputId', 'parentRollId', 'outputClass', 'netKg', 'parentWidthMm', 'plannedWidthMm', 'measuredWidthMm', 'differenceMm',
+] as const
+
+/** URT-D124: fail-closed — exact keys, positive widths or none, and a difference exactly when both of its figures exist. */
+export function decodeOutputWidths(value: unknown): OutputWidthView[] | null {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value)) return null
+  const result: OutputWidthView[] = []
+  const width = (raw: unknown) => raw === null ? null : kg(raw) ?? undefined
+  for (const raw of value) {
+    if (!isObject(raw) || !hasExactKeys(raw, OUTPUT_WIDTH_KEYS)) return null
+    const outputId = nonNilGuid(raw.outputId)
+    const parentRollId = nonNilGuid(raw.parentRollId)
+    const netKg = kg(raw.netKg)
+    const parentWidthMm = width(raw.parentWidthMm)
+    const plannedWidthMm = width(raw.plannedWidthMm)
+    const measuredWidthMm = width(raw.measuredWidthMm)
+    const differenceMm = raw.differenceMm === null ? null : kg(raw.differenceMm, true) ?? undefined
+    if (outputId === null || parentRollId === null || netKg === null || raw.outputClass === 'Scrap'
+      || !(INVENTORY_OUTPUT_CLASSES as readonly unknown[]).includes(raw.outputClass)
+      || parentWidthMm === undefined || plannedWidthMm === undefined || measuredWidthMm === undefined
+      || differenceMm === undefined || [parentWidthMm, plannedWidthMm, measuredWidthMm].includes('0')
+      || (differenceMm !== null) !== (plannedWidthMm !== null && measuredWidthMm !== null)
+      || result.some((entry) => entry.outputId === outputId)) return null
+    result.push({
+      outputId, parentRollId, outputClass: raw.outputClass as InventoryOutputClass, netKg, parentWidthMm, plannedWidthMm,
+      measuredWidthMm, differenceMm,
+    })
+  }
+  return result
+}
+
 export function decodeOrder(body: unknown): ProductionOrderView | null {
   if (!isObject(body)) return null
+  const operation = decodeOperation(body.operation)
+  const outputWidths = decodeOutputWidths(body.outputWidths)
+  if (operation === undefined || outputWidths === null) return null
   const orderId = guid(body.orderId)
   const companyId = guid(body.companyId)
   const planId = guid(body.planId)
@@ -1279,6 +1356,8 @@ export function decodeOrder(body: unknown): ProductionOrderView | null {
     cancelledAtUtc,
     reopenings,
     outputPieces,
+    operation,
+    outputWidths,
   }
 }
 
@@ -1372,6 +1451,8 @@ export type FactSnapshot =
       readonly outputLine?: ManufacturingOutputLineReference | null
       /** Only for UsableRemnant (null otherwise); sent only with that class. */
       readonly remnantClassification: RemnantClassification | null
+      /** Null or missing: nothing is sent and the server asks the product card. */
+      readonly accountClass?: OutputAccountClass | null
       readonly productId: string
       readonly expectedProductVersion: string
       readonly lotId: string
@@ -1387,6 +1468,8 @@ export type FactSnapshot =
       readonly custodianId: string
       readonly locationId: string
       readonly initialBlock: 'Free' | 'Blocked'
+      /** URT-D124: the measured width of a slit roll; null or missing sends none. */
+      readonly widthMm?: string | null
       /** AK-7 (URT-D112): the counted pieces with the weighed kg; null (not sent) for an uncounted product. */
       readonly pieceCount?: number | null
     })
@@ -1423,6 +1506,8 @@ export function factBody(snapshot: FactSnapshot): Record<string, unknown> {
       ...(snapshot.outputClass === 'UsableRemnant' && snapshot.remnantClassification !== null
         ? { remnantClassification: snapshot.remnantClassification }
         : {}),
+      ...(snapshot.accountClass == null || snapshot.ownerKind !== 'Company' || snapshot.outputClass === 'Scrap'
+        ? {} : { accountClass: snapshot.accountClass }),
       productId: snapshot.productId,
       expectedProductVersion: snapshot.expectedProductVersion,
       lotId: snapshot.lotId,
@@ -1439,9 +1524,35 @@ export function factBody(snapshot: FactSnapshot): Record<string, unknown> {
       initialBlock: snapshot.initialBlock,
       movementId: snapshot.movementId,
       ...(snapshot.pieceCount == null ? {} : { pieceCount: snapshot.pieceCount }),
+      ...(snapshot.widthMm == null ? {} : { widthMm: snapshot.widthMm }),
     }
   }
   return { factId: snapshot.factId, ...common }
+}
+
+/** One output of a list: the single output's snapshot without the parts the whole list shares (its key and the order version). */
+export type OutputBatchRowSnapshot = Omit<Extract<FactSnapshot, { readonly kind: 'outputs' }>, 'idempotencyKey' | 'expectedVersion'>
+
+/** Outputs of one order recorded together (all or none), frozen once under one key and re-sent unchanged after an unknown outcome. */
+export interface OutputBatchSnapshot {
+  readonly idempotencyKey: string
+  /** The order's version before the first row. */
+  readonly expectedVersion: number
+  readonly rows: readonly OutputBatchRowSnapshot[]
+}
+
+/** The server's bound on one list (`DeclareInventoryOutputsRequestV1.MaximumRows`). */
+export const OUTPUT_BATCH_MAXIMUM_ROWS = 100
+
+export function outputBatchBody(snapshot: OutputBatchSnapshot): Record<string, unknown> {
+  return {
+    expectedVersion: snapshot.expectedVersion,
+    outputs: snapshot.rows.map((row) => {
+      const body = factBody({ ...row, idempotencyKey: snapshot.idempotencyKey, expectedVersion: snapshot.expectedVersion })
+      delete body.expectedVersion
+      return body
+    }),
+  }
 }
 
 // ---- SAT-D318: the input issue's physical-stock refusal (`ManufacturingStockShortfallViewV1`) ------------------
@@ -1700,6 +1811,8 @@ export interface OrderSummary {
   readonly target: { readonly basis: string; readonly kg: string } | null
   readonly createdAtUtc: string
   readonly closedAtUtc: string | null
+  /** URT-D124. */
+  readonly operation?: ManufacturingOperation | null
 }
 
 /** `nextCursor === null` is the end of the list; the cursor is opaque and is sent back unchanged. */
@@ -1720,6 +1833,8 @@ function utc(value: unknown): string | null | undefined {
 
 function decodeSummary(value: unknown): OrderSummary | null {
   if (!isObject(value)) return null
+  const operation = decodeOperation(value.operation)
+  if (operation === undefined) return null
   const orderId = guid(value.orderId)
   const planId = guid(value.planId)
   const workCenterId = guid(value.workCenterId)
@@ -1760,6 +1875,7 @@ function decodeSummary(value: unknown): OrderSummary | null {
     target,
     createdAtUtc,
     closedAtUtc,
+    operation,
   }
 }
 

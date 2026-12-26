@@ -8,6 +8,8 @@
  * URN-D16 (STK-S37R): the kg/m is never typed on the card; the read shows the acting company's current imported table value with
  * its source label and table version, and a profile whose measures the table does not hold is refused (409).
  */
+import { decimalFieldInput } from '../ui/decimalInput'
+
 
 export const PRODUCT_SECTION_KINDS = [
   'Sheet', 'Coil', 'RoundTube', 'Profile',
@@ -103,24 +105,25 @@ export const SECTION_MEASURES: Record<ProductSectionKind, Readonly<Record<Dimens
 /**
  * Where a kind's kg/m comes from (URN-D16, KLN-D87): a profile (also ERW, painted or not) cannot be saved without a matching
  * company table row; a round tube's (also ERW) table value is optional; a structural profile reads the standard series rows of
- * the table when there is one (the standard table source is not decided — "kaynak yok" otherwise); every other kind has none
+ * the table when there is one (the standard table source is not decided — "kaynak yok" otherwise); AG-020: a bar, an angle
+ * and a rebar are sold by the piece only with their table row, in kilograms always; every other kind has none
  * (fail-closed: no kg/m is guessed).
  */
-export const SECTION_TABLE_WEIGHT: Record<ProductSectionKind, 'required' | 'optional' | 'standard' | 'none'> = {
+export const SECTION_TABLE_WEIGHT: Record<ProductSectionKind, 'required' | 'optional' | 'standard' | 'piece' | 'none'> = {
   Sheet: 'none',
   Coil: 'none',
   RoundTube: 'optional',
   Profile: 'required',
-  EqualAngle: 'none',
-  UnequalAngle: 'none',
-  FlatBar: 'none',
-  NarrowFlatBar: 'none',
+  EqualAngle: 'piece',
+  UnequalAngle: 'piece',
+  FlatBar: 'piece',
+  NarrowFlatBar: 'piece',
   RoundBar: 'none',
-  SquareBar: 'none',
+  SquareBar: 'piece',
   HexBar: 'none',
   TeeBar: 'none',
   StructuralProfile: 'standard',
-  Rebar: 'none',
+  Rebar: 'piece',
   WireRod: 'none',
   WeldedMesh: 'none',
   ChequeredSheet: 'none',
@@ -156,6 +159,8 @@ export const DIMENSION_PROBLEM = {
   weightSourceMissing: 'product_dimension_weight_source_missing',
   /** URN-D19: both directions (width and height swapped) of this profile stand in the table with different kg/m. */
   weightSourceConflict: 'product_dimension_weight_source_conflict',
+  /** AG-020: the section kind or profile series is not the one of the card's family. */
+  sectionMismatch: 'product_dimension_section_mismatch',
 } as const
 
 export type DimensionMeasures = Readonly<Record<DimensionMeasure, number | null>>
@@ -169,6 +174,10 @@ export interface TableWeight {
   readonly tableVersion: string
 }
 
+/** `ProductDimensionCardMismatchV1`. */
+export const DIMENSION_CARD_MISMATCHES = ['OtherSection', 'OtherMeasures'] as const
+export type DimensionCardMismatch = (typeof DIMENSION_CARD_MISMATCHES)[number]
+
 export interface ProductDimensionView {
   readonly productId: string
   readonly version: string
@@ -178,6 +187,8 @@ export interface ProductDimensionView {
   readonly texts: DimensionTexts
   /** Null when the table holds no row for these measures (or the kind takes none). */
   readonly tableWeight: TableWeight | null
+  /** The row does not describe its card (another section, or other measures); the server then sends no kg/m. */
+  readonly cardMismatch: DimensionCardMismatch | null
   /** The value is shared: the last change was made in another company. */
   readonly changedInAnotherCompany: boolean
 }
@@ -227,6 +238,7 @@ function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): 
 const DIMENSION_VIEW_KEYS = [
   'companyId', 'productId', 'version', 'sectionKind', ...DIMENSION_MEASURES, 'kgPerMetre', 'updatedAtUtc', 'updatedBy',
   'updatedInCompanyId', 'kgPerMetreSourceLabel', 'kgPerMetreTableVersion', ...DIMENSION_TEXTS,
+  'cardMismatch',
 ] as const
 
 function isPositiveNumber(value: unknown): value is number {
@@ -286,6 +298,8 @@ export function decodeDimension(raw: unknown, companyId: string, productId: stri
   if (tableWeight === undefined) return null
   // The table value exists only for the kinds it serves; a later import may drop a row, so a stored profile can read none.
   if (tableWeight !== null && (kind === null || SECTION_TABLE_WEIGHT[kind as ProductSectionKind] === 'none')) return null
+  const mismatch = raw.cardMismatch
+  if (mismatch !== null && (kind === null || tableWeight !== null || !DIMENSION_CARD_MISMATCHES.includes(mismatch as DimensionCardMismatch))) return null
   return {
     productId,
     version: raw.version,
@@ -293,6 +307,7 @@ export function decodeDimension(raw: unknown, companyId: string, productId: stri
     measures: measures as DimensionMeasures,
     texts: texts as DimensionTexts,
     tableWeight,
+    cardMismatch: mismatch as DimensionCardMismatch | null,
     changedInAnotherCompany: typeof updatedIn === 'string' && updatedIn.toLowerCase() !== companyId.toLowerCase(),
   }
 }
@@ -359,14 +374,15 @@ export async function setDimension(
 export type MeasureInput = { readonly ok: true; readonly value: number | null } | { readonly ok: false }
 
 /**
- * One typed measure: empty is null; otherwise a positive decimal (comma or point) with at most the measure's decimals. Never
- * rounded: a value with more decimals is refused here, as the server refuses it.
+ * One typed measure: empty is null; otherwise a positive decimal with at most the measure's decimals, read by the shared reader
+ * (ui/decimalInput.ts): "0,125" and "0.125" are a thickness below one, an ambiguous "1.250" is refused (never read as 1,25 mm
+ * when 1250 mm was meant). Never rounded: a value with more decimals is refused here, as the server refuses it.
  */
 export function parseMeasure(measure: DimensionMeasure, raw: string): MeasureInput {
-  const text = raw.trim().replace(',', '.')
-  if (text === '') return { ok: true, value: null }
+  if (raw.trim() === '') return { ok: true, value: null }
   const decimals = MEASURE_DECIMALS[measure]
-  if (!new RegExp(`^\\d+(\\.\\d{1,${decimals}})?$`).test(text)) return { ok: false }
+  const text = decimalFieldInput(raw, { maxIntegerDigits: 15, maxFractionDigits: decimals, allowZero: false })
+  if (text === null) return { ok: false }
   const value = Number(text)
   if (!Number.isFinite(value) || value <= 0 || !Number.isSafeInteger(Math.round(value * 10 ** decimals))) return { ok: false }
   return { ok: true, value }

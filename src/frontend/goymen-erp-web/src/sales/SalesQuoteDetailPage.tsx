@@ -15,6 +15,8 @@
  * order date the person types never decides it. SAT-D44 (1): the creator, every reviser and every approver are shown.
  */
 
+import { CertificateRequestText } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { useContext, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -325,6 +327,7 @@ function QuoteLines({ detail }: { readonly detail: SalesQuoteDetail }) {
               <th scope="col" className={styles.numeric}>{T.discount}</th>
               <th scope="col">{C.lineDeliveryDate}</th>
               <th scope="col">{C.note}</th>
+              <th scope="col">{CERTIFICATE_REQUEST_LABEL}</th>
             </tr>
           </thead>
           <tbody>
@@ -338,11 +341,14 @@ function QuoteLines({ detail }: { readonly detail: SalesQuoteDetail }) {
                   <td>{line.orderUnitCode}</td>
                   <td className={styles.numeric} data-testid={`pool-quote-line-${line.lineNo}-price`}>
                     {withheld ? T.priceWithheld : line.unitPrice ?? T.notPriced}
+                    {/* SAT-D558: a piece sheet priced per kg — its weight is an estimate until weighed; no exact kg on a quote. */}
+                    {line.kilogramPricedPiece ? <span className={styles.muted}> {T.kilogramPricedPieceEstimate}</span> : null}
                   </td>
                   <td>{withheld ? T.priceWithheld : line.priceUnitId === null ? C.none : unitCode(line.priceUnitId)}</td>
                   <td className={styles.numeric}>{withheld ? T.priceWithheld : line.discountPercent ?? C.none}</td>
                   <td>{line.requestedDeliveryDate === null ? C.unknown : formatBusinessDate(line.requestedDeliveryDate)}</td>
                   <td>{line.note ?? C.unknown}</td>
+                  <td data-testid={`pool-quote-line-${line.lineNo}-certificate`}><CertificateRequestText value={line.certificateRequest} /></td>
                 </tr>
               )
             })}
@@ -404,7 +410,8 @@ function QuoteCommands({ detail, companyId, onReread }: { readonly detail: Sales
       {panel === 'revision' && canRevise ? <RevisionForm detail={detail} companyId={companyId} onReread={onReread} onClose={() => setPanel('none')} /> : null}
       {panel === 'loss' && canWrite ? <LossForm detail={detail} companyId={companyId} onReread={onReread} /> : null}
       {panel === 'approval' && canApprove ? <ApprovalForm detail={detail} onReread={onReread} /> : null}
-      {panel === 'conversion' && canConvert ? <ConversionForm detail={detail} onReread={onReread} /> : null}
+      {panel === 'conversion' && canConvert ? <ConversionForm detail={detail} onReread={onReread}
+        onRevise={canRevise ? () => setPanel('revision') : undefined} /> : null}
     </section>
   )
 }
@@ -689,7 +696,11 @@ function ApprovalForm({ detail, onReread }: { readonly detail: SalesQuoteDetail;
   )
 }
 
-function ConversionForm({ detail, onReread }: { readonly detail: SalesQuoteDetail; readonly onReread: () => void }) {
+function ConversionForm({ detail, onReread, onRevise }: {
+  readonly detail: SalesQuoteDetail
+  readonly onReread: () => void
+  readonly onRevise?: (() => void) | undefined
+}) {
   const shell = useShellState()
   const navigate = useNavigate()
   const canOpenOrder = hasCapability(shell, SALES_CAPABILITY.draftsDetail)
@@ -697,6 +708,9 @@ function ConversionForm({ detail, onReread }: { readonly detail: SalesQuoteDetai
   const needsApproval = detail.expiry.isExpired && !detail.expiry.isApproved
   const [businessDate, setBusinessDate] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // SAT-D541: a quote line priced in another unit than its order unit (stored before the guard) cannot become an order
+  // line; the reason and the way out (re-enter the price in the order unit with a revision) are shown, not a generic failure.
+  const [priceUnitBlocked, setPriceUnitBlocked] = useState(false)
   const attempt = usePoolAttempt<SalesQuoteConversionBody, DraftMutation>(
     `sales.quote.conversion:${detail.quote.id}`,
     // The quote as this screen read it is what the order must describe (its lines, customer, currency).
@@ -710,6 +724,9 @@ function ConversionForm({ detail, onReread }: { readonly detail: SalesQuoteDetai
       // SAT-D71: the server refuses an order date before ITS business day; the reason is shown on the date field itself.
       const dateError = next.phase === 'failed' ? next.problem?.errors.find((item) => item.field === 'businessDate') : undefined
       if (dateError !== undefined) setError(problemCodeText(dateError.code) ?? POOL_TEXT.validation.dateInvalid)
+      if (next.phase === 'failed' && next.problem?.errors.some((item) => item.code === 'sales_price_unit_not_order_unit')) {
+        setPriceUnitBlocked(true)
+      }
     },
   )
   const notice = poolNotice(attempt.state, {
@@ -755,6 +772,14 @@ function ConversionForm({ detail, onReread }: { readonly detail: SalesQuoteDetai
             onChange={(event) => setBusinessDate(event.target.value)} />
         )}
       </Field>
+      {priceUnitBlocked ? (
+        <div role="alert" className={styles.notice} data-testid="pool-quote-convert-price-unit">
+          <p>{T.convertPriceUnit}</p>
+          {onRevise === undefined ? null : (
+            <Button type="button" variant="secondary" onClick={onRevise}>{T.convertPriceUnitRevise}</Button>
+          )}
+        </div>
+      ) : null}
       <PoolAttemptNotice attempt={attempt} notice={notice} testId="pool-quote-convert-notice" />
       <div>
         <Button type="submit" variant="primary" disabled={needsApproval || attempt.frozen || attempt.state.phase === 'completed'}>{T.convert}</Button>

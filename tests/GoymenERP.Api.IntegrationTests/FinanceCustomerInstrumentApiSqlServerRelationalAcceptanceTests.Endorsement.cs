@@ -29,7 +29,7 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
         var id = await ReceiveOverHttpAsync(clerk, "SENTETIK-CEK-HTTP-E1");
         var path = $"{FinanceEndpoints.CustomerInstrumentsPath}/{id:D}/endorse";
         var endorse = new CustomerInstrumentEndorseRequest(id, "1", Supplier, SupplierAccount, new DateOnly(2026, 9, 26),
-            "SENTETIK ciro");
+            "SENTETIK ciro", Purpose: FinanceOutgoingPurposeV1.SupplierPayment);
 
         // No Idempotency-Key: a code-less 400; surrounding whitespace in the key is refused, never trimmed.
         using (var request = Post(path, "unused", Guid.NewGuid().ToString("N"), endorse))
@@ -189,7 +189,8 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
 
         // The bulk settlement: per-item outcomes in one 200 (one settled, one stale), no replay header on a fresh request.
         var bulk = new CustomerInstrumentBulkSettleRequest(new DateOnly(2026, 10, 20),
-            [new(settled, "2"), new(allocated, "1")], null);
+            [new(settled, "2", new CustomerInstrumentSettlementEvidence(CustomerInstrumentSettlementEvidenceKind.BankStatementLine,
+                "SENTETIK-HTTP-EKSTRE-1", new DateOnly(2026, 10, 20))), new(allocated, "1")], null);
         using (var answer = await clerk.SendAsync(Post($"{FinanceEndpoints.CustomerInstrumentsPath}/endorsement-settlements",
                    "SENTETIK-bulk", Guid.NewGuid().ToString("N"), bulk)))
         {
@@ -239,7 +240,7 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
         var id = await ReceiveOverHttpAsync(client, serial);
         using var endorsed = await client.SendAsync(Post($"{FinanceEndpoints.CustomerInstrumentsPath}/{id:D}/endorse",
             $"endorse-{serial}", Guid.NewGuid().ToString("N"), new CustomerInstrumentEndorseRequest(id, "1", Supplier,
-                SupplierAccount, new DateOnly(2026, 9, 26), null)));
+                SupplierAccount, new DateOnly(2026, 9, 26), null, Purpose: FinanceOutgoingPurposeV1.SupplierPayment)));
         Assert.Equal(HttpStatusCode.OK, endorsed.StatusCode);
         return id;
     }

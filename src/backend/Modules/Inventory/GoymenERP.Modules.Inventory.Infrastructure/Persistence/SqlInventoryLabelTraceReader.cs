@@ -39,7 +39,8 @@ internal sealed class SqlInventoryLabelTraceReader(InventoryDbContext db) : IInv
                     movement.SourceId,
                     movement.SourceLineId,
                     line.Direction,
-                    line.QuantityKg))
+                    line.QuantityKg,
+                    line.ProductId))
             .Take(take)
             .ToListAsync(cancellationToken);
     }

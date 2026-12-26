@@ -80,7 +80,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         {
             var refusal = await Assert.ThrowsAsync<InventoryStockCountException>(() => owner.Store.DecideStockCountAsync(
                 request.CountId, decision, decider, static _ => Task.CompletedTask));
-            Assert.Equal((503, InventoryStockCountCodesV1.CostNotCalculated), (refusal.Status, refusal.Code));
+            Assert.Equal((409, InventoryStockCountCodesV1.CostNotCalculated), (refusal.Status, refusal.Code));
+            Assert.Equal(label.Code, Assert.Single(refusal.UnpricedLabels!.Codes));
         }
         Assert.Equal(before, await CountCostEffectsAsync(run, label.Id));
         await ApproveCountOpeningCostAsync(run, Product, "8.5");
@@ -91,6 +92,32 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             Assert.Equal("Known", accepted.Count.Decision!.CostStatus);
             await AssertCountCostPoolAsync(run, 8m, 8.5m, accepted.Count.Decision.AdjustmentMovementId!.Value, 17m);
         }
+    }
+
+    [SqlServerFact]
+    public async Task Count_shortage_of_a_priced_label_is_refused_naming_only_the_other_label_whose_cost_is_missing()
+    {
+        await using var run = await Run.StartAsync();
+        var priced = await CountCostReceiptAsync(run, 10m, 12m);
+        var unpriced = await CountCostReceiptAsync(run, 5m, null);
+        var request = Count(priced.Id, await LabelVersionAsync(run, priced.Id), "8");
+        var decision = new DecideInventoryStockCountV1(InventoryStockCountDecisionKindV1.Approve, "SENTETIK sayim eksigi");
+        await using (var owner = run.Store(CompanyA)) await owner.Store.RecordStockCountAsync(request, Metadata(run), static _ => Task.CompletedTask);
+        var before = await CountCostEffectsAsync(run, priced.Id);
+        var decider = Metadata(run) with { ActorId = Guid.NewGuid().ToString("D") };
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            await using var owner = run.Store(CompanyA);
+            var refusal = await Assert.ThrowsAsync<InventoryStockCountException>(() => owner.Store.DecideStockCountAsync(
+                request.CountId, decision, decider, static _ => Task.CompletedTask));
+            Assert.Equal((409, InventoryStockCountCodesV1.CostNotCalculated), (refusal.Status, refusal.Code));
+            Assert.Equal(unpriced.Code, Assert.Single(refusal.UnpricedLabels!.Codes));
+            Assert.Equal(1, refusal.UnpricedLabels.Total);
+        }
+
+        Assert.Equal(before, await CountCostEffectsAsync(run, priced.Id));
+        await using var db = run.Context(CompanyA);
+        Assert.False(await db.StockCountDecisions.AnyAsync(row => row.CountId == request.CountId));
     }
 
     [SqlServerFact]

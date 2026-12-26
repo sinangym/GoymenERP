@@ -19,6 +19,8 @@ import { BaseUnitTransferPlanPanel } from './BaseUnitTransferPlanPanel'
 import { BaseUnitTransferWorkspace } from './BaseUnitTransferWorkspace'
 import { TRANSFER_PLAN_CAPABILITY } from './transferPlanApi'
 import { TransferReceiptPanel } from './TransferReceiptPanel'
+import { WaitingOwnerPermissions } from './SubcontractOwnerPermissions'
+import { SubcontractProcessingSection } from './SubcontractProcessingSection'
 import { inventoryLabelDetailPath } from './labelDetailRoute'
 import styles from './inventory.module.css'
 
@@ -58,6 +60,8 @@ function TransferView({ namespace }: { readonly namespace: string | null }) {
     {hasCapability(shell, TRANSFER_PLAN_CAPABILITY) ? <TransferPlanPanel onPlanned={(transferId) => { if (canRead) void list.refetch(); setSelectedBase(false); setSelected(transferId) }} /> : null}
     <BaseUnitTransferPlanPanel onPlanned={transfer => { if (canRead) void list.refetch(); setSelectedBase(true); setSelected(transfer.transferId) }} />
     {selectedBase ? null : <TransferReceiptPanel transferId={selected} onChanged={(transferId) => { if (canRead) { void list.refetch(); if (selected === transferId) void detail.refetch() } setSelected(transferId) }} />}
+    <WaitingOwnerPermissions companyId={companyId} />
+    <SubcontractProcessingSection companyId={companyId} namespace={namespace} />
     {!canRead ? null : state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={() => void list.refetch()} /> : <>
     {state.data.windowFull ? <p role="status">{T.window}</p> : null}
     {state.data.items.length === 0 ? <StateBlock state={{ kind: 'empty-no-data' }} subject={T.subject} /> : <table>

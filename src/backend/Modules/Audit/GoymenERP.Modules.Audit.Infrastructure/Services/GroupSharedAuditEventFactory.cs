@@ -33,6 +33,8 @@ public static class GroupSharedAuditEventFactory
             GroupSharedMasterOperation.Deactivate => ("Deactivate", "product.card.deactivate"),
             GroupSharedMasterOperation.Reactivate => ("Reactivate", "product.card.reactivate"),
             GroupSharedMasterOperation.SetCogsClassification => ("SetCogsClassification", "product.cogs-classifications.manage"),
+            GroupSharedMasterOperation.ProposePurposeProfile => ("ProposePurposeProfile", "product.purpose-profiles.propose"),
+            GroupSharedMasterOperation.DecidePurposeProfile => ("DecidePurposeProfile", "product.purpose-profiles.decide"),
             _ => throw new ArgumentException("Unsupported Product audit command.", nameof(draft)),
         };
         var envelope = new GroupSharedAuditEventEnvelope(Guid.NewGuid(),

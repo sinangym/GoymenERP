@@ -15,6 +15,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Reinvoice_requires_the_actual_complete_prior_reversal_then_restores_only_its_amount_with_a_different_checker()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var facts = run.Source.Facts;
         var physical = new AttributionLineage(facts); await using var scope = run.Open();
         var ledger = AttributionLedger(scope, physical);
@@ -74,6 +76,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancelled_before_initial_acceptance_can_pass_the_claim_to_two_successive_invoices_without_fabricating_a_prior_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var facts = run.Source.Facts;
         var physical = new AttributionLineage(facts); await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         var cancellation = HistoricalCancellationRequest(facts); await RecordHistoricalCancellation(scope, cancellation);
@@ -98,13 +102,15 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         Assert.Equal(1, await run.Count("accounting.InvoiceCogsEconomicClaims"));
         Assert.Equal("Cancelled", (await cStore.ListAsync(bItem.Kind)).Single(x => x.InvoiceId == facts.InvoiceId).Status);
         var corrections = new InvoiceLineCogsCorrectionStoreV1(scope.Db, scope.CompanyContext, new Plan(), scope.Audit,
-            scope.AuditWriter, TimeProvider.System, ledger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+            scope.AuditWriter, TimeProvider.System, ledger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner());
         await Assert.ThrowsAsync<AccountingStoreException>(() => corrections.ReadAsync(bFacts));
     }
 
     [SqlServerFact]
     public async Task Reinvoice_of_an_attributed_manufacturing_share_restores_the_reversed_share_without_a_second_global_manufacturing_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var facts = run.Source.Facts;
         var physical = new AttributionLineage(facts); await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         await PostAttributed(scope, physical, ledger, period);
@@ -122,7 +128,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         Assert.Single(received.Component.ClaimSuccession!.CapturedCostFingerprints);
         await PostSuccession(bStore, received, period);
         var corrections = new InvoiceLineCogsCorrectionStoreV1(scope.Db, scope.CompanyContext, new Plan(), scope.Audit,
-            scope.AuditWriter, TimeProvider.System, ledger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+            scope.AuditWriter, TimeProvider.System, ledger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner());
         var current = await corrections.ReadAsync(bFacts);
         Assert.Equal("33.34", current.PostedEvidence!.Amount); Assert.Null(current.AttributedEvidence);
         Assert.Null(current.PurchaseAttributedEvidence);
@@ -135,6 +141,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Reinvoice_of_a_purchase_share_retains_its_rounded_zero_witness_and_never_reposts_the_purchase_aggregate()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach (var exact in new[] { 100.01m, .004m })
         {
             await using var run = await Run.Start(); var period = await run.Period(); await using var scope = run.Open();
@@ -189,6 +197,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Known_cost_plus_prior_manufacturing_delta_is_restored_once_and_only_the_successor_observes_a_later_real_reverse_delta()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var facts = run.Source.Facts;
         var physical = new AttributionLineage(facts); await using var scope = run.Open(); var ledger = AttributionLedger(scope, physical);
         var a = new KnownPhysicalCostReader(facts, physical.Target, 25.125m);
@@ -210,7 +220,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             Outputs = [physical.Source.Outputs[0] with { ConsumedTlDifference = -100.01m, OriginalTlAmount = -100.01m }] });
         var reverseLedger = AttributionLedger(scope, reverse); await PostAttributed(scope, reverse, reverseLedger, period, negative: true);
         var corrections = new InvoiceLineCogsCorrectionStoreV1(scope.Db, scope.CompanyContext, new Plan(), scope.Audit,
-            scope.AuditWriter, TimeProvider.System, reverseLedger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+            scope.AuditWriter, TimeProvider.System, reverseLedger, new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner());
         var current = await corrections.ReadAsync(bFacts);
         Assert.Equal("58.47", current.PostedEvidence!.Amount);
         Assert.Equal("-33.34", Assert.Single(current.AttributedEvidence!).Source.SignedAmount);
@@ -262,7 +272,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     private static AccountingInventoryCostStoreV1 SuccessionCosts(Scope scope, IAccountingInventoryCostSourceReaderV1 reader,
         ManufacturingPostedCostAttributionStoreV1 ledger, ICompanyContext? consumerCompany = null) => new(scope.Db, scope.Posting, reader, new CogsMapping(), new Plan(),
         new CostCurrencies(), new(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)), consumerCompany ?? scope.CompanyContext,
-        scope.Audit, scope.AuditWriter, TimeProvider.System, ledger, postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+        scope.Audit, scope.AuditWriter, TimeProvider.System, ledger, postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner(), productAccounts: new CounterProductAccounts());
     private static async Task PostSuccession(AccountingInventoryCostStoreV1 store, AccountingInventoryCostProposalV1 item, Guid period)
     {
         await store.PrepareAsync(item.ProposalId, item.Kind, CostPreparation(period), Maker, Fence, Metadata(Maker));

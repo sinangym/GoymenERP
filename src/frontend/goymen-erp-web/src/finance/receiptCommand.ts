@@ -61,7 +61,7 @@ export type UnknownReason = 'no-reply' | 'malformed' | 'unavailable' | 'idempote
 export type RefusalReason = 'denied' | 'validation' | 'version-conflict'
 
 export type Settlement =
-  | { readonly type: 'succeeded'; readonly resource: SourceDetail; readonly replayed: boolean }
+  | { readonly type: 'succeeded'; readonly resource: SourceDetail; readonly replayed: boolean; readonly warnings?: readonly ValidationIssue[] }
   | { readonly type: 'refused'; readonly reason: RefusalReason; readonly issues: readonly ValidationIssue[]; readonly replayed: boolean }
   | { readonly type: 'idempotency-conflict' }
   | { readonly type: 'unknown'; readonly reason: Exclude<UnknownReason, 'idempotency-conflict'> }
@@ -93,7 +93,7 @@ export function classifyReply(reply: PortReply, companyId: string, request: Comm
   switch (result.outcome) {
     case 'Succeeded':
       return resourceAnswers(request, result.resource)
-        ? { type: 'succeeded', resource: result.resource, replayed: result.isReplay }
+        ? { type: 'succeeded', resource: result.resource, replayed: result.isReplay, warnings: result.issues }
         : { type: 'unknown', reason: 'malformed' }
     case 'Unavailable':
       return { type: 'unknown', reason: 'unavailable' }
@@ -124,7 +124,7 @@ export type AttemptState =
       readonly reason: RefusalReason
       readonly issues: readonly ValidationIssue[]
     }
-  | { readonly phase: 'succeeded'; readonly snapshot: AttemptSnapshot; readonly resource: SourceDetail; readonly replayed: boolean }
+  | { readonly phase: 'succeeded'; readonly snapshot: AttemptSnapshot; readonly resource: SourceDetail; readonly replayed: boolean; readonly warnings?: readonly ValidationIssue[] }
 
 export type AttemptEvent =
   /** `unresolvedSince` is set when an abandoned, still-unresolved key is being reused. */
@@ -161,7 +161,7 @@ export function attemptReducer(state: AttemptState, event: AttemptEvent): Attemp
       if (state.phase !== 'submitting' || state.snapshot.key !== event.key) return state
       const { snapshot } = state
       const s = event.settlement
-      if (s.type === 'succeeded') return { phase: 'succeeded', snapshot, resource: s.resource, replayed: s.replayed }
+      if (s.type === 'succeeded') return { phase: 'succeeded', snapshot, resource: s.resource, replayed: s.replayed, warnings: s.warnings }
       if (s.type === 'idempotency-conflict') return { phase: 'conflicted', snapshot }
       if (s.type === 'unknown') {
         return { phase: 'unknown', snapshot, reason: state.unresolvedSince ?? s.reason }
@@ -316,4 +316,18 @@ export function settleStore(storeKey: string, snapshot: AttemptSnapshot, settlem
   }
   const definitive = settlement.type === 'succeeded' || (settlement.type === 'refused' && settlement.replayed)
   if (definitive && slot.abandoned.some((entry) => entry.snapshot.key === snapshot.key)) releaseKey(storeKey, snapshot.key)
+}
+
+/** Soru 9: the server's warning that money from a passive account passed what the party owes (recorded all the same). */
+export const PASSIVE_EXCESS_CODE = 'passive_party_receipt_exceeds_open_balance'
+
+/** Soru 9: the passive account's balance could not be read; the money is recorded, the excess is unknown. */
+export const PASSIVE_UNKNOWN_CODE = 'passive_party_open_balance_unavailable'
+
+export function hasPassiveExcess(state: { readonly phase: string; readonly warnings?: readonly ValidationIssue[] }): boolean {
+  return state.phase === 'succeeded' && (state.warnings ?? []).some((issue) => issue.code === PASSIVE_EXCESS_CODE)
+}
+
+export function hasPassiveUnknown(state: { readonly phase: string; readonly warnings?: readonly ValidationIssue[] }): boolean {
+  return state.phase === 'succeeded' && (state.warnings ?? []).some((issue) => issue.code === PASSIVE_UNKNOWN_CODE)
 }

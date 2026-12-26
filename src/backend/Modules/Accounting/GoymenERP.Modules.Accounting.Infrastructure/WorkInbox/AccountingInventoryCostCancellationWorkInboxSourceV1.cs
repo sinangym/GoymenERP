@@ -17,7 +17,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed partial class AccountingInventoryCostCancellationWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IAccountingInventoryCostCancellationDecisionReadV1? decisionReader = null) : IWorkInboxSourceV1
+    IAccountingInventoryCostCancellationDecisionReadV1? decisionReader = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.inventory-cost-cancellation.v1";
@@ -41,23 +41,28 @@ internal sealed partial class AccountingInventoryCostCancellationWorkInboxSource
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            token =>
-            {
-                var versions = dbContext.InventoryCostCancellationVersions.AsNoTracking()
-                    .Where(row => row.CompanyId == context.CompanyId);
-                return versions
-                    .Where(row => row.Status == PreparedStatus
-                        && !versions.Any(newer => newer.InventoryCostProposalId == row.InventoryCostProposalId
-                            && newer.Version > row.Version))
-                    .OrderBy(row => row.RecordedAtUtc).ThenBy(row => row.InventoryCostProposalId)
-                    .Take(maxCount + 1)
-                    .Select(row => new InventoryCostCancellationVersionRow { CompanyId = row.CompanyId, InventoryCostProposalId = row.InventoryCostProposalId,
-                        Id = row.Id, CancellationId = row.CancellationId, Status = row.Status, PreparedBy = row.PreparedBy,
-                        ApprovedBy = row.ApprovedBy, PeriodId = row.PeriodId, RecordedAtUtc = row.RecordedAtUtc })
-                    .ToListAsync(token);
-            },
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
             rows => AccountingWorkInboxFence.Page(rows, maxCount, Item),
             cancellationToken);
+
+    /// <summary>
+    /// WRK-03: the one pending read of the screen list and the follow-up list: each proposal's latest cancellation version when
+    /// it is Prepared, oldest first, at most <paramref name="maxCount"/> + 1.
+    /// </summary>
+    private Task<List<InventoryCostCancellationVersionRow>> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
+    {
+        var versions = dbContext.InventoryCostCancellationVersions.AsNoTracking().Where(row => row.CompanyId == company);
+        return versions
+            .Where(row => row.Status == PreparedStatus
+                && !versions.Any(newer => newer.InventoryCostProposalId == row.InventoryCostProposalId
+                    && newer.Version > row.Version))
+            .OrderBy(row => row.RecordedAtUtc).ThenBy(row => row.InventoryCostProposalId)
+            .Take(maxCount + 1)
+            .Select(row => new InventoryCostCancellationVersionRow { CompanyId = row.CompanyId, InventoryCostProposalId = row.InventoryCostProposalId,
+                Id = row.Id, CancellationId = row.CancellationId, Status = row.Status, PreparedBy = row.PreparedBy,
+                ApprovedBy = row.ApprovedBy, PeriodId = row.PeriodId, RecordedAtUtc = row.RecordedAtUtc })
+            .ToListAsync(token);
+    }
 
     private static WorkInboxItemV1? Item(InventoryCostCancellationVersionRow row) =>
         row.Status != PreparedStatus || row.Id == Guid.Empty || row.ApprovedBy is not null ? null

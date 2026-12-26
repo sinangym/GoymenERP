@@ -25,7 +25,7 @@ public sealed class ReturnLimitFormulaGoldenTests
     {
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, process,
             rolls.Select(roll => new PlannedInput(roll, Kg(10_000m))));
-        plan.WithDueDate().Approve(plan.Version, Planner, DateTimeOffset.UnixEpoch);
+        plan = plan.ApprovedOrStored(Planner, DateTimeOffset.UnixEpoch);
         return ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
     }
 

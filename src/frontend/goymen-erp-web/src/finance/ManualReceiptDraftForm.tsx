@@ -52,9 +52,13 @@ import {
   POS_CUSTOMER_BEARER_PENDING,
   POS_GROSS_HINT,
   POS_GROSS_LABEL,
+  RECEIPT_ADVANCE,
+  RECEIPT_PURPOSE_LABEL,
   SAVE_DRAFT,
   amountLabelFor,
   scaleHintFor,
+  PASSIVE_EXCESS_RECEIPT,
+  PASSIVE_UNKNOWN_RECEIPT,
 } from './financeText'
 import { formatDecimalTextTr } from './decimalText'
 import {
@@ -66,7 +70,7 @@ import {
   type ManualReceiptFields,
   type ReceiptParty,
 } from './manualReceiptForm'
-import { isFrozen } from './receiptCommand'
+import { hasPassiveExcess, hasPassiveUnknown, isFrozen } from './receiptCommand'
 import { CommandAttemptPanel } from './CommandAttemptPanel'
 import {
   CASH_ACCOUNTS_SUBJECT,
@@ -77,6 +81,7 @@ import {
   NO_USABLE_CASH_ACCOUNT,
   TREASURY_KIND_LABEL,
 } from './cashTreasuryText'
+import { ReceiptOpenAdvancesFields } from './ReceiptOpenAdvancesFields'
 import { useCashTreasuryAccounts } from './useCashTreasuryAccounts'
 import styles from './Finance.module.css'
 
@@ -91,6 +96,10 @@ const FIELD_ORDER: readonly (keyof ManualReceiptFields)[] = [
   'valueOn',
   'bankReference',
   'description',
+  'purpose',
+  'refundsAdvanceId',
+  'refundsReturnId',
+  'confirmedOpenAdvance',
 ]
 
 export const FINANCE_DRAFT_DIRTY_SCOPE = 'finance.manual-receipt.draft'
@@ -198,7 +207,7 @@ export function ManualReceiptDraftForm({
   const chooseKind = (kind: string) => setFields((current) => kind === current.treasuryKind || (kind !== 'Bank' && kind !== 'Cash')
     ? current
     // Another book is another account list: the chosen account, the channel and the bank reference start over.
-    : { ...current, treasuryKind: kind, treasuryAccountId: '', collectionChannel: 'bank-transfer', commissionAmount: '', commissionBearer: '', bankReference: '' })
+    : { ...current, treasuryKind: kind, treasuryAccountId: '', collectionChannel: 'bank-transfer', commissionAmount: '', commissionBearer: '', bankReference: '', refundsAdvanceId: '', refundsReturnId: '', confirmedOpenAdvance: '' })
 
   const row = (name: keyof ManualReceiptFields, control: ReactNode, label: string = FIELD_LABEL[name]) => {
     const hint = hintFor(name)
@@ -258,7 +267,9 @@ export function ManualReceiptDraftForm({
 
       {accountsState.kind !== 'ready' ? null : row(
         'treasuryAccountId',
-        <select {...bind('treasuryAccountId')}>
+        <select {...bind('treasuryAccountId')}
+          // Another account may be another currency: its advances are other advances.
+          onChange={(event) => { const treasuryAccountId = event.target.value; setFields((current) => ({ ...current, treasuryAccountId, refundsAdvanceId: '', refundsReturnId: '', confirmedOpenAdvance: '' })) }}>
           <option value="">{cash ? CASH_ACCOUNT_PLACEHOLDER : BANK_ACCOUNT_PLACEHOLDER}</option>
           {usable.map((account) => (
             <option key={account.id} value={account.id}>
@@ -311,6 +322,29 @@ export function ManualReceiptDraftForm({
       {row('valueOn', <input {...bind('valueOn')} type="date" />)}
       {cash ? null : row('bankReference', <input {...bind('bankReference')} autoComplete="off" />)}
       {row('description', <textarea {...bind('description')} rows={3} />)}
+      {row(
+        'purpose',
+        <select {...bind('purpose')}
+          onChange={(event) => { const purpose = event.target.value as ManualReceiptFields['purpose']; setFields((current) => ({ ...current, purpose, refundsAdvanceId: '', refundsReturnId: '', confirmedOpenAdvance: '' })) }}>
+          <option value="">{RECEIPT_ADVANCE.notChosen}</option>
+          <option value="CustomerReceipt">{RECEIPT_PURPOSE_LABEL.CustomerReceipt}</option>
+          {pos && fields.purpose !== 'SupplierAdvanceRefund' ? null
+            : <option value="SupplierAdvanceRefund">{RECEIPT_PURPOSE_LABEL.SupplierAdvanceRefund}</option>}
+          {pos && fields.purpose !== 'SupplierReturnRefund' ? null
+            : <option value="SupplierReturnRefund">{RECEIPT_PURPOSE_LABEL.SupplierReturnRefund}</option>}
+        </select>,
+      )}
+      {context === null ? null : (
+        <ReceiptOpenAdvancesFields partyId={party.partyId} companyAccountId={party.companyAccountId} currencyId={context.currency.currencyId}
+          currencyCode={context.currency.displayCode} fields={fields} frozen={frozen}
+          onConfirm={(confirmedOpenAdvance) => setFields((current) => ({ ...current, confirmedOpenAdvance }))}
+          renderChoice={(field, options) => row(field, (
+            <select {...bind(field)}>
+              <option value="">{field === 'refundsReturnId' ? RECEIPT_ADVANCE.chooseReturn : RECEIPT_ADVANCE.chooseAdvance}</option>
+              {options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>
+          ))} />
+      )}
 
       {contextKind === 'ready' ? null : (
         <div className={styles.notice} role="status" data-draft-context={contextKind}>
@@ -329,6 +363,8 @@ export function ManualReceiptDraftForm({
           {DRAFT_SAVED}
         </p>
       ) : null}
+      {hasPassiveExcess(command.state) ? <p className={styles.notice} role="alert">{PASSIVE_EXCESS_RECEIPT}</p> : null}
+      {hasPassiveUnknown(command.state) ? <p className={styles.notice} role="alert">{PASSIVE_UNKNOWN_RECEIPT}</p> : null}
 
       <div className={styles.actions}>
         <button type="submit" disabled={context === null || frozen || closedAfterCreate || !command.available}>

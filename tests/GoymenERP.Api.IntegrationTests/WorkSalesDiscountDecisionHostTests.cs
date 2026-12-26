@@ -37,25 +37,13 @@ public sealed class WorkSalesDiscountDecisionHostTests
     }
 
     [Theory] [InlineData(true)] [InlineData(false)]
-    public async Task Native_list_presence_preserves_SAT_D45_self_approval_without_a_universal_maker_ban(bool listed)
+    public async Task SAT_D555_the_maker_is_refused_listed_or_not_before_any_native_effect(bool listed)
     {
+        // SAT-D555 replaces SAT-D45: a list-less line's writer no longer approves it either.
         var r = new Rig(listed); r.User.ActorId = Maker;
-        if (listed)
-        {
-            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Preview())).Status);
-            Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Decide(Request()))).Status);
-            Assert.Equal(0, r.Native.Calls); Assert.Equal(0, r.Native.Effects); Assert.Empty(r.Native.Commands);
-        }
-        else
-        {
-            r.Authority.Prices = false; var view = await r.Preview();
-            Assert.True(view.Pending); Assert.True(view.ApprovalSupported); Assert.False(view.RejectionSupported);
-            Assert.All(view.SalesDiscount!.Lines, x => { Assert.Null(x.Pricing); Assert.Null(x.DiscountCheck!.ListUnitPrice); });
-            var answer = await r.Decide(Request()); Assert.Equal(("Preparing", false), (answer.State, answer.Replayed));
-            var reads = r.Native.Reads; r.SetCorrelation("SENTETIK-self-retry"); var replay = await r.Decide(Request());
-            Assert.True(replay.Replayed); Assert.Equal(Corr, replay.OriginalCorrelationId); Assert.Equal(reads, r.Native.Reads);
-            Assert.Equal(1, r.Native.Effects); Assert.Single(r.Native.Commands);
-        }
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Preview())).Status);
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Decide(Request()))).Status);
+        Assert.Equal(0, r.Native.Calls); Assert.Equal(0, r.Native.Effects); Assert.Empty(r.Native.Commands);
     }
 
     [Fact]
@@ -273,6 +261,16 @@ public sealed class WorkSalesDiscountDecisionHostTests
         var r = new Rig(); foreach (var kind in WorkDecisionHostV1.Kinds.Where(x => x != Kind))
             Assert.Equal(400, (await Assert.ThrowsAsync<WorkDecisionException>(() => r.Host.DecideAsync(kind, Id, Request(), Key, default))).Status);
         Assert.Equal(0, r.Source.Reads); Assert.Equal(0, r.Native.Calls);
+    }
+
+    /// <summary>SAT-D553: the "you worked on it" refusal reaches Work under its own neutral code; no other owner code does.</summary>
+    [Fact]
+    public async Task The_same_actor_refusal_is_named_by_works_own_code()
+    {
+        var r = new Rig(); r.Native.Refusal = new(422, "validation_failed",
+            [new("lines[0]", GoymenERP.Modules.Sales.Domain.SalesRuleCodes.DiscountExceptionSameActor)]);
+        var failure = await Assert.ThrowsAsync<WorkDecisionException>(() => r.Decide(Request()));
+        Assert.Equal((422, WorkDecisionException.SameActor), (failure.Status, failure.Code)); Assert.Equal(0, r.Native.Effects);
     }
 
     [Theory] [InlineData(409, "version_conflict")] [InlineData(422, "validation_failed")]

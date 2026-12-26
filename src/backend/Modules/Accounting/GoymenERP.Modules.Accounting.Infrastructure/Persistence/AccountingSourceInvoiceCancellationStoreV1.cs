@@ -14,6 +14,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 public sealed class AccountingSourceInvoiceCancellationStoreV1(AccountingDbContext db, ICompanyContext company,
     IAuditEventCollector audit, TimeProvider clock) : IAccountingSourceInvoiceCancellationStoreV1
 {
+    private const int ClosedVoucherStatus = 3;
+
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
     public async Task<AccountingSourceInvoiceCancellationAnswerV1> CancelAsync(AccountingSourceInvoiceCancellationV1 request,
@@ -47,7 +49,9 @@ public sealed class AccountingSourceInvoiceCancellationStoreV1(AccountingDbConte
                 cancellationToken);
             if (admission is not null && (admission.DocumentKind != request.DocumentKind || admission.InvoiceId != request.InvoiceId
                 || admission.FinalizedVersion != request.FinalizedVersion)) throw Refuse("source_invoice_cancellation_conflict");
-            var voucher = await db.SourceDocumentVoucherDrafts.SingleOrDefaultAsync(x => x.SourceDocumentId == request.SourceDocumentId, cancellationToken);
+            // A document has one voucher that counts; one sent back before it stays closed and is not cancelled again.
+            var voucher = await db.SourceDocumentVoucherDrafts.SingleOrDefaultAsync(x => x.SourceDocumentId == request.SourceDocumentId
+                && x.Status != ClosedVoucherStatus, cancellationToken);
             if (voucher is not null && (voucher.DocumentKind != request.DocumentKind || voucher.InvoiceId != request.InvoiceId
                 || voucher.FinalizedVersion != request.FinalizedVersion)) throw Refuse("source_invoice_cancellation_conflict");
             await freshAuthorityFence(cancellationToken);
@@ -62,7 +66,7 @@ public sealed class AccountingSourceInvoiceCancellationStoreV1(AccountingDbConte
             var before = voucher?.Version;
             if (voucher?.Status == 1)
             {
-                voucher.Status = 3;
+                voucher.Status = ClosedVoucherStatus;
                 voucher.Version = checked(voucher.Version + 1);
                 voucher.UpdatedAtUtc = clock.GetUtcNow();
             }

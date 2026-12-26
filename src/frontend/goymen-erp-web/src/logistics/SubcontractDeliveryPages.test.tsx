@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { initialShellState, type ShellState } from '../shell/shellState'
 import { SubcontractDeliveryCreatePage } from './SubcontractDeliveryPages'
 import { SUBCONTRACT_CAPABILITY as CAP, SUBCONTRACT_DELIVERY_PATH as PATH } from './subcontractDeliveryContract'
+import { NOTHING_YET_TEXT } from './logisticsText'
 import { SUBCONTRACT_DELIVERY_TEXT as T } from './subcontractDeliveryMessages.tr'
 import { beginSubcontractAttempt, finishSubcontractAttempt, resetSubcontractAttemptsForTests } from './subcontractDeliveryApi'
 let shell: ShellState
@@ -30,6 +31,11 @@ describe('subcontract delivery real selector states', () => {
     const fetch = vi.fn(async () => new Response(JSON.stringify({ companyId: company, items: [], nextCursor: null }), { status: 200 })); vi.stubGlobal('fetch', fetch); mount()
     expect((await screen.findAllByText(T.empty)).length).toBeGreaterThan(0); expect(screen.queryByLabelText(T.salesLine)).toBeNull(); expect(screen.queryByLabelText(T.output)).toBeNull()
     expect(fetch.mock.calls.length).toBe(1)
+  })
+  it('AG-006: an empty selector page with a cursor is not "no record" and keeps the next page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ companyId: company, items: [], nextCursor: 'c2' })))); mount()
+    expect(await screen.findByText(NOTHING_YET_TEXT)).toBeTruthy(); expect(screen.queryAllByRole('status').some(node => node.textContent === T.empty)).toBe(false)
+    expect((screen.getByRole('button', { name: T.next }) as HTMLButtonElement).disabled).toBe(false)
   })
   it.each<readonly [number | 'malformed', string]>([[403, 'Yetkiniz yok'], [404, 'Bulunamadı'], [409, 'Çakışma'], [503, 'Servis geçici olarak kullanılamıyor'], ['malformed', 'Beklenmeyen yanıt']])('keeps %s source failure visible without a write', async (status, message) => {
     const fetch = vi.fn(async () => new Response('{}', { status: status === 'malformed' ? 200 : status })); vi.stubGlobal('fetch', fetch); mount()

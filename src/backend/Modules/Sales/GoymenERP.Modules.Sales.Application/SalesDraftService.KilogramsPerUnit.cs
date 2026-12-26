@@ -25,9 +25,11 @@ namespace GoymenERP.Modules.Sales.Application;
 public sealed partial class SalesDraftService
 {
     private async Task<IReadOnlyList<SalesLineKilogramsPerUnitSnapshot>> PrepareKilogramsPerUnitAsync(Scope scope, string? permission,
-        SalesOrderDraft draft, CancellationToken cancellationToken)
+        SalesOrderDraft draft, CancellationToken cancellationToken, bool kilogramPricedOnly = false)
     {
-        var needed = draft.Lines.OrderBy(line => line.LineNo).Where(draft.NeedsKilogramsPerUnit).ToList();
+        // SAT-D541 (a): at the submission only the kg-priced piece lines are read — their estimate needs a figure.
+        var needed = draft.Lines.OrderBy(line => line.LineNo).Where(draft.NeedsKilogramsPerUnit)
+            .Where(line => !kilogramPricedOnly || draft.IsKilogramPricedPiece(line)).ToList();
         if (needed.Count == 0) return [];
         var day = ServerBusinessDay();
         var snapshots = new List<SalesLineKilogramsPerUnitSnapshot>(needed.Count);
@@ -62,8 +64,17 @@ public sealed partial class SalesDraftService
                 continue;
             }
 
-            // SAT-D473: a readable card without a figure is approved with this line's figure left empty.
-            if (answer is { Outcome: ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource, KilogramsPerUnit: null }) continue;
+            // SAT-D473: a readable card without a figure is approved with this line's figure left empty — except a kg-priced piece
+            // line (SAT-D541 (a)): without a figure it has no estimated amount, so the order does not go on.
+            if (answer is { Outcome: ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource, KilogramsPerUnit: null })
+            {
+                if (draft.IsKilogramPricedPiece(line))
+                {
+                    refusals.Add(new(field, SalesDraftProblemCodesV1.KilogramPriceNeedsKilogramsPerUnit));
+                }
+
+                continue;
+            }
 
             refusals.Add(new(field, answer is { Code: { } code } && answer.Code.StartsWith("product_kg_per_unit_", StringComparison.Ordinal)
                 ? code

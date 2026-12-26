@@ -116,6 +116,14 @@ public sealed record InventoryCompanyWideAverageCostReadAnswerV1
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public Guid? CostCurrencyId { get; }
 
+    /// <summary>URT-D128: the one class of the goods the value is the average of.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CostClass { get; init; }
+
+    /// <summary>URT-D127: codes of <see cref="InventoryCostComponentsV1"/>. Not empty: a price less this cost is a difference against the material, not a profit.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? MissingCostComponents => InventoryCostComponentsV1.MissingFrom(CostClass);
+
     /// <summary>Always <see cref="InventoryCompanyWideAverageCostReadContractV1.CostCurrencyBasis"/>.</summary>
     public string CostCurrencyBasis => InventoryCompanyWideAverageCostReadContractV1.CostCurrencyBasis;
 

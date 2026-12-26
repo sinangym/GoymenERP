@@ -82,6 +82,11 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         var companyId = context.CompanyId;
         const int pendingApproval = (int)WeighingDifferenceRecordStatus.PendingApproval;
         List<Pending> pending;
@@ -103,6 +108,9 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
                      record.ScaleKg,
                      record.DifferenceKg,
                      record.TotalExcessKg,
+                     EnteredKg = rows.WeighingDifferenceProducts
+                         .Where(product => product.CompanyId == companyId && product.RecordId == record.RecordId)
+                         .Sum(product => product.EnteredKg),
                      record.ApprovalRatePercent,
                      record.EnteredByComplete,
                      record.RecordedBy,
@@ -110,11 +118,12 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
                      note.SeriesCode,
                      note.SequenceNo,
                  })
-                .Take(maxCount + 1),
+                .Take(LogisticsWorkInboxFence.ReadLimit(visibility, maxCount)),
                 cancellationToken);
             pending = [.. read.Select(row => new Pending(row.RecordId, row.InstructionId, row.DispatchNoteId, row.TheoreticalKg,
                 row.ScaleKg, row.DifferenceKg, row.TotalExcessKg, row.ApprovalRatePercent, row.EnteredByComplete, row.RecordedBy,
-                row.RecordedAtUtc, row.SeriesCode, row.SequenceNo))];
+                row.RecordedAtUtc, row.SeriesCode, row.SequenceNo, row.EnteredKg))];
+            pending = await fence.VisibleAsync(visibility, pending, row => row.InstructionId, maxCount, cancellationToken);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -124,6 +133,12 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         var shown = pending.Take(maxCount).ToList();
@@ -213,7 +228,7 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
         var rules = new List<WorkApprovalRuleResultV1>(4);
         if (row.ApprovalRatePercent is { } rate)
         {
-            var ratio = WeighingDifferenceCalculator.ExcessRatioPercent(row.TotalExcessKg, row.TheoreticalKg);
+            var ratio = WeighingDifferenceCalculator.ExcessRatioPercent(row.TotalExcessKg, row.TheoreticalKg, row.EnteredKg);
             rules.Add(new(ExcessRateRule, WorkInboxRulesV1.Decimal(rate),
                 ratio is { } actual ? WorkInboxRulesV1.Decimal(actual) : null, null, PercentUnit));
         }
@@ -243,5 +258,5 @@ internal sealed partial class LogisticsWeighingDifferenceWorkInboxSourceV1 : IWo
 
     private sealed record Pending(Guid RecordId, Guid InstructionId, Guid DispatchNoteId, decimal TheoreticalKg, decimal ScaleKg,
         decimal DifferenceKg, decimal TotalExcessKg, decimal? ApprovalRatePercent, bool EnteredByComplete, string RecordedBy,
-        DateTimeOffset RecordedAtUtc, string? SeriesCode, long? SequenceNo);
+        DateTimeOffset RecordedAtUtc, string? SeriesCode, long? SequenceNo, decimal EnteredKg);
 }

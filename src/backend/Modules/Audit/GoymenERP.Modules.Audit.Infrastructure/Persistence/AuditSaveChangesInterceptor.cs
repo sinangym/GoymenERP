@@ -72,6 +72,35 @@ public sealed class AuditSaveChangesInterceptor(
         return Task.CompletedTask;
     }
 
+    // EF Core raises SaveChangesFailed for every failed save except an optimistic concurrency conflict: that one reaches
+    // interceptors only through ThrowingConcurrencyException. Without the same reset here the next save of the scope
+    // would find "already attached" and drop its audit events silently.
+    public override InterceptionResult ThrowingConcurrencyException(
+        ConcurrencyExceptionEventData eventData,
+        InterceptionResult result)
+    {
+        ResetAfterConflict(eventData.Context, result);
+        return result;
+    }
+
+    public override ValueTask<InterceptionResult> ThrowingConcurrencyExceptionAsync(
+        ConcurrencyExceptionEventData eventData,
+        InterceptionResult result,
+        CancellationToken cancellationToken = default)
+    {
+        ResetAfterConflict(eventData.Context, result);
+        return ValueTask.FromResult(result);
+    }
+
+    private void ResetAfterConflict(DbContext? dbContext, InterceptionResult result)
+    {
+        // A suppressed conflict lets the same save go on; SavedChanges ends it.
+        if (!result.IsSuppressed)
+        {
+            Reset(detachEvents: true, dbContext);
+        }
+    }
+
     private void Prepare(DbContext? dbContext)
     {
         if (dbContext is null)

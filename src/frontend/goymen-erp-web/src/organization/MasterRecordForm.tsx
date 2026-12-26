@@ -87,6 +87,7 @@ export function MasterRecordForm({
   companyId,
   dirtyScope,
   initial,
+  fixedRecord = false,
   choice,
   secondChoice,
   note,
@@ -101,6 +102,8 @@ export function MasterRecordForm({
   /** The shell dirty-scope id for this form (one per form kind). */
   readonly dirtyScope: string
   readonly initial: { readonly code: string; readonly name: string; readonly choice?: string }
+  /** The command changes only the choice: code and name are neither shown nor sent. */
+  readonly fixedRecord?: boolean
   readonly choice?: MasterChoice
   readonly secondChoice?: MasterChoice
   readonly note?: string
@@ -271,7 +274,7 @@ export function MasterRecordForm({
       ) : null}
 
       <form className={styles.form} onSubmit={submit} noValidate aria-describedby={fieldId('help')}>
-        <div className={styles.field}>
+        {fixedRecord ? null : <><div className={styles.field}>
           <label className={styles.label} htmlFor={fieldId('code')}>
             {MASTER_TEXT.code}
           </label>
@@ -304,7 +307,7 @@ export function MasterRecordForm({
             onChange={(event) => setName(event.target.value)}
           />
           <FieldError id={fieldId('name-error')} text={errors.name} />
-        </div>
+        </div></>}
 
         {choice === undefined ? null : (
           <div className={styles.field}>

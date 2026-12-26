@@ -13,7 +13,13 @@ public sealed partial class LogisticsInstructionService : ILogisticsPlanExcessSe
         var scope = await RequireAsync(permission, token);
         if (instructionId == Guid.Empty || cursor?.Length > 8192) throw new LogisticsInstructionServiceException(400, "validation_failed");
         var owner = store as ILogisticsPlanExcessStoreV1 ?? throw PlanExcessUnavailable();
-        return await GuardedAsync(scope, permission, () => owner.ListPlanExcessAsync(instructionId, cursor, token), token);
+        // The owner's page size is fixed, so a page is taken whole: at most one source page that still holds a visible row is answered.
+        var (items, next) = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, 1, cursor, async (_, from) =>
+        {
+            var page = await GuardedAsync(scope, permission, () => owner.ListPlanExcessAsync(instructionId, from, token), token);
+            return (page.Items, page.NextCursor);
+        }, item => item.InstructionId, records.VisibleInstructionsAsync, token);
+        return new LogisticsPlanExcessPageV1(items, next);
     }
     public async Task<LogisticsPlanExcessResultV1> ProposeAsync(Guid instructionId, Guid lineId,
         ProposeLogisticsPlanExcessV1 request, LogisticsCommandMetadata metadata, CancellationToken token = default)
@@ -21,6 +27,7 @@ public sealed partial class LogisticsInstructionService : ILogisticsPlanExcessSe
         ArgumentNullException.ThrowIfNull(request);
         var permission = bindings.RecordPermission;
         var scope = await RequireAsync(permission, token);
+        await RequireVisibleInstructionAsync(scope, instructionId, token);
         if (instructionId == Guid.Empty || lineId == Guid.Empty || request.ExceptionId == Guid.Empty
             || !PositiveVersion(request.ExpectedInstructionVersion) || string.IsNullOrWhiteSpace(request.Reason)
             || request.Reason.Trim().Length > 500 || request.Reason.Any(char.IsControl)) throw new LogisticsInstructionServiceException(400, "validation_failed");
@@ -42,6 +49,8 @@ public sealed partial class LogisticsInstructionService : ILogisticsPlanExcessSe
         ArgumentNullException.ThrowIfNull(request);
         var permission = LogisticsPlanExcessV1.ApprovePermission;
         var scope = await RequireAsync(permission, token);
+        if (!await records.SeesPlanExcessAsync(scope.CompanyId, scope.ActorId, exceptionId, token))
+            throw new LogisticsInstructionServiceException(404, "not_found");
         if (exceptionId == Guid.Empty || !PositiveVersion(request.ExpectedVersion) || !PositiveVersion(request.ExpectedInstructionVersion))
             throw new LogisticsInstructionServiceException(400, "validation_failed");
         var owner = store as ILogisticsPlanExcessStoreV1 ?? throw PlanExcessUnavailable();

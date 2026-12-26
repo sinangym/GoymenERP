@@ -169,17 +169,18 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.False(await verify.PurchaseInvoiceReceiptCostEffects.AnyAsync());
     }
 
-    private static async Task<InventoryGoodsReceiptRequestV1> SeedInvoiceCostReceipt(Run run, decimal? tl)
+    private static async Task<InventoryGoodsReceiptRequestV1> SeedInvoiceCostReceipt(Run run, decimal? tl, bool documentsComplete = false, string quantity = "4", string? costClass = null)
     {
-        var seed = await SeedGoodsReceiptPurchaseOrderAsync(run);
-        var receipt = Receipt(seed, Guid.NewGuid(), "4", await run.LocationOfAsync(CompanyA)) with { InitialBlock = BlockState.Free };
+        var seed = await SeedGoodsReceiptPurchaseOrderAsync(run, Math.Max(10m, decimal.Parse(quantity, CultureInfo.InvariantCulture)));
+        var receipt = Receipt(seed, Guid.NewGuid(), quantity, await run.LocationOfAsync(CompanyA)) with { InitialBlock = BlockState.Free, CostClass = costClass };
+        if (documentsComplete) receipt = receipt with { RequiredDocuments = [] };
         var receiptKey = $"SENTETIK-cost-receipt-{receipt.AcceptanceId:N}";
         await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString); await connection.OpenAsync();
         await using var transaction = (DbTransaction)await connection.BeginTransactionAsync();
         await using var purchase = await PurchaseAcceptanceParticipant.EnlistAsync(connection, transaction, CompanyA);
         await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA,
             GoodsReceiptSettings(run), costSource: new SyntheticInvoiceReceiptCost(tl));
-        var accepted = await purchase.StageAsync(GoodsReceiptPurchaseRequest(seed, receipt.AcceptanceId, "4"),
+        var accepted = await purchase.StageAsync(GoodsReceiptPurchaseRequest(seed, receipt.AcceptanceId, quantity),
             GoodsReceiptPurchaseEnvelope(run, receiptKey, run.Correlation));
         receipt = receipt with { PurchaseOrderVersionAfter = accepted.PurchaseOrderVersion };
         await inventory.StageAsync(receipt, ReceiptMetadata(run, receiptKey, run.Correlation));
@@ -194,7 +195,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             [new(Guid.NewGuid(), 1, "Steel", "resale", 0m, net, 0m, 0m, null, null, null,
                 GoodsCostSource: new(receipt.ProductId, receipt.PurchaseUnitId, matched,
                 [new(receipt.AcceptanceId, receipt.PurchaseOrderId, receipt.PurchaseOrderLineId,
-                    long.Parse(receipt.PurchaseOrderVersionAfter, CultureInfo.InvariantCulture), matched, 4m)]))],
+                    long.Parse(receipt.PurchaseOrderVersionAfter, CultureInfo.InvariantCulture), matched,
+                    decimal.Parse(receipt.QuantityKg, CultureInfo.InvariantCulture))]))],
             new(2026, 10, 1), "SENTETIK-finalizer", OfficialDocument: new(Guid.NewGuid(), 1, new string('a', 64), Guid.NewGuid()));
         return new(PurchaseInvoiceFinalizedEventV1.SourceName, Guid.NewGuid(), CompanyA, PurchaseInvoiceFinalizedEventV1.EventType,
             PurchaseInvoiceFinalizedEventV1.SchemaVersion, JsonSerializer.Serialize(source, PurchaseCostJson),
@@ -234,7 +236,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             CultureInfo.InvariantCulture)).Multiply(.5m)));
         Assert.Equal(0, Assert.Single(initial.Positions).TlValue.Value().CompareTo(ExactCostRatio.Of(60m)));
         var pool = await InventoryStore.ReadCostPoolAsync(verify, verifyCompany(), receipt.LocationId, receipt.ProductId,
-            SettingsCurrencyIdentitiesV1.TurkishLira, default);
+            SettingsCurrencyIdentitiesV1.TurkishLira, 0, default);
         Assert.True(pool.IsConsistent);
         Assert.False(pool.IsComplete);
         Assert.Equal(0, pool.CostedKg.CompareTo(initial.InvoicedPhysicalKg.Value()));
@@ -256,7 +258,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         await using var verify = run.Context(CompanyA);
         var company = new CompanyContext(); company.Set(CompanyA);
         var pool = await InventoryStore.ReadCostPoolAsync(verify, company, receipt.LocationId, receipt.ProductId,
-            SettingsCurrencyIdentitiesV1.TurkishLira, default);
+            SettingsCurrencyIdentitiesV1.TurkishLira, 0, default);
         Assert.True(pool.IsConsistent);
         Assert.True(pool.IsComplete);
         Assert.Equal(0, pool.ExactPosition!.QuantityKg.CompareTo(ExactCostRatio.Of(decimal.Parse(receipt.QuantityKg, CultureInfo.InvariantCulture))));

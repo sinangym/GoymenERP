@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Sales.Domain.Quotes;
@@ -26,7 +27,11 @@ public sealed record CreateSalesQuoteRequest(
 public sealed record SalesQuoteLineRequest(
     Guid LineId, Guid ProductId, string ExpectedProductVersion, Guid OrderUnitId, string Quantity,
     string? UnitPrice = null, Guid? PriceUnitId = null, string? DiscountPercent = null,
-    DateOnly? RequestedDeliveryDate = null, string? Note = null);
+    DateOnly? RequestedDeliveryDate = null, string? Note = null,
+    // SAT-D556: the certificate the line asks for (MaterialCertificateRequestsV1); omitted = "Belirtilmedi". Omitted from the
+    // canonical replay content when absent, so an older create's attempt identity is unchanged.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null);
 
 /// <summary>API-22: the next revision of an open quote — every line and the terms replaced; the customer, currency, date and requests stay.</summary>
 public sealed record SalesQuoteRevisionRequest(
@@ -68,7 +73,13 @@ public sealed record SalesQuoteLineView(
     Guid LineId, int LineNo, Guid ProductId, string ProductVersion, string ProductCode, string ProductName,
     Guid OrderUnitId, string OrderUnitCode, string Quantity,
     string? UnitPrice, Guid? PriceUnitId, string? DiscountPercent, SalesPriceDisclosure PriceDisclosure,
-    DateOnly? RequestedDeliveryDate, string? Note);
+    DateOnly? RequestedDeliveryDate, string? Note,
+    // SAT-D556: the line's certificate request (always written by today's server).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CertificateRequest = null,
+    // SAT-D558: true on a piece-quoted line priced per kilogram — its weight is an estimate until weighed (never an exact kg).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    bool? KilogramPricedPiece = null);
 
 /// <summary>
 /// The recorded loss. <see cref="Reason"/> is the free-text explanation (SAT-D25: null when the chosen entry did not ask for
@@ -131,7 +142,13 @@ public sealed record SalesQuoteResponse(SalesQuoteDetailView Detail, bool IsRepl
     [JsonIgnore] public SalesQuoteOriginalDecisionReceiptV1? OriginalDecisionReceipt { get; init; }
 }
 
-public sealed record SalesQuoteListResponse(IReadOnlyList<SalesQuoteSummaryView> Items, string? NextCursor);
+/// <summary>
+/// D list finding: <c>Parties</c> carries the Cari owner's presentation (code, legal name, trade name) of the page's parties it
+/// presents — a party it does not present (inactive or missing) is absent and its row shows the identity — or null when no name
+/// could be read for this caller. Never part of the page itself.
+/// </summary>
+public sealed record SalesQuoteListResponse(IReadOnlyList<SalesQuoteSummaryView> Items, string? NextCursor,
+    IReadOnlyList<SalesPartyDisplayV1>? Parties = null);
 
 /// <param name="State">An exact state name (<c>Open</c>, <c>Converted</c>, <c>Lost</c>) to narrow the list to, or null.</param>
 public sealed record SalesQuoteListQuery(int PageSize = 50, string? Cursor = null, string? State = null);
@@ -371,7 +388,9 @@ public interface ISalesQuoteStore
 
     Task<SalesQuote?> FindQuoteAsync(Guid quoteId, CancellationToken cancellationToken = default);
 
-    Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, CancellationToken cancellationToken = default);
+    /// <summary>AG-006: <paramref name="visibility"/> narrows the rows in the query itself, before the page is cut (required, so no caller forgets it).</summary>
+    Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Whether the request is covered by an open or converted quote of this company (talep → teklif N:1).</summary>
     Task<bool> IsRequestQuotedAsync(Guid requestId, CancellationToken cancellationToken = default);

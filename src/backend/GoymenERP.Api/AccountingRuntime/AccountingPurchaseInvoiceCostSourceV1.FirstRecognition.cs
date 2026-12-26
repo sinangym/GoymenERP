@@ -11,11 +11,12 @@ namespace GoymenERP.Api.AccountingRuntime;
 public static partial class AccountingPurchaseInvoiceCostSourceV1
 {
     private static AccountingInventoryCostRatioV1 ReadFirstRecognitions(InventoryPurchaseInvoiceCostApplicationResultV1 source,
-        HashSet<(Guid, Guid)> receiptIds, List<AccountingInventoryCostComponentV1> components, AccountingInventoryCostRatioV1 sum)
+        ClassedEvent classes, HashSet<(Guid, Guid)> receiptIds, List<AccountingInventoryCostComponentV1> components, AccountingInventoryCostRatioV1 sum)
     {
         var lineIds = new HashSet<Guid>();
-        foreach (var line in source.InitialRecognitions ?? [])
+        for (var lineIndex = 0; lineIndex < (source.InitialRecognitions?.Count ?? 0); lineIndex++)
         {
+            var line = source.InitialRecognitions![lineIndex]; var shippedClasses = new HashSet<string>(StringComparer.Ordinal);
             if (line is null || line.AllocationVersion != PurchaseFirstCostAllocationCalculator.Version
                 || line.InvoiceLineId == Guid.Empty || !lineIds.Add(line.InvoiceLineId) || line.InvoiceLineNo < 1
                 || line.ProductId == Guid.Empty || line.Receipts is not { Count: > 0 and <= 10000 }
@@ -25,7 +26,7 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
             var zero = ExactCostRatio.Of(0m);
             var invoice = zero; var kg = zero; var consumedKg = zero; var consumed = zero;
             var roots = new HashSet<Guid>(); var movements = new HashSet<Guid>();
-            var expectedPositions = new Dictionary<Guid, (ExactCostRatio Kg, bool Included)>();
+            var expectedPositions = new Dictionary<(Guid Location, string? Class), (ExactCostRatio Kg, bool Included)>();
             var hasActualReturnedShipment = false;
             foreach (var receipt in line.Receipts)
             {
@@ -91,22 +92,24 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
                     || receiptValue.Multiply(costNet).Divide(costRoot).CompareTo(Value(receipt.ConsumedExactTlAmount)) != 0)
                     throw Invalid();
                 RequirePhysicalTotals(source.CompanyId, line.ProductId, physical, remaining, net);
+                var physicalClasses = ReadClasses<ClassedPhysicalSource>(receipt.PhysicalSourceJson);
+                AddShippedClasses(physical, physicalClasses, shippedClasses);
                 hasActualReturnedShipment |= physical.Shipments.Any(shipment => shipment.PhysicalQuantityKg > 0
                     && Value(shipment.NetRootQuantityKg).Sign == 0 && shipment.Returns.Count > 0);
                 var fraction = ExactCostRatio.Of(receipt.MatchedQuantity).Divide(costQuantity)
                     .Multiply(remaining.Sign == 0 ? zero : costRemaining.Divide(remaining));
-                foreach (var label in physical.Labels)
+                foreach (var (label, labelClass) in physical.Labels.Select((label, index) => (label, ClassAt(physicalClasses.Labels, index))))
                 foreach (var position in label.Positions.Where(x => x.QuantityKg > 0))
                 {
                     var quantity = Value(label.RootShare).Multiply(position.QuantityKg).Multiply(fraction);
                     if (quantity.Sign == 0) continue;
                     var included = position.CustodianKind == StockPartyKind.Company && position.CustodianId == source.CompanyId;
-                    if (expectedPositions.TryGetValue(position.LocationId, out var prior))
+                    if (expectedPositions.TryGetValue((position.LocationId, labelClass), out var prior))
                     {
                         if (prior.Included != included) throw Invalid();
-                        expectedPositions[position.LocationId] = (prior.Kg.Add(quantity), included);
+                        expectedPositions[(position.LocationId, labelClass)] = (prior.Kg.Add(quantity), included);
                     }
-                    else expectedPositions.Add(position.LocationId, (quantity, included));
+                    else expectedPositions.Add((position.LocationId, labelClass), (quantity, included));
                 }
                 invoice = invoice.Add(receiptValue); kg = kg.Add(invoiced);
                 consumedKg = consumedKg.Add(Value(receipt.ConsumedQuantityKg));
@@ -117,13 +120,14 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
                 || consumed.CompareTo(Value(line.ConsumedExactTlAmount)) != 0
                 || consumed.Subtract(ExactCostRatio.Of(line.ConsumedTlAmount)).CompareTo(Value(line.ConsumedRoundingResidue)) != 0)
                 throw Invalid();
-            var locations = new HashSet<Guid>(); var positionKg = zero; var positionValue = zero;
-            foreach (var position in line.Positions)
+            var locations = new HashSet<(Guid, string?)>(); var positionKg = zero; var positionValue = zero;
+            for (var index = 0; index < line.Positions.Count; index++)
             {
-                if (position is null || position.LocationId == Guid.Empty || !locations.Add(position.LocationId)
+                var position = line.Positions[index]; var positionClass = ClassAt(classes.InitialRecognitions?[lineIndex]?.Positions, index);
+                if (position is null || position.LocationId == Guid.Empty || !locations.Add((position.LocationId, positionClass))
                     || string.IsNullOrWhiteSpace(position.LocationCode) || position.PoolVersion < 0
                     || Value(position.InvoicedQuantityKg).Sign <= 0 || Value(position.TlValue).Sign < 0
-                    || !expectedPositions.TryGetValue(position.LocationId, out var expectedPosition)
+                    || !expectedPositions.TryGetValue((position.LocationId, positionClass), out var expectedPosition)
                     || expectedPosition.Included != position.IncludedInCompanyPool
                     || expectedPosition.Kg.CompareTo(Value(position.InvoicedQuantityKg)) != 0) throw Invalid();
                 if (position.IncludedInCompanyPool)
@@ -149,7 +153,8 @@ public static partial class AccountingPurchaseInvoiceCostSourceV1
             var proof = JsonSerializer.Serialize(new { source.CompanyId, source.InvoiceId, source.InvoiceVersion, source.SourceEventId,
                 source.AdmissionId, source.InvoiceDate, source.OfficialDocument, source.SourceSha256, source.CostDifferenceEventId, line }, Json);
             components.Add(new(AccountingInventoryCostTraceV1.PurchaseFirstLineComponent(line.InvoiceLineId), line.ProductId,
-                null, null, null, amount, proof, AccountingInventoryCostSourceValidationV1.Sha256(proof), RecordedRounding: rounding));
+                null, null, null, amount, proof, AccountingInventoryCostSourceValidationV1.Sha256(proof), RecordedRounding: rounding,
+                CostClass: LineClass(shippedClasses)));
         }
         return sum;
     }

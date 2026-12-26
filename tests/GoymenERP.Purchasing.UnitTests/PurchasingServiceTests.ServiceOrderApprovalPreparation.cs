@@ -217,6 +217,7 @@ public sealed partial class PurchasingServiceTests
         internal Func<PurchaseServiceOrderState?, PurchaseServiceOrderState?>? Project;
         internal Action? Physical;
         public Task<PurchaseServiceOrderState?> ReadAsync(Guid id, CancellationToken token) => inner.ReadAsync(id, token);
+        public Task<IReadOnlyList<PurchaseServiceOrderState>> ReadVersionsAsync(Guid id, CancellationToken token) => inner.ReadVersionsAsync(id, token);
         public async Task<PurchaseServiceOrderState?> ReadForApprovalPreparationAsync(Guid id, Func<CancellationToken, Task> fence, CancellationToken token)
         {
             await fence(token); OwnerReads++;
@@ -224,7 +225,7 @@ public sealed partial class PurchasingServiceTests
             await fence(token); var revision = owner?.OrderId == id ? Project is null ? owner : Project(owner) : null;
             await fence(token); return revision;
         }
-        public Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(CancellationToken token) => inner.ListAsync(token);
+        public Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken token) => inner.ListAsync(visibility, token);
         public Task<bool> HasApprovedPhysicalReferencesAsync(PurchaseServiceOrderState order, CancellationToken token) { Physical?.Invoke(); return Task.FromResult(false); }
         public Task<PurchaseServiceOrderWriteV1?> ReplayAsync(string command, PurchasingWriteEnvelope e, string hash, CancellationToken token)
         { Replays++; return inner.ReplayAsync(command, e, hash, token); }

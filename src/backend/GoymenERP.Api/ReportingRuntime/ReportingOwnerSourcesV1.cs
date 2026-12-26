@@ -5,9 +5,12 @@ using GoymenERP.Modules.Finance.Contracts;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Counterparty.Application.Contracts;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Logistics.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Reporting.Domain;
 using GoymenERP.Modules.Reporting.Infrastructure;
 using GoymenERP.Modules.Sales.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Api.ReportingRuntime;
 
@@ -367,12 +370,514 @@ internal sealed class ReportingSalesCustomerReturnSourceV1(IServiceProvider serv
     }
 }
 
+/// <summary>
+/// YOL-D143: the party balance list. Counterparty names every party account of the company with its party's
+/// code and name (its own account directory read); Finance sums each account with its own all-time summary rule and gives each
+/// currency's TL figure with its own calculator. Neither owner reads the other's tables; the join is here. A company with more
+/// accounts than <see cref="PartyBalanceListRules.MaximumAccounts"/> sets WindowFull (the centre refuses rather than show a cut
+/// list); a context or company mismatch is Denied; an owner failure or an answer for another company or another account set is
+/// Unavailable. A host without either owner port answers NotConnected (never an empty list).
+/// </summary>
+internal sealed class ReportingCounterpartyFinancePartyBalanceSourceV1(IServiceProvider services, ICompanyContext company)
+    : IReportingPartyBalanceSourceV1
+{
+    public async Task<ReportingPartyBalanceSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (services.GetService(typeof(ICounterpartyCompanyAccountDirectoryReadPortV1)) is not ICounterpartyCompanyAccountDirectoryReadPortV1 directory
+            || services.GetService(typeof(IFinancePartyBalanceListReadPortV1)) is not IFinancePartyBalanceListReadPortV1 balances)
+            return new(ReportingSourceOutcomeV1.NotConnected, companyId, [], false);
+        CounterpartyCompanyAccountDirectoryV1 accounts;
+        try
+        {
+            accounts = await directory.ListAsync(PartyBalanceListRules.MaximumAccounts, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        }
+
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (accounts.CompanyId != companyId || accounts.Items.Count > PartyBalanceListRules.MaximumAccounts
+            || accounts.Items.Any(item => item.PartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty
+                || string.IsNullOrWhiteSpace(item.PartyCode) || string.IsNullOrWhiteSpace(item.LegalName))
+            || accounts.Items.Select(item => item.CompanyAccountId).Distinct().Count() != accounts.Items.Count)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+        if (accounts.HasMore) return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+
+        var answer = await balances.SummarizeAsync(
+            accounts.Items.Select(item => new FinancePartyAccountKeyV1(item.PartyId, item.CompanyAccountId)).ToArray(), cancellationToken);
+        if (!company.IsResolved || company.CompanyId != companyId) return new(ReportingSourceOutcomeV1.Denied, companyId, [], false);
+        if (answer.Outcome == FinancePartyBalanceListOutcomeV1.TooManyAccounts) return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+        if (answer.Outcome != FinancePartyBalanceListOutcomeV1.Found || answer.CompanyId != companyId
+            || answer.Accounts.Count != accounts.Items.Count)
+            return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+
+        var rows = new List<ReportingPartyBalanceSourceRowV1>(answer.Accounts.Count);
+        for (var index = 0; index < answer.Accounts.Count; index++)
+        {
+            var account = answer.Accounts[index];
+            var named = accounts.Items[index];
+            // Finance answers every named account, in the order named, for the same party; anything else is not this list.
+            if (account.CompanyAccountId != named.CompanyAccountId || account.PartyId != named.PartyId)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (account.State == FinancePartyBalanceListAccountStateV1.TooManyFacts)
+            {
+                if (account.Currencies.Count != 0) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                rows.Add(new(named.PartyId, named.CompanyAccountId, named.PartyCode, named.LegalName, false, null, null, null, null, null, null,
+                    null, null, null));
+                continue;
+            }
+
+            if (account.State != FinancePartyBalanceListAccountStateV1.Calculated)
+                return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+            if (account.Currencies.Count == 0)
+            {
+                // No recorded fact: the account is listed with zero.
+                if (answer.ZeroTryEquivalent is not { } zero) return new(ReportingSourceOutcomeV1.Unavailable, companyId, [], false);
+                rows.Add(Row(named, null, ZeroAmount, ZeroAmount, PartyLedgerBalanceSide.Zero, ZeroAmount, zero));
+                continue;
+            }
+
+            foreach (var currency in account.Currencies)
+                rows.Add(Row(named, currency.CurrencyId, currency.DebitTotal, currency.CreditTotal, currency.BalanceSide, currency.Balance,
+                    currency.TryEquivalent));
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, rows, false);
+    }
+
+    /// <summary>The zero of an account without facts (the ledger's own zero text).</summary>
+    private const string ZeroAmount = "0";
+
+    private static ReportingPartyBalanceSourceRowV1 Row(CounterpartyCompanyAccountDirectoryEntryV1 named, Guid? currencyId, string debit,
+        string credit, PartyLedgerBalanceSide side, string balance, PartyTryEquivalentV1 equivalent) =>
+        new(named.PartyId, named.CompanyAccountId, named.PartyCode, named.LegalName, true, currencyId, debit, credit, balance,
+            side.ToString(),
+            equivalent.State == PartyTryEquivalentState.Calculated ? equivalent.Amount?.Amount : null,
+            equivalent.State == PartyTryEquivalentState.Calculated ? equivalent.Side?.ToString() : null,
+            equivalent.State switch
+            {
+                PartyTryEquivalentState.Calculated => "Calculated",
+                PartyTryEquivalentState.Unavailable => "Unavailable",
+                // The centre measured the amount read; a withheld figure here is not this list's answer.
+                _ => "Withheld",
+            },
+            equivalent.RateDay);
+}
+
+/// <summary>
+/// YOL-D144: "Hazır stok" through Inventory's own ready-stock read (the stock-position screen's capture and
+/// component rule for kilogram labels, base-unit labels in their own unit; no authority there — the report centre measures the screen's two reads before and after). The company is
+/// checked before and after the owner call; an answer for another company or a label of another company is Unavailable; more
+/// labels than the owner's bound is TooManyLabels (refused, never cut). A host without the Inventory port answers NotConnected.
+/// AG-038 (DEC-STK-001, URT-D22): every row keeps its owner and Inventory's own/third-party mark; own and third-party cards stay
+/// apart. A <c>Counterparty</c> owner is named by Counterparty's authorized display read (the actor's party read, measured there),
+/// with the company checked before and after each batch: a denied read or an owner Counterparty does not present leaves only the
+/// owner's kind and id (never a guessed name); a failing read is Unavailable. Another group company as owner is shown by kind and id.
+/// </summary>
+internal sealed class ReportingInventoryReadyStockSourceV1(IServiceProvider services, ICompanyContext company, ICurrentUser user,
+    ILogger<ReportingInventoryReadyStockSourceV1>? logger = null)
+    : IReportingReadyStockSourceV1
+{
+    /// <summary>The Counterparty display read's own batch bound.</summary>
+    internal const int PartyBatchSize = 100;
+
+    /// <summary>Inventory's wire owner kind of a customer / fason / emanet owner (<c>StockPartyKind.Counterparty</c>).</summary>
+    private const string CounterpartyOwner = "Counterparty";
+
+    public async Task<ReportingReadyStockSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!company.IsResolved || company.CompanyId != companyId) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(IInventoryReadyStockReportReadPortV1)) is not IInventoryReadyStockReportReadPortV1 owner)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        var answer = await owner.ReadAsync(companyId, cancellationToken);
+        if (!company.IsResolved || company.CompanyId != companyId) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (answer.Outcome)
+        {
+            case InventoryReadyStockReportOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case InventoryReadyStockReportOutcomeV1.TooManyLabels when answer.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], null, [], [], null, [], true);
+            case InventoryReadyStockReportOutcomeV1.Found when answer.CompanyId == companyId && answer.Totals is not null
+                && answer.BaseUnitLabels is not null && answer.BaseUnitTotals is not null
+                && answer.ThirdPartyTotals is not null && answer.ThirdPartyBaseUnitTotals is not null
+                && answer.Labels.All(label => label.Position.CompanyId == companyId)
+                && answer.BaseUnitLabels.All(label => label.CompanyId == companyId):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        // URT-D22: customer goods held for a sales order are a broken stored record. The report lists them with their free quantity
+        // not calculable (never a 503 for everyone); the record is logged for the owner to correct (ids only, no personal data).
+        var salesOnThirdParty = answer.Labels.Where(label => label.Ownership != InventoryReadyStockOwnershipsV1.Own
+                && label.Allocations.Any(allocation => allocation.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine))
+            .Select(label => label.Position.LabelId)
+            .Concat(answer.BaseUnitLabels.Where(label => label.Ownership != InventoryReadyStockOwnershipsV1.Own
+                    && label.Allocations.Any(allocation => allocation.DemandKind == InventoryAllocationDemandKindsV1.SalesOrderLine))
+                .Select(label => label.LabelId))
+            .ToArray();
+        if (salesOnThirdParty.Length > 0)
+            logger?.LogWarning("Ready stock: {Count} third-party label(s) of company {CompanyId} hold a sales order allocation (URT-D22); "
+                + "their free quantity is reported as not calculable. Labels: {LabelIds}", salesOnThirdParty.Length, companyId,
+                string.Join(",", salesOnThirdParty.Take(20).Select(id => id.ToString("D"))));
+
+        // AG-038: the Counterparty owners as Counterparty presents them now (both code and name, or neither).
+        const string counterparty = CounterpartyOwner;
+        var partyIds = answer.Labels.Where(label => label.Position.OwnerKind == counterparty).Select(label => label.Position.OwnerId)
+            .Concat(answer.BaseUnitLabels.Where(label => label.OwnerKind == counterparty).Select(label => label.OwnerId))
+            .Where(id => id != Guid.Empty).Distinct().ToArray();
+        var names = new Dictionary<Guid, CounterpartyPartyDisplayV1>();
+        if (partyIds.Length > 0 && user.IsAuthenticated && !string.IsNullOrWhiteSpace(user.UserId)
+            && services.GetService(typeof(ICounterpartyPartyDisplayBatchReadServiceV1)) is ICounterpartyPartyDisplayBatchReadServiceV1 parties)
+        {
+            foreach (var batch in partyIds.Chunk(PartyBatchSize))
+            {
+                var display = await parties.ReadAuthorizedAsync(new CounterpartyPartyDisplayBatchReadRequestV1(companyId, user.UserId, batch),
+                    cancellationToken);
+                if (!company.IsResolved || company.CompanyId != companyId) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+                // The actor may not read parties: the owners stay kind and id only (the stock itself is the screen's read).
+                if (display.Outcome == CounterpartyPartyDisplayBatchReadOutcomeV1.Denied)
+                {
+                    names.Clear();
+                    break;
+                }
+
+                if (display.Outcome != CounterpartyPartyDisplayBatchReadOutcomeV1.Found || display.Items is null
+                    || display.Items.Any(item => item is null || !batch.Contains(item.PartyId) || string.IsNullOrWhiteSpace(item.Code)
+                        || string.IsNullOrWhiteSpace(item.LegalName) || !names.TryAdd(item.PartyId, item)))
+                    return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            }
+        }
+
+        string? Code(string kind, Guid id) => kind == counterparty && names.TryGetValue(id, out var party) ? party.Code : null;
+        string? Name(string kind, Guid id) => kind == counterparty && names.TryGetValue(id, out var party) ? party.LegalName : null;
+        var totals = answer.Totals!;
+        return new(ReportingSourceOutcomeV1.Found, companyId, answer.Labels.Select(label => new ReportingReadyStockSourceLabelV1(
+                label.Position.LabelId, label.Position.LabelCode, label.Position.ProductId, label.Position.LocationId, label.Position.PhysicalKg,
+                label.Position.BlockedPhysicalKg, label.Position.ActiveAllocationKg, label.Position.AvailableKg, label.PieceState,
+                label.PhysicalPieces, label.BlockedPieces, label.AllocatedPieces, label.AvailablePieces,
+                label.Allocations.Select(allocation => new ReportingReadyStockSourceAllocationV1(allocation.AllocationId, allocation.RemainingKg,
+                    allocation.RemainingPieces, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId)).ToArray(),
+                label.Position.OwnerKind, label.Position.OwnerId, label.Ownership, Code(label.Position.OwnerKind, label.Position.OwnerId),
+                Name(label.Position.OwnerKind, label.Position.OwnerId)))
+            .ToArray(),
+            Totals(totals),
+            answer.BaseUnitLabels.Select(label => new ReportingReadyStockSourceBaseUnitLabelV1(label.LabelId, label.LabelCode, label.ProductId,
+                label.LocationId, label.UnitId, label.UnitCode, label.Physical, label.Blocked, label.Allocated, label.Available,
+                label.Allocations.Select(allocation => new ReportingReadyStockSourceBaseUnitAllocationV1(allocation.AllocationId,
+                    allocation.RemainingQuantity, allocation.DemandKind, allocation.SalesOrderId, allocation.SalesOrderLineId)).ToArray(),
+                label.OwnerKind, label.OwnerId, label.Ownership, Code(label.OwnerKind, label.OwnerId), Name(label.OwnerKind, label.OwnerId))).ToArray(),
+            UnitTotals(answer.BaseUnitTotals),
+            Totals(answer.ThirdPartyTotals!),
+            UnitTotals(answer.ThirdPartyBaseUnitTotals),
+            false);
+    }
+
+    private static ReportingReadyStockTotalsV1 Totals(InventoryReadyStockTotalsV1 totals) =>
+        new(totals.PhysicalKg, totals.BlockedKg, totals.AllocatedKg, totals.AvailableKg, totals.PieceTrackedLabels,
+            totals.PieceIncompleteLabels, totals.PhysicalPieces, totals.BlockedPieces, totals.AllocatedPieces, totals.AvailablePieces);
+
+    private static ReportingReadyStockBaseUnitTotalsV1[] UnitTotals(IReadOnlyList<InventoryReadyStockBaseUnitTotalsV1> units) =>
+        units.Select(unit => new ReportingReadyStockBaseUnitTotalsV1(unit.UnitId, unit.UnitCode, unit.Labels, unit.Physical,
+            unit.Blocked, unit.Allocated, unit.Available)).ToArray();
+
+    private static ReportingReadyStockSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) =>
+        new(outcome, companyId, [], null, [], [], null, [], false);
+}
+
+/// <summary>
+/// YOL-D143 / S-22 (H-8, E-31): "Sevkiyat raporu". Sales answers every open order line with its own API-41 open-order computation
+/// (ordered = accepted, shipped, remaining; unmeasured lines with their reason); the allocation owner (Inventory, through the
+/// Sales-declared <see cref="ISalesOrderAllocationReadPortV3"/>) answers the active physical allocations of each order line in their
+/// own unit, each unit named by Settings
+/// (<see cref="ISettingsUnitIdentityCatalogV1"/>); Counterparty names the customers (its authorized display read, under the actor's
+/// party read). Neither owner reads the other's tables; the join is here, by order and line. The company is checked before and after
+/// every owner call (a change is Denied). S17: "Hazır
+/// miktar tahsisin kendi birimiyle gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." — an order with piece or metre
+/// allocations is answered in those units beside its kilograms, never converted or added. An order the allocation owner refuses, or
+/// whose unit Settings does not know, leaves only that order's lines "Unreadable" — never zero. Any other malformed answer, an
+/// answer for another company or order, or a failing unit catalogue is Unavailable; more lines than Sales reads in one run is
+/// TooManyLines (refused, never cut). A host without an owner port or the unit catalogue answers NotConnected. The shared rules are
+/// <see cref="SalesOrderReadyAllocationV1"/>, which the order's own shipment status uses too.
+/// </summary>
+internal sealed class ReportingSalesShipmentSourceV1(IServiceProvider services, ICompanyContext company, ICurrentUser user)
+    : IReportingShipmentSourceV1
+{
+    /// <summary>The Counterparty display read's own batch bound.</summary>
+    internal const int PartyBatchSize = 100;
+
+    public async Task<ReportingShipmentSourceV1> ReadAsync(Guid companyId, CancellationToken cancellationToken = default)
+    {
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(ISalesShipmentReportReadPortV1)) is not ISalesShipmentReportReadPortV1 sales
+            || services.GetService(typeof(ISalesOrderAllocationReadPortV3)) is not ISalesOrderAllocationReadPortV3 allocations
+            || services.GetService(typeof(ISettingsUnitIdentityCatalogV1)) is not ISettingsUnitIdentityCatalogV1 units
+            || services.GetService(typeof(ICounterpartyPartyDisplayBatchReadServiceV1)) is not ICounterpartyPartyDisplayBatchReadServiceV1 parties)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        var actor = user.UserId;
+        if (!user.IsAuthenticated || string.IsNullOrWhiteSpace(actor)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+
+        var answer = await sales.ReadAsync(companyId, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (answer.Outcome)
+        {
+            case SalesShipmentReportOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case SalesShipmentReportOutcomeV1.TooManyLines or SalesShipmentReportOutcomeV1.TooManyOrders when answer.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], true);
+            case SalesShipmentReportOutcomeV1.Found when answer.CompanyId == companyId && answer.Groups is not null
+                && answer.Groups.Sum(group => (group?.Lines?.Count ?? 0) + (group?.Unmeasured?.Count ?? 0)) <= SalesShipmentReportRulesV1.MaximumLines:
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        if (answer.Groups.Any(group => group is null || group.Lines is null || group.Unmeasured is null || group.PartyId == Guid.Empty
+                || group.Lines.Any(line => line is null) || group.Unmeasured.Any(line => line is null)))
+            return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+
+        // The customers as Counterparty presents them now (the actor's party read is measured there, before and after).
+        var names = new Dictionary<Guid, CounterpartyPartyDisplayV1>();
+        foreach (var batch in answer.Groups.Select(group => group.PartyId).Distinct().Chunk(PartyBatchSize))
+        {
+            var display = await parties.ReadAuthorizedAsync(new CounterpartyPartyDisplayBatchReadRequestV1(companyId, actor, batch), cancellationToken);
+            if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            if (display.Outcome == CounterpartyPartyDisplayBatchReadOutcomeV1.Denied) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            if (display.Outcome != CounterpartyPartyDisplayBatchReadOutcomeV1.Found || display.Items is null || display.Items.Count != batch.Length
+                || display.Items.Any(item => item is null || !batch.Contains(item.PartyId) || !names.TryAdd(item.PartyId, item)))
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        // The active physical allocations of each listed order, per line and unit (one owner read per order, as the order screen
+        // reads it), each unit named by Settings.
+        var listed = answer.Groups.SelectMany(group => group.Lines.Select(line => (line.OrderId, line.LineId))
+            .Concat(group.Unmeasured.Select(line => (line.OrderId, line.LineId)))).ToArray();
+        var ready = new Dictionary<Guid, IReadOnlyDictionary<Guid, IReadOnlyList<SalesOrderReadyQuantityV1>>?>();
+        foreach (var orderId in listed.Select(line => line.OrderId).Distinct())
+        {
+            SalesOrderAllocationReadAnswerV3 held;
+            try
+            {
+                held = await allocations.ReadOrderAllocationsAsync(orderId, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                // The owner cannot state this order's allocations per line and unit: unknown, not zero.
+                if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+                ready[orderId] = null;
+                continue;
+            }
+
+            if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            // The order screen's shipment status validates the same answer with the same shared rule.
+            if (SalesOrderReadyAllocationV1.Validate(held, companyId, orderId) is not { } lines)
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            try
+            {
+                // Null: Settings does not know one of the units — that order's lines are Unreadable (never a guessed code).
+                ready[orderId] = await SalesOrderReadyAllocationV1.NameAsync(lines, units, cancellationToken);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            }
+        }
+
+        var rows = new List<ReportingShipmentSourceLineV1>(listed.Length);
+        foreach (var group in answer.Groups)
+        {
+            var customer = names[group.PartyId];
+            foreach (var line in group.Lines)
+            {
+                var (state, quantities) = Ready(ready[line.OrderId], line.LineId);
+                rows.Add(new(line.OrderId, line.DocumentNo, line.BusinessDate, line.RequestedDeliveryDate, group.PartyId, group.CompanyAccountId,
+                    customer.Code, customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName,
+                    group.UnitCode, Measured, line.ApprovedQuantity, line.ShippedQuantity, line.RemainingQuantity, line.AwaitingAcceptanceQuantity,
+                    line.CompletedWithinTolerance, state, quantities));
+            }
+
+            foreach (var line in group.Unmeasured)
+            {
+                var (state, quantities) = Ready(ready[line.OrderId], line.LineId);
+                rows.Add(new(line.OrderId, line.DocumentNo, null, null, group.PartyId, group.CompanyAccountId, customer.Code,
+                    customer.LegalName, line.LineId, line.LineNo, group.ProductId, group.ProductCode, group.ProductName, group.UnitCode,
+                    line.Reason.ToString(), null, null, null, null, false, state, quantities));
+            }
+        }
+
+        return new(ReportingSourceOutcomeV1.Found, companyId, rows, false);
+    }
+
+    private const string Measured = "Measured";
+
+    private static (string State, IReadOnlyList<ReportingShipmentReadyQuantityV1>? Ready) Ready(
+        IReadOnlyDictionary<Guid, IReadOnlyList<SalesOrderReadyQuantityV1>>? order, Guid lineId)
+    {
+        var (state, quantities) = SalesOrderReadyAllocationV1.Line(order, lineId);
+        return (state, quantities?.Select(quantity => new ReportingShipmentReadyQuantityV1(quantity.UnitCode, quantity.IsKilogram,
+            quantity.Quantity, quantity.Count)).ToArray());
+    }
+
+    private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
+
+    private static ReportingShipmentSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], false);
+}
+
+/// <summary>
+/// YOL-D143 / S-22 (E-31): "İrsaliye satış/alış/fark". Logistics answers the issued sales dispatch-note lines (approved, not
+/// cancelled notes) whose approval time falls in the period; Purchasing answers the goods receipt shares by their receipt time
+/// and the receipt corrections recorded in the period; #1189
+/// 7874171352: Logistics also answers its approved customer returns by their approval time and Purchasing its recorded supplier
+/// returns by their recording time (each in its own unit; a supplier return without a quantity in its line's unit carries its
+/// recorded kilograms instead, decision); Settings
+/// names each unit (code) — the KG, Adet and Metre identities always, any other recorded unit as itself. The business period is the
+/// Europe/Istanbul days [from, to]: the owners are asked for the instants from the first day's local midnight to the midnight after
+/// the last day, and each fact carries its own business day. Neither owner reads the other's tables; nothing is converted or summed
+/// here (the report centre sums per unit). The company is checked before and after every owner call (a change is Denied); an owner
+/// answer for another company, an unknown unit or a failure is Unavailable; more facts than an owner reads in one run is
+/// TooManyLines (refused, never cut). A host without an owner port answers NotConnected.
+/// </summary>
+internal sealed class ReportingLogisticsPurchasingDispatchSourceV1(IServiceProvider services, ICompanyContext company) : IReportingDispatchDifferenceSourceV1
+{
+    internal const string BusinessTimeZoneId = "Europe/Istanbul";
+    private const string NumberFormat = "0.############################";
+
+    public async Task<ReportingDispatchDifferenceSourceV1> ReadAsync(Guid companyId, DateOnly from, DateOnly to, CancellationToken cancellationToken = default)
+    {
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        if (services.GetService(typeof(ILogisticsDispatchPeriodQuantityReadPortV1)) is not ILogisticsDispatchPeriodQuantityReadPortV1 dispatches
+            || services.GetService(typeof(IPurchaseGoodsReceiptPeriodQuantityReadPortV1)) is not IPurchaseGoodsReceiptPeriodQuantityReadPortV1 receipts
+            || services.GetService(typeof(ISettingsUnitIdentityCatalogV1)) is not ISettingsUnitIdentityCatalogV1 catalog)
+            return Empty(ReportingSourceOutcomeV1.NotConnected, companyId);
+        if (to < from || !TimeZoneInfo.TryFindSystemTimeZoneById(BusinessTimeZoneId, out var zone))
+            return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        var fromUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), zone), TimeSpan.Zero);
+        var toUtc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(to.AddDays(1).ToDateTime(TimeOnly.MinValue), zone), TimeSpan.Zero);
+
+        var sales = await dispatches.ReadAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (sales.Outcome)
+        {
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.TooManyLines when sales.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Found when sales.CompanyId == companyId && sales.Lines is not null
+                && sales.Lines.All(line => line is not null && line.ApprovedAtUtc >= fromUtc && line.ApprovedAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var purchases = await receipts.ReadAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (purchases.Outcome)
+        {
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.TooManyLines when purchases.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Found when purchases.CompanyId == companyId && purchases.Lines is not null
+                && purchases.Lines.All(line => line is not null && line.OccurredAtUtc >= fromUtc && line.OccurredAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var customerReturns = await dispatches.ReadApprovedCustomerReturnsAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (customerReturns.Outcome)
+        {
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.TooManyLines when customerReturns.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case LogisticsDispatchPeriodQuantityOutcomeV1.Found when customerReturns.CompanyId == companyId && customerReturns.Lines is not null
+                && customerReturns.Lines.All(line => line is not null && line.ApprovedAtUtc >= fromUtc && line.ApprovedAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var supplierReturns = await receipts.ReadRecordedSupplierReturnsAsync(companyId, fromUtc, toUtc, cancellationToken);
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        switch (supplierReturns.Outcome)
+        {
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Denied:
+                return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.TooManyLines when supplierReturns.CompanyId == companyId:
+                return new(ReportingSourceOutcomeV1.Found, companyId, [], [], true);
+            case PurchaseGoodsReceiptPeriodQuantityOutcomeV1.Found when supplierReturns.CompanyId == companyId && supplierReturns.Lines is not null
+                && supplierReturns.Lines.All(line => line is not null && line.RecordedAtUtc >= fromUtc && line.RecordedAtUtc < toUtc):
+                break;
+            default:
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+        }
+
+        var facts = new List<ReportingDispatchDifferenceFactV1>(sales.Lines.Count + purchases.Lines.Count + customerReturns.Lines.Count
+            + supplierReturns.Lines.Count);
+        facts.AddRange(sales.Lines.Select(line => new ReportingDispatchDifferenceFactV1("Sales", line.DispatchNoteId, line.LineNo,
+            ReportingServiceDay(line.ApprovedAtUtc, zone), line.UnitId, Text(line.Quantity), line.QuantityKg is { } kg ? Text(kg) : null)));
+        foreach (var line in purchases.Lines)
+        {
+            var side = line.Kind switch
+            {
+                PurchaseGoodsReceiptPeriodQuantityKindV1.Accepted => "PurchaseAccepted",
+                PurchaseGoodsReceiptPeriodQuantityKindV1.Corrected => "PurchaseCorrected",
+                _ => null,
+            };
+            if (side is null) return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            facts.Add(new ReportingDispatchDifferenceFactV1(side, line.FactId, 1, ReportingServiceDay(line.OccurredAtUtc, zone), line.UnitId,
+                Text(line.Quantity), line.QuantityKg is { } kg ? Text(kg) : null));
+        }
+
+        facts.AddRange(customerReturns.Lines.Select(line => new ReportingDispatchDifferenceFactV1("CustomerReturn", line.CustomerReturnId, 1,
+            ReportingServiceDay(line.ApprovedAtUtc, zone), line.UnitId, Text(line.Quantity), null)));
+        facts.AddRange(supplierReturns.Lines.Select(line => new ReportingDispatchDifferenceFactV1("SupplierReturn", line.ReturnId, 1,
+            ReportingServiceDay(line.RecordedAtUtc, zone), line.UnitId, line.Quantity is { } quantity ? Text(quantity) : null,
+            // decision: a return without a quantity in its line's unit is shown by its recorded kilograms (never converted).
+            line.Quantity is null ? Text(line.QuantityKg) : null)));
+
+        // The named units always, then every other unit a fact was recorded in; Settings names each (an unknown unit fails closed).
+        var named = new Dictionary<Guid, string>
+        {
+            [SettingsUnitIdentitiesV1.Kilogram] = "Kilogram", [SettingsUnitIdentitiesV1.Piece] = "Piece", [SettingsUnitIdentitiesV1.Metre] = "Metre",
+        };
+        var unitIds = named.Keys.Concat(facts.Select(fact => fact.UnitId).Distinct().Where(unitId => !named.ContainsKey(unitId))).ToArray();
+        var units = new List<ReportingDispatchDifferenceUnitV1>(unitIds.Length);
+        foreach (var unitId in unitIds)
+        {
+            var identity = await catalog.ReadAsync(unitId, cancellationToken);
+            if (identity is null || identity.UnitId != unitId || string.IsNullOrWhiteSpace(identity.Code))
+                return Empty(ReportingSourceOutcomeV1.Unavailable, companyId);
+            units.Add(new ReportingDispatchDifferenceUnitV1(unitId, identity.Code, named.TryGetValue(unitId, out var kind) ? kind : "Other"));
+        }
+
+        if (!Current(companyId)) return Empty(ReportingSourceOutcomeV1.Denied, companyId);
+        return new(ReportingSourceOutcomeV1.Found, companyId, units, facts, false);
+    }
+
+    private static DateOnly ReportingServiceDay(DateTimeOffset instant, TimeZoneInfo zone) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, zone).DateTime);
+
+    private static string Text(decimal value) => value.ToString(NumberFormat, System.Globalization.CultureInfo.InvariantCulture);
+
+    private bool Current(Guid companyId) => company.IsResolved && company.CompanyId == companyId;
+
+    private static ReportingDispatchDifferenceSourceV1 Empty(ReportingSourceOutcomeV1 outcome, Guid companyId) => new(outcome, companyId, [], [], false);
+}
+
 public static class ReportingRuntimeServiceCollectionExtensions
 {
     /// <summary>
     /// WP14: the report centre with its connected owner sources: stock aging and recall (Inventory), mizan (Accounting),
-    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance) and the
-    /// customer returns (Sales, KLN-D126).
+    /// receivable/payable aging (Finance), OTIF (Sales Ã— Logistics), the intercompany dump (Counterparty links Ã— Finance), the
+    /// customer returns (Sales, KLN-D126), the party balance list (Counterparty accounts Ã— Finance, YOL-D143), the ready stock
+    /// (Inventory, YOL-D144), the shipment report (Sales x Inventory allocations x Counterparty names, YOL-D143) and the dispatch
+    /// sales/purchase/difference matrix (Logistics dispatch notes and customer returns x Purchasing goods receipts and supplier
+    /// returns x Settings units, YOL-D143).
     /// </summary>
     public static IServiceCollection AddReportingRuntimeV1(this IServiceCollection services)
     {
@@ -383,6 +888,10 @@ public static class ReportingRuntimeServiceCollectionExtensions
         services.AddScoped<IReportingOtifSourceV1, ReportingSalesLogisticsOtifSourceV1>();
         services.AddScoped<IReportingIntercompanySourceV1, ReportingCounterpartyFinanceIntercompanySourceV1>();
         services.AddScoped<IReportingCustomerReturnSourceV1, ReportingSalesCustomerReturnSourceV1>();
+        services.AddScoped<IReportingPartyBalanceSourceV1, ReportingCounterpartyFinancePartyBalanceSourceV1>();
+        services.AddScoped<IReportingReadyStockSourceV1, ReportingInventoryReadyStockSourceV1>();
+        services.AddScoped<IReportingShipmentSourceV1, ReportingSalesShipmentSourceV1>();
+        services.AddScoped<IReportingDispatchDifferenceSourceV1, ReportingLogisticsPurchasingDispatchSourceV1>();
         return services;
     }
 }

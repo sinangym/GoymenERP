@@ -87,6 +87,8 @@ public static class ProductHistoryProjector
             throw Invalid();
 
         if (record.Operation == ProductHistoryApiV1.SetCogsClassification) return ClassificationEntry(productId,record);
+        if (record.Operation is ProductHistoryApiV1.ProposePurposeProfile or ProductHistoryApiV1.DecidePurposeProfile)
+            return PurposeEntry(productId, record);
         using var after = Parse(record.AfterJson);
         RequireSnapshot(after.RootElement, productId, record.VersionAfter);
         var afterVersion = record.VersionAfter.ToString(CultureInfo.InvariantCulture);
@@ -129,6 +131,38 @@ public static class ProductHistoryProjector
             default:
                 throw Invalid();
         }
+    }
+
+    /// <summary>
+    /// Z-01: a proposal keeps the card version; an approval that changes roles advances it by one (a rejection never does).
+    /// The changed keys are the roles that moved plus "purposeProfile" when the profile values or the pending proposal moved.
+    /// </summary>
+    private static ProductHistoryEntryView PurposeEntry(Guid productId, ProductAuditRecordV1 record)
+    {
+        if (record.VersionBefore is not (>= 1 and < long.MaxValue)
+            || record.VersionAfter != record.VersionBefore && (record.Operation != ProductHistoryApiV1.DecidePurposeProfile
+                || record.VersionAfter != record.VersionBefore + 1)) throw Invalid();
+        using var before = Parse(record.BeforeJson); using var after = Parse(record.AfterJson);
+        var b = before.RootElement; var a = after.RootElement;
+        if (b.ValueKind != JsonValueKind.Object || a.ValueKind != JsonValueKind.Object
+            || !b.TryGetProperty("productId", out var bp) || !a.TryGetProperty("productId", out var ap)
+            || bp.GetString() is not { } bpText || ap.GetString() is not { } apText
+            || !Guid.TryParse(bpText, out var bId) || !Guid.TryParse(apText, out var aId) || bId != productId || aId != productId
+            || !a.TryGetProperty("productVersion", out var av) || av.GetString() != record.VersionAfter.ToString(CultureInfo.InvariantCulture)
+            || !b.TryGetProperty("productVersion", out var bv) || bv.GetString() != record.VersionBefore.Value.ToString(CultureInfo.InvariantCulture)
+            || !b.TryGetProperty("roles", out var br) || !a.TryGetProperty("roles", out var ar)) throw Invalid();
+        var changed = new List<string>();
+        foreach (var (key, json) in new[] { ("roles.purchasable", "purchasable"), ("roles.sellable", "sellable"),
+                     ("roles.productionInput", "productionInput"), ("roles.productionOutput", "productionOutput") })
+            if (Value(br, json) != Value(ar, json)) changed.Add(key);
+        if (record.Operation == ProductHistoryApiV1.ProposePurposeProfile && changed.Count > 0) throw Invalid();
+        changed.Insert(0, "purposeProfile");
+        return new(record.EventId, record.Operation, record.OccurredAtUtc, record.VersionBefore.Value.ToString(CultureInfo.InvariantCulture),
+            record.VersionAfter.ToString(CultureInfo.InvariantCulture), record.Reason,
+            ProductHistoryFields.All.Where(changed.Contains).ToArray());
+
+        static string? Value(JsonElement roles, string name) => roles.ValueKind == JsonValueKind.Object
+            && roles.TryGetProperty(name, out var value) ? value.GetRawText() : null;
     }
 
     private static ProductHistoryEntryView ClassificationEntry(Guid productId,ProductAuditRecordV1 record)

@@ -74,6 +74,11 @@ public static class PurchasingModuleExtensions
             "Issue #1189 issuecomment-6946921285: alış siparişini revize etme yetkilisi"));
         services.AddScoped<IPurchasingStore>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
         services.AddScoped<IPurchasingIncomingInvoiceStoreV1>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
+        services.AddScoped<IPurchaseInvoiceWeightShareStoreV1>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
+        // ALS-D162: read by Inventory's invoice cost; a waiting share stops the ratio.
+        services.AddScoped<IPurchaseInvoiceWeightShareReadPortV1, PurchaseInvoiceWeightShareReadPort>();
+        // AG-006: the document half of the record separation; reads only, grants nothing.
+        services.AddScoped<IPurchasingDocumentVisibilityStoreV1, PurchasingDocumentVisibilityStoreV1>();
         services.AddScoped<IPurchaseIncomingInvoiceWorkflowV1, PurchaseIncomingInvoiceWorkflow>();
         // WP15 (1.16): read-only duplicate check; warns, never blocks (ALS-D125; the record command asks for a reason).
         services.AddScoped<IPurchasingInvoiceDuplicateCandidateSourceV1>(serviceProvider => serviceProvider.GetRequiredService<PurchasingStore>());
@@ -89,10 +94,21 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseInvoiceImportMappingV1>(provider => provider.GetRequiredService<PurchaseInvoiceImportAdmission>());
         services.AddScoped<PurchaseUnitVerifier>();
         services.TryAddSingleton(new PurchasingServiceBindings());
+        // ROL-D60: whose invoices, return invoices, service orders, imports and receipts without an order a person sees.
+        services.AddScoped<IPurchasingRecordGateV1, PurchasingRecordGateV1>();
         services.AddScoped<PurchasingService>(CreatePurchasingService);
         services.AddScoped<IPurchasingService>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseRequestSourcingServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedOrderMembershipServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedOrderApprovalPreviewV1>(provider => provider.GetRequiredService<PurchasingService>());
+        // ALS-D167: goods and the service bound to them close together, proposed by one person and approved by another.
+        services.AddScoped<IPurchaseJointClosureStoreV1>(provider => provider.GetRequiredService<PurchasingStore>());
+        services.AddScoped<IPurchaseJointClosureServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
+        // ALS-D9: an approved order is revised by one person and approved by another.
+        services.AddScoped<IPurchaseOrderRevisionStoreV1>(provider => provider.GetRequiredService<PurchasingStore>());
+        services.AddScoped<IPurchaseOrderRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
+        services.AddScoped<IPurchaseReturnShareStoreV1>(provider => provider.GetRequiredService<PurchasingStore>());
+        services.AddScoped<IPurchaseReturnShareServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedServicePriceRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseMixedServicePriceRevisionPreviewV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchasingSupplierRevisionServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
@@ -107,6 +123,10 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseGoodsReceiptBatchStore, PurchaseGoodsReceiptBatchStore>();
         services.AddScoped<IPurchaseGoodsReceiptBatchServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseSupplierReturnStore, PurchaseSupplierReturnStore>();
+        // AG-080: the supplier return invoice records and the amount Finance holds back until such an invoice is accepted.
+        services.AddScoped<IPurchaseSupplierReturnInvoiceStoreV1, PurchaseSupplierReturnInvoiceStore>();
+        services.AddScoped<IPurchaseSupplierReturnPendingReadPortV1, PurchaseSupplierReturnPendingReadPort>();
+        services.AddScoped<IPurchaseSupplierReturnInvoiceServiceV1, PurchaseSupplierReturnInvoiceService>();
         services.AddScoped<PurchaseSupplierReturnPurchaseSourceReader>();
         services.AddScoped<IPurchaseSupplierReturnServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
         services.AddScoped<IPurchaseReceiptReversalServiceV1>(provider => provider.GetRequiredService<PurchasingService>());
@@ -115,6 +135,11 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseSupplyReferencePortV1, PurchaseSupplyReferencePort>();
         // AT-025: the purchase section of the operations work list reads the approved lines awaiting receipt through this port only.
         services.AddScoped<IPurchaseOpenLineReadPortV1, PurchaseOpenLineReadPort>();
+        // YOL-D143 / S-22: the report centre's goods receipts and receipt corrections of a period, company-scoped, no authority.
+        services.AddScoped<IPurchaseGoodsReceiptPeriodQuantityReadPortV1, PurchaseGoodsReceiptPeriodQuantityReadPort>();
+        // Kabul bekleyenler kuyruğu (UX AG-044 / AG-033): one SQL per page and the order read's fence.
+        services.AddScoped<IPurchaseAwaitingReceiptReadPortV1, PurchaseAwaitingReceiptReadPort>();
+        services.AddScoped<IPurchasingAwaitingReceiptServiceV1, PurchasingOrderReadServiceV1>();
         // WP-A3b: Purchasing READ tools over the owner's own authorized reads (registration only; Ai:AllowedTools admits a tool).
         services.AddScoped<IAiOwnerToolV1, PurchasingOrderStatusAiTool>();
         services.AddScoped<IAiOwnerToolV1, PurchasingPendingReceiptsAiTool>();
@@ -129,6 +154,11 @@ public static class PurchasingModuleExtensions
         // W1-A (AI-D31/AI-D32): the read-only Work inbox sources of Purchasing's pending approvals; they decide nothing.
         services.AddScoped<PurchasingWorkInboxFence>();
         services.AddScoped<IWorkInboxSourceV1, PurchaseOrderWorkInboxSourceV1>();
+        // AG-031: one source per line approval step; all are empty while the company's line approval setting is off.
+        services.AddScoped<IWorkInboxSourceV1, PurchaseOrderStockLineWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseOrderDepartmentLineWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseOrderGeneralManagerLineWorkInboxSourceV1>();
+        services.AddScoped<IWorkInboxSourceV1, PurchaseOrderSecondManagerLineWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, PurchaseIncomingInvoiceVarianceWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, PurchaseGoodsReceiptBatchWorkInboxSourceV1>();
         services.AddScoped<IWorkInboxSourceV1, PurchaseRequestWorkInboxSourceV1>();
@@ -144,6 +174,12 @@ public static class PurchasingModuleExtensions
         services.AddScoped<IPurchaseOrderLineCostReadPortV1, PurchaseOrderLineCostReadPort>();
         // FNS-D73: the exchange rate specified on one purchase order (none recorded yet: answered fail-closed, NEEDS-SINAN).
         services.AddScoped<IPurchaseOrderExchangeRateReadPortV1, PurchaseOrderExchangeRateReadPort>();
+        // AG-043 (FNS-D144): the order a supplier advance is linked to, translated for Finance by the host.
+        services.AddScoped<IPurchaseOrderAdvanceReadPortV1, PurchaseOrderAdvanceReadPort>();
+        // FNS-D277: what a finalised invoice asks to be paid for each order it bills.
+        services.AddScoped<IPurchaseInvoiceOrderShareReadPortV1, PurchaseInvoiceOrderShareReadPort>();
+        // ALS-D99 (3): whether a passive supplier still has an order or acceptance its invoice can close.
+        services.AddScoped<IPurchaseEarlierDocumentReadPortV1, PurchaseEarlierDocumentReadPort>();
         return services;
     }
 
@@ -193,7 +229,19 @@ public static class PurchasingModuleExtensions
         serviceProvider.GetService<IPurchaseTheoreticalKilogramsPerUnitPortV1>(),
         // AK-8 (SAT-D433/SAT-D445): the host's adapter of Inventory's label lineage; unwired, a foreign-label return is 503.
         serviceProvider.GetService<IPurchaseSupplierReturnLineageReadPortV1>(),
-        serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>());
+        serviceProvider.GetRequiredService<IPurchaseServiceOrderApprovalPreparationV1>(),
+        // AG-177 (ALS-D114): the existing Settings overdelivery thresholds; unwired, a kilogram delivery is 503.
+        serviceProvider.GetService<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>(),
+        // AG-020 / KIM-D128: the host's product-card read "is ADET a unit of this card"; unwired, a kilogram delivery is 503.
+        serviceProvider.GetService<IPurchaseProductPieceUnitPortV1>(),
+        // AG-031 (ALS-D140): the host's read of the company's line approval setting; unwired, an order keeps its one approval (ALS-D129).
+        serviceProvider.GetService<IPurchaseOrderLineApprovalPolicyPortV1>(),
+        // ASSUMPTION-ALSD165-1: who else may approve; unwired, a refused author is not told that nobody else can.
+        serviceProvider.GetService<IPurchaseOrderApproverListPortV1>(),
+        // ALS-D167: Inventory's answer on goods still at the subcontractor; unwired, no service line is closed (503).
+        serviceProvider.GetService<IPurchaseUnreturnedMaterialReadPortV1>())
+        // UX (23 Dec 2026): the request sourcing view's product identity (host adapter over Product; absent = no names).
+        .WithProductDisplays(serviceProvider.GetService<IPurchasingProductDisplayPortV1>());
 
     /// <summary>Applies Purchasing's migrations. Its foreign keys need Organization's tables first.</summary>
     public static async Task InitializePurchasingModuleAsync(this IServiceProvider services, CancellationToken cancellationToken = default)

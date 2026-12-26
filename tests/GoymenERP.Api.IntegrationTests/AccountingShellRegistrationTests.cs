@@ -63,16 +63,21 @@ public sealed class AccountingShellRegistrationTests
             .ToArray();
         // The twelve native WP8 purpose routes are published alongside the original owner routes;
         // classification is declared but remains staged under its own narrow, ungranted permission.
-        Assert.Equal(43, accounting.Length);
+        // 1.24 (S9a/S9b/S26b UX): the Finance rejection list, its proposal control and the General Manager list.
+        // 1.26: the reconciliation and posting mapping screens have their routes; both stay ungranted.
+        Assert.Equal(49, accounting.Length);
         // Keep the exact published set: registration is not a grant, and staged declarations
         // must not become available merely because a new native purpose route was added.
         string[] published =
         [
             "accounting.approved-source-catalog.work-decision",
+            "accounting.finance-rejections.list",
+            "accounting.finance-rejections.propose-reversal",
             "accounting.inventory-cost-cancellation.work-decision",
             "accounting.invoice-line-cogs-correction.work-decision",
             "accounting.invoiced-shipment-cost.work-decision",
             "accounting.journal-reversal.work-decision",
+            "accounting.journal-reversals.general-manager",
             "accounting.journals.detail",
             "accounting.journals.list",
             "accounting.manufacturing-cost-difference.work-decision",
@@ -88,9 +93,15 @@ public sealed class AccountingShellRegistrationTests
             "accounting.periods.propose",
             "accounting.periods.reopen",
             "accounting.posting-mapping.work-decision",
+            "accounting.posting-mappings.activate",
+            "accounting.posting-mappings.prepare",
+            "accounting.posting-mappings.read",
             "accounting.posting-queues",
             "accounting.purchase-cost-difference.work-decision",
             "accounting.source-voucher.work-decision",
+            "accounting.subledger-reconciliation",
+            "accounting.subledger-reconciliation.approve",
+            "accounting.subledger-reconciliation.manage",
             "accounting.trial-balance",
         ];
         Assert.Equal(published, accounting.Where(item => item.Declaration.ImplementationAvailable)
@@ -122,6 +133,8 @@ public sealed class AccountingShellRegistrationTests
         [
             "accounting.account-plan",
             "accounting.approved-source-catalog.work-decision",
+            "accounting.finance-rejections.list",
+            "accounting.finance-rejections.propose-reversal",
             "accounting.fiscal-classifications.manage",
             "accounting.inventory-cost-cancellation.work-decision",
             "accounting.invoice-line-cogs-correction.work-decision",
@@ -134,6 +147,7 @@ public sealed class AccountingShellRegistrationTests
             "accounting.invoiced-shipment-costs.reverse-approve",
             "accounting.journal-reversal.work-decision",
             "accounting.journal-reversals.approve",
+            "accounting.journal-reversals.general-manager",
             "accounting.journal-reversals.propose",
             "accounting.journals.detail",
             "accounting.journals.list",
@@ -162,6 +176,10 @@ public sealed class AccountingShellRegistrationTests
             "accounting.source-voucher.work-decision",
             "accounting.source-vouchers.approve",
             "accounting.source-vouchers.list",
+            // İP-08 / M2: the reconciliation route and its two controls.
+            "accounting.subledger-reconciliation",
+            "accounting.subledger-reconciliation.approve",
+            "accounting.subledger-reconciliation.manage",
             "accounting.trial-balance",
         ];
         Assert.Equal(expected,

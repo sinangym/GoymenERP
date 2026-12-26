@@ -16,7 +16,16 @@ namespace GoymenERP.Api.FinanceRuntime;
 public sealed class FinanceCreditAccountingPeriodPortV1(FinanceDbContext finance,
     ICompanyContext company, ICurrentUser user, IErpAuthorityRevalidationService authority) : IFinanceCreditAccountingPeriodPortV1
 {
-    public async Task<RecordPeriodAnswer> ReadAsync(FinanceContext context, DateOnly accountingDate, CancellationToken cancellationToken)
+    // The same narrow owner-read authority as AccountingPeriodStatusPort. Borrowing a transaction grants neither
+    // Accounting access nor permission to change its period.
+    public Task<RecordPeriodAnswer> ReadAsync(FinanceContext context, DateOnly accountingDate, CancellationToken cancellationToken) =>
+        ReadAsync(finance, company, user, authority, [AccountingPermissionManifestV1.PeriodsRead], context, accountingDate, cancellationToken);
+
+    /// <summary>The one period read in Finance's own transaction; the actor must hold one of <paramref name="permissions"/>
+    /// company-wide, before the read and after it.</summary>
+    internal static async Task<RecordPeriodAnswer> ReadAsync(FinanceDbContext finance, ICompanyContext company, ICurrentUser user,
+        IErpAuthorityRevalidationService authority, IReadOnlyList<string> permissions, FinanceContext context, DateOnly accountingDate,
+        CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         bool Current() => context.CompanyId != Guid.Empty && !string.IsNullOrWhiteSpace(context.ActorId)
@@ -25,11 +34,13 @@ public sealed class FinanceCreditAccountingPeriodPortV1(FinanceDbContext finance
         async Task<bool> Allowed()
         {
             if (!Current()) return false;
-            // Preserve the same narrow owner-read authority as AccountingPeriodStatusPort. Borrowing a
-            // transaction grants neither Accounting access nor permission to change its period.
-            var scope = await authority.RevalidatePermissionScopeAsync(AccountingPermissionManifestV1.PeriodsRead,
-                context.CompanyId, cancellationToken);
-            return Current() && scope.IsGranted && scope.IsCompanyWide;
+            foreach (var permission in permissions)
+            {
+                var scope = await authority.RevalidatePermissionScopeAsync(permission, context.CompanyId, cancellationToken);
+                if (scope.IsGranted && scope.IsCompanyWide) return Current();
+            }
+
+            return false;
         }
         if (accountingDate == default || !await Allowed() || !finance.Database.IsRelational()
             || finance.Database.CurrentTransaction is not { } transaction) return RecordPeriodAnswer.Unavailable;

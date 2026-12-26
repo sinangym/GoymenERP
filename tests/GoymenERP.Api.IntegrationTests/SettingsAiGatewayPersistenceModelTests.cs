@@ -61,8 +61,17 @@ public sealed class SettingsAiGatewayPersistenceModelTests
     {
         using var database = Create();
         Assert.Equal(["20261122202350_AddAiGatewayPolicyAndBudgetLedger", "20261122224127_Wp2WorkDigestTimes",
-                "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries"],
-            database.Database.GetMigrations().TakeLast(4).ToArray());
+                "20261128203148_AddAiScheduledMorningTaskPolicyLimit", "20261214203948_AddCashDocumentNumberSeries",
+                "20261219172444_AddCostCenters", "20261219182434_AddFixedAssetClassReferenceList",
+                "20261219203053_AddReferenceListEntryPurpose", "20261220194437_AddAccountingJournalGmApprovalLimit",
+                "20261220201325_AddEmployeeAdvancePolicy", "20261222122930_AddGoodsReceiptOverdeliveryPolicies",
+                "20261222210329_AddCashShipmentWeighingDifferenceCap", "20261222212942_AddWeighingDifferencePolicies",
+                "20261223065544_AddPurchaseOrderLineApprovalPolicies", "20261223102522_AddWeighingTolerancePolicies",
+                "20261223131124_AddExchangeRateApprovals", "20261223221327_AddWeighingResidueTolerancePolicy", "20261223233134_AddExchangeRateHalfDayApprovals",
+                "20261224040753_RebuildCompanyPolicyKeyAndValueChecks",
+                "20261226131340_AddExchangeRateDutiesSetups",
+                "20261226134000_AddFinanceOpeningLateTransferLastDayPolicy"],
+            database.Database.GetMigrations().TakeLast(20).ToArray());
         Assert.False(database.Database.HasPendingModelChanges());
         var migration = new AddAiGatewayPolicyAndBudgetLedger();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);

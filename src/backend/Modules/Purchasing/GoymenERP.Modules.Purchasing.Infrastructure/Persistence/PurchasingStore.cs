@@ -8,6 +8,8 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
+using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
 using GoymenERP.Modules.Purchasing.Domain.Quantities;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
@@ -114,6 +116,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 SourceKind = line.Source is { } source ? (int)source.Kind : null,
                 SourceDocumentId = line.Source?.DocumentId,
                 SourceDocumentLineId = line.Source?.DocumentLineId,
+                CertificateRequest = line.CertificateRequest,
             });
         }
 
@@ -268,12 +271,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         return row is null ? null : (await RestoreRequestsAsync([row], cancellationToken)).Single();
     }
 
-    public async Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null,
+    public async Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
         RequirePageSize(pageSize);
-        var query = dbContext.Requests.AsNoTracking();
+        var query = dbContext.Requests.AsNoTracking().VisibleTo(visibility);
         if (status is { } wanted)
         {
             if (!Enum.IsDefined(wanted))
@@ -406,6 +409,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 UnitIsKilogram = line.Quantity.Unit == QuantityUnit.Kilogram,
                 UnitIsMeasure = line.Quantity.Unit == QuantityUnit.Measure,
                 IsService = line.IsService,
+                CertificateRequest = line.CertificateRequest,
+                CertificateFromRequest = line.CertificateFromRequest,
                 Ordered = RequireFits(line.Quantity.Value),
                 Technical = 0m,
                 Accepted = 0m,
@@ -460,7 +465,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
     {
         ArgumentNullException.ThrowIfNull(freshDecisionFence);
         MixedOwnedExecution? boundary = mixed ?? (MixedOwnedExecution?)admission ?? revision ?? (MixedOwnedExecution?)servicePrices;
-        if (commandName != PurchasingCommands.OrderApproveV1 && (admission is null || commandName != PurchaseMixedOrderMembershipV1.Command)
+        if (commandName is not (PurchasingCommands.OrderApproveV1 or PurchasingCommands.OrderLineDecideV1) && (admission is null || commandName != PurchaseMixedOrderMembershipV1.Command)
             && (revision is null || commandName != PurchasingCommands.OrderSupplierReviseV1)
             && (servicePrices is null || commandName != PurchaseMixedServicePriceIntentV1.Command))
             throw new ArgumentException("Guarded order decision is native approval only.", nameof(commandName));
@@ -686,8 +691,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var restoredApproval = membership.Members.Count > 0 && row.Status != (int)PurchaseOrderStatus.Draft
             ? await ReadMixedRestoreReceiptAsync(row, ownerReadFence, cancellationToken) : null;
         var mixedHistory = await ReadMixedSupplierHistoryAsync(row, membership.Members.Count != 0, ownerReadFence, cancellationToken);
+        var lineApprovalRows = await ReadLineApprovalStepsAsync([orderId], ownerReadFence, cancellationToken);
         var order = RestoreOrder(row, lineRows, acceptanceRows, sliceRows, closureRows, rateRows, adjustmentRows, cancellationRows, batchRows,
-            membership.Members, membership.Prepared, restoredApproval, mixedHistory);
+            membership.Members, membership.Prepared, restoredApproval, mixedHistory, lineApprovalRows);
         var membershipCountBefore = order.ServiceMemberships.Count;
         var statusBefore = order.Status;
         var mixedScheduleBefore = membershipCountBefore > 0 && statusBefore == PurchaseOrderStatus.Approved
@@ -695,12 +701,16 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var versionBefore = order.Version;
         var rateChangeBefore = order.LastExchangeRateChange;
         var approvalReturnsBefore = order.ApprovalReturns.Count;
+        var orderRevisionsBefore = order.OrderRevisions.Count;
+        var lineApprovalsBefore = order.LineDecisionHistory.Count + order.LineClassifications.Count;
         var before = Snapshot(order);
         var schedulesBefore = order.Lines.ToDictionary(line => line.Id, line => line.DeliverySchedule);
         var closureChangesBefore = order.Lines.ToDictionary(line => line.Id, line => line.LastClosureChange);
         var now = timeProvider.GetUtcNow();
         // The domain decides; a refusal leaves the tracked rows untouched (nothing below has run).
         if (beforeMutation is not null) await beforeMutation(order, cancellationToken);
+        if (membershipCountBefore > 0 && commandName is PurchasingCommands.OrderLineClassifyV1 or PurchasingCommands.OrderLineDecideV1)
+            await BindServiceOrderLinesAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)), cancellationToken);
         if (servicePrices is not null) await servicePrices.PrepareAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, cancellationToken);
         if (revision is not null) await revision.PrepareAsync(new StoredPurchaseOrder(order, row.CompanyAccountId, row.EffectiveOn, VersionsOf(lineRows)) { DocumentNumber = row.DocumentNumber }, cancellationToken);
         if (admission is not null) await admission.PrepareAsync(order, row.CompanyAccountId, cancellationToken);
@@ -713,11 +723,19 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var invoicedServiceLines = PurchasingCommands.IsOrderCancellation(commandName) || PurchasingCommands.IsLineClosure(commandName)
             ? await BindInvoicedServiceQuantitiesAsync(order, cancellationToken) : null;
         mutate(order, now);
+        if (commandName == PurchasingCommands.OrderSupplierReviseV1) await RequireNoWaitingReceiptAsync(orderId, PurchaseOrder.SupplierRevisionReceiptPending, cancellationToken);
+        else if (PurchasingCommands.IsOrderCancellation(commandName) || (PurchasingCommands.IsLineClosure(commandName) && commandName != PurchasingCommands.OrderLineReopenV1))
+            await RequireNoWaitingReceiptAsync(orderId, PurchasingRuleCodes.OrderReceiptPending, cancellationToken);
         if (order.Version != versionBefore + 1 || order.Id != row.Id || order.CompanyId != companyId || order.Lines.Count != lineRows.Count
             || order.Acceptances.Count != acceptanceRows.Count || (admission is null ? order.ServiceMemberships.Count != membershipCountBefore : !admission.MatchesAdded(order, membershipCountBefore))
             || (membershipCountBefore > 0 && order.Status != PurchaseOrderStatus.Draft && mixed is null
                 && !(commandName == PurchasingCommands.OrderLineScheduleV1 && statusBefore == PurchaseOrderStatus.Approved
-                    && order.Status == PurchaseOrderStatus.Approved && mixedScheduleBefore == MixedScheduleInvariant(order))))
+                    && order.Status == PurchaseOrderStatus.Approved && mixedScheduleBefore == MixedScheduleInvariant(order))
+                // ALS-D167: the joint closure moves the closed part of one goods line; its service documents are staged by its participant.
+                && !(commandName == PurchasingCommands.OrderJointClosureDecideV1 && statusBefore == PurchaseOrderStatus.Approved
+                    && order.Status == PurchaseOrderStatus.Approved)
+                // ALS-D9: a revision changes prices of the order's own lines; its service documents do not move.
+                && !(commandName == PurchasingCommands.OrderRevisionDecideV1 && order.Status == statusBefore)))
         {
             throw new InvalidOperationException("Bir komut tam olarak bir sürüm ilerletir; satır ve kabul payı eklemez.");
         }
@@ -741,24 +759,38 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Satır kapanışı komutu tam olarak bir genel satırın kapanışını değiştirir; başka komut değiştirmez.");
         }
 
-        // ALC-SC33 (FNS-D79/D91): the rate command records exactly one rate change; every other command records none.
+        // ALC-SC33 (FNS-D79/D91): the rate command records exactly one rate change, and so does a revision that carries a rate (ALS-D9);
+        // every other command records none.
         var rateChanged = !ReferenceEquals(rateChangeBefore, order.LastExchangeRateChange);
-        if (rateChanged != (commandName == PurchasingCommands.OrderExchangeRateChangeV1))
+        if (rateChanged != (commandName == PurchasingCommands.OrderExchangeRateChangeV1
+            || commandName == PurchasingCommands.OrderRevisionDecideV1 && order.OrderRevisions[^1].Plan.Rate is not null))
         {
             throw new InvalidOperationException("Kur komutu tam olarak bir kur değişikliği kaydeder; başka komut kuru değiştirmez.");
         }
 
         // KLN-D130: a rejection or a resubmission records exactly one approval-return step; every other command records none.
         if (order.ApprovalReturns.Count - approvalReturnsBefore
-            != (commandName is PurchasingCommands.OrderRejectV1 or PurchasingCommands.OrderResubmitV1 ? 1 : 0))
+            != (commandName is PurchasingCommands.OrderRejectV1 or PurchasingCommands.OrderResubmitV1
+                || (commandName == PurchasingCommands.OrderLineDecideV1 && order.Rejection is not null) ? 1 : 0))
         {
             throw new InvalidOperationException("Ret ve yeniden gönderim komutu tam olarak bir adım kaydeder; başka komut kaydetmez.");
         }
 
+        // AG-031: a line's kind choice or a line decision records exactly one step; every other command records none.
+        var lineApprovalRecorded = commandName is PurchasingCommands.OrderLineClassifyV1 or PurchasingCommands.OrderLineDecideV1;
+        if (order.LineDecisionHistory.Count + order.LineClassifications.Count - lineApprovalsBefore != (lineApprovalRecorded ? 1 : 0))
+        {
+            throw new InvalidOperationException("Satır onayı komutu tam olarak bir adım kaydeder; başka komut kaydetmez.");
+        }
+
+        // ALS-D9: the approval of a revision records exactly one; every other command records none.
+        if (order.OrderRevisions.Count - orderRevisionsBefore != (commandName == PurchasingCommands.OrderRevisionDecideV1 ? 1 : 0))
+            throw new InvalidOperationException("Sipariş revizyonu komutu tam olarak bir revizyon kaydeder; başka komut kaydetmez.");
+
         // A3 API-30: a schedule changes no ordered quantity, so only the schedule command is exempt; every other command keeps the check.
         // API-11: neither does a line closure or reopening (the ordered share stays; the closed remainder is not given back to the
         // request line's need, the ALS-D68 reading of a cancelled remainder), so it is exempt too.
-        if (commandName != PurchasingCommands.OrderLineScheduleV1 && !PurchasingCommands.IsLineClosure(commandName)
+        if (commandName is not (PurchasingCommands.OrderLineScheduleV1 or PurchasingCommands.OrderRevisionDecideV1) && !PurchasingCommands.IsLineClosure(commandName)
             && order.Status == PurchaseOrderStatus.Approved && order.SourceRequestId is { } sourceRequestId)
         {
             await RequireSharesWithinNeedAsync(order, sourceRequestId, cancellationToken, ownerReadFence);
@@ -793,6 +825,16 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             row.CurrentPreparedBy = order.PreparedBy;
             row.SupplierRevisionHistoryJson = PurchaseSupplierRevisionHistory.Write(order);
         }
+        if (order.OrderRevisions.Count != orderRevisionsBefore)
+        {
+            row.RevisionHistoryJson = PurchaseOrderRevisionHistory.Write(order);
+            row.CurrencyId = order.Money?.CurrencyId;
+            row.CurrencyCode = order.Money?.CurrencyCode;
+            row.MoneyProfileId = order.Money?.ProfileId;
+            row.MoneyProfileVersion = order.Money?.ProfileVersion;
+            row.MoneyScale = order.Money?.Scale;
+            row.UnitPriceScale = order.Money?.UnitPriceScale;
+        }
         row.Version = order.Version;
         row.UpdatedAtUtc = order.UpdatedAtUtc;
         row.ApprovedBy = order.Approval?.ApprovedBy;
@@ -814,12 +856,15 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             lineRow.Closed = line.ClosedQuantity.Value;
             lineRow.DefinitiveReturned = line.DefinitiveReturnQuantity.Value;
             lineRow.ReceiptClosureRevived = line.ReceiptClosureRevived;
+            lineRow.AcceptedExcess = line.AcceptedExcessQuantity.Value;
             lineRow.UnitPrice = line.Price?.UnitPrice;
             lineRow.PriceUnitId = line.Price?.PriceUnitId;
             lineRow.DiscountPercent = line.Price?.DiscountPercent;
             lineRow.DiscountAmount = line.Price?.DiscountAmount;
             lineRow.DeferralPercent = line.Price?.DeferralPercent;
             lineRow.DeferralAmount = line.Price?.DeferralAmount;
+            lineRow.CertificateRequest = line.CertificateRequest;
+            lineRow.CertificateFromRequest = line.CertificateFromRequest;
             if (line.TheoreticalKilograms is { } snapshot)
             {
                 // AK-3 (SAT-D437): written once at the first approval; a stored snapshot never moves.
@@ -839,6 +884,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         // SINAN-CEVAP 7581557712: each cancel row keeps what it held back on invoiced service lines, replayed on every rebuild.
         foreach (var change in order.CancellationHistory.Where(change => change.OrderVersionAfter > versionBefore))
             dbContext.CancellationHistory.Add(CancellationRow(companyId, order.Id, change, InvoicedServiceLinesJson(invoicedServiceLines)));
+
+        if (lineApprovalRecorded) dbContext.Add(PurchaseOrderLineApprovalStepRow.Of(order, envelope.CorrelationId.Trim()));
 
         foreach (var line in reclosed)
         {
@@ -1182,12 +1229,12 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         })];
     }
 
-    public async Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+    public async Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireResolvedCompany();
         RequirePageSize(pageSize);
-        var query = dbContext.Orders.AsNoTracking();
+        var query = dbContext.Orders.AsNoTracking().VisibleTo(visibility);
         if (status is { } wanted)
         {
             if (!Enum.IsDefined(wanted))
@@ -1323,7 +1370,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         foreach (var line in lines)
         {
             request.AddLine(request.Version, line.LineId, line.ProductId, line.UnitId, Quantity.Of(line.Quantity, UnitOf(line.UnitIsKilogram, line.UnitIsMeasure)), row.CreatedAtUtc,
-                SourceOf(line));
+                SourceOf(line), line.CertificateRequest);
         }
 
         if (row.Status != (int)PurchaseRequestStatus.Draft)
@@ -1399,6 +1446,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var adjustments = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustments.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
         var cancellations = await ReadMixedOwnerAsync(() => dbContext.CancellationHistory.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
         var batches = await ReadMixedOwnerAsync(() => dbContext.ReceiptAdjustmentBatches.AsNoTracking().Where(item => ids.Contains(item.OrderId)).ToListAsync(cancellationToken), ownerFence, cancellationToken);
+        var lineApprovals = await ReadLineApprovalStepsAsync(ids, ownerFence, cancellationToken);
         var mixedReceipts = new Dictionary<Guid, PurchaseMixedOrderApprovalReceiptV1>();
         foreach (var header in rows.Where(x => x.Status != (int)PurchaseOrderStatus.Draft && membership.Members.Any(m => m.OrderId == x.Id)))
             mixedReceipts.Add(header.Id, await ReadMixedRestoreReceiptAsync(header, ownerFence, cancellationToken)
@@ -1422,8 +1470,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 batches.Where(item => item.OrderId == row.Id).ToArray(),
                 membership.Members.Where(item => item.OrderId == row.Id).ToArray(),
                 membership.Prepared.Where(item => membership.Members.Any(m => m.OrderId == row.Id && m.ServiceOrderId == item.OrderId
-                    && m.PreparedVersion == item.Version && m.CompanyId == item.CompanyId)).ToArray(), mixedReceipts.GetValueOrDefault(row.Id), mixedHistories.GetValueOrDefault(row.Id)), row.CompanyAccountId, row.EffectiveOn,
-                VersionsOf(own)) { DocumentNumber = row.DocumentNumber };
+                    && m.PreparedVersion == item.Version && m.CompanyId == item.CompanyId)).ToArray(), mixedReceipts.GetValueOrDefault(row.Id), mixedHistories.GetValueOrDefault(row.Id),
+                lineApprovals.Where(item => item.OrderId == row.Id).ToArray()), row.CompanyAccountId, row.EffectiveOn,
+                VersionsOf(own)) { DocumentNumber = row.DocumentNumber, CreatedBy = row.CreatedBy };
         })];
     }
 
@@ -1447,15 +1496,29 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         IReadOnlyList<PurchaseOrderCancellationHistoryRow>? cancellationHistory = null,
         IReadOnlyList<PurchaseReceiptAdjustmentBatchRow>? receiptBatches = null,
         IReadOnlyList<PurchaseOrderServiceMembershipRow>? serviceMemberships = null,
-        IReadOnlyList<PurchaseServiceOrderRevisionRow>? preparedServices = null, PurchaseMixedOrderApprovalReceiptV1? mixedApproval = null, MixedSupplierHistory? mixedSupplierHistory = null)
+        IReadOnlyList<PurchaseServiceOrderRevisionRow>? preparedServices = null, PurchaseMixedOrderApprovalReceiptV1? mixedApproval = null, MixedSupplierHistory? mixedSupplierHistory = null,
+        IReadOnlyList<PurchaseOrderLineApprovalStepRow>? lineApprovals = null)
     {
         var membershipTimeline = MembershipTimeline(row, serviceMemberships, preparedServices, mixedApproval);
         var money = MoneyOf(row);
         var supplierHistory = PurchaseSupplierRevisionHistory.Read(row);
         var originalSupplier = supplierHistory is { Revisions.Length: > 0 } ? supplierHistory.Revisions[0].PreviousSupplierPartyId : row.SupplierPartyId;
         var supplierActions = supplierHistory?.ReplayActions(row);
+        var orderRevisions = new Queue<PurchaseOrderAppliedRevision>(PurchaseOrderRevisionHistory.Read(row));
         // KLN-D130: each rejection and resubmission is replayed through the domain at the version it produced (Draft only).
         var approvalReturns = new Queue<PurchaseOrderApprovalReturn>(PurchaseOrderApprovalReturnHistory.Read(row));
+        // AG-031: a line decision can also approve the order or return it, so it is replayed before either of those at the same version.
+        var approvalEvents = new Queue<PurchaseOrderLineApprovalStepRow>((lineApprovals ?? []).OrderBy(item => item.OrderVersionAfter));
+        bool ReplayLineApproval(PurchaseOrder target)
+        {
+            if (!approvalEvents.TryPeek(out var step) || step.OrderVersionAfter != target.Version + 1) return false;
+            approvalEvents.Dequeue().Replay(target);
+            if (target.Rejection is not null && (!approvalReturns.TryDequeue(out var mark) || mark != target.ApprovalReturns[^1]))
+                throw new InvalidOperationException("Kayıtlı satır kararı sipariş ret geçmişiyle uyuşmuyor.");
+            if (target.Status == PurchaseOrderStatus.Approved && supplierActions is not null && !supplierActions.Remove(target.Version))
+                throw new InvalidOperationException("Kayıtlı satır kararı cari revizyonunun onay geçmişiyle uyuşmuyor.");
+            return true;
+        }
         if (supplierHistory is not null && serviceMemberships is { Count: > 0 })
             ApplyMixedSupplierHistory(row, supplierHistory, supplierActions!, mixedSupplierHistory);
         var order = row.SourceRequestId is { } sourceRequestId
@@ -1464,6 +1527,17 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         // ALC-SC33 (FNS-D79): the automatic opening rate is part of the opening (no version of its own); each later change is replayed
         // at the version it produced, on the Draft, between the schedule revisions.
         var rateChanges = new Queue<PurchaseOrderExchangeRateChangeRow>((exchangeRateChanges ?? []).OrderBy(rate => rate.OrderVersionAfter));
+        bool ReplayOrderRevision(PurchaseOrder target)
+        {
+            if (!orderRevisions.TryPeek(out var applied) || applied.OrderVersionAfter != target.Version + 1) return false;
+            // A revised rate is in the rate history too, for its readers; the two rows of one step must agree.
+            var rated = rateChanges.TryPeek(out var recorded) && recorded.OrderVersionAfter == applied.OrderVersionAfter;
+            if (rated != applied.Plan.Rate is not null || rated && ExchangeRateOf(recorded!) != applied.Plan.Rate!.Current)
+                throw new InvalidOperationException("Sipariş revizyonunun kuru kur geçmişiyle uyuşmuyor.");
+            if (rated) RequireOwnRate(row, rateChanges.Dequeue());
+            target.RecordRevision(orderRevisions.Dequeue());
+            return true;
+        }
         if (rateChanges.TryPeek(out var openingRate) && openingRate.OrderVersionAfter == OpeningExchangeRateVersion)
         {
             RequireOwnRate(row, rateChanges.Dequeue());
@@ -1476,9 +1550,10 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             switch ((PurchaseOrderLineKind)line.Kind)
             {
                 case PurchaseOrderLineKind.General:
+                    var certificate = PurchaseOrderRevisionHistory.OriginalCertificate(orderRevisions, line);
                     order.AddLine(order.Version, line.LineId, line.ProductId, line.UnitId, quantity, line.SourceRequestLineId,
-                        supplierHistory is null || supplierHistory.Revisions.Length == 0 ? PriceOf(line) : supplierHistory.OriginalPrice(line.LineId),
-                        line.IsService, row.CreatedAtUtc);
+                        PurchaseOrderRevisionHistory.OriginalPrice(orderRevisions, supplierHistory, line.LineId, PriceOf(line)),
+                        line.IsService, row.CreatedAtUtc, certificate.Request, certificate.FromRequest);
                     break;
                 case PurchaseOrderLineKind.Technical:
                     if (PriceOf(line) is not null)
@@ -1500,6 +1575,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         // A3 API-30: the revisions recorded on the Draft come before the approval; ALC-SC33: so do the rate changes, in version order.
         while (true)
         {
+            // ALS-D9: an order that was approved, revised and then reopened by a supplier revision passes its revisions here.
+            if (ReplayLineApproval(order) || ReplayOrderRevision(order)) continue;
             var draftVersionAfter = checked(order.Version + 1);
             if (membershipTimeline.TryPeek(out var selectedMembership)
                 && ((revisions.TryPeek(out var competingSchedule) && competingSchedule[0].OrderVersionAfter == selectedMembership.Batch.OrderVersionAfter)
@@ -1546,14 +1623,14 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
 
         if (membershipTimeline.Count != 0) throw new InvalidOperationException("Stored membership has no exact Draft timeline slot.");
 
-        if (supplierHistory is null && (row.Status == (int)PurchaseOrderStatus.Approved || row.Status == (int)PurchaseOrderStatus.Cancelled))
+        if (supplierHistory is null && order.Status == PurchaseOrderStatus.Draft && (row.Status == (int)PurchaseOrderStatus.Approved || row.Status == (int)PurchaseOrderStatus.Cancelled))
         {
             // A2a-5a (ALS-D3): a recorded approver is replayed through the maker ≠ checker rule; an order approved before A2a-5a
             // has none and is replayed without one (the fact is not invented, the rule is not applied backwards).
             if (order.ServiceMemberships.Count > 0)
             {
                 var recorded = mixedApproval ?? throw new InvalidOperationException(PurchaseOrder.ServiceMembershipUnavailable);
-                order.RestoreRecordedServiceApproval(recorded.ExpectedVersion, recorded.ResultVersion, recorded.ActorId, recorded.RecordedAtUtc);
+                order.RestoreRecordedServiceApproval(recorded.ExpectedVersion, recorded.ResultVersion, recorded.ActorId, recorded.RecordedAtUtc, ApprovedChildren(recorded));
             }
             else if (row.ApprovedBy is { } approvedBy)
             {
@@ -1591,8 +1668,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         var orderedCancellations = new Queue<PurchaseOrderCancellationHistoryRow>(cancellations);
         while (orderedAcceptances.Count > 0 || revisions.Count > 0 || orderedClosures.Count > 0
             || orderedAdjustments.Count > 0 || orderedCancellations.Count > 0 || rateChanges.Count > 0 || supplierActions is { Count: > 0 }
-            || approvalReturns.Count > 0)
+            || approvalReturns.Count > 0 || approvalEvents.Count > 0 || orderRevisions.Count > 0)
         {
+            if (ReplayLineApproval(order) || ReplayOrderRevision(order)) continue;
             var expectedVersionAfter = checked(order.Version + 1);
             // KLN-D130: a Draft reopened by a supplier revision can be rejected and resubmitted again.
             if (approvalReturns.TryPeek(out var laterReturn) && laterReturn.OrderVersionAfter == expectedVersionAfter)
@@ -1665,7 +1743,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
                 acceptance.AcceptanceId,
                 acceptance.LineId,
                 Quantity.Of(acceptance.Quantity, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)),
-                acceptance.RecordedAtUtc);
+                acceptance.RecordedAtUtc,
+                acceptance.LineExcessQuantity is { } lineExcess ? Quantity.Of(lineExcess, UnitOf(sourceLine.UnitIsKilogram, sourceLine.UnitIsMeasure)) : null,
+                SliceLinkOf(acceptance));
             if (order.Version != acceptance.OrderVersionAfter)
             {
                 throw new InvalidOperationException("Kayıtlı kabul payının sürümü domain sürümüyle uyuşmuyor.");
@@ -1678,6 +1758,9 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             throw new InvalidOperationException("Kayıtlı siparişin sürümü satırlarından yeniden kurulan sürümle uyuşmuyor.");
         }
 
+        // AG-031: the approver a line decision left is the stored one.
+        if (lineApprovals is { Count: > 0 } && (order.Approval?.ApprovedBy != row.ApprovedBy || order.Approval?.ApprovedAtUtc != row.ApprovedAtUtc))
+            throw new InvalidOperationException("Kayıtlı sipariş onayı satır kararlarıyla uyuşmuyor.");
         if (order.Cancellation?.CancelledBy != row.CancelledBy || order.Cancellation?.CancelledAtUtc != row.CancelledAtUtc
             || order.Cancellation?.Reason != row.CancellationReason)
             throw new InvalidOperationException("Latest cancellation facts disagree with immutable history.");
@@ -1691,7 +1774,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             var rebuilt = order.Lines.Single(candidate => candidate.Id == line.LineId);
             if (rebuilt.Price != PriceOf(line) || rebuilt.TechnicalQuantity.Value != line.Technical || rebuilt.AcceptedQuantity.Value != line.Accepted
                 || rebuilt.CancelledQuantity.Value != line.Cancelled || rebuilt.ClosedQuantity.Value != line.Closed
-                || rebuilt.DefinitiveReturnQuantity.Value != line.DefinitiveReturned || rebuilt.ReceiptClosureRevived != line.ReceiptClosureRevived)
+                || rebuilt.DefinitiveReturnQuantity.Value != line.DefinitiveReturned || rebuilt.ReceiptClosureRevived != line.ReceiptClosureRevived
+                || rebuilt.AcceptedExcessQuantity.Value != line.AcceptedExcess)
             {
                 throw new InvalidOperationException("Kayıtlı satır toplamları yeniden kurulan toplamlarla uyuşmuyor.");
             }
@@ -1708,6 +1792,14 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         order.BindInvoicedServiceQuantities(new Dictionary<Guid, Quantity>());
         return order;
     }
+
+    /// <summary>AG-177: a stored receipt's slice link; half a link is a corrupt record.</summary>
+    private static GoodsReceiptSliceLink? SliceLinkOf(PurchaseAcceptanceRow row) => (row.DeliverySliceId, row.DeliveryScheduleVersion) switch
+    {
+        (null, null) => null,
+        ({ } sliceId, { } version) => new GoodsReceiptSliceLink(sliceId, version),
+        _ => throw new InvalidOperationException("Kayıtlı kabulün termin dilimi bağı eksik."),
+    };
 
     internal static PurchaseOrderCancellationHistoryRow CancellationRow(Guid companyId, Guid orderId, PurchaseOrderCancellationEvent change,
         string? invoicedServiceLinesJson = null) => new PurchaseOrderCancellationHistoryRow()
@@ -1920,6 +2012,7 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
             source = line.Source is { } source
                 ? new { kind = source.Kind.ToString(), documentId = source.DocumentId, documentLineId = source.DocumentLineId }
                 : null,
+            certificateRequest = line.CertificateRequest,
         }),
     }, Json);
 
@@ -1983,7 +2076,8 @@ public sealed partial class PurchasingStore(PurchasingDbContext dbContext, IComp
         lines = order.Lines.Select(line => new
         {
             lineId = line.Id, ordered = line.Quantity.Value, technical = line.TechnicalQuantity.Value, accepted = line.AcceptedQuantity.Value,
-            cancelled = line.CancelledQuantity.Value, sourceRequestLineId = line.SourceRequestLineId,
+            cancelled = line.CancelledQuantity.Value, sourceRequestLineId = line.SourceRequestLineId, certificateRequest = line.CertificateRequest,
+            certificateFromRequest = line.CertificateFromRequest,
             // API-11 (ALS-D10/D12): the closed remainder and the line's current closure are part of the audited record.
             closed = line.ClosedQuantity.Value,
             closure = line.Closure is { } lineClosure

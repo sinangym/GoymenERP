@@ -73,6 +73,30 @@ public sealed class SettingsSalesPolicyPersistenceModelTests
     }
 
     [Fact]
+    public void The_cash_shipment_weighing_difference_cap_is_a_company_version_table_with_a_forward_fix_Down()
+    {
+        // Peşin müşteri kuralı: its own versioned table (not CompanyPolicyVersions).
+        using var context = CreateDbContext();
+        var cap = Entity<CashShipmentWeighingDifferenceCapVersionRow>(context);
+        Assert.Equal(("settings", "CashShipmentWeighingDifferenceCapVersions"), (cap.GetSchema(), cap.GetTableName()));
+        Assert.Equal(["CompanyId", "Version"], cap.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        var checks = Checks(cap);
+        Assert.Equal(SettingsDbContext.CashShipmentWeighingDifferenceCapAmountCheck,
+            checks["CK_SettingsCashShipmentWeighingDifferenceCapVersions_Amount"]);
+        Assert.Equal(SettingsDbContext.SalesPolicySourceKindCheck, checks["CK_SettingsCashShipmentWeighingDifferenceCapVersions_Source"]);
+        Assert.Equal<(int?, int?)>((28, 8), (cap.FindProperty("CapAmount")!.GetPrecision(), cap.FindProperty("CapAmount")!.GetScale()));
+        Assert.True(cap.FindProperty("DecisionReference")!.IsNullable);
+        Assert.NotNull(cap.GetDeclaredQueryFilters().SingleOrDefault());
+
+        var migration = new AddCashShipmentWeighingDifferenceCap();
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations, operation => operation is SqlOperation);
+        Assert.Contains("THROW 52656", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[settings].[CashShipmentWeighingDifferenceCapVersions]", guard.Sql, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_migration_Up_is_pure_DDL_and_its_Down_refuses_first_while_any_sales_policy_row_exists()
     {
         var migration = new AddSalesPolicyVersions();

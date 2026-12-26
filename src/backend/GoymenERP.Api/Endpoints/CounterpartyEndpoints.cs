@@ -211,24 +211,24 @@ public static partial class CounterpartyEndpoints
             {
                 var execution = await service.CreateAsync(command, metadata, cancellationToken);
                 var result = await ToPartyCreateHttpResultAsync(execution.Response,
-                    command.TaxIdentityNumber is null ? companyContext.CompanyId : metadata.CompanyId,
+                    !command.HasIdentity ? companyContext.CompanyId : metadata.CompanyId,
                     command, relationshipVerifier, cancellationToken);
                 // Relationship verification awaits its owner read after the native transaction has completed.
                 // Recheck the original context before releasing this atomic result, including immutable replays.
-                if (command.TaxIdentityNumber is not null)
+                if (command.HasIdentity)
                     await RequireAtomicCreateReleaseAsync(metadata, currentUser, companyContext, authority, cancellationToken);
                 ApplyReplayHeaders(httpContext, execution);
                 return result;
             }
-            catch (CounterpartyTaxIdentityInvalidException exception) when (command.TaxIdentityNumber is not null)
+            catch (CounterpartyTaxIdentityInvalidException exception) when (command.HasIdentity)
             {
                 return TaxIdentityInvalid(exception.Message);
             }
-            catch (UnauthorizedAccessException) when (command.TaxIdentityNumber is not null)
+            catch (UnauthorizedAccessException) when (command.HasIdentity)
             {
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden);
             }
-            catch (InvalidOperationException) when (command.TaxIdentityNumber is not null)
+            catch (InvalidOperationException) when (command.HasIdentity)
             {
                 return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
             }
@@ -391,10 +391,13 @@ public static partial class CounterpartyEndpoints
         MapPartyIbanEndpoints(group);
         MapTaxIdentityEndpoints(group);
         MapTradeNameEndpoints(group);
+        MapDraftActivationEndpoints(group);
         MapGroupCompanyLinkEndpoints(group);
         MapLegalNameEndpoints(group);
         MapPartyMergeEndpoints(group);
         MapCustomerGroupEndpoints(group);
+        MapAccountResponsibleEndpoints(group);
+        MapListExportEndpoint(group);
         MapIntegrationCodeEndpoints(group);
         MapEDocumentProfileEndpoints(group);
         MapIdentityHistoryEndpoints(group);

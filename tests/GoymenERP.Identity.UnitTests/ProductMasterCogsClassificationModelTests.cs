@@ -19,7 +19,8 @@ public sealed class ProductMasterCogsClassificationModelTests
         Assert.Equal("ProductMasterAssignments", entity.GetTableName());
         Assert.Equal(ProductMasterAssignmentModel.OperationCheck,
             entity.GetCheckConstraints().Single(x => x.Name == "CK_ProductMasterAssignments_Operation").Sql);
-        Assert.Equal("[Operation] IN (1, 2, 3, 4, 5, 6, 7)", ProductMasterAssignmentModel.OperationCheck);
+        // Z-01 adds 8 (ProposePurposeProfile) and 9 (DecidePurposeProfile), each its own explicit grant.
+        Assert.Equal("[Operation] IN (1, 2, 3, 4, 5, 6, 7, 8, 9)", ProductMasterAssignmentModel.OperationCheck);
         Assert.Null(entity.FindProperty("CompanyId"));
         Assert.True(entity.GetIndexes().Single(x => x.Properties.Select(p => p.Name).SequenceEqual(new[] { "UserId", "Operation" })).IsUnique);
         Assert.True(entity.FindProperty(nameof(ProductMasterAssignment.RowVersion))!.IsConcurrencyToken);

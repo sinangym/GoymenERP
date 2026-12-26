@@ -5,10 +5,12 @@
  * route without the grant. Component evidence, NOT_ENV.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LOGISTICS_CAPABILITY } from './capabilities'
+import { resetPendingInstructionAttempts } from './pendingInstructionAttempts'
+import { requestExcessText } from './contract'
 import { INSTRUCTION_CREATE_TEXT as T, PROBLEM_CODE_TEXT } from './logisticsText'
 import {
   ALL_LOGISTICS,
@@ -240,5 +242,90 @@ describe('L-03 Yeni Yükleme Talimatı', () => {
     expect((screen.getByTestId('logistics-create-button') as HTMLButtonElement).disabled).toBe(true)
     expect(document.body.textContent).not.toContain('12.50')
     expect(harness.logisticsCalls().filter((call) => call.method === 'POST')).toHaveLength(0)
+  })
+})
+
+describe('S29 sevk talebi seçimi (kayıtlı talep–sevk bağı)', () => {
+  // An earlier test leaves an unknown-outcome attempt remembered for the same binding; every S29 case starts clean.
+  beforeEach(() => resetPendingInstructionAttempts())
+  const REQUEST = 'a5290000-0000-4000-8000-00000000000a'
+  const withRequests = {
+    onApprovedLines: () => json({
+      items: [approvedOrderLine({ openShipmentRequests: [
+        { requestId: REQUEST, revision: 2, openQuantity: '6', requestedDate: '2026-12-23', deliveryAddress: 'SENTETIK depo' },
+      ] })],
+      nextCursor: null,
+    }),
+  }
+
+  it('a line with an open request is not sent until a request or the independent shipment is chosen, then sends the choice', async () => {
+    const harness = installFetch({ ...withRequests, onCreate: (_, call) => answering(call) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari/yeni')
+    const quantity = await pickTheLine()
+    await userEvent.type(quantity, '4')
+    await userEvent.click(screen.getByTestId('logistics-create-button'))
+    expect((await screen.findAllByText(T.validation.requestChoiceRequired)).length).toBeGreaterThan(0)
+    expect(harness.logisticsCalls().some((call) => call.method === 'POST')).toBe(false)
+
+    const choice = screen.getByLabelText(T.picker.shipmentRequest) as HTMLSelectElement
+    expect(within(choice).getByRole('option', { name: /açık 6 kg/ })).toBeTruthy()
+    await userEvent.selectOptions(choice, REQUEST)
+    await userEvent.click(screen.getByTestId('logistics-create-button'))
+    await screen.findByTestId('logistics-created')
+    const body = JSON.parse(harness.logisticsCalls().find((call) => call.method === 'POST')!.body ?? '{}')
+    expect(body.lines[0].salesShipmentRequestId).toBe(REQUEST)
+    expect(body.lines[0].independentShipment).toBeUndefined()
+  })
+
+  it('says in one sentence that a quantity above the request remainder serves the request only up to it (10 open, 12 → 2 independent)', async () => {
+    installFetch({ ...withRequests, onCreate: (_, call) => answering(call) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari/yeni')
+    const quantity = await pickTheLine()
+    await userEvent.selectOptions(screen.getByLabelText(T.picker.shipmentRequest), REQUEST)
+    await userEvent.type(quantity, '6')
+    expect(screen.queryByText(/fazlası bağımsız sevk sayılır/)).toBeNull()
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, '8,25')
+    expect(screen.getByText(T.picker.requestExcess('6', '2.25', 'kg'))).toBeTruthy()
+    expect(requestExcessText('12', '10')).toBe('2')
+    expect(requestExcessText('10', '10')).toBeNull()
+    expect(requestExcessText('10.5', '10.125')).toBe('0.375')
+  })
+
+  it('the independent shipment is sent as the explicit declaration, never as a request', async () => {
+    const harness = installFetch({ ...withRequests, onCreate: (_, call) => answering(call) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari/yeni')
+    await userEvent.type(await pickTheLine(), '4')
+    await userEvent.selectOptions(screen.getByLabelText(T.picker.shipmentRequest), 'independent')
+    await userEvent.click(screen.getByTestId('logistics-create-button'))
+    await screen.findByTestId('logistics-created')
+    const body = JSON.parse(harness.logisticsCalls().find((call) => call.method === 'POST')!.body ?? '{}')
+    expect(body.lines[0]).toMatchObject({ independentShipment: true })
+    expect(body.lines[0].salesShipmentRequestId).toBeUndefined()
+  })
+
+  it('a line without open requests shows no choice and sends neither field', async () => {
+    const harness = installFetch({ ...salesReads, onCreate: (_, call) => answering(call) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari/yeni')
+    await userEvent.type(await pickTheLine(), '4')
+    expect(screen.queryByLabelText(T.picker.shipmentRequest)).toBeNull()
+    await userEvent.click(screen.getByTestId('logistics-create-button'))
+    await screen.findByTestId('logistics-created')
+    const body = JSON.parse(harness.logisticsCalls().find((call) => call.method === 'POST')!.body ?? '{}')
+    expect(body.lines[0].salesShipmentRequestId).toBeUndefined()
+    expect(body.lines[0].independentShipment).toBeUndefined()
+  })
+
+  it('places the server refusal of the request link on the choice in Turkish', async () => {
+    installFetch({
+      ...withRequests,
+      onCreate: () => json({ status: 409, title: 'x', code: 'order_line_state', correlationId: 'c',
+        errors: [{ field: 'lines[0].salesShipmentRequestId', code: 'shipment_request_mismatch' }] }, 409),
+    })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari/yeni')
+    await userEvent.type(await pickTheLine(), '4')
+    await userEvent.selectOptions(screen.getByLabelText(T.picker.shipmentRequest), REQUEST)
+    await userEvent.click(screen.getByTestId('logistics-create-button'))
+    expect((await screen.findAllByText(T.requestLinkCode.shipment_request_mismatch, { exact: false })).length).toBeGreaterThan(0)
   })
 })

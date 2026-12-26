@@ -1,5 +1,6 @@
 using System.Data;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Work.Domain;
 using GoymenERP.Modules.Work.Infrastructure.ApprovalRules;
@@ -28,6 +29,8 @@ namespace GoymenERP.Modules.Work.Infrastructure.ApprovalFollowUp;
 /// escalation permission (<c>work.approvals.escalate</c> by default); while no one holds it nothing escalates and only the
 /// reminder went out.</item>
 /// </list>
+/// AG-006: for an <see cref="IWorkInboxFollowUpVisibilitySourceV1"/> every recipient is also somebody who may see the record; an
+/// approver who may not see it is not an eligible approver, so a record only they could decide is a "sahipsiz onay".
 /// Every step is one append-only follow-up row per cycle and step (unique), and one notification per recipient. Nothing is
 /// approved or rejected; no owner table is read or written; any owner failure leaves the step for the next cycle.
 /// </summary>
@@ -176,11 +179,17 @@ public sealed class WorkApprovalFollowUpMaintenanceV1(
         var steps = done.GroupBy(row => (row.ItemId, row.CycleStartedAtUtc))
             .ToDictionary(group => group.Key, group => group.Select(row => row.Step).ToHashSet());
 
+        if (await SeersAsync(companyId, source, itemIds, approvers.Holders.Concat(escalation.Holders).Concat(orphanHolders.Holders),
+                holderCache, cancellationToken) is not { } sees)
+        {
+            return false;
+        }
+
         var added = false;
         foreach (var item in pending.Where(item => item.WaitingSinceUtc <= now))
         {
             var taken = steps.TryGetValue((item.ItemId, item.WaitingSinceUtc), out var existing) ? existing : [];
-            var eligible = approvers.Holders.Where(holder => MayDecide(source, holder, item)).Select(holder => holder.UserId)
+            var eligible = approvers.Holders.Where(holder => MayDecide(source, holder, item) && sees(holder.UserId, item.ItemId)).Select(holder => holder.UserId)
                 .Distinct().Order().ToArray();
             var due = WorkApprovalDueCalculatorV1.Due(rule.DurationClass, timing, item.WaitingSinceUtc, zone);
             if (eligible.Length > 0 && !taken.Contains((int)WorkApprovalFollowUpStepV1.Waiting))
@@ -200,7 +209,7 @@ public sealed class WorkApprovalFollowUpMaintenanceV1(
                 // ROL-D3 / YOL-D17 / YOL-D34: no one may decide it: it is visible as "sahipsiz onay" and the holders of
                 // work.approvals.escalate are told.
                 Step(companyId, source, rule, item, WorkApprovalFollowUpStepV1.Orphaned, due,
-                    EscalationRecipients(orphanHolders, item), now, correlationId, counts);
+                    EscalationRecipients(orphanHolders, item, sees), now, correlationId, counts);
                 counts.Orphaned++;
                 added = true;
             }
@@ -227,7 +236,7 @@ public sealed class WorkApprovalFollowUpMaintenanceV1(
 
             var escalationDue = WorkApprovalDueCalculatorV1.EscalationDue(rule.DurationClass, dueAt.Length, dueAt.Due, zone,
                 timing!.HolidayYears);
-            var recipients = EscalationRecipients(escalation, item);
+            var recipients = EscalationRecipients(escalation, item, sees);
             // YOL-D28: while no one holds the escalation permission, only the reminder went to the approvers.
             if (escalationDue is { } escalateAt && now > escalateAt && recipients.Length > 0)
             {
@@ -288,9 +297,43 @@ public sealed class WorkApprovalFollowUpMaintenanceV1(
         }
     }
 
-    /// <summary>The escalation holders, minus everyone the owner refuses as the record's decider (the maker included).</summary>
-    private static Guid[] EscalationRecipients(WorkPermissionHoldersV1 escalation, WorkInboxItemV1 item) =>
-        escalation.Holders.Where(holder => holder.IsCompanyWide && !item.Excludes(holder.UserId.ToString("D")))
+    /// <summary>AG-006: who may see which of the records; null when the owner or the holder directory could not answer.</summary>
+    private async Task<Func<Guid, Guid, bool>?> SeersAsync(Guid companyId, IWorkInboxFollowUpSourceV1 source, Guid[] itemIds,
+        IEnumerable<WorkPermissionHolderV1> candidates, Dictionary<string, WorkPermissionHoldersV1> holderCache,
+        CancellationToken cancellationToken)
+    {
+        if (source is not IWorkInboxFollowUpVisibilitySourceV1 separated || !ErpPermissions.IsKnown(separated.RecordsAllReadPermission))
+        {
+            return (_, _) => true;
+        }
+
+        var all = await HoldersAsync(companyId, separated.RecordsAllReadPermission, holderCache, cancellationToken);
+        if (!all.Available)
+        {
+            return null;
+        }
+
+        var everything = all.Holders.Where(holder => holder.IsCompanyWide).Select(holder => holder.UserId).ToHashSet();
+        var own = new Dictionary<Guid, IReadOnlySet<Guid>>();
+        foreach (var userId in candidates.Select(holder => holder.UserId).Distinct().Where(userId => !everything.Contains(userId)))
+        {
+            var seen = await separated.OwnItemsAsync(companyId, userId, itemIds, cancellationToken);
+            RequireCompany(companyId);
+            if (seen is null)
+            {
+                return null;
+            }
+
+            own[userId] = seen;
+        }
+
+        return (userId, itemId) => everything.Contains(userId) || own.TryGetValue(userId, out var seen) && seen.Contains(itemId);
+    }
+
+    /// <summary>The escalation holders who may see the record, minus everyone the owner refuses as its decider (the maker included).</summary>
+    private static Guid[] EscalationRecipients(WorkPermissionHoldersV1 escalation, WorkInboxItemV1 item, Func<Guid, Guid, bool> sees) =>
+        escalation.Holders.Where(holder => holder.IsCompanyWide && !item.Excludes(holder.UserId.ToString("D"))
+                && sees(holder.UserId, item.ItemId))
             .Select(holder => holder.UserId).Distinct().Order().ToArray();
 
     /// <summary>

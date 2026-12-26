@@ -6,7 +6,7 @@ namespace GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 
 /// <summary>
 /// STK-S35: the only writer of Inventory's moving-average ledger. It stages the next state of one (company, location,
-/// product) position, computed by <see cref="AverageCostCalculator"/> (the one deterministic core), in the caller's
+/// product) position of goods whose class nobody chose, computed by <see cref="AverageCostCalculator"/> (the one deterministic core), in the caller's
 /// <see cref="InventoryDbContext"/>; it never saves, so the ledger change commits in the same single save, attempt and
 /// audit as the physical movement that caused it, or not at all. A stale concurrent writer is refused at that save by the
 /// row version.
@@ -87,16 +87,17 @@ internal sealed class InventoryAverageCostLedgerWriter(
         Guid productId,
         decimal stockOnHandKg,
         decimal unitCostPerStockKg,
+        int costClass = InventoryCostClasses.NotChosen,
         CancellationToken cancellationToken = default)
     {
         var companyId = RequireCompany();
         RequireIdentity(locationId, productId);
-        var row = await TrackedRowAsync(companyId, locationId, productId, cancellationToken);
+        var row = await TrackedRowAsync(companyId, locationId, productId, cancellationToken, costClass);
         var after = AverageCostCalculator.ApplyOpeningCost(
             row is null ? null : InventoryAverageCostLedgerRows.PositionOf(row), stockOnHandKg, unitCostPerStockKg);
-        Stage(row, companyId, locationId, productId, after);
+        Stage(row, companyId, locationId, productId, after, costClass);
         var staged = dbContext.AverageCostLedger.Local.Single(candidate => candidate.CompanyId == companyId
-            && candidate.LocationId == locationId && candidate.ProductId == productId);
+            && candidate.LocationId == locationId && candidate.ProductId == productId && candidate.CostClass == costClass);
         return (staged.Id, after);
     }
 
@@ -128,21 +129,23 @@ internal sealed class InventoryAverageCostLedgerWriter(
     /// database yet), otherwise the stored row, tracked so its row version guards the save.
     /// </summary>
     private async Task<AverageCostLedgerRow?> TrackedRowAsync(
-        Guid companyId, Guid locationId, Guid productId, CancellationToken cancellationToken)
+        Guid companyId, Guid locationId, Guid productId, CancellationToken cancellationToken,
+        int costClass = InventoryCostClasses.NotChosen)
     {
         var staged = dbContext.AverageCostLedger.Local.SingleOrDefault(row => row.CompanyId == companyId
-            && row.LocationId == locationId && row.ProductId == productId);
+            && row.LocationId == locationId && row.ProductId == productId && row.CostClass == costClass);
         if (staged is not null)
         {
             return staged;
         }
 
         return await dbContext.AverageCostLedger
-            .Where(row => row.CompanyId == companyId && row.LocationId == locationId && row.ProductId == productId)
+            .Where(row => row.CompanyId == companyId && row.LocationId == locationId && row.ProductId == productId && row.CostClass == costClass)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    private void Stage(AverageCostLedgerRow? row, Guid companyId, Guid locationId, Guid productId, AverageCostPosition after)
+    private void Stage(AverageCostLedgerRow? row, Guid companyId, Guid locationId, Guid productId, AverageCostPosition after,
+        int costClass = InventoryCostClasses.NotChosen)
     {
         var now = timeProvider.GetUtcNow();
         if (row is null)
@@ -153,6 +156,7 @@ internal sealed class InventoryAverageCostLedgerWriter(
                 CompanyId = companyId,
                 LocationId = locationId,
                 ProductId = productId,
+                CostClass = costClass,
                 Version = 1,
                 UpdatedAtUtc = now,
             };

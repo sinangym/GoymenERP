@@ -40,6 +40,7 @@ public sealed partial class SalesInvoiceService
 
         var ettn = ettnGuid.ToString("D");
         var requestHash = SalesInvoiceMatchHash.Compute(invoiceId, request);
+        await RequireVisibleInvoiceAsync(scope, MatchPermission, invoiceId, cancellationToken);
         var envelope = new SalesDraftWriteEnvelope(scope.ActorId, MatchPermission, scope.RoleCodes, metadata.CorrelationId,
             metadata.CausationId, metadata.IdempotencyKey, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent);
         var replay = await FindStateReplayAsync(scope, MatchPermission, envelope, requestHash, SalesInvoiceCommands.MatchV1,

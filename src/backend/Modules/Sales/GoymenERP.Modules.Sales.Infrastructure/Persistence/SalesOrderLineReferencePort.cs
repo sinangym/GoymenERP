@@ -60,7 +60,7 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
                     ? SalesOrderLineLoadingLimitSourcesV1.ApprovedOrderQuantity
                     : SalesOrderLineLoadingLimitSourcesV1.ReapprovalShippingCap,
                 line.Id.ToString("D"), draft.Version.ToString(CultureInfo.InvariantCulture), on),
-            standing.Basis!, standing.PendingApprovalState, standing.ShippingCapText), null);
+            standing.Basis!, standing.PendingApprovalState, standing.ShippingCapText, standing.CertificateRequest), null);
     }
 
     /// <summary>
@@ -108,7 +108,8 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
         {
             if (draft.IsCustomerAccepted)
             {
-                return new LineStanding(null, draft.Revision, line.QuantityText, line.QuantityText, SalesOrderLineRevisionBasisV1.CurrentRevision, null);
+                return new LineStanding(null, draft.Revision, line.QuantityText, line.QuantityText, SalesOrderLineRevisionBasisV1.CurrentRevision, null,
+                    line.CertificateRequest);
             }
 
             return acceptedFallback is null
@@ -173,8 +174,9 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
         var cap = capByCurrent && !restoredByRejection && line.Quantity.Value < approvedQuantity
             ? line.QuantityText
             : archived.QuantityText;
+        // SAT-D556: the certificate request of the revision the shipment runs on (a pending change is not shipped before its approval).
         return new LineStanding(null, lastApproved.Revision, archived.QuantityText, cap, SalesOrderLineRevisionBasisV1.LastApprovedRevision,
-            pendingState);
+            pendingState, archived.CertificateRequest ?? GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified);
     }
 
     /// <summary>
@@ -213,7 +215,7 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
 
     /// <summary>A line's standing for physical shipping: refused with a state, or the revision, quantity, cap and basis it answers.</summary>
     internal sealed record LineStanding(string? RefusedState, int Revision, string? QuantityText, string? ShippingCapText, string? Basis,
-        string? PendingApprovalState)
+        string? PendingApprovalState, string CertificateRequest = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified)
     {
         public static LineStanding Refused(string state) => new(state, -1, null, null, null, null);
     }
@@ -320,7 +322,7 @@ public sealed class SalesOrderLineReferencePort(ISalesOrderDraftStore store, ICo
                         draft.Header.PartyId, draft.Header.CompanyAccountId, line.Product.ProductId, line.Product.ProductVersion,
                         line.Product.Code, line.Product.Name, line.OrderUnit.UnitId, line.OrderUnit.UnitCode, standing.QuantityText!,
                         line.RequestedDeliveryDate, standing.Revision, RemainderState(line.Remainder), standing.Basis!,
-                        standing.PendingApprovalState, standing.ShippingCapText));
+                        standing.PendingApprovalState, standing.ShippingCapText, standing.CertificateRequest));
                 }
 
                 previous = draft;

@@ -233,6 +233,14 @@ function decodeTotals(value: unknown, visible: boolean): RiskTotals | null | und
 const RESPONSE_KEYS = ['draftVersion', 'partyId', 'companyAccountId', 'result', 'reasons', 'amountDisclosure', 'inLocalCurrency',
   'inLimitCurrency', 'components', 'thisOrder', 'creditLimit', 'collateral'] as const
 
+/** Decision 1A: the server's information-only reason that the customer works in cash (mirrors `SalesDraftRiskNoticeCodesV1`). */
+export const CASH_PAYMENT_CHECKED_AT_SHIPMENT = 'cash_payment_checked_at_shipment'
+
+/** True for the cash notice reason, which is told only on the `Check` component. */
+export function isCashNotice(reason: RiskReason): boolean {
+  return reason.component === 'Check' && reason.code === CASH_PAYMENT_CHECKED_AT_SHIPMENT
+}
+
 /**
  * The risk check of `detail`, or null when the body is malformed or describes anything but exactly that detail (another
  * version, party or customer account).
@@ -253,8 +261,10 @@ export function decodeRiskCheck(value: unknown, detail: DraftDetail): RiskCheck 
     if (reasons.some((seen) => seen.component === reason.component && seen.code === reason.code)) return null
     reasons.push({ component: reason.component, code: reason.code })
   }
-  // A decided answer carries no reason; a fail-closed one says why.
-  if ((o.result === 'Unavailable') !== (reasons.length > 0)) return null
+  // A decided answer carries no reason; a fail-closed one says why. Decision 1A's cash notice is information only: it may come
+  // with any result and is never the reason of a fail-closed answer.
+  const decisionReasons = reasons.filter((reason) => !isCashNotice(reason)).length
+  if ((o.result === 'Unavailable') !== (decisionReasons > 0)) return null
   const components: RiskFigure[] = []
   for (const [index, kind] of RISK_COMPONENT_KINDS.entries()) {
     const figure = decodeFigure(o.components[index], kind, visible, detail.draft.companyId)

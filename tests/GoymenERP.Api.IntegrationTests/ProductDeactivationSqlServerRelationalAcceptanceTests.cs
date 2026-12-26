@@ -262,6 +262,30 @@ public sealed class ProductDeactivationSqlServerRelationalAcceptanceTests
             Assert.True((await PortIn(factory, CompanyA).EvaluateAsync(product.Id, "4", CountedOn, default)).IsEligible);
         });
 
+    [SqlServerFact]
+    public Task The_stock_roles_read_the_stored_marks_and_keep_an_unevaluated_mark_unknown() =>
+        WithDatabaseAsync(LifecycleOperations, async (factory, _) =>
+        {
+            using var client = factory.CreateClientFor("group-bootstrap-admin", CompanyA);
+            var marked = await DraftAsync(client, "roles-marked", roles: new(Sellable: new(false, "manual"), ProductionInput: new(true, "manual")));
+            var unmarked = await DraftAsync(client, "roles-unmarked");
+            var missing = Guid.NewGuid();
+
+            using var scope = factory.Services.CreateScope();
+            var context = new CompanyContext();
+            context.Set(CompanyA);
+            var records = new ProductReadStore(scope.ServiceProvider.GetRequiredService<ProductDbContext>());
+            Assert.Equal(new ProductStockRolesAnswerV1[]
+            {
+                new(marked.Id, ProductStockRolesOutcomeV1.Found, marked.Version, Sellable: false, ProductionInput: true),
+                new(unmarked.Id, ProductStockRolesOutcomeV1.Found, unmarked.Version),
+                new(missing, ProductStockRolesOutcomeV1.NotFound),
+            }, await new ProductStockRolesReadPort(context, new User(CompanyA), records).ReadAsync([marked.Id, unmarked.Id, missing]));
+            // The host registers the port; without a signed-in company member it reads nothing.
+            Assert.Equal(ProductStockRolesOutcomeV1.Unavailable,
+                Assert.Single(await scope.ServiceProvider.GetRequiredService<IProductStockRolesReadPortV1>().ReadAsync([marked.Id])).Outcome);
+        });
+
     private static ProductInventoryStockPort PortIn(SqlServerRelationalApiFactory factory, Guid company) =>
         new ProductInventoryStockPort(Eligibility(factory, company));
 
@@ -291,12 +315,12 @@ public sealed class ProductDeactivationSqlServerRelationalAcceptanceTests
     }
 
     private static async Task<ProductDraftView> DraftAsync(HttpClient client, string key, ProductReferences? references = null,
-        Guid? familyId = null)
+        Guid? familyId = null, ProductRoleInputs? roles = null)
     {
         var create = new HttpRequestMessage(HttpMethod.Post, "/api/v1/products")
         {
             Content = JsonContent.Create(new CreateProductDraftRequest($"SENTETIK {key}", GroupId, FamilyId: familyId,
-                References: references)),
+                Roles: roles, References: references)),
         };
         create.Headers.Add("Idempotency-Key", key);
         using var created = await client.SendAsync(create);

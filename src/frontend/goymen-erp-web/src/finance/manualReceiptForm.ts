@@ -42,6 +42,7 @@ import type {
   PosCollectionInput,
   PosCommissionBearer,
   ProfileReference,
+  ReceiptPurpose,
   SourceDetail,
 } from './contract'
 
@@ -67,6 +68,14 @@ export interface ManualReceiptFields {
   readonly commissionAmount: string
   /** POS only: blank until the person chooses — never defaulted to the company. */
   readonly commissionBearer: '' | PosCommissionBearer
+  /** FNS-D263: blank until the person says what the money is for; never defaulted. */
+  readonly purpose: '' | ReceiptPurpose
+  /** The advance paid back; asked only for an advance refund. */
+  readonly refundsAdvanceId: string
+  /** FNS-D312: the supplier return paid; asked only for a return refund. */
+  readonly refundsReturnId: string
+  /** The open advances' total as confirmed for a customer receipt (wire text); blank while not confirmed. */
+  readonly confirmedOpenAdvance: string
 }
 
 export function emptyManualReceiptFields(): ManualReceiptFields {
@@ -81,6 +90,10 @@ export function emptyManualReceiptFields(): ManualReceiptFields {
     collectionChannel: 'bank-transfer',
     commissionAmount: '',
     commissionBearer: '',
+    purpose: '',
+    refundsAdvanceId: '',
+    refundsReturnId: '',
+    confirmedOpenAdvance: '',
   }
 }
 
@@ -99,6 +112,10 @@ export function fieldsFromDraft(detail: SourceDetail): ManualReceiptFields {
     collectionChannel: pos === null ? 'bank-transfer' : 'pos',
     commissionAmount: pos !== null && pos.commission.disclosure === 'Visible' ? amountInputFromWire(pos.commission.money.amount) : '',
     commissionBearer: pos === null ? '' : pos.commissionBearer,
+    purpose: detail.purpose ?? '',
+    refundsAdvanceId: detail.refundsAdvanceId ?? '',
+    refundsReturnId: detail.refundsReturnId ?? '',
+    confirmedOpenAdvance: detail.confirmedOpenAdvance?.disclosure === 'Visible' ? detail.confirmedOpenAdvance.money.amount : '',
   }
 }
 
@@ -184,6 +201,9 @@ export function buildDraftSaveRequest(
     }
   }
 
+  if (fields.purpose === 'SupplierAdvanceRefund' && fields.refundsAdvanceId === '') errors.refundsAdvanceId = 'required'
+  if (fields.purpose === 'SupplierReturnRefund' && fields.refundsReturnId === '') errors.refundsReturnId = 'required'
+
   if (Object.keys(errors).length > 0 || !amount.ok || bank === undefined) return { ok: false, errors }
 
   const bankReference = fields.bankReference.trim()
@@ -208,6 +228,11 @@ export function buildDraftSaveRequest(
         ...(pos === undefined ? {} : { pos }),
         // A bank receipt sends no `treasuryKind` member: the same request and hash as before E-35.
         ...(cash ? { treasuryKind: 'Cash' as const } : {}),
+        // FNS-D263: without a choice the request is the one from before the field.
+        ...(fields.purpose === '' ? {} : { purpose: fields.purpose }),
+        ...(fields.purpose === 'SupplierAdvanceRefund' ? { refundsAdvanceId: fields.refundsAdvanceId } : {}),
+        ...(fields.purpose === 'SupplierReturnRefund' ? { refundsReturnId: fields.refundsReturnId } : {}),
+        ...(fields.purpose === 'CustomerReceipt' && fields.confirmedOpenAdvance !== '' ? { confirmedOpenAdvance: fields.confirmedOpenAdvance } : {}),
       },
     },
   }

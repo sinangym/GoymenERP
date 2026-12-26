@@ -87,10 +87,11 @@ public sealed class SalesShipmentRiskGateTests
             typeof(SalesShipmentRiskGateReadV1).GetProperties().Select(property => property.Name).ToArray());
         Assert.Equal("sales.shipment-risk-gate.v1", SalesShipmentRiskGateContractV1.Version);
         Assert.Equal(SalesShipmentRiskResultV1.Unavailable, default(SalesShipmentRiskResultV1));
-        Assert.Equal((1, 2, 3), ((int)SalesShipmentRiskHoldReasonV1.OverLimit, (int)SalesShipmentRiskHoldReasonV1.CreditLimitNotSet,
-            (int)SalesShipmentRiskHoldReasonV1.SourceUnavailable));
+        Assert.Equal((1, 2, 3, 4), ((int)SalesShipmentRiskHoldReasonV1.OverLimit, (int)SalesShipmentRiskHoldReasonV1.CreditLimitNotSet,
+            (int)SalesShipmentRiskHoldReasonV1.SourceUnavailable, (int)SalesShipmentRiskHoldReasonV1.CashGateRequired));
         Assert.Equal(
-            new[] { SalesShipmentRiskHoldReasonV1.OverLimit, SalesShipmentRiskHoldReasonV1.CreditLimitNotSet, SalesShipmentRiskHoldReasonV1.SourceUnavailable },
+            new[] { SalesShipmentRiskHoldReasonV1.OverLimit, SalesShipmentRiskHoldReasonV1.CreditLimitNotSet, SalesShipmentRiskHoldReasonV1.SourceUnavailable,
+                SalesShipmentRiskHoldReasonV1.CashGateRequired },
             Enum.GetValues<SalesShipmentRiskHoldReasonV1>());
     }
 
@@ -121,6 +122,7 @@ public sealed class SalesShipmentRiskGateTests
                      new(SalesShipmentRiskResultV1.Unavailable, null),
                      new(SalesShipmentRiskResultV1.Unavailable, SalesShipmentRiskHoldReasonV1.OverLimit),
                      new((SalesShipmentRiskResultV1)99, null),
+                     new(SalesShipmentRiskResultV1.Within, SalesShipmentRiskHoldReasonV1.CashGateRequired),
                  })
         {
             var read = SalesShipmentRiskGateReadPort.Compose(Order, Shipment, decision, none);
@@ -132,6 +134,9 @@ public sealed class SalesShipmentRiskGateTests
                      SalesShipmentRiskGateDecisions.Within,
                      SalesShipmentRiskGateDecisions.SourceUnavailable,
                      new SalesShipmentRiskGateDecisionV1(SalesShipmentRiskResultV1.Unavailable, SalesShipmentRiskHoldReasonV1.CreditLimitNotSet),
+                     // SAT-D538 + SAT-D527 (1): a converted order's hold is passed on as CashGateRequired (no exception lifts it).
+                     SalesShipmentRiskGateDecisions.CashGateRequired,
+                     new SalesShipmentRiskGateDecisionV1(SalesShipmentRiskResultV1.Over, SalesShipmentRiskHoldReasonV1.CashGateRequired),
                  })
         {
             var read = SalesShipmentRiskGateReadPort.Compose(Order, Shipment, decision, none);
@@ -208,5 +213,15 @@ public sealed class SalesShipmentRiskGateTests
             Asked.Add((orderId, loadingInstructionId));
             return Failure is null ? Task.FromResult(answer) : Task.FromException<SalesShipmentRiskExceptionReadV1>(Failure);
         }
+    }
+
+    [Fact]
+    public void SAT_D527_a_converted_orders_non_within_decision_keeps_its_result_and_becomes_cash_gate_required()
+    {
+        Assert.Equal(SalesShipmentRiskGateDecisions.Within, SalesShipmentRiskGateDecisions.ForCashOrder(SalesShipmentRiskGateDecisions.Within));
+        Assert.Equal(new SalesShipmentRiskGateDecisionV1(SalesShipmentRiskResultV1.Over, SalesShipmentRiskHoldReasonV1.CashGateRequired),
+            SalesShipmentRiskGateDecisions.ForCashOrder(new(SalesShipmentRiskResultV1.Over, SalesShipmentRiskHoldReasonV1.OverLimit)));
+        Assert.Equal(SalesShipmentRiskGateDecisions.CashGateRequired,
+            SalesShipmentRiskGateDecisions.ForCashOrder(SalesShipmentRiskGateDecisions.SourceUnavailable));
     }
 }

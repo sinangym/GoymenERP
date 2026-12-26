@@ -516,6 +516,8 @@ test.describe.serial('ACC-01 periods and reads (real API, real SQL)', () => {
     const amountInput = env.seed.normalAmount.replace('.', ',')
     await page.getByLabel('Tutar', { exact: true }).nth(0).fill(amountInput)
     await page.getByLabel('Tutar', { exact: true }).nth(1).fill(amountInput)
+    // FNS-D264: a manual draft without a supporting document needs its reason.
+    await page.getByLabel('Gerekçe', { exact: true }).fill('SENTETIK gerekçe')
 
     const createAnswer = page.waitForResponse(response =>
       new URL(response.url()).pathname === '/api/v1/accounting/normal-journal-drafts'
@@ -536,7 +538,7 @@ test.describe.serial('ACC-01 periods and reads (real API, real SQL)', () => {
     const reopened = await reopenedResponse.json() as { draftId: string; sourceId: string; status: string }
     expect(reopened).toMatchObject({ draftId: created.draftId, sourceId: created.sourceId, status: 'Draft' })
     await expect(page).toHaveURL(new RegExp(`/muhasebe/normal-fisler/${created.draftId}$`))
-    await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+    await expect(page.getByText('Taslak', { exact: true })).toBeVisible()
     await expect(page.locator('body')).not.toContainText(created.sourceId)
 
     const accountsRead = page.waitForResponse(response =>

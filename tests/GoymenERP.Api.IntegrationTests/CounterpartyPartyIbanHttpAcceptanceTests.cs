@@ -60,6 +60,36 @@ public sealed class CounterpartyPartyIbanHttpAcceptanceTests(GoymenErpApiFactory
         Assert.Equal((Party, IbanId, "SENTETIK-d"), (owner.PartyId, owner.IbanId, owner.Key));
     }
 
+    [Fact]
+    public async Task AG034_the_decision_needs_a_key_rejects_unknown_fields_and_maps_outcomes()
+    {
+        var owner = new Capture();
+        using var host = Host(owner);
+        using var client = Client(host, TestCompanyIds.CompanyA);
+        var path = $"/api/v1/counterparties/{Party:D}/iban-requests/{IbanId:D}/decision";
+        const string body = "{\"expectedVersion\":\"1\",\"approve\":false,\"note\":\"SENTETIK\"}";
+        using (var noKey = await Post(client, path, body, null)) Assert.Equal(HttpStatusCode.BadRequest, noKey.StatusCode);
+        using (var extra = await Post(client, path, body[..^1] + ",\"iban\":\"x\"}", "SENTETIK-k"))
+            Assert.Equal(HttpStatusCode.BadRequest, extra.StatusCode);
+        Assert.Equal(0, owner.Calls);
+
+        foreach (var (outcome, expected) in new[]
+                 {
+                     (CounterpartyPartyIbanOutcomeV1.Succeeded, HttpStatusCode.OK),
+                     (CounterpartyPartyIbanOutcomeV1.ValidationFailed, HttpStatusCode.UnprocessableEntity),
+                     (CounterpartyPartyIbanOutcomeV1.VersionConflict, HttpStatusCode.Conflict),
+                     (CounterpartyPartyIbanOutcomeV1.NotFound, HttpStatusCode.NotFound),
+                     (CounterpartyPartyIbanOutcomeV1.Denied, HttpStatusCode.Forbidden),
+                 })
+        {
+            owner.Result = new(outcome, null, null);
+            using var reply = await Post(client, path, body, "SENTETIK-r");
+            Assert.Equal(expected, reply.StatusCode);
+        }
+
+        Assert.Equal((Party, IbanId, "SENTETIK-r"), (owner.PartyId, owner.IbanId, owner.Key));
+    }
+
     private WebApplicationFactory<Program> Host(Capture owner) => factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
     {
         services.RemoveAll<ICounterpartyPartyIbanService>();
@@ -95,7 +125,7 @@ public sealed class CounterpartyPartyIbanHttpAcceptanceTests(GoymenErpApiFactory
         {
             Calls++;
             return Task.FromResult(new CounterpartyPartyIbanListResultV1(CounterpartyPartyIbanOutcomeV1.Succeeded,
-                new CounterpartyPartyIbanListV1(TestCompanyIds.CompanyA, partyId, [])));
+                new CounterpartyPartyIbanListV1(TestCompanyIds.CompanyA, partyId, [], [])));
         }
 
         public Task<CounterpartyPartyIbanCommandResultV1> AddAsync(Guid partyId, AddCounterpartyPartyIbanV1 request, string idempotencyKey,
@@ -113,6 +143,15 @@ public sealed class CounterpartyPartyIbanHttpAcceptanceTests(GoymenErpApiFactory
         {
             Calls++;
             (PartyId, IbanId, Key) = (partyId, ibanId, idempotencyKey);
+            return Task.FromResult(Result);
+        }
+
+        public Task<CounterpartyPartyIbanCommandResultV1> DecideAsync(Guid partyId, Guid requestId,
+            DecideCounterpartyPartyIbanChangeV1 request, string idempotencyKey, string correlationId, string? causationId,
+            string sourceChannel, string? clientIpAddress, string? userAgent, CancellationToken cancellationToken)
+        {
+            Calls++;
+            (PartyId, IbanId, Key) = (partyId, requestId, idempotencyKey);
             return Task.FromResult(Result);
         }
     }

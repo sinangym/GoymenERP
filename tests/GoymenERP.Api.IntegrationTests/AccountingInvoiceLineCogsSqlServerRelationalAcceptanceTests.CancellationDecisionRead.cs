@@ -12,6 +12,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_decision_retains_original_N_prepared_M_recorded_time_and_genuine_restart_receipt_without_current_plan()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var auditInterceptor in new[]{false,true})
         {
             await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);var before=await CancellationSafetyCounts(run);
@@ -49,7 +51,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
             var plans=new InventoryApprovalPlan();var currencies=new InventoryApprovalCurrencies();
             var profiles=new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company);
             var core=new AccountingStore(restarted.Db,restarted.Company,restarted.Collector,TimeProvider.System,new(profiles),normalApprovalAuditWriter:restarted.Writer);
-            var readOnlyStore=new AccountingInventoryCostStoreV1(restarted.Db,core,setup.Reader,new CogsMapping(),plans,currencies,new(profiles),restarted.Company,restarted.Collector,restarted.Writer,TimeProvider.System);
+            var readOnlyStore=new AccountingInventoryCostStoreV1(restarted.Db,core,setup.Reader,new CogsMapping(),plans,currencies,new(profiles),restarted.Company,restarted.Collector,restarted.Writer,TimeProvider.System, voucherOwners: new SyntheticVoucherOwner(), productAccounts: new CounterProductAccounts());
             var correlation=new CorrelationContext();correlation.Set("SENTETIK-restart-without-current-plan",null,"Web",null,null);
             var replayService=new AccountingInventoryCostServiceV1(readOnlyStore,core,restarted.Authority,restarted.Company,restarted.User,correlation);
             var noPlanReplay=await replayService.ApproveCancellationAsync(setup.Id,setup.Request,"cancel-decision-original");
@@ -60,6 +62,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_version_source_keeps_old_preparation_M_and_actual_maker_time_after_a_new_native_preparation()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);
         await using var owner=new CancellationSafetyOwner(run,setup);var old=Assert.IsType<AccountingInventoryCostCancellationDecisionDetailV1>((await owner.Service.ReadCancellationDecisionAsync(setup.Id,setup.Request.ExpectedCancellationVersion,_=>Task.CompletedTask)).Resource);
         var request=new ProposeAccountingInventoryCostReversalV1(setup.Request.ExpectedVersion,Guid.NewGuid(),old.PreparedCancellation.PeriodId,
@@ -80,6 +84,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_original_receipt_rejects_unknown_private_JSON_and_changed_native_two_version_payload()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run=await Run.Start();var setup=await CancellationSafetyPrepare(run);await using var owner=new CancellationSafetyOwner(run,setup);
         var answer=await owner.Approve("binding-original");Assert.NotNull(answer.Resource?.CancellationApprovalReceipt);
         var detail=Assert.IsType<AccountingInventoryCostCancellationDecisionDetailV1>((await owner.Service.ReadCancellationDecisionAsync(setup.Id,setup.Request.ExpectedCancellationVersion,_=>Task.CompletedTask)).Resource);
@@ -95,6 +101,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_decision_actual_completed_reads_recheck_consumer_authority_and_cancel_before_any_further_query()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         foreach(var table in new[]{"InventoryCostCancellationVersions","InventoryCostSources","SourceInvoiceCancellations"})
         foreach(var cancel in new[]{false,true})
         {

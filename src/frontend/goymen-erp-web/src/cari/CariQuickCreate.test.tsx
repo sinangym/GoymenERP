@@ -16,13 +16,14 @@ import { findQuickCreatedOffer } from './quickCreateSelection'
 import { QUICK_CARI_TEXT as T } from './quickCreateText'
 import { A_ID, B_ID, PARTY, PARTY_2, ALL_CARI_CAPABILITIES, findStateBlock, installFetch, json, noContent, LEGAL_NAME, mutationView, problem } from './commandPageHarness'
 
-function mount(onCreated: (record: CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean> = vi.fn(async () => true), gated = false) {
+function mount(onCreated: (record: CounterpartyMutationResult, signal: AbortSignal) => Promise<boolean> = vi.fn(async () => true), gated = false,
+  extra: { readonly openLabel?: string; readonly deniedPathVisible?: boolean } = {}) {
   function Form() {
     const [note, setNote] = useState(''), [sent, setSent] = useState(false), [unresolved, setUnresolved] = useState(false)
     return <form onSubmit={e => { e.preventDefault(); if (!unresolved) setSent(true) }}>
       <label>İşlem açıklaması<input value={note} onChange={e => setNote(e.target.value)} /></label>
       <button type="submit" disabled={unresolved}>Ana işlemi gönder</button>
-      <CariQuickCreate onUnresolvedChange={setUnresolved} initialRoles={1} onCreated={onCreated} />
+      <CariQuickCreate onUnresolvedChange={setUnresolved} initialRoles={1} onCreated={onCreated} {...extra} />
       {sent ? <p>Ana işlem gönderildi</p> : null}
     </form>
   }
@@ -57,6 +58,19 @@ it('creates through the native form without navigating or submitting/clearing th
   expect(screen.queryByText('Ana işlem gönderildi')).toBeNull()
   await userEvent.click(within(dialog).getByRole('button', { name: T.close }))
   expect((screen.getByLabelText('İşlem açıklaması') as HTMLInputElement).value).toBe('Korunan açıklama')
+})
+it('names its opener in the calling form’s words when given ("Yeni tedarikçi")', async () => {
+  installFetch({ capabilities: ALL_CARI_CAPABILITIES })
+  mount(undefined, false, { openLabel: 'Yeni tedarikçi' })
+  expect(await screen.findByRole('button', { name: 'Yeni tedarikçi' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: T.open })).toBeNull()
+})
+it('without create authority shows no refusal until the calling form asks for the way to a card', async () => {
+  installFetch({ capabilities: ALL_CARI_CAPABILITIES.filter(c => c !== CAPABILITY.cariPartiesCreate) })
+  mount(undefined, false, { deniedPathVisible: false })
+  await screen.findByRole('button', { name: 'Ana işlemi gönder' })
+  expect(screen.queryByText(T.denied)).toBeNull()
+  expect(screen.queryByRole('button', { name: T.needOpen })).toBeNull()
 })
 it('without create authority exposes no active-card form, probe or pretend request', async () => {
   const log = installFetch({ capabilities: ALL_CARI_CAPABILITIES.filter(c => c !== CAPABILITY.cariPartiesCreate) })

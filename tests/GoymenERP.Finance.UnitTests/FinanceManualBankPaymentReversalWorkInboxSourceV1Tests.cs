@@ -18,6 +18,16 @@ public sealed class FinanceManualBankPaymentReversalWorkInboxSourceV1Tests : Fin
 
     private protected override string ExpectedPermission => FinancePermissionNames.PaymentReverseApprove;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        var row = Add(db, company, at, Maker, ReversalProposalStatuses.Rejected, "100").Proposal;
+        row.DecidedAtUtc = at.AddHours(2);
+        return (row.Id, WorkInboxDecisionsV1.Rejected, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceManualBankPaymentReversalWorkInboxSourceV1(db, fence);
 

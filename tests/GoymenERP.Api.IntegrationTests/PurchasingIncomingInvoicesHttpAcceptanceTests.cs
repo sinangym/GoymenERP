@@ -95,6 +95,44 @@ public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests(Goymen
     }
 
     [Fact]
+    public async Task Incoming_invoice_closure_takes_only_the_returns_and_a_reason_from_the_caller()
+    {
+        var owner = new IncomingInvoiceHttpOwner();
+        using var host = IncomingInvoiceHost(owner); using var client = CreateClient(host);
+        var path = $"{PurchaseIncomingInvoiceWireV1.Path}/{owner.Id:D}/closure";
+        var returns = new[] { new { purchaseOrderId = Guid.NewGuid(), goodsAcceptanceId = Guid.NewGuid(), supplierReturnId = Guid.NewGuid() } };
+        foreach (var wrong in new object[] { new { expectedVersion = "1", reason = " ", returns }, new { expectedVersion = "1", reason = "SENTETIK" },
+            new { expectedVersion = "1", reason = "SENTETIK", returns, kind = "GoodsReturned" } })
+        {
+            using var refused = await client.SendAsync(Post(path, "SENTETIK-close", JsonSerializer.Serialize(wrong)));
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+        Assert.Null(owner.Closing);
+        using var response = await client.SendAsync(Post(path, "SENTETIK-close", JsonSerializer.Serialize(new { expectedVersion = "1", reason = "SENTETIK", returns })));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new(returns[0].purchaseOrderId, returns[0].goodsAcceptanceId, returns[0].supplierReturnId), Assert.Single(owner.Closing!.Returns));
+        AssertPrivateNoStore(response);
+    }
+
+    [Fact]
+    public async Task Invoice_closure_options_answer_the_exact_wire_shape_and_take_only_a_page()
+    {
+        var owner = new IncomingInvoiceHttpOwner();
+        using var host = IncomingInvoiceHost(owner); using var client = CreateClient(host);
+        var path = $"{PurchaseIncomingInvoiceWireV1.Path}/{owner.Id:D}/closure-options";
+        using var response = await client.GetAsync(path + "?pageIndex=0");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        AssertPrivateNoStore(response);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(["hasNext", "invoiceId", "invoiceVersion", "items", "pageIndex"], body.EnumerateObject().Select(item => item.Name).Order(StringComparer.Ordinal));
+        // The browser refuses any other key, so an absent reason is absent and not null.
+        Assert.Equal(["acceptedAtUtc", "goodsAcceptanceId", "openQuantity", "orderLineNo", "productId", "purchaseOrderId", "purchaseOrderNumber", "returnedAtUtc", "supplierReturnId", "unitId"],
+            body.GetProperty("items")[0].EnumerateObject().Select(item => item.Name).Order(StringComparer.Ordinal));
+        using var refused = await client.GetAsync(path + "?companyId=" + CompanyA);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task Incoming_invoice_workspace_is_navigable_by_official_number_and_refuses_a_client_company_filter()
     {
         var owner = new IncomingInvoiceHttpOwner();
@@ -104,6 +142,13 @@ public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests(Goymen
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("SENTETIK-INVOICE", body.GetProperty("items")[0].GetProperty("officialNumber").GetString());
         AssertPrivateNoStore(response);
+        // YOL-D259: the invoices Finance has not taken yet are their own list; it does not mix with the number search.
+        using var waiting = await client.GetAsync(PurchaseIncomingInvoiceWireV1.Path + "?financePending=true&pageIndex=2");
+        Assert.Equal(HttpStatusCode.OK, waiting.StatusCode);
+        var page = await waiting.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal((2, 0), (page.GetProperty("pageIndex").GetInt32(), page.GetProperty("items").GetArrayLength()));
+        using var mixed = await client.GetAsync(PurchaseIncomingInvoiceWireV1.Path + "?financePending=true&officialNumber=SENTETIK");
+        Assert.Equal(HttpStatusCode.BadRequest, mixed.StatusCode);
         using var denied = await client.GetAsync(PurchaseIncomingInvoiceWireV1.Path + "?companyId=" + CompanyA);
         Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
     }
@@ -119,14 +164,19 @@ public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests(Goymen
     {
         public async Task<PurchaseIncomingInvoicePageV1> ListAsync(string? officialNumber, int pageIndex, CancellationToken cancellationToken = default) =>
             new(pageIndex, false, [PurchaseIncomingInvoiceWireV1.View(await owner.ReadAsync(owner.Id, cancellationToken))]);
+        public Task<PurchaseIncomingInvoicePageV1> ListFinancePendingAsync(int pageIndex, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PurchaseIncomingInvoicePageV1(pageIndex, false, []));
         public Task<PurchaseInvoiceReceiptCandidatePageV1> CandidatesAsync(Guid invoiceId, Guid invoiceLineId, int pageIndex,
             CancellationToken cancellationToken = default) => Task.FromResult(new PurchaseInvoiceReceiptCandidatePageV1(invoiceId, invoiceLineId, "1", pageIndex, false, []));
+        public Task<PurchaseInvoiceClosureOptionPageV1> ClosureOptionsAsync(Guid invoiceId, int pageIndex, CancellationToken cancellationToken = default) =>
+            Task.FromResult(new PurchaseInvoiceClosureOptionPageV1(invoiceId, "1", pageIndex, false, [new(Guid.NewGuid(), "SENTETIK-PO", 1, Guid.NewGuid(),
+                DateTimeOffset.UnixEpoch, Guid.NewGuid(), DateTimeOffset.UnixEpoch, Guid.NewGuid(), Guid.NewGuid(), "2")]));
     }
 
     private sealed partial class IncomingInvoiceHttpOwner : IPurchaseIncomingInvoiceWorkflowV1
     {
         public Guid Id { get; } = Guid.NewGuid();
-        public int? FailureStatus { get; init; }
+        public int? FailureStatus { get; set; }
         public bool Replay { get; init; }
         public string? Version { get; private set; }
         public PurchasingCommandMetadata? Metadata { get; private set; }
@@ -141,6 +191,10 @@ public sealed partial class PurchasingIncomingInvoicesHttpAcceptanceTests(Goymen
             PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => Answer(request.ExpectedVersion, metadata);
         public Task<PurchaseIncomingInvoiceOperationResultV1> RetryFinanceAsync(Guid invoiceId, PurchaseIncomingInvoiceVersionRequestV1 request,
             PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) => Answer(request.ExpectedVersion, metadata);
+        public PurchaseIncomingInvoiceCloseRequestV1? Closing { get; private set; }
+        public Task<PurchaseIncomingInvoiceOperationResultV1> CloseAsync(Guid invoiceId, PurchaseIncomingInvoiceCloseRequestV1 request,
+            PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default)
+        { Closing = request; return Answer(request.ExpectedVersion, metadata); }
         private Task<PurchaseIncomingInvoiceOperationResultV1> Answer(string version, PurchasingCommandMetadata metadata)
         {
             Version = version; Metadata = metadata;

@@ -70,7 +70,8 @@ public sealed class CustomerInstrumentService(
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
     IFinanceBankTransactionEvidenceV1? bankEvidence = null,
-    IFinancePartyAccountPortV2? supplierParties = null) : ICustomerInstrumentService
+    IFinancePartyAccountPortV2? supplierParties = null,
+    IFinancePurchaseOrderReadPortV1? purchaseOrders = null) : ICustomerInstrumentService
 {
     public const string ReceiveCommand = "finance.customer-instrument.receive";
     public const string StatusChangeCommand = "finance.customer-instrument.status-change";
@@ -93,7 +94,28 @@ public sealed class CustomerInstrumentService(
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
     private static readonly JsonSerializerOptions AuditJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Pasif cari çekirdeği: a receipt into the portfolio for a passive customer account is measured and written in one
+    /// SERIALIZABLE transaction (its account lock held to the commit); every other receipt runs exactly as before.
+    /// </summary>
     public async Task<CustomerInstrumentCommandResult> ReceiveAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentReceiveRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        if (!await PassiveTransactionNeededAsync(context, request.PartyId, request.CompanyAccountId, null, null,
+                cancellationToken))
+        {
+            return await ReceiveCoreAsync(context, metadata, request, cancellationToken);
+        }
+
+        return await PassiveTransactionAsync(context, FinanceAction.ReceiveCustomerInstrument, null,
+            () => FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId, request.CompanyAccountId,
+                request.Money?.CurrencyId ?? Guid.Empty, cancellationToken),
+            () => ReceiveCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<CustomerInstrumentCommandResult> ReceiveCoreAsync(FinanceContext context, CommandMetadata metadata,
         CustomerInstrumentReceiveRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -124,7 +146,8 @@ public sealed class CustomerInstrumentService(
         }
 
         var operation = binding.MoneyOperation;
-        if (await PartyAsync(context, action, null, request.PartyId, request.CompanyAccountId, cancellationToken)
+        if (await PartyAsync(context, action, null, request.PartyId, request.CompanyAccountId, cancellationToken,
+                new PassiveIncoming(request.Money.Amount, request.Money.CurrencyId, null))
             is { Refusal: { } partyRefusal })
         {
             return partyRefusal;
@@ -181,7 +204,7 @@ public sealed class CustomerInstrumentService(
             UpdatedAtUtc = now,
         };
         dbContext.CustomerInstruments.Add(row);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, null, request.ReceivedOn, null, null, null, now));
+        AddMovement(context, row, Movement(context, row, null, request.ReceivedOn, null, null, null, now));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
@@ -290,6 +313,40 @@ public sealed class CustomerInstrumentService(
                 Issue("occurredOn", CustomerInstrumentRules.EndorsementNotDue));
         }
 
+        // FNS-D276: the settlement carries the document that verifies the endorsee's collection (dated between the
+        // endorsement — the Endorsed status's own date — and the settlement), used for no other instrument; every other
+        // step carries none. The revoked settlement names its reason in the note.
+        var revocation = CustomerInstrumentRules.IsSettlementRevocation(from, to);
+        CustomerInstrumentSettlementEvidence? evidence = null;
+        string? evidenceKey = null;
+        if (to == CustomerInstrumentStatus.EndorsementSettled)
+        {
+            var evidenceIssues = CustomerInstrumentSettlementEvidenceRules.Validate(request.Evidence, row.StatusChangedOn,
+                request.OccurredOn);
+            if (evidenceIssues.Count > 0)
+            {
+                return Refused(context, CommandOutcome.ValidationFailed, [.. evidenceIssues]);
+            }
+
+            evidence = request.Evidence!;
+            evidenceKey = CustomerInstrumentSettlementEvidenceRules.ReferenceKey(evidence.Kind, evidence.Reference);
+            if (await EvidenceReusedAsync(evidenceKey, cancellationToken))
+            {
+                return EvidenceReused(context);
+            }
+        }
+        else if (request.Evidence is not null)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("evidence", CustomerInstrumentSettlementEvidenceRules.NotApplicable));
+        }
+
+        if (revocation && request.Note is null)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed,
+                Issue("note", CustomerInstrumentSettlementEvidenceRules.RevokeReasonRequired));
+        }
+
         // P2-f1a (item 1): the dishonour of an endorsed instrument re-opens the receivable and the supplier's debt — a
         // party fact of its own date, so that date's period must be open (like the endorsement's).
         var partyStep = CustomerInstrumentRules.IsEndorsementPartyStep(from, to);
@@ -333,11 +390,32 @@ public sealed class CustomerInstrumentService(
         // P2-f1c (SINAN-CEVAP 7568133617 item 2): the endorsed instrument came back unpaid, so every active allocation of
         // its endorsement is reversed in this same save (released with the dishonour's date; nothing is deleted).
         var reversed = new List<(CustomerInstrumentAllocationRow Allocation, string Before)>();
-        if (partyStep && await ReverseEndorsementAllocationsAsync(context, action, row, request.OccurredOn, now, reversed,
-                cancellationToken) is { } reverseRefusal)
+        if (partyStep && !revocation && await ReverseEndorsementAllocationsAsync(context, action, row, request.OccurredOn, now,
+                reversed, cancellationToken) is { } reverseRefusal)
         {
             dbContext.ChangeTracker.Clear();
             return reverseRefusal;
+        }
+
+        // FNS-D276: the revoked settlement reverses nothing already used; it measures the used and the unused part, fences
+        // the endorsement's allocations (their state) and removes the unused right (transferred positions zeroed).
+        FinanceEndorsementRevocation? revoked = null;
+        if (revocation)
+        {
+            var measured = await FinanceEndorsementRevocation.MeasureAsync(dbContext, context, row, now, cancellationToken);
+            if (measured.Refusal is { } revokeRefusal)
+            {
+                dbContext.ChangeTracker.Clear();
+                return Refused(context, revokeRefusal.Outcome, revokeRefusal.Issue);
+            }
+
+            if (await FenceAsync(context, action, row.Id, cancellationToken) is { } revokeFenced)
+            {
+                dbContext.ChangeTracker.Clear();
+                return revokeFenced;
+            }
+
+            revoked = measured.Revocation;
         }
 
         var versionBefore = row.Version;
@@ -352,7 +430,32 @@ public sealed class CustomerInstrumentService(
         row.Version = checked(row.Version + 1);
         var movement = Movement(context, row, from, request.OccurredOn, movementBank, null,
             request.Note, now, partyStep ? row.EndorseePartyId : null, partyStep ? row.EndorseeCompanyAccountId : null);
-        dbContext.CustomerInstrumentMovements.Add(movement);
+        if (evidence is not null)
+        {
+            movement.EvidenceKind = (int)evidence.Kind;
+            movement.EvidenceReference = CustomerInstrumentSettlementEvidenceRules.StoredReference(evidence.Reference);
+            movement.EvidenceReferenceKey = evidenceKey;
+            movement.EvidenceDocumentOn = evidence.DocumentOn;
+            movement.EvidenceDescription = CustomerInstrumentSettlementEvidenceRules.StoredDescription(evidence.Description);
+        }
+        if (partyStep)
+        {
+            // FNS-D166/FNS-D150: an endorsed instrument coming back unpaid takes back exactly the supplier advance its
+            // endorsement put in; the endorsement step's frozen purpose and advance part ride the return step unchanged.
+            var endorsement = await dbContext.CustomerInstrumentMovements.AsNoTracking()
+                .Where(step => step.CompanyId == context.CompanyId && step.InstrumentId == row.Id
+                    && step.ToStatus == (int)CustomerInstrumentStatus.Endorsed)
+                .OrderByDescending(step => step.Version).FirstOrDefaultAsync(cancellationToken);
+            movement.Purpose = endorsement?.Purpose;
+            movement.AdvanceAmountText = endorsement?.AdvanceAmountText;
+        }
+        AddMovement(context, row, movement);
+        var review = revoked?.Review(context, row, request.OccurredOn, request.Note!, now);
+        if (review is not null)
+        {
+            dbContext.CustomerInstrumentSettlementReviews.Add(review);
+        }
+
         var reopenedItem = reopensOpening
             ? await AddReopenedOpeningReceivableAsync(context, row, movement, request.OccurredOn, now, cancellationToken)
             : null;
@@ -371,7 +474,13 @@ public sealed class CustomerInstrumentService(
         // settlement runs many status changes in one scope).
         Audit(context, metadata, envelopes.StatusChange, EntityType, row.Id, "finance.customer-instrument.status-changed.v1",
             request.Transition.ToString(), versionBefore, row.Version, before, InstrumentAudit(row),
-            partyStep
+            revocation
+                ? "Ciro tahsil teyidi geri alındı: " + from + " → " + to
+                    + " (müşteri alacağı ve tedarikçi borcu yeniden açıldı; kullanılmış kısım ters kaydedilmedi; kullanılmamış hak düştü; Finans incelemesi açıldı)"
+                    + (reopenedItem is null ? string.Empty : $"; açılışta kapanan alacak açık kalem oldu ({reopenedItem.Id:D}, vade {reopenedItem.DueOn:yyyy-MM-dd})")
+            : evidence is not null
+                ? $"Ciro tahsili belgeyle teyit edildi: {from} → {to} (belge türü {evidence.Kind}, belge tarihi {evidence.DocumentOn:yyyy-MM-dd}; para etkisi yok)"
+            : partyStep
                 ? $"Ciro edilmiş müşteri çeki/senedi karşılıksız döndü: {from} → {to} (müşteri alacağı ve tedarikçi borcu yeniden açıldı; banka etkisi yok)"
                     + (reopenedItem is null ? string.Empty : $"; açılışta kapanan alacak açık kalem oldu ({reopenedItem.Id:D}, vade {reopenedItem.DueOn:yyyy-MM-dd})")
                 : reopenedItem is not null
@@ -384,21 +493,49 @@ public sealed class CustomerInstrumentService(
                 allocationBefore, CustomerInstrumentAllocationService.AuditView(allocation), DishonourReleaseReason);
         }
 
+        if (review is not null)
+        {
+            Audit(context, metadata, envelopes.StatusChange, FinanceEndorsementRevocation.ReviewEntityType, review.Id,
+                "finance.customer-instrument.settlement-review.opened.v1", "Open", null, 1, "{}",
+                FinanceEndorsementRevocation.ReviewAudit(review), request.Note!);
+        }
+
         if (await SaveAsync(context, commandName, action, keyHash, payloadHash, cancellationToken) is { } lost)
         {
-            return lost;
+            // FNS-D276: a lost race on the evidence index is the reuse refusal (the other instrument's settlement won).
+            return evidenceKey is not null && lost.Outcome == CommandOutcome.VersionConflict && !lost.IsReplay
+                && await EvidenceReusedAsync(evidenceKey, cancellationToken)
+                    ? EvidenceReused(context)
+                    : lost;
         }
 
         return Disclose(result, amountDecision);
     }
 
+    /// <summary>FNS-D276: whether a settlement of this company already holds the document (its normalized key).</summary>
+    private Task<bool> EvidenceReusedAsync(string evidenceKey, CancellationToken cancellationToken) =>
+        dbContext.CustomerInstrumentMovements.AsNoTracking()
+            .AnyAsync(step => step.EvidenceReferenceKey == evidenceKey, cancellationToken);
+
+    private static CustomerInstrumentCommandResult EvidenceReused(FinanceContext context) =>
+        Refused(context, CommandOutcome.VersionConflict,
+            Issue("evidence.reference", CustomerInstrumentSettlementEvidenceRules.Reused));
+
     public Task<CustomerInstrumentCommandResult> CollectAsync(FinanceContext context, CommandMetadata metadata,
         CustomerInstrumentCollectRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
         return FinanceTreasuryTransaction.ExecuteAsync(dbContext,
             async () =>
             {
+                // Pasif cari çekirdeği: the customer account's lock is the transaction's first step — the instrument's own
+                // row read by its key, then the lock — before any range is read.
+                var scope = await dbContext.CustomerInstruments.AsNoTracking().Where(row => row.Id == request.InstrumentId)
+                        .Select(row => new { row.CompanyAccountId, row.CurrencyId }).SingleOrDefaultAsync(cancellationToken);
+                if (scope is not null && !await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId,
+                        scope.CompanyAccountId, scope.CurrencyId, cancellationToken))
+                    return Refused(context, CommandOutcome.Unavailable, Issue("money.amount", FinancePassivePartyGate.UnavailableCode));
                 var result = await CollectCoreAsync(context, metadata, request, cancellationToken);
                 return result.Outcome == CommandOutcome.Succeeded
                     ? await FenceAsync(context, FinanceAction.CollectCustomerInstrument, request.InstrumentId, cancellationToken) ?? result : result;
@@ -480,7 +617,8 @@ public sealed class CustomerInstrumentService(
             return bankRefusal;
         }
 
-        var party = await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken);
+        var party = await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken,
+            PassiveIncoming.EarlierInstrument);
         if (party.Refusal is { } partyRefusal)
         {
             return partyRefusal;
@@ -535,9 +673,8 @@ public sealed class CustomerInstrumentService(
             async () => await FenceAsync(context, action, row.Id, cancellationToken) is null, cancellationToken);
         if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
         if (claim != FinanceBankClaimOutcomeV1.Staged)
-            return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                    ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+            return Refused(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                Issue("treasuryAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
         if (CustomerInstrumentOpening.ClosedReceivable(row.OpeningStatus))
         {
             // P2-f2 (SINAN-CEVAP 7545199574 item 1 (2)): the opening already closed this instrument's receivable (Mikro's
@@ -598,7 +735,7 @@ public sealed class CustomerInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.CollectedOn,
+        AddMovement(context, row, Movement(context, row, from, request.CollectedOn,
             request.TreasuryAccountId, source.Id, null, now));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
@@ -644,7 +781,7 @@ public sealed class CustomerInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.CollectedOn,
+        AddMovement(context, row, Movement(context, row, from, request.CollectedOn,
             request.TreasuryAccountId, null, null, now));
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
@@ -667,7 +804,39 @@ public sealed class CustomerInstrumentService(
         return Disclose(result, amountDecision);
     }
 
+    /// <summary>
+    /// Pasif cari çekirdeği: an endorsement that touches a passive customer or supplier account is measured and written in
+    /// one SERIALIZABLE transaction (both account locks held to the commit); so is one given as an advance, or to a
+    /// supplier that may owe a refund (FNS-D253). Every
+    /// other endorsement runs as before.
+    /// </summary>
     public async Task<CustomerInstrumentCommandResult> EndorseAsync(FinanceContext context, CommandMetadata metadata,
+        CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        var instrument = request.InstrumentId == Guid.Empty
+            ? null
+            : await dbContext.CustomerInstruments.AsNoTracking()
+                .Where(row => row.Id == request.InstrumentId)
+                .Select(row => new { row.PartyId, row.CompanyAccountId, row.CurrencyId })
+                .SingleOrDefaultAsync(cancellationToken);
+        var advance = dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null
+            && (request.Purpose == FinanceOutgoingPurposeV1.SupplierAdvance
+                || await FinanceSupplierRefundDebt.MayOweAsync(dbContext, context.CompanyId, request.EndorseePartyId, cancellationToken));
+        if (instrument is null || !advance && !await PassiveTransactionNeededAsync(context, instrument.PartyId,
+                instrument.CompanyAccountId, request.EndorseePartyId, request.EndorseeCompanyAccountId, cancellationToken))
+        {
+            return await EndorseCoreAsync(context, metadata, request, cancellationToken);
+        }
+
+        return await PassiveTransactionAsync(context, FinanceAction.EndorseCustomerInstrument, request.InstrumentId,
+            () => FinancePassivePartyGate.LockPairAsync(dbContext, context.CompanyId, instrument.CompanyAccountId,
+                request.EndorseeCompanyAccountId, instrument.CurrencyId, cancellationToken),
+            () => EndorseCoreAsync(context, metadata, request, cancellationToken), cancellationToken);
+    }
+
+    private async Task<CustomerInstrumentCommandResult> EndorseCoreAsync(FinanceContext context, CommandMetadata metadata,
         CustomerInstrumentEndorseRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -697,6 +866,13 @@ public sealed class CustomerInstrumentService(
         {
             return Refused(context, CommandOutcome.ValidationFailed,
                 Issue("endorsedOn", CustomerInstrumentRules.EndorsedOnRequired));
+        }
+
+        // FNS-D166: the endorsement says what it pays the supplier for.
+        if (request.Purpose is not { } purpose || !Enum.IsDefined(purpose))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("purpose",
+                request.Purpose is null ? FinanceOutgoingPurposeCodesV1.Required : FinanceOutgoingPurposeCodesV1.Invalid));
         }
 
         if (request.EndorseePartyId == Guid.Empty || request.EndorseeCompanyAccountId == Guid.Empty)
@@ -758,17 +934,28 @@ public sealed class CustomerInstrumentService(
         }
 
         // The customer's account must still be active (its receivable is closed by this fact), and the endorsee an
-        // active supplier account of an active party.
-        if (await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken)
+        // active supplier account of an active party. Pasif cari çekirdeği: the customer side of an instrument taken before
+        // the customer went passive is not measured (ALS-D99 (3)); a passive supplier account receives it only within what
+        // the company still owes it (both account locks were taken first, in one fixed order, by EndorseAsync's transaction).
+
+        if (await PartyAsync(context, action, row.Id, row.PartyId, row.CompanyAccountId, cancellationToken,
+                PassiveIncoming.EarlierInstrument)
             is { Refusal: { } partyRefusal })
         {
             return partyRefusal;
         }
 
         if (await SupplierAsync(context, action, row.Id, request.EndorseePartyId, request.EndorseeCompanyAccountId,
-                cancellationToken) is { } supplierRefusal)
+                cancellationToken, new MoneyText(row.AmountText, row.CurrencyId)) is { } supplierRefusal)
         {
             return supplierRefusal;
+        }
+
+        // FNS-D253 / FNS-D289: while the supplier owes a refund, nothing is endorsed to it as an advance.
+        if (await FinanceSupplierRefundDebt.InstrumentRefusalAsync(dbContext, purchaseOrders, context.CompanyId,
+                request.EndorseePartyId, request.EndorseeCompanyAccountId, new MoneyText(row.AmountText, row.CurrencyId), request.Purpose, cancellationToken) is { } refundDebt)
+        {
+            return await FenceAsync(context, action, row.Id, cancellationToken) ?? Refused(context, refundDebt.Outcome, refundDebt.Issue);
         }
 
         var now = timeProvider.GetUtcNow();
@@ -787,8 +974,12 @@ public sealed class CustomerInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.CustomerInstrumentMovements.Add(Movement(context, row, from, request.EndorsedOn, null, null,
-            request.Note, now, request.EndorseePartyId, request.EndorseeCompanyAccountId));
+        var endorsement = Movement(context, row, from, request.EndorsedOn, null, null,
+            request.Note, now, request.EndorseePartyId, request.EndorseeCompanyAccountId);
+        // FNS-D166: the chosen purpose and the part it puts in the supplier advance, frozen on the endorsement step.
+        endorsement.Purpose = (int)request.Purpose.Value;
+        endorsement.AdvanceAmountText = FinanceAdvanceAllocationOutboxV1.Outgoing(request.Purpose.Value, row.AmountText);
+        AddMovement(context, row, endorsement);
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadCustomerInstrumentAmount, row.Id,
             cancellationToken);
@@ -860,7 +1051,7 @@ public sealed class CustomerInstrumentService(
             var answer = await ChangeStatusCoreAsync(context,
                 new CommandMetadata($"settle:{root}:{item.InstrumentId:N}"),
                 new CustomerInstrumentStatusChangeRequest(item.InstrumentId, item.ExpectedVersion,
-                    CustomerInstrumentTransition.SettleEndorsement, request.OccurredOn, null, request.Note),
+                    CustomerInstrumentTransition.SettleEndorsement, request.OccurredOn, null, request.Note, item.Evidence),
                 BulkSettleItemCommand, cancellationToken);
             results.Add(new CustomerInstrumentBulkSettleItemResult(item.InstrumentId, answer.Outcome, answer.Resource,
                 answer.IsReplay, answer.OriginalCorrelationId, answer.Issues));
@@ -1416,9 +1607,22 @@ public sealed class CustomerInstrumentService(
             : null;
     }
 
+    /// <summary>
+    /// Pasif cari çekirdeği: the money a passive customer account is measured for (<see cref="FinancePassivePartyGate"/>,
+    /// incoming); <paramref name="ExceptInstrumentId"/> is the instrument itself, never counted against its own amount.
+    /// </summary>
+    private sealed record PassiveIncoming(string AmountText, Guid CurrencyId, Guid? ExceptInstrumentId)
+    {
+        /// <summary>
+        /// ALS-D99 (3): an instrument taken before the customer went passive is not measured again — its collection and the
+        /// customer side of its endorsement go on whatever the customer's open items now show.
+        /// </summary>
+        public static readonly PassiveIncoming EarlierInstrument = new(string.Empty, Guid.Empty, null);
+    }
+
     private async Task<(CustomerInstrumentCommandResult? Refusal, PartyAccountEligibility? Party)> PartyAsync(
         FinanceContext context, FinanceAction action, Guid? instrumentId, Guid partyId, Guid companyAccountId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, PassiveIncoming? passive = null)
     {
         var read = await parties.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
         if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced)
@@ -1433,12 +1637,85 @@ public sealed class CustomerInstrumentService(
                 Issue("companyAccountId", "party_account_ineligible")), null),
             ReadOutcome.Found when read.Resource is { } party =>
                 party.CompanyId == context.CompanyId && party.PartyId == partyId
-                && party.CompanyAccountId == companyAccountId && party.IsActive
+                && party.CompanyAccountId == companyAccountId && !FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive)
                     ? (null, party)
-                    : (Refused(context, CommandOutcome.ValidationFailed,
-                        Issue("companyAccountId", "party_account_ineligible")), null),
+                    : passive is not null && party.CompanyId == context.CompanyId && party.PartyId == partyId
+                        && party.CompanyAccountId == companyAccountId
+                        ? await PassiveCustomerAsync(context, action, instrumentId, party, passive, cancellationToken)
+                        : (Refused(context, CommandOutcome.ValidationFailed,
+                            Issue("companyAccountId", "party_account_ineligible")), null),
             _ => (Refused(context, CommandOutcome.Unavailable, Issue("companyAccountId", "party_account_unavailable")), null),
         };
+    }
+
+    /// <summary>
+    /// True when a relational store has no transaction open and the customer account (or the endorsee supplier account)
+    /// is passive, so the command must run in its own transaction for the passive gate's lock to mean anything. A read
+    /// that does not answer Found says false: the command itself reads the account again and refuses as it always did.
+    /// Nothing read here is returned to the caller.
+    /// </summary>
+    private async Task<bool> PassiveTransactionNeededAsync(FinanceContext context, Guid partyId, Guid companyAccountId,
+        Guid? endorseePartyId, Guid? endorseeCompanyAccountId, CancellationToken cancellationToken)
+    {
+        if (!dbContext.Database.IsRelational() || dbContext.Database.CurrentTransaction is not null) return false;
+        if (partyId == Guid.Empty || companyAccountId == Guid.Empty) return false;
+        try
+        {
+            var customer = await parties.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+            if (customer is { Outcome: ReadOutcome.Found, Resource: { } read }
+                && FinancePassivePartyGate.IsPassive(read.IsActive, read.IsPartyActive)) return true;
+            if (endorseePartyId is not { } supplierId || endorseeCompanyAccountId is not { } supplierAccountId
+                || supplierId == Guid.Empty || supplierAccountId == Guid.Empty || supplierParties is null)
+                return false;
+            var supplier = await supplierParties.GetAuthorizedAsync(context, supplierId, supplierAccountId,
+                cancellationToken);
+            return supplier is { Outcome: ReadOutcome.Found, Resource: { } found }
+                && FinancePassivePartyGate.IsPassive(found.IsActive, found.IsPartyActive);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The command inside a SERIALIZABLE treasury transaction (as a collection), committed only on success.</summary>
+    private Task<CustomerInstrumentCommandResult> PassiveTransactionAsync(FinanceContext context, FinanceAction action,
+        Guid? instrumentId, Func<Task<bool>> lockFirst, Func<Task<CustomerInstrumentCommandResult>> command,
+        CancellationToken cancellationToken) =>
+        FinanceTreasuryTransaction.ExecuteAsync(dbContext,
+            async () =>
+            {
+                // The account locks are the transaction's first step, before the command reads any range.
+                if (!await lockFirst())
+                    return Refused(context, CommandOutcome.Unavailable, Issue("money.amount", FinancePassivePartyGate.UnavailableCode));
+                var result = await command();
+                return result.Outcome == CommandOutcome.Succeeded
+                    ? await FenceAsync(context, action, instrumentId, cancellationToken) ?? result
+                    : result;
+            },
+            async () => await FenceAsync(context, action, instrumentId, cancellationToken)
+                ?? Refused(context, CommandOutcome.Unavailable,
+                    Issue("money.amount", FinancePassivePartyGate.UnavailableCode)),
+            auditOwner, cancellationToken, result => result.Outcome == CommandOutcome.Succeeded);
+
+    /// <summary>
+    /// Pasif cari çekirdeği: a passive customer account takes a NEW instrument only within what it still owes on open
+    /// receivable items (<see cref="FinancePassivePartyGate"/>, incoming); an instrument it gave before going passive
+    /// (<see cref="PassiveIncoming.EarlierInstrument"/>: collection, endorsement) is not measured. Fits: the account is handed
+    /// on as eligible; otherwise the gate's refusal.
+    /// </summary>
+    private async Task<(CustomerInstrumentCommandResult? Refusal, PartyAccountEligibility? Party)> PassiveCustomerAsync(
+        FinanceContext context, FinanceAction action, Guid? instrumentId, PartyAccountEligibility party,
+        PassiveIncoming passive, CancellationToken cancellationToken)
+    {
+        if (ReferenceEquals(passive, PassiveIncoming.EarlierInstrument)) return (null, party with { IsActive = true, IsPartyActive = true });
+        // Soru 9: a new instrument from a passive account is always taken; the part past what it owes is a warning on the
+        // successful answer (read by the command that saves the instrument), never a refusal.
+        passiveWarning = await FinancePassivePartyGate.IncomingWarningAsync(dbContext, context.CompanyId, party.PartyId,
+            party.CompanyAccountId, passive.CurrencyId, passive.AmountText, "money.amount", passive.ExceptInstrumentId,
+            cancellationToken);
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced) return (fenced, null);
+        return (null, party with { IsActive = true, IsPartyActive = true });
     }
 
     /// <summary>The Finance bank account for a deposit or a collection: approved, usable and in the instrument's currency.</summary>
@@ -1504,7 +1781,7 @@ public sealed class CustomerInstrumentService(
     /// port's roles, as for a given instrument's payee); anything else is refused before any write.
     /// </summary>
     private async Task<CustomerInstrumentCommandResult?> SupplierAsync(FinanceContext context, FinanceAction action,
-        Guid instrumentId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+        Guid instrumentId, Guid partyId, Guid companyAccountId, CancellationToken cancellationToken, MoneyText money)
     {
         ReadResult<PartyAccountEligibilityV2> read;
         try
@@ -1528,16 +1805,32 @@ public sealed class CustomerInstrumentService(
                 Issue("endorseeCompanyAccountId", "party_account_ineligible")),
             ReadOutcome.Found when read.Resource is { } party =>
                 party.CompanyId != context.CompanyId || party.PartyId != partyId
-                || party.CompanyAccountId != companyAccountId || !party.IsActive || !party.IsPartyActive
+                || party.CompanyAccountId != companyAccountId
                     ? Refused(context, CommandOutcome.ValidationFailed,
                         Issue("endorseeCompanyAccountId", "party_account_ineligible"))
-                    : party.IsSupplier
-                        ? null
-                        : Refused(context, CommandOutcome.ValidationFailed,
-                            Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeNotSupplier)),
+                    : !party.IsSupplier
+                        ? Refused(context, CommandOutcome.ValidationFailed,
+                            Issue("endorseeCompanyAccountId", CustomerInstrumentRules.EndorseeNotSupplier))
+                        : FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive)
+                            ? await PassiveEndorseeAsync(context, action, instrumentId, party, money, cancellationToken)
+                            : null,
             _ => Refused(context, CommandOutcome.Unavailable,
                 Issue("endorseeCompanyAccountId", "party_account_unavailable")),
         };
+    }
+
+    /// <summary>
+    /// Pasif cari çekirdeği: a passive supplier account receives an endorsed instrument only within what the company owes
+    /// it (<see cref="FinancePassivePartyGate"/>, outgoing).
+    /// </summary>
+    private async Task<CustomerInstrumentCommandResult?> PassiveEndorseeAsync(FinanceContext context, FinanceAction action,
+        Guid instrumentId, PartyAccountEligibilityV2 party, MoneyText money, CancellationToken cancellationToken)
+    {
+        var refusal = await FinancePassivePartyGate.RefusalAsync(dbContext, context.CompanyId, party.PartyId,
+            party.CompanyAccountId, money.CurrencyId, money.Amount, FinancePassivePartyGate.Direction.Outgoing,
+            "money.amount", null, cancellationToken);
+        if (await FenceAsync(context, action, instrumentId, cancellationToken) is { } fenced) return fenced;
+        return refusal is { } found ? Refused(context, found.Outcome, found.Issue) : null;
     }
 
     /// <summary>Ö5 / K1: an OPEN period for a party fact's business date, decided by the host's rule, before any write.</summary>
@@ -1669,7 +1962,7 @@ public sealed class CustomerInstrumentService(
         CustomerInstrumentOpening.ClosedReceivable(openingStatus)
         && (from is CustomerInstrumentStatus.InPortfolio or CustomerInstrumentStatus.AtBankForCollection
             ? to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested or CustomerInstrumentStatus.ReturnedToCustomer
-            : from == CustomerInstrumentStatus.Endorsed && to is CustomerInstrumentStatus.Bounced or CustomerInstrumentStatus.Protested);
+            : CustomerInstrumentRules.IsEndorsedDishonour(from, to));
 
     /// <summary>
     /// P2-f2: the re-opened receivable as ONE open item, in the status change's own save: initial and outstanding amount the
@@ -1721,6 +2014,13 @@ public sealed class CustomerInstrumentService(
         return item;
     }
 
+    /// <summary>AG-078: every step is written with its party movement event, in the same save.</summary>
+    private void AddMovement(FinanceContext context, CustomerInstrumentRow row, CustomerInstrumentMovementRow movement)
+    {
+        dbContext.CustomerInstrumentMovements.Add(movement);
+        FinancePartyMovementOutboxV1.CustomerInstrumentMoved(dbContext, context, row, movement);
+    }
+
     private static CustomerInstrumentMovementRow Movement(FinanceContext context, CustomerInstrumentRow row,
         CustomerInstrumentStatus? from, DateOnly occurredOn, Guid? treasuryAccountId, Guid? collectionSourceId,
         string? note, DateTimeOffset now, Guid? endorseePartyId = null, Guid? endorseeCompanyAccountId = null) =>
@@ -1760,11 +2060,21 @@ public sealed class CustomerInstrumentService(
     private static CustomerInstrumentMovementView MovementView(CustomerInstrumentMovementRow row) => new CustomerInstrumentMovementView(
         VersionText(row.Version), row.FromStatus is { } from ? (CustomerInstrumentStatus)from : null,
         (CustomerInstrumentStatus)row.ToStatus, row.OccurredOn, row.TreasuryAccountId, row.CollectionSourceId, row.Note,
-        row.RecordedBy, row.RecordedAtUtc);
+        row.RecordedBy, row.RecordedAtUtc,
+        row.EvidenceKind is { } evidenceKind && row.EvidenceReference is { } reference && row.EvidenceDocumentOn is { } documentOn
+            ? new CustomerInstrumentSettlementEvidence((CustomerInstrumentSettlementEvidenceKind)evidenceKind, reference,
+                documentOn, row.EvidenceDescription)
+            : null);
 
-    private static CustomerInstrumentCommandResult Succeeded(FinanceContext context, CustomerInstrumentRow row) =>
-        new CustomerInstrumentCommandResult(
-            CommandOutcome.Succeeded, View(row, AmountDisclosure.Visible), IsReplay: false, context.CorrelationId, []);
+    private CustomerInstrumentCommandResult Succeeded(FinanceContext context, CustomerInstrumentRow row) =>
+        new CustomerInstrumentCommandResult(CommandOutcome.Succeeded, View(row, AmountDisclosure.Visible), IsReplay: false,
+            context.CorrelationId, passiveWarning is { } warning ? [warning] : []);
+
+    /// <summary>
+    /// Soru 9: the passive-account warning of THIS command (one service instance per request scope), set by the passive
+    /// check of a new instrument and carried by its successful answer; null on every other command.
+    /// </summary>
+    private ValidationIssue? passiveWarning;
 
     /// <summary>A FRESH amount decision on a result (#497 P2-1): no amount of the resource survives without the grant.</summary>
     private static CustomerInstrumentCommandResult Disclose(CustomerInstrumentCommandResult result, PermissionDecision amount)

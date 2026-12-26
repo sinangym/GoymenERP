@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Orders;
@@ -66,8 +67,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var rebuilt = await a.Store.FindRequestAsync(requestId);
             Assert.Equal((PurchaseRequestStatus.Withdrawn, 4L, run.Actor), (rebuilt!.Request.Status, rebuilt.Request.Version, rebuilt.Request.Withdrawal!.DecidedBy));
             Assert.Null(rebuilt.Request.Rejection);
-            Assert.Equal(requestId, Assert.Single((await a.Store.ListRequestsAsync(10, null, PurchaseRequestStatus.Withdrawn)).Items).Request.Id);
-            Assert.Empty((await a.Store.ListRequestsAsync(10, null, PurchaseRequestStatus.Rejected)).Items);
+            Assert.Equal(requestId, Assert.Single((await a.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All, PurchaseRequestStatus.Withdrawn)).Items).Request.Id);
+            Assert.Empty((await a.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All, PurchaseRequestStatus.Rejected)).Items);
             var decided = await Assert.ThrowsAsync<PurchasingRuleException>(() => a.Store.MutateRequestAsync(run.Envelope("k-after", actor: Manager),
                 Hash("after"), PurchasingCommands.RequestApproveV1, requestId, (r, _, now) => r.Approve(4, Manager, now), RequestApproved));
             Assert.Equal(PurchasingRuleCodes.RequestNotSubmitted, decided.Code);

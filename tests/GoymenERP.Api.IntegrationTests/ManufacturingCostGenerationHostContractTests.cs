@@ -25,6 +25,7 @@ public sealed class ManufacturingCostGenerationHostContractTests
 
     [Theory]
     [InlineData(409, "inventory_manufacturing_cost_transfer_reversal_required", ManufacturingApiStatus.Conflict, "manufacturing_cost_transfer_reversal_required")]
+    [InlineData(409, "inventory_manufacturing_cost_production_consumption_reversal_required", ManufacturingApiStatus.Conflict, "manufacturing_cost_consumption_reversal_required")]
     [InlineData(409, "inventory_manufacturing_cost_version_conflict", ManufacturingApiStatus.Conflict, "manufacturing_concurrent_change")]
     [InlineData(503, "inventory_manufacturing_cost_transfer_source_unreadable", ManufacturingApiStatus.Unavailable, "cost_source_unavailable")]
     public void A_real_transfer_undo_requirement_keeps_its_actionable_code_without_turning_unreadable_evidence_into_permission(

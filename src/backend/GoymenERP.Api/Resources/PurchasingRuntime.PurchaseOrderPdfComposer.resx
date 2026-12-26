@@ -26,6 +26,11 @@
   <data name="ColumnLineNo" xml:space="preserve"><value>Sıra</value></data>
   <data name="ColumnProductCode" xml:space="preserve"><value>Ürün kodu</value></data>
   <data name="ColumnProductName" xml:space="preserve"><value>Ürün adı</value></data>
+  <data name="ProductWithCertificate" xml:space="preserve"><value>{0}
+İstenen sertifika: {1}</value></data>
+  <data name="CertificateNotRequired" xml:space="preserve"><value>İstenmiyor</value></data>
+  <data name="CertificateType31" xml:space="preserve"><value>3.1</value></data>
+  <data name="CertificateType32" xml:space="preserve"><value>3.2</value></data>
   <data name="ColumnQuantity" xml:space="preserve"><value>Miktar</value></data>
   <data name="ColumnUnit" xml:space="preserve"><value>Birim</value></data>
   <data name="ColumnDelivery" xml:space="preserve"><value>Teslim planı</value></data>

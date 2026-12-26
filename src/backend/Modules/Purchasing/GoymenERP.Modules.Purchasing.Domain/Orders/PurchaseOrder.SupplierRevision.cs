@@ -15,6 +15,8 @@ public sealed partial class PurchaseOrder
 {
     public const int SupplierRevisionReasonMaximumLength = 2000;
     public const string SupplierRevisionBlocked = "purchasing_supplier_revision_blocked";
+    /// <summary>Goods the present supplier brought wait for a receipt approval; the refusal's text names the receipt.</summary>
+    public const string SupplierRevisionReceiptPending = "purchasing_supplier_revision_receipt_pending";
     public const string SupplierRevisionInvoiceUnavailable = "purchasing_supplier_revision_invoice_unavailable";
     public const string SupplierRevisionMoneyUnavailable = "purchasing_supplier_revision_money_unavailable";
     public const string SupplierRevisionNoChange = "purchasing_supplier_revision_no_change";
@@ -68,7 +70,8 @@ public sealed partial class PurchaseOrder
         Touch(now);
     }
 
-    /// <summary>Price entry for the new supplier uses the existing currency/profile calculator. No stock or receipt is changed.</summary>
+    /// <summary>Price entry for the new supplier uses the existing currency/profile calculator. No stock or receipt is changed.
+    /// ALS-D165: only this line's decisions are void; the total its limit is compared with is measured again for every line.</summary>
     public void SetSupplierRevisionPrice(long expectedVersion, Guid lineId, PurchaseOrderLinePrice price, string recordedBy, DateTimeOffset now)
     {
         RequireVersion(expectedVersion);
@@ -86,12 +89,14 @@ public sealed partial class PurchaseOrder
         var change = new PurchaseSupplierRevisionPriceChange(SupplierRevision, checked(Version + 1), line.Id, line.Price, price, actor, now.ToUniversalTime());
         supplierRevisionPrices.Add(change);
         line.ReplaceSupplierRevisionPrice(price);
+        PurchaseOrderLineDecision[] kept = [.. lineDecisions.Where(item => item.LineId != line.Id)];
         Touch(now);
+        lineDecisions = kept;
     }
 
     private void RequireSupplierRevisionPrices()
     {
-        if (SupplierRevision > 0 && lines.Any(line => line.Kind == PurchaseOrderLineKind.General && line.Price is null))
+        if (SupplierRevision > 0 && lines.Any(line => line.Kind == PurchaseOrderLineKind.General && !line.IsDropped && line.Price is null))
             throw new PurchasingRuleException(SupplierRevisionPriceRequired, "Cari revizyonundaki genel satırların fiyatları yeniden girilmelidir.");
     }
 }

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Manufacturing.Application;
@@ -11,6 +12,7 @@ using GoymenERP.Modules.Manufacturing.Domain.Orders;
 using GoymenERP.Modules.Manufacturing.Domain.Plans;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
 
@@ -40,7 +42,9 @@ public sealed partial class ManufacturingStore(
     ICompanyContext companyContext,
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider,
-    IAuditTransactionWriterV1? decisionAuditWriter = null)
+    IAuditTransactionWriterV1? decisionAuditWriter = null,
+    IManufacturingShiftSourceV1? shiftSource = null,
+    ISalesOrderLineSerializationLockBinderV1? salesLineLocks = null)
     : IManufacturingPlanStore, IManufacturingPlanListStore, IManufacturingPlanRevisionStore, IManufacturingOrderStore,
         IManufacturingCommandLog, IManufacturingPlanLifecycleStore, IManufacturingPlanSalesOrderLinkStore, IManufacturingPlanDueDateStore,
         IManufacturingClosedOrderListStore, IManufacturingOrderDueDateStore
@@ -234,6 +238,7 @@ public sealed partial class ManufacturingStore(
         // The domain decides: the version fence first, then "only a draft is approved", then the slitting gate.
         plan.Approve(expectedVersion, approvedByUserId, approvedAt,
             SlittingPlanParameters.FromCaptured(plan.Inputs, parameterSnapshot, labelUsable), parameterSnapshot);
+        await RequireSalesCancellationDecidedAsync(planId, cancellationToken);
 
         row.Status = (int)plan.Status;
         row.ApprovedByUserId = plan.ApprovedByUserId;
@@ -370,6 +375,7 @@ public sealed partial class ManufacturingStore(
             })
             .ToListAsync(cancellationToken);
 
+        var edgeTrims = await ReadEdgeTrimPlansAsync(ids, cancellationToken);
         var summaries = new List<ManufacturingPlanSummary>(page.Count);
         foreach (var row in page)
         {
@@ -404,7 +410,7 @@ public sealed partial class ManufacturingStore(
                 (ManufacturingProcess)row.Process, (PlanStatus)row.Status, row.Version, count,
                 new Kilograms(plannedKg), (TargetBasis?)targetBasis,
                 targetKg is { } target ? new Kilograms(target) : null, row.CreatedAtUtc, row.ApprovedByUserId,
-                row.ApprovedAtUtc, row.CancelledAtUtc));
+                row.ApprovedAtUtc, row.CancelledAtUtc, edgeTrims.Contains(row.Id)));
         }
 
         var last = page.LastOrDefault();
@@ -621,6 +627,7 @@ public sealed partial class ManufacturingStore(
         // The domain decides: the version fence, not already cancelled, no order, a reason.
         plan.Cancel(expectedVersion, cancelledByUserId, cancelledAt, reason);
         var cancellation = plan.Cancellation!;
+        await SettleSalesCancellationAsync(planId, ManufacturingSalesCancellationDecisionV1.Released, metadata, cancellationToken);
 
         row.Status = (int)plan.Status;
         row.CancelledByUserId = cancellation.CancelledByUserId;
@@ -644,7 +651,31 @@ public sealed partial class ManufacturingStore(
     /// </summary>
     public async Task<ProductionPlan> ChangeSalesOrderLinkAsync(Guid planId, long expectedVersion,
         long expectedLinkRevision, PlanSalesOrderLink? link, ManufacturingCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+        Func<CancellationToken, Task>? requireLineStillApproved = null, CancellationToken cancellationToken = default)
+    {
+        if (link is null || requireLineStillApproved is null)
+            return await SaveSalesOrderLinkAsync(planId, expectedVersion, expectedLinkRevision, link, metadata, cancellationToken);
+        // URT-D113: cancelling the order takes the same lock before it looks for linked plans. Whoever is second sees what the first one did.
+        var locks = salesLineLocks ?? throw new InvalidOperationException("Satış satırı kilidi olmadan plan bağlanmaz.");
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            await locks.Bind(dbContext.Database.GetDbConnection(), transaction.GetDbTransaction()).AcquireAsync(link.SalesOrderLineId, cancellationToken);
+        }
+        catch (SalesOrderLineBusyException exception)
+        {
+            throw Refused(ManufacturingStoreCodes.ConcurrentChange, "Satış sipariş satırı başka bir işlemde; plan bağlanmadı.", exception);
+        }
+
+        await requireLineStillApproved(cancellationToken);
+        var changed = await SaveSalesOrderLinkAsync(planId, expectedVersion, expectedLinkRevision, link, metadata, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return changed;
+    }
+
+    private async Task<ProductionPlan> SaveSalesOrderLinkAsync(Guid planId, long expectedVersion,
+        long expectedLinkRevision, PlanSalesOrderLink? link, ManufacturingCommandMetadata metadata,
+        CancellationToken cancellationToken)
     {
         RequireMetadata(metadata);
         var companyId = RequireResolvedCompany();
@@ -659,6 +690,8 @@ public sealed partial class ManufacturingStore(
 
         // The domain decides: the version fence, not cancelled, the link revision, the order, a change, the party.
         plan.ChangeSalesOrderLink(expectedVersion, expectedLinkRevision, link, orderClosed);
+        await SettleSalesCancellationAsync(planId, link is null ? ManufacturingSalesCancellationDecisionV1.KeptForStock
+            : ManufacturingSalesCancellationDecisionV1.Transferred, metadata, cancellationToken);
 
         var current = plan.SalesOrderLink;
         row.SalesOrderId = current?.SalesOrderId;
@@ -841,6 +874,7 @@ public sealed partial class ManufacturingStore(
         // termin forward first). The command service answered 503 already when the host cannot resolve the zone.
         var order = ProductionOrder.FromApprovedPlan(orderId, plan,
             ManufacturingBusinessDay.DateOf(timeProvider.GetUtcNow()));
+        await RequireSalesCancellationDecidedAsync(planId, cancellationToken);
 
         // U3-a (URT-D21, B-01): an input allocated at the plan's approval enters the order at the label version Inventory
         // returned with the allocation, so the order's first input issue revalidates the label Inventory last moved.
@@ -1030,15 +1064,15 @@ public sealed partial class ManufacturingStore(
     public Task<ManufacturingWriteOutcome> DeclareOutputAsync(Guid orderId, long expectedVersion, Guid outputId,
         Guid parentRollId, OutputClass outputClass, Kilograms mass, DateTimeOffset declaredAt,
         PlanOutputLineReference? outputLine, OutputPieces? pieces, ManufacturingCommandMetadata metadata,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default, decimal? widthMm = null) =>
         RecordFactAsync(orderId, FactKind.OutputDeclaration, outputId, parentRollId, mass, declaredAt, outputClass, metadata,
             order =>
             {
                 var fact = order.DeclareOutput(expectedVersion, outputId, parentRollId, outputClass, mass, declaredAt,
-                    outputLine, pieces);
+                    outputLine, pieces, widthMm);
                 return (fact.DeclaredAtUtc, (CostStatus?)fact.Cost.Status);
             },
-            "manufacturing.output.declared.v1", cancellationToken, outputLine, pieces);
+            "manufacturing.output.declared.v1", cancellationToken, outputLine, pieces, widthMm);
 
     /// <summary>
     /// F-009 D2 (URT-D28, R6): records an output reversal — a new fact linked to the output declaration, which itself
@@ -1163,6 +1197,7 @@ public sealed partial class ManufacturingStore(
         // The domain decides (MFG-4): each roll on its own; remaining WIP stays; any unexplained
         // difference refuses the close.
         order.Close(expectedVersion, closedByUserId, closedAt);
+        await SettleSalesCancellationAsync(order.PlanId, ManufacturingSalesCancellationDecisionV1.Released, metadata, cancellationToken);
 
         row.Status = (int)order.Status;
         row.ClosedByUserId = order.ClosedByUserId;
@@ -1214,6 +1249,7 @@ public sealed partial class ManufacturingStore(
         }
 
         order.CloseWithPolicy(expectedVersion, closedByUserId, closedAt, policy, exceptionApproval);
+        await SettleSalesCancellationAsync(order.PlanId, ManufacturingSalesCancellationDecisionV1.Released, metadata, cancellationToken);
 
         dbContext.OrderClosureDecisions.Add(new OrderClosureDecisionRow
         {
@@ -1345,6 +1381,7 @@ public sealed partial class ManufacturingStore(
             .Select(group => new { OrderId = group.Key, Count = group.Count(), PlannedKg = group.Sum(input => input.PlannedKg) })
             .ToListAsync(cancellationToken);
 
+        var edgeTrims = await ReadEdgeTrimPlansAsync(page.Select(row => row.PlanId).ToArray(), cancellationToken);
         var summaries = new List<ManufacturingOrderSummary>(page.Count);
         foreach (var row in page)
         {
@@ -1360,7 +1397,7 @@ public sealed partial class ManufacturingStore(
                 (ManufacturingProcess)row.Process, (OrderStatus)row.Status, row.Version, snapshot.Count,
                 new Kilograms(snapshot.PlannedKg), (TargetBasis?)row.TargetBasis,
                 row.TargetKg is { } targetKg ? new Kilograms(targetKg) : null, row.CreatedAtUtc, row.ClosedByUserId,
-                row.ClosedAtUtc));
+                row.ClosedAtUtc, edgeTrims.Contains(row.PlanId)));
         }
 
         var last = page.LastOrDefault();
@@ -1436,7 +1473,7 @@ public sealed partial class ManufacturingStore(
             orders.Add(RestoreOrder(row, orderInputs, kind => orderFacts.Where(fact => fact.Kind == (int)kind),
                 decisions.SingleOrDefault(decision => decision.OrderId == row.Id && decision.OrderVersion == row.Version - 1),
                 reversals.Where(reversal => reversal.OrderId == row.Id).ToList(),
-                outputLines.TryGetValue(row.PlanId, out var lines) ? lines : [],
+                outputLines.GetValueOrDefault(row.PlanId),
                 planDueDates.GetValueOrDefault(row.PlanId), reopenings.Where(reopening => reopening.OrderId == row.Id).ToArray()));
         }
 
@@ -1475,16 +1512,20 @@ public sealed partial class ManufacturingStore(
         Guid parentRollId, Kilograms mass, DateTimeOffset occurredAt, OutputClass? outputClass,
         ManufacturingCommandMetadata metadata, Func<ProductionOrder, (DateTimeOffset OccurredAtUtc, CostStatus? Cost)> apply,
         string eventType, CancellationToken cancellationToken, PlanOutputLineReference? outputLine = null,
-        OutputPieces? pieces = null)
+        OutputPieces? pieces = null, decimal? widthMm = null)
     {
         RequireMetadata(metadata);
         var companyId = RequireResolvedCompany();
         RequireFits([mass]);
+        if (widthMm >= Decimal18Scale3Limit)
+        {
+            throw Refused(ManufacturingStoreCodes.ValueDoesNotFit, "Ölçülen en kayıt sütununa sığmıyor.");
+        }
 
         // A replay is recognised before the version fence: the same fact again is answered even
         // after the order has moved on, and never changes the version.
         var kindValue = (int)kind;
-        var payloadHash = FactHash(kind, orderId, parentRollId, mass, occurredAt, outputClass, outputLine, pieces);
+        var payloadHash = FactHash(kind, orderId, parentRollId, mass, occurredAt, outputClass, outputLine, pieces, widthMm);
         var existing = await dbContext.Facts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Kind == kindValue && row.Id == factId, cancellationToken);
         if (existing is not null)
@@ -1501,7 +1542,9 @@ public sealed partial class ManufacturingStore(
 
         // The domain decides; nothing below runs for a refused fact.
         var (occurredAtUtc, cost) = apply(order);
+        await RequireStartAllowedAsync(row, cancellationToken);
 
+        var shift = shiftSource is null ? null : await shiftSource.FindAsync(companyId, row.WorkCenterId, occurredAtUtc, cancellationToken);
         var now = timeProvider.GetUtcNow();
         dbContext.Facts.Add(new FactRow
         {
@@ -1518,8 +1561,13 @@ public sealed partial class ManufacturingStore(
             OutputLineSequence = outputLine?.SlitLineSequence,
             OutputLineId = outputLine?.CutLineId,
             OutputPieceCount = pieces?.Count.Value,
-            OutputTheoreticalKgPerPiece = pieces?.Theoretical.KilogramsPerPiece,
-            OutputTheoreticalKgPerPieceSource = pieces?.Theoretical.SourceVersion,
+            OutputTheoreticalKgPerPiece = pieces?.Theoretical?.KilogramsPerPiece,
+            OutputTheoreticalKgPerPieceSource = pieces?.Theoretical?.SourceVersion,
+            OutputWidthMm = widthMm,
+            ShiftDay = shift?.Day,
+            ShiftStart = shift?.Start,
+            ShiftEnd = shift?.End,
+            ShiftCalendarVersion = shift?.CalendarVersion,
             PayloadHash = payloadHash,
             RecordedAtUtc = now,
             RecordedBy = metadata.ActorId.Trim(),
@@ -1546,9 +1594,11 @@ public sealed partial class ManufacturingStore(
                     : new
                     {
                         pieceCount = pieces.Count.Value,
-                        theoreticalKgPerPiece = pieces.Theoretical.KilogramsPerPiece,
-                        theoreticalSource = pieces.Theoretical.SourceVersion,
+                        theoreticalKgPerPiece = pieces.Theoretical?.KilogramsPerPiece,
+                        theoreticalSource = pieces.Theoretical?.SourceVersion,
+                        deviationCalculable = pieces.Theoretical is not null,
                     },
+                widthMm,
                 payloadHash,
             }, Json),
             "Üretim gerçekleşme olgusu");
@@ -1830,7 +1880,7 @@ public sealed partial class ManufacturingStore(
         try
         {
             return RestoreOrder(row, inputs, Of, closureDecision, reversals,
-                outputLines.TryGetValue(row.PlanId, out var lines) ? lines : [],
+                outputLines.GetValueOrDefault(row.PlanId),
                 planDueDates.GetValueOrDefault(row.PlanId), reopenings);
         }
         catch (ManufacturingRuleException exception) when (exception.Code == ManufacturingRuleCodes.StoredRecordInvalid)
@@ -1866,7 +1916,7 @@ public sealed partial class ManufacturingStore(
 
     private static ProductionOrder RestoreOrder(OrderRow row, IReadOnlyList<OrderInputRow> inputs,
         Func<FactKind, IEnumerable<FactRow>> Of, OrderClosureDecisionRow? closureDecision,
-        IReadOnlyList<OutputReversalRow> reversals, IReadOnlyList<PlanOutputLineReference> plannedOutputLines,
+        IReadOnlyList<OutputReversalRow> reversals, PlannedOutputs? planned,
         DateOnly? planDueDate, IReadOnlyList<OrderReopeningRow>? reopenings = null)
     {
         var (policy, approval) = RestoreClosureDecision(closureDecision);
@@ -1889,18 +1939,19 @@ public sealed partial class ManufacturingStore(
                 fact.OccurredAtUtc)),
             Of(FactKind.OutputDeclaration).Select(fact => new OutputDeclaration(fact.Id, fact.ParentRollId,
                 (OutputClass)(fact.OutputClass ?? 0), new Kilograms(fact.MassKg), fact.OccurredAtUtc, Cost(fact.CostStatus),
-                OutputLine(fact), StoredPieces(fact))),
+                OutputLine(fact), StoredPieces(fact), fact.OutputWidthMm)),
             Of(FactKind.WipMeasurement).Select(fact => new WipMeasurement(fact.Id, fact.ParentRollId, new Kilograms(fact.MassKg),
                 fact.OccurredAtUtc)),
             row.ClosedByUserId, row.ClosedAtUtc, row.Version, policy, approval,
-            plannedOutputLines,
+            planned?.Lines ?? [],
             reversals.Select(reversal => new OutputReversal(reversal.Id, reversal.OutputId, new Kilograms(reversal.MassKg),
                 reversal.Reason, reversal.OccurredAtUtc, StoredPieceCount(reversal.PieceCount))),
             row.DueDate, row.DueDateRevision, planDueDate,
             row.CancelledByUserId, row.CancelledAtUtc, row.CancellationReason,
             reopenings?.Select(reopening => new ProductionOrderReopeningV1(reopening.ClosedOrderVersion,
                 reopening.ClosedByUserId, reopening.ClosedAtUtc, reopening.ReopenedOrderVersion,
-                reopening.ReopenedByUserId, reopening.ReopenedAtUtc, reopening.Reason)));
+                reopening.ReopenedByUserId, reopening.ReopenedAtUtc, reopening.Reason)),
+            planned?.Slitting);
     }
 
     /// <summary>
@@ -1909,8 +1960,8 @@ public sealed partial class ManufacturingStore(
     /// refusal, never repaired.
     /// </summary>
     /// <summary>
-    /// AK-7 (URT-D112): the pieces of a stored counted output, or null for an uncounted one. Columns that do not come
-    /// together, or a value the domain refuses, are a stored-record refusal, never repaired.
+    /// AK-7 (URT-D112): the pieces of a stored counted output, or null for an uncounted one. The figure and its source are
+    /// both absent when the card gave no kg per piece. Columns that do not come together, or a value the domain refuses, are a stored-record refusal, never repaired.
     /// </summary>
     private static OutputPieces? StoredPieces(FactRow fact)
     {
@@ -1922,13 +1973,18 @@ public sealed partial class ManufacturingStore(
 
         try
         {
-            if (fact.OutputPieceCount is not { } count || fact.OutputTheoreticalKgPerPiece is not { } kilogramsPerPiece
-                || fact.OutputTheoreticalKgPerPieceSource is not { } source)
+            var theoretical = (fact.OutputTheoreticalKgPerPiece, fact.OutputTheoreticalKgPerPieceSource) switch
             {
-                throw new ArgumentException("Adet, teorik kg/adet ve kaynağı birlikte kaydedilir.");
+                (null, null) => null,
+                ({ } kilogramsPerPiece, { } source) => new OutputTheoreticalKilogramsPerPiece(kilogramsPerPiece, source),
+                _ => throw new ArgumentException("Teorik kg/adet ve kaynağı birlikte kaydedilir."),
+            };
+            if (fact.OutputPieceCount is not { } count)
+            {
+                throw new ArgumentException("Teorik kg/adet yalnız adetle birlikte kaydedilir.");
             }
 
-            return new OutputPieces(new PieceCount(count), new OutputTheoreticalKilogramsPerPiece(kilogramsPerPiece, source));
+            return new OutputPieces(new PieceCount(count), theoretical);
         }
         catch (ArgumentException exception)
         {
@@ -1977,12 +2033,26 @@ public sealed partial class ManufacturingStore(
     /// draft, so every revision precedes its order) and from the plan as created otherwise. A plan with neither spec
     /// has no line; its outputs bind to their class line.
     /// </summary>
-    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<PlanOutputLineReference>>> ReadPlanOutputLinesAsync(
+    private sealed record PlannedOutputs(IReadOnlyList<PlanOutputLineReference> Lines, PlannedSlittingV1? Slitting);
+
+    /// <summary>URT-D124: which of these plans cut one narrower roll out of each parent roll.</summary>
+    private async Task<HashSet<Guid>> ReadEdgeTrimPlansAsync(IReadOnlyCollection<Guid> planIds, CancellationToken cancellationToken) =>
+        (await dbContext.PlanSlitLines.AsNoTracking()
+            .Where(line => planIds.Contains(line.PlanId))
+            .Select(line => new { line.PlanId, line.BandCount })
+            .ToListAsync(cancellationToken))
+        .GroupBy(line => line.PlanId)
+        .Where(lines => SlittingSpec.IsEdgeTrimOf(lines.Count(), lines.First().BandCount))
+        .Select(lines => lines.Key)
+        .ToHashSet();
+
+    private async Task<IReadOnlyDictionary<Guid, PlannedOutputs>> ReadPlanOutputLinesAsync(
         Guid[] planIds, CancellationToken cancellationToken)
     {
         var slitLines = await dbContext.PlanSlitLines.AsNoTracking()
             .Where(line => planIds.Contains(line.PlanId))
-            .Select(line => new { line.PlanId, line.Sequence })
+            .OrderBy(line => line.Sequence)
+            .Select(line => new { line.PlanId, line.BandWidthMm, line.BandCount })
             .ToListAsync(cancellationToken);
         var createdCutLines = await dbContext.PlanCutLines.AsNoTracking()
             .Where(line => planIds.Contains(line.PlanId))
@@ -1997,12 +2067,27 @@ public sealed partial class ManufacturingStore(
             .Select(line => new { line.PlanId, line.RevisionNo, line.LineId, line.Ordinal })
             .ToListAsync(cancellationToken);
 
-        var result = new Dictionary<Guid, IReadOnlyList<PlanOutputLineReference>>();
+        // URT-D124: the parent widths matter only where the plan names band widths; a later revision's capture wins.
+        var slitPlanIds = slitLines.Select(line => line.PlanId).Distinct().ToArray();
+        var widths = slitPlanIds.Length == 0
+            ? []
+            : (await dbContext.PlanInputs.AsNoTracking()
+                .Where(input => slitPlanIds.Contains(input.PlanId) && input.TechnicalWidthMm != null)
+                .Select(input => new { input.PlanId, RevisionNo = 0, input.ParentRollId, input.TechnicalWidthMm })
+                .ToListAsync(cancellationToken))
+            .Concat(await dbContext.PlanRevisionInputs.AsNoTracking()
+                .Where(input => slitPlanIds.Contains(input.PlanId) && input.TechnicalWidthMm != null)
+                .Select(input => new { input.PlanId, input.RevisionNo, input.ParentRollId, input.TechnicalWidthMm })
+                .ToListAsync(cancellationToken))
+            .ToList();
+
+        var result = new Dictionary<Guid, PlannedOutputs>();
         foreach (var planId in planIds)
         {
             var lines = new List<PlanOutputLineReference>();
-            var slitCount = slitLines.Count(line => line.PlanId == planId);
-            lines.AddRange(Enumerable.Range(1, slitCount).Select(PlanOutputLineReference.ForSlitLine));
+            var slits = slitLines.Where(line => line.PlanId == planId)
+                .Select(line => new SlitLine(line.BandWidthMm, line.BandCount)).ToList();
+            lines.AddRange(Enumerable.Range(1, slits.Count).Select(PlanOutputLineReference.ForSlitLine));
             var latestRevision = revisions.Where(revision => revision.PlanId == planId)
                 .Select(revision => (int?)revision.RevisionNo)
                 .Max();
@@ -2012,7 +2097,11 @@ public sealed partial class ManufacturingStore(
                 : createdCutLines.Where(line => line.PlanId == planId)
                     .OrderBy(line => line.Ordinal).Select(line => line.LineId);
             lines.AddRange(cutLineIds.Select(PlanOutputLineReference.ForCutLine));
-            result[planId] = lines.AsReadOnly();
+            result[planId] = new PlannedOutputs(lines.AsReadOnly(), slits.Count == 0
+                ? null
+                : new PlannedSlittingV1(slits, widths.Where(width => width.PlanId == planId)
+                    .GroupBy(width => width.ParentRollId)
+                    .ToDictionary(group => group.Key, group => group.MaxBy(width => width.RevisionNo)!.TechnicalWidthMm!.Value)));
         }
 
         return result;
@@ -2233,7 +2322,7 @@ public sealed partial class ManufacturingStore(
     /// without a line keeps exactly the content (and so the stored hash and its replay) it had before D2.
     /// </summary>
     internal static string FactHash(FactKind kind, Guid orderId, Guid parentRollId, Kilograms mass, DateTimeOffset occurredAt,
-        OutputClass? outputClass, PlanOutputLineReference? outputLine = null, OutputPieces? pieces = null)
+        OutputClass? outputClass, PlanOutputLineReference? outputLine = null, OutputPieces? pieces = null, decimal? widthMm = null)
     {
         var parts = new List<string>
         {
@@ -2258,8 +2347,15 @@ public sealed partial class ManufacturingStore(
         {
             parts.Add("pieces");
             parts.Add(pieces.Count.Value.ToString(CultureInfo.InvariantCulture));
-            parts.Add(Canonical(pieces.Theoretical.KilogramsPerPiece));
-            parts.Add(pieces.Theoretical.SourceVersion);
+            parts.Add(pieces.Theoretical is { } figure ? Canonical(figure.KilogramsPerPiece) : "-");
+            parts.Add(pieces.Theoretical?.SourceVersion ?? "-");
+        }
+
+        // URT-D124: an output nobody measured keeps the hash it had before widths existed.
+        if (widthMm is { } width)
+        {
+            parts.Add("width");
+            parts.Add(Canonical(width));
         }
 
         return Hash(string.Join('|', parts));

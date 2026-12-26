@@ -197,11 +197,14 @@ public sealed partial class ShellCapabilityRegistry
                 "product.items.deactivate" => (GroupSharedMasterOperation.Deactivate, "/urun/:productId"),
                 "product.items.reactivate" => (GroupSharedMasterOperation.Reactivate, "/urun/:productId"),
                 "product.items.set-cogs-classification" => (GroupSharedMasterOperation.SetCogsClassification, "/urun/:productId"),
+                "product.items.propose-purpose-profile" => (GroupSharedMasterOperation.ProposePurposeProfile, "/urun/:productId"),
+                "product.items.decide-purpose-profile" => (GroupSharedMasterOperation.DecidePurposeProfile, "/urun/:productId"),
                 _ => throw new InvalidOperationException("Unknown global Product capability."),
             };
             // U-01-360 lifecycle and explicit accounting-class controls are children of the detail screen.
             var isDetailControl = declaration.CapabilityId is "product.items.activate"
-                or "product.items.deactivate" or "product.items.reactivate" or "product.items.set-cogs-classification";
+                or "product.items.deactivate" or "product.items.reactivate" or "product.items.set-cogs-classification"
+                or "product.items.propose-purpose-profile" or "product.items.decide-purpose-profile";
             if (owner != "PRODUCT" || productOperation != expected.Item1
                 || declaration.RoutePath != expected.Item2 || permissions.Length != 0
                 || declaration.ParentCapabilityId != (isDetailControl ? "product.items.detail" : null)

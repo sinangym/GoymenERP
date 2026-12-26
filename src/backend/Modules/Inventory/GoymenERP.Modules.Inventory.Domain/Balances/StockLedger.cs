@@ -108,10 +108,11 @@ public sealed class StockLedger
             }
         }
 
-        if (ledger.pieces.Any(entry => (entry.Value == 0) != (ledger.balances[entry.Key] == 0m)))
+        if (ledger.pieces.Any(entry => (entry.Value == 0) != (ledger.balances[entry.Key] == 0m)
+            && !PieceCount.IsWeightResidue(entry.Value, ledger.balances[entry.Key])))
         {
             throw new InventoryRuleException(InventoryRuleCodes.InvalidPieceCount,
-                "Kayıtlı bakiyede adet ile kilogram birlikte sıfır ya da birlikte pozitif olmalıdır.");
+                "Kayıtlı bakiyede adet varsa kilogram da pozitif olmalıdır.");
         }
 
         var split = ledger.balances.Where(entry => entry.Value != 0m)
@@ -336,7 +337,8 @@ public sealed class StockLedger
 
         foreach (var (position, count) in next)
         {
-            if ((count == 0) != (nextKilograms[position] == 0m))
+            if ((count == 0) != (nextKilograms[position] == 0m)
+                && !IsDefiniteShipmentResidue(movement, position, count, nextKilograms[position]))
             {
                 throw new InventoryRuleException(InventoryRuleCodes.InvalidPieceCount,
                     "Adetli etikette adet ile kilogram birlikte sıfıra iner ya da birlikte pozitif kalır.");
@@ -345,6 +347,17 @@ public sealed class StockLedger
 
         return (next, untracked);
     }
+
+    /// <summary>
+    /// SAT-D320 (3): a definite shipment that takes the label's last pieces at a lower scale weight leaves the rest as weight
+    /// residue. Not while another bucket of the label still counts pieces: those kilograms then belong to pieces.
+    /// </summary>
+    private bool IsDefiniteShipmentResidue(StockMovement movement, StockPosition position, int count, decimal kilograms) =>
+        movement.Kind == StockMovementKind.Issue
+        && string.Equals(movement.Source.Kind, StockMovementSourceKinds.DefiniteShipment, StringComparison.Ordinal)
+        && PieceCount.IsWeightResidue(count, kilograms)
+        && movement.Lines.Any(line => line.Position == position && line.Pieces is { Value: > 0 })
+        && !pieces.Any(entry => entry.Key.LabelId == position.LabelId && entry.Key != position && entry.Value > 0);
 
     /// <summary>A received label must hold no stock before the receipt, in any bucket.</summary>
     private void RequireNoStockBeforeReceipt(StockMovement movement)

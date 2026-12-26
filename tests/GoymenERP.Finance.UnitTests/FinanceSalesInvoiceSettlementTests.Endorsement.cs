@@ -20,6 +20,21 @@ public sealed partial class FinanceSalesInvoiceSettlementTests
             outstanding: "6")).Status);
     }
 
+    /// <summary>
+    /// FNS-D276: a revoked verified settlement keeps its allocation (the used part is not reversed): the allocation still
+    /// settles its item; the same Bounced instrument without its revocation step never reconciles (the theory below).
+    /// </summary>
+    [Fact]
+    public void A_revoked_settlements_kept_allocation_still_settles_its_item()
+    {
+        var proof = EndorsedProof();
+        var expected = Project(proof).Status;
+        proof.EndorsedInstruments![0].Status = (int)CustomerInstrumentStatus.Bounced;
+        proof = proof with { RevokedSettlements = [proof.EndorsedInstruments![0].Id] };
+        Assert.NotEqual(FinanceSalesInvoiceSettlementStatusV1.Unknown, expected);
+        Assert.Equal(expected, Project(proof).Status);
+    }
+
     [Theory]
     [InlineData("dishonoured")]
     [InlineData("released")]

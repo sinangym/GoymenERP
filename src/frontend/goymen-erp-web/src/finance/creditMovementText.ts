@@ -26,3 +26,8 @@ export const CREDIT_POSTING_TEXT = {
     credit_opening_journal_source_unavailable: 'Açılış veya ters açılış için uygun fiş kaynağı bulunmuyor; ikinci hareket oluşturulmaz.', credit_mapping_details_pending_TK30: 'Kaynak için onaylı bileşen eşleme paketi eksik.', credit_mapping_missing: 'Hesap eşlemesi eksik.',
     credit_functional_source_amount_missing: 'Kaynakta TL karşılığı eksik; sıfır veya hesaplanmış kur kullanılmaz.' },
 } as const
+
+/** inceleme-A: refusal codes the credit movement screen names in words (others are shown as their code). */
+export const CREDIT_MOVEMENT_CODE_TEXT: Readonly<Record<string, string>> = {
+  bank_transaction_confirmer_excluded: 'Bu banka numarasını teyit eden kişi bu hareketi onaylayamaz; başka bir kişi onaylamalı.',
+}

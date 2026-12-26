@@ -140,6 +140,9 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
         // With only TL rows stored, the Down runs and the reapply restores the columns.
         const string ExchangeColumns = "SELECT COUNT(*) FROM sys.columns WHERE object_id = OBJECT_ID(N'finance.OpenItems') "
             + "AND name IN (N'ExchangeRateText', N'FunctionalAmountText')";
+        // YOL-D259: a later migration's Down refuses while a receipt keeps its document date (THROW 52752); these receipts are
+        // made bare, as written before it, so this rollback reaches the exchange guard it is about.
+        await run.ClearDocumentIdentityAsync();
         await run.MigrateFinanceAsync(BeforeExchange);
         Assert.Equal(0, await run.ScalarAsync<int>(ExchangeColumns));
         await run.MigrateFinanceAsync(null);
@@ -147,6 +150,7 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
 
         var dollar = Invoice(FinanceInvoiceProducerV1.Purchasing, Dollar, "38.45", Installment(1, "10.00", "384.50"));
         Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync(CompanyA, "rollback-dollar", dollar)).Outcome);
+        await run.ClearDocumentIdentityAsync();
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.MigrateFinanceAsync(BeforeExchange));
         Assert.Equal(51051, refused.Number);
         Assert.Equal(2, await run.ScalarAsync<int>(ExchangeColumns));
@@ -222,7 +226,8 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
 
     private static FinanceInvoiceOpenItemAdmissionV1 Invoice(FinanceInvoiceProducerV1 producer, Guid currency,
         string? rate, params FinanceInvoiceInstallmentV1[] installments) =>
-        new(Guid.NewGuid(), producer, Guid.NewGuid(), "invoice-v1", Party, Account, currency, rate, installments);
+        new(Guid.NewGuid(), producer, Guid.NewGuid(), "invoice-v1", Party, Account, currency, rate, installments,
+            DocumentDate: SyntheticFinanceOpeningCutoffDate.DocumentDate);
 
     private static FinanceInvoiceInstallmentV1 Installment(int sequence, string amount, string? functional = null) =>
         new(Guid.NewGuid(), Guid.NewGuid(), sequence, new DateOnly(2026, 12, 1).AddMonths(sequence - 1), amount, functional);
@@ -255,16 +260,17 @@ public sealed partial class FinanceInvoiceOpenItemAdmissionSqlServerRelationalAc
 
         public async Task<FinanceOpenItemAdmissionResult> AdmitAsync(Guid company, string key,
             FinanceInvoiceOpenItemAdmissionV1 invoice, Guid? contextCompany = null,
-            PermissionDecision authority = PermissionDecision.Allowed, string actor = Actor)
+            PermissionDecision authority = PermissionDecision.Allowed, string actor = Actor, IFinancePartyAccountPort? party = null,
+            IFinanceOpeningCutoffDateReadPortV1? openingCutoff = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
             var collector = new AuditEventCollector();
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
             var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
-                new FixedCurrentUser(actor, company), new SyntheticParty(company), new SyntheticAuthority(authority), collector,
+                new FixedCurrentUser(actor, company), party ?? new SyntheticParty(company), new SyntheticAuthority(authority), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, openingCutoff ?? SyntheticFinanceOpeningCutoffDate.Default);
             return await service.AdmitAsync(
                 new FinanceContext(contextCompany ?? company, actor, $"f2a-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"f2a-{key}"), invoice, CancellationToken.None);

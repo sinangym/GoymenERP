@@ -106,7 +106,8 @@ public sealed class FinanceOpenItemOpeningBatchFormatTests
         {
             var index = Assert.Single(line.GetIndexes(), index => index.GetDatabaseName() == name);
             Assert.True(index.IsUnique);
-            Assert.Equal("[Released] = 0", index.GetFilter());
+            // YOL-D264 item 2: a late completion line holds its document through the line it completes, not here.
+            Assert.Equal("[Released] = 0 AND [CompletesBatchId] IS NULL", index.GetFilter());
         }
 
         // Amounts are exact text, never a binary or decimal column that could round.

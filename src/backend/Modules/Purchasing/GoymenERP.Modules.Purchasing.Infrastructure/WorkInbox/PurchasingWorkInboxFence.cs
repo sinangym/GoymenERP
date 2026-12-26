@@ -65,6 +65,31 @@ internal sealed class PurchasingWorkInboxFence(
     /// WP7: whether the caller may see purchase prices and costs (<c>purchasing.orders.price.read</c>, company-wide, as it stands
     /// now) — the owner's own disclosure rule (PRS-02). Anything but a company-wide grant, or an answer that cannot be read, withholds.
     /// </summary>
+    /// <summary>AG-006: the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = Application.Contracts.PurchasingServiceBindings.ProposedRecordsAllRead;
+
+    /// <summary>
+    /// AG-006 / ROL-D60: whose orders and requests this reader sees, measured now. Null when it cannot be measured: the source is then
+    /// unavailable, never wider.
+    /// </summary>
+    public async Task<RecordVisibilityV1?> RecordVisibilityAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var visibility = await RecordVisibilityV1.MeasureAsync(authority, RecordsAllReadPermission, context.CompanyId, context.UserId,
+                cancellationToken);
+            return SameContext(context) ? visibility : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> PricesDisclosedAsync(WorkInboxSourceContextV1 context, CancellationToken cancellationToken)
     {
         if (!SameContext(context))

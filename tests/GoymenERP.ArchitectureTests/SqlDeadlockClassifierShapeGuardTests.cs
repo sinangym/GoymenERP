@@ -26,7 +26,15 @@ public sealed partial class SqlDeadlockClassifierShapeGuardTests
     /// </summary>
     private static readonly string[] ChainWalkingClassifiers =
     [
+        "src/backend/GoymenERP.Api/Errors/ErpUnhandledExceptionHandler.cs",
+        "src/backend/GoymenERP.Api/ProductRuntime/ProductPurposeProfileRuntime.cs",
+        "src/backend/Modules/Finance/GoymenERP.Modules.Finance.Infrastructure/FinanceOpeningLedgerDay.cs",
         "src/backend/Modules/AiKnowledge/GoymenERP.Modules.AiKnowledge.Infrastructure/AiFeedbackPersistenceV1.cs",
+        "src/backend/Modules/Inventory/GoymenERP.Modules.Inventory.Infrastructure/Persistence/InventoryStore.StockCountSafety.cs",
+        "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.Invoices.cs",
+        // A13 DeadlockIn: walks the whole chain (and AggregateException); the four shapes are pinned by
+        // SalesStoreDeadlockInTests (raw 1205 handed to the remainder boundary, which answers a lost race, never a 500).
+        "src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/Persistence/SalesStore.cs",
     ];
 
     private const string Sql = @"(?:Microsoft\.Data\.SqlClient\.)?SqlException\s*\{\s*Number:\s*[^}]*\b1205\b[^}]*\}";

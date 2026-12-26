@@ -44,7 +44,24 @@ public sealed class GroupSharedProductAuditReader(IServiceScopeFactory scopes,
             throw new UnauthorizedAccessException("Product history authority changed during lookup.");
         return rows.Select(row => row.ToGroupSharedIntegrityData()).OrderByDescending(x => x.Envelope.OccurredAtUtc)
             .ThenByDescending(x => x.Envelope.EntityVersionAfter).ThenByDescending(x => ClassificationRevision(x.Envelope))
+            .ThenByDescending(x => PurposeRevision(x.Envelope))
             .ThenByDescending(x => x.Envelope.EntityVersionBefore).ThenByDescending(x => x.Envelope.Id).Take(limit).ToArray();
+    }
+
+    /// <summary>
+    /// Z-01: same-instant purpose events are ordered by the proposal they concern (one pending at a time, so a later
+    /// proposal is strictly later) and then proposal before its decision.
+    /// </summary>
+    private static long PurposeRevision(GroupSharedAuditEventEnvelope envelope)
+    {
+        if (envelope.Operation is not ("ProposePurposeProfile" or "DecidePurposeProfile")) return 0;
+        var decide = envelope.Operation == "DecidePurposeProfile";
+        using var json = JsonDocument.Parse(decide ? envelope.BeforeJson : envelope.AfterJson);
+        if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("pending", out var pending)
+            || pending.ValueKind != JsonValueKind.Object || !pending.TryGetProperty("proposedAtUtc", out var at)
+            || !at.TryGetDateTimeOffset(out var proposedAt) || proposedAt.Offset != TimeSpan.Zero)
+            throw new InvalidOperationException("A Product purpose audit revision is invalid.");
+        return checked(proposedAt.UtcTicks * 2 + (decide ? 1 : 0));
     }
 
     private static long ClassificationRevision(GroupSharedAuditEventEnvelope envelope)

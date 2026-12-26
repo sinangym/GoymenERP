@@ -10,13 +10,14 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow
         int pageIndex = 0, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         if (!PurchaseUnorderedInvoiceMatchContractV1.ValidOptions(expectedVersion, pageIndex)) throw new PurchasingServiceException(400, "validation_failed");
         var expected = Version(expectedVersion);
         if (unorderedMatching is null) throw new PurchasingServiceException(503, "service_unavailable");
         try
         {
-            var options = await unorderedMatching.ReadOptionsAsync(invoiceId, expected, pageIndex,
-                token => FenceAsync(scope, token), cancellationToken);
+            var options = await records.ReadVisibleAsync(scope.Company, scope.Actor, visibility => unorderedMatching.ReadOptionsAsync(invoiceId,
+                expected, pageIndex, visibility, token => FenceAsync(scope, token), cancellationToken), cancellationToken);
             await FenceAsync(scope, cancellationToken);
             return options;
         }
@@ -35,10 +36,12 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow
     {
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         var expected = Version(request.ExpectedVersion);
         if (request.ReviewIds is null || request.ReviewIds.Count == 0 || request.ReviewIds.Any(x => x == Guid.Empty)
             || request.ReviewIds.Distinct().Count() != request.ReviewIds.Count)
             throw new PurchasingServiceException(400, "validation_failed");
+        await RequireVisibleUnorderedAsync(scope, [], request.ReviewIds, cancellationToken);
         // Same native invoice command receipt, CAS, audit and transaction. No synthetic PO locks or identities.
         return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata, [], async (invoice, token) =>
         {

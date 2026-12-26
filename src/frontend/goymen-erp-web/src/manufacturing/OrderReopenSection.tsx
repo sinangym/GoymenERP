@@ -33,7 +33,8 @@ export function OrderReopenSection({ order, companyId, namespace, allowed, block
     else {
       if (result.status === 401 || result.status === 403) boundaryRef.current.report(result.status, captured)
       setMessage(result.code === 'manufacturing_order_reopen_period_not_open' ? T.period
-        : result.code === 'manufacturing_cost_transfer_reversal_required' ? T.transfer : T.refused)
+        : result.code === 'manufacturing_cost_transfer_reversal_required' ? T.transfer
+          : result.code === 'manufacturing_cost_consumption_reversal_required' ? T.consumption : T.refused)
     }
     await onRefresh()
   }

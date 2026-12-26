@@ -186,9 +186,10 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
     }
 
     /// <summary>
-    /// 5k2 (SAT-D9): the draft detail's own-draft flags read the REAL Identity persona reader through the host. The actor's own
-    /// draft is restricted only while the actor holds an ACTIVE SALES_SUPPORT assignment in the context company: an assignment
-    /// in another company or a revoked one is not, and another actor's draft is never "own".
+    /// 5k2 (SAT-D9) with proje kuralı alignment (YOL-D23): the draft detail's own-draft flags through the REAL
+    /// host and Identity persona reader. The server refuses every preparer's approve/reject, so the actor's own draft is
+    /// restricted whatever the persona — no assignment, one in another company, an active SALES_SUPPORT one in the context
+    /// company, or a revoked one. Another actor's draft is never "own".
     /// </summary>
     [SqlServerFact]
     public async Task The_draft_detail_reads_the_sales_support_persona_from_the_real_identity_assignments_on_real_sql()
@@ -202,19 +203,19 @@ public sealed partial class SalesDraftApiSqlServerRelationalAcceptanceTests
         var other = await run.StoredDraftAsync(CompanyA);
         using var client = run.Factory.CreateClientFor(reader, CompanyA);
 
-        Assert.Equal((true, false), await OwnFlagsAsync(client, own.DraftId));
+        Assert.Equal((true, true), await OwnFlagsAsync(client, own.DraftId));
         Assert.Equal((false, false), await OwnFlagsAsync(client, other.DraftId));
 
         var salesSupport = await SalesSupportRoleAsync(run);
         await AssignAsync(run, actor, salesSupport, CompanyB);
-        Assert.Equal((true, false), await OwnFlagsAsync(client, own.DraftId));
+        Assert.Equal((true, true), await OwnFlagsAsync(client, own.DraftId));
 
         var assignmentInA = await AssignAsync(run, actor, salesSupport, CompanyA);
         Assert.Equal((true, true), await OwnFlagsAsync(client, own.DraftId));
         Assert.Equal((false, false), await OwnFlagsAsync(client, other.DraftId));
 
         await run.ExecuteAsync("UPDATE [identity].[RoleAssignments] SET Status = N'Revoked' WHERE Id = @id", ("@id", assignmentInA));
-        Assert.Equal((true, false), await OwnFlagsAsync(client, own.DraftId));
+        Assert.Equal((true, true), await OwnFlagsAsync(client, own.DraftId));
     }
 
     private const string FixedPartyLegalName = "SENTETIK Aktif Musteri A.S.";

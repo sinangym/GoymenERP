@@ -156,6 +156,11 @@ public sealed partial class InvoiceLineCogsCorrectionServiceV1(IInvoiceLineCogsC
             // refusals remain retryable under the same key and cannot be presented as a completed correction.
             return result.Status is AccountingApiStatus.Conflict or AccountingApiStatus.NotFound ? await Terminal(result) : result;
         }
+        catch (AccountingDomainException exception) when (exception.Code == AccountingErrorCodes.CostCorrectionGeneralManagerPending)
+        {
+            // FNS-D265 GM hold: nothing was written and the proposal stays Prepared; not terminal, so the same key retries.
+            return await AllowedRun(token) ? new(AccountingApiStatus.Unprocessable, null, false, exception.Code) : Denied<InvoiceLineCogsCorrectionViewV1>();
+        }
         catch (AccountingDomainException) { return new(AccountingApiStatus.Unprocessable, null, false, InvoiceLineCogsCorrectionCodesV1.PostingEvidenceInvalid); }
         catch (System.Data.Common.DbException) when (approval is null) { return new(AccountingApiStatus.Unavailable, null, false, InvoiceLineCogsCorrectionCodesV1.SourceUnavailable); }
         async Task<bool> AllowedRun(CancellationToken ct)

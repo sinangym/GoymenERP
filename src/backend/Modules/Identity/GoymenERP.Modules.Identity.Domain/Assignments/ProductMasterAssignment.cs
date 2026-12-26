@@ -5,6 +5,9 @@ public enum ProductMasterOperation
     Read = 1, DraftCreate = 2, DraftBasicEdit = 3, Activate = 4, Deactivate = 5, Reactivate = 6,
     // SAT-D422: its own explicit assignment, never inferred from a draft or company grant.
     SetCogsClassification = 7,
+    // Z-01: purpose profile proposal and decision, separate explicit assignments (preparer != approver).
+    ProposePurposeProfile = 8,
+    DecidePurposeProfile = 9,
 }
 
 // Explicit Identity-owned global assignment. A company RoleAssignment cannot substitute
@@ -34,7 +37,8 @@ public sealed class ProductMasterAssignment
             || operation is not (ProductMasterOperation.Read or ProductMasterOperation.DraftCreate
                 or ProductMasterOperation.DraftBasicEdit or ProductMasterOperation.Activate
                 or ProductMasterOperation.Deactivate or ProductMasterOperation.Reactivate
-                or ProductMasterOperation.SetCogsClassification))
+                or ProductMasterOperation.SetCogsClassification
+                or ProductMasterOperation.ProposePurposeProfile or ProductMasterOperation.DecidePurposeProfile))
             throw new ArgumentException("An explicit Product assignment requires exact identities and operation.");
         ValidateReference(decisionReference);
         if (validFromUtc.Offset != TimeSpan.Zero || validUntilUtc?.Offset != TimeSpan.Zero && validUntilUtc.HasValue

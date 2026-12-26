@@ -38,13 +38,15 @@ public static class InventoryOpeningCostApiV1
 /// One opening-cost submission as the client sends it. <see cref="UnitCostPerKg"/> is canonical decimal text (ASCII
 /// digits, at most one '.'), positive, base currency per stock kilogram.
 /// </summary>
+/// <param name="CostClass">URT-D128: the goods of the position this cost is for; without it, those nobody chose a class for.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record SubmitInventoryOpeningCostV1(
     [property: JsonRequired] Guid OpeningCostId,
     [property: JsonRequired] Guid LocationId,
     [property: JsonRequired] Guid ProductId,
     [property: JsonRequired] string UnitCostPerKg,
-    [property: JsonRequired] string Reason);
+    [property: JsonRequired] string Reason,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CostClass = null);
 
 /// <summary>The wire form is the name ("Approve" / "Reject").</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<InventoryOpeningCostDecisionKindV1>))]
@@ -83,7 +85,8 @@ public sealed record InventoryOpeningCostViewV1(
     string Reason,
     DateTimeOffset RecordedAtUtc,
     string Status,
-    InventoryOpeningCostDecisionViewV1? Decision);
+    InventoryOpeningCostDecisionViewV1? Decision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CostClass = null);
 
 public sealed record InventoryOpeningCostResultV1(
     InventoryOpeningCostViewV1 OpeningCost,
@@ -104,18 +107,24 @@ public static class InventoryOpeningCostStatusesV1
 /// </summary>
 public interface IInventoryOpeningCostWriterV1
 {
+    /// <param name="newWorkGate">Runs only for new work: after the key's and the submission's replay answered nothing and
+    /// before any read or write of the new submission (the opening period gate). Its refusal records nothing.</param>
     Task<InventoryOpeningCostResultV1> SubmitOpeningCostAsync(
         SubmitInventoryOpeningCostV1 request,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? newWorkGate = null);
 
+    /// <param name="newWorkGate">Runs only for a new decision: after the key's and the decision's replay answered nothing
+    /// and before the submission is read (the opening period gate of an approval). Its refusal records nothing.</param>
     Task<InventoryOpeningCostResultV1> DecideOpeningCostAsync(
         Guid openingCostId,
         DecideInventoryOpeningCostV1 request,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? newWorkGate = null);
 }
 
 /// <summary>
@@ -170,6 +179,24 @@ public static class InventoryOpeningCostCodesV1
 
     public const string ConcurrentChange = "inventory_concurrent_change";
     public const string Unavailable = "inventory_opening_cost_unavailable";
+
+    /// <summary>
+    /// YOL-D268: a unit cost text of the shape "12.500" is refused, never read as 12.5 or 12500
+    /// (<see cref="GoymenERP.BuildingBlocks.Quantities.DecimalEntryText.AmbiguousHint"/>).
+    /// </summary>
+    public const string CostAmbiguous = "inventory_opening_cost_ambiguous";
+
+    /// <summary>
+    /// YOL-D268: the command takes the canonical text; a decimal comma is refused
+    /// (<see cref="GoymenERP.BuildingBlocks.Quantities.DecimalEntryText.CommandCommaHint"/>).
+    /// </summary>
+    public const string CostDecimalComma = "inventory_opening_cost_decimal_comma";
+
+    /// <summary>The company's opening period is recorded as closed: no opening cost is submitted or approved.</summary>
+    public const string PeriodClosed = InventoryOpeningCodesV1.PeriodClosed;
+
+    /// <summary>The opening period could not be read or no period is recorded ("Dönem kaydı girilmemiş"); answered 503.</summary>
+    public const string PeriodUnavailable = InventoryOpeningCodesV1.PeriodUnavailable;
 }
 
 /// <summary>
@@ -180,6 +207,10 @@ public static class InventoryOpeningCostHttpCodesV1
 {
     public static IReadOnlySet<string> Status400Codes { get; } = Set(InventoryOpeningCostCodesV1.ValidationFailed);
 
+    /// <summary>The submit route also refuses an ambiguous or comma unit cost text with its own code (YOL-D268).</summary>
+    public static IReadOnlySet<string> SubmitStatus400Codes { get; } = Set(InventoryOpeningCostCodesV1.ValidationFailed,
+        InventoryOpeningCostCodesV1.CostAmbiguous, InventoryOpeningCostCodesV1.CostDecimalComma);
+
     public static IReadOnlySet<string> DecideStatus404Codes { get; } = Set(InventoryOpeningCostCodesV1.NotFound);
 
     public static IReadOnlySet<string> SubmitStatus409Codes { get; } = Set(
@@ -188,7 +219,8 @@ public static class InventoryOpeningCostHttpCodesV1
         InventoryOpeningCostCodesV1.LedgerAlreadyTracked,
         InventoryOpeningCostCodesV1.NoCostedStock,
         InventoryOpeningCostCodesV1.PendingExists,
-        InventoryOpeningCostCodesV1.ConcurrentChange);
+        InventoryOpeningCostCodesV1.ConcurrentChange,
+        InventoryOpeningCostCodesV1.PeriodClosed);
 
     public static IReadOnlySet<string> DecideStatus409Codes { get; } = Set(
         InventoryOpeningCostCodesV1.IdempotencyConflict,
@@ -196,12 +228,14 @@ public static class InventoryOpeningCostHttpCodesV1
         InventoryOpeningCostCodesV1.SelfApproval,
         InventoryOpeningCostCodesV1.LedgerAlreadyTracked,
         InventoryOpeningCostCodesV1.NoCostedStock,
-        InventoryOpeningCostCodesV1.ConcurrentChange);
+        InventoryOpeningCostCodesV1.ConcurrentChange,
+        InventoryOpeningCostCodesV1.PeriodClosed);
 
     /// <summary>Setup or stored-state faults, never the caller's input.</summary>
     public static IReadOnlySet<string> Status503Codes { get; } = Set(
         InventoryOpeningCostCodesV1.PermissionUnregistered,
-        InventoryOpeningCostCodesV1.Unavailable);
+        InventoryOpeningCostCodesV1.Unavailable,
+        InventoryOpeningCostCodesV1.PeriodUnavailable);
 
     private static IReadOnlySet<string> Set(params string[] codes) => codes.ToHashSet(StringComparer.Ordinal);
 }

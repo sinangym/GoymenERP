@@ -3,7 +3,7 @@ import {decodeSourceVoucher} from '../accounting/sourceVoucherApi'
 import {isWorkPackageEffectiveDate as date,decodeWorkDecisionPreview,isWorkDecisionRequest,sendWorkDecision,WORK_DECISION_KINDS} from './workDecisionApi'
 import {COMPANY_A,COMPANY_B} from '../settings/testHarness'
 import {decodeWorkSourceVoucherPreview,validSourceVoucherPreview,isSourceVoucherDecisionRequest} from './workSourceVoucherDecision'
-import {sourceVoucherHuman,sourceVoucherFixture,sourceVoucherReversalHuman,sourceVoucherId as id,sourceVoucherActor as actor} from './sourceVoucherDecisionFixture'
+import {sourceVoucherHuman,sourceVoucherFixture,sourceVoucherReversalHuman,sourceVoucherId as id,sourceVoucherActor as actor,sourceVoucherEmployeeFixture,sourceVoucherEmployee} from './sourceVoucherDecisionFixture'
 // This fixture callback certifies only its explicit literals. Exact CLR representability remains the shared adapter's callback, not a new money engine.
 const amount=(v:unknown)=>typeof v==='string'&&['120','121','1.23','-120','0','1.0000','79228162514264337593543950335','0.0000000000000000000000000001'].includes(v)
 const decode=(v:unknown)=>decodeWorkSourceVoucherPreview(v,COMPANY_A,id,date,amount)
@@ -14,6 +14,31 @@ function put(root:unknown,path:readonly (string|number)[],value:unknown){let par
 
 
 describe('staged source voucher Work decoder',()=>{
+ it('accepts an employee voucher (no party) labelled "Personel <kısa ref>" and keeps a party voucher without employeeId',()=>{
+  const employee=sourceVoucherEmployeeFixture(COMPANY_A)
+  expect(validSourceVoucherPreview(employee,COMPANY_A,id,date,amount)).toBe(true)
+  expect(employee.documentLabel).toBe('Personel '+sourceVoucherEmployee.slice(0,8))
+  expect(decode(employee.sourceVoucher)?.voucher.employeeId).toBe(sourceVoucherEmployee)
+  const receivable=structuredClone(employee.sourceVoucher) as unknown as {voucher:Record<string,unknown>};receivable.voucher.documentKind='rejected-expense-receivable'
+  expect(decode(receivable)?.voucher.employeeId).toBe(sourceVoucherEmployee)
+  expect('employeeId' in sourceVoucherFixture(COMPANY_A).sourceVoucher.voucher).toBe(false)
+ })
+ it.each([
+  ['both counterparts',(v:Record<string,unknown>)=>{v.partyId='ac570000-0000-4000-8000-000000000006'}],
+  ['neither counterpart',(v:Record<string,unknown>)=>{delete v.employeeId}],
+  ['employee on a party kind',(v:Record<string,unknown>)=>{v.documentKind='sales-invoice'}],
+  ['party kind with employeeId',(v:Record<string,unknown>)=>{v.documentKind='sales-invoice';v.partyId='ac570000-0000-4000-8000-000000000006'}],
+ ] as const)('refuses an employee voucher with %s',(_name,change)=>{
+  const employee=sourceVoucherEmployeeFixture(COMPANY_A);change(employee.sourceVoucher.voucher as unknown as Record<string,unknown>)
+  expect(decode(employee.sourceVoucher)).toBeNull()
+ })
+ it('refuses an employee row whose label or reference is not the server caption',()=>{
+  const wrongLabel={...sourceVoucherEmployeeFixture(COMPANY_A),documentLabel:'Personel X'}
+  expect(validSourceVoucherPreview(wrongLabel,COMPANY_A,id,date,amount)).toBe(false)
+  const employee=sourceVoucherEmployeeFixture(COMPANY_A)
+  const asParty={...employee,references:[employee.references[0],employee.references[1],{...employee.references[2]!,role:'party'},employee.references[3]]}
+  expect(validSourceVoucherPreview(asParty,COMPANY_A,id,date,amount)).toBe(false)
+ })
  it.each([true,false])('keeps all 25/9 human fields and exact three text long values with periodOpen=%s',period=>{
   const h=sourceVoucherHuman(COMPANY_A,period);expect(decode(h)).toEqual(h);expect(decode(h)?.voucher.lines).toHaveLength(137)
   expect(validSourceVoucherPreview(sourceVoucherFixture(COMPANY_A,period),COMPANY_A,id,date,amount)).toBe(true)
@@ -50,6 +75,12 @@ describe('staged source voucher Work decoder',()=>{
  it.each(['createdAtUtc','approvedAtUtc'])('rejects UTC/calendar/suffix faults %s',field=>{
   for(const bad of ['2026-02-30T09:00:00Z','2026-11-28T24:00:00Z','2026-11-28T09:00:00+03:00','2026-11-28T09:00:00Z\n']){
    const h=sourceVoucherHuman(COMPANY_A);put(h,field==='createdAtUtc'?[field]:['voucher',field],bad);expect(decode(h)).toBeNull()}
+ })
+ it.each(['sales-return-invoice','customer-instrument','given-instrument','party-offset','party-offset-reversal'])('reads the known kind %s',kind=>{
+  const h=sourceVoucherHuman(COMPANY_A);put(h,['voucher','documentKind'],kind);expect(decode(h)).toEqual(h)
+ })
+ it.each(['SENTETIK-new-kind','',null,7])('keeps the unknown kind %s undecidable',kind=>{
+  const h=sourceVoucherHuman(COMPANY_A);put(h,['voucher','documentKind'],kind);expect(decode(h)).toBeNull()
  })
  it.each(['0001-01-01','0001-01-02','9999-12-31'])('keeps actual DateOnly calendar without new chronology %s',day=>{
   const h=sourceVoucherHuman(COMPANY_A);h.voucher={...h.voucher,documentDate:day,dueDate:day};expect(decode(h)).toEqual(h)
@@ -122,7 +153,7 @@ describe('paired source voucher shared Work transport',()=>{
  it('publishes the actual closed human wrapper and exactly one new kind with all other native facts unchanged',()=>{
   const value=sourceVoucherFixture(COMPANY_A),before=JSON.stringify(value)
   expect(decodeWorkDecisionPreview(value,COMPANY_A.toUpperCase(),kind,id.toUpperCase())?.sourceVoucher).toEqual(value.sourceVoucher)
-  expect(JSON.stringify(value)).toBe(before);expect(WORK_DECISION_KINDS).toHaveLength(66);expect(WORK_DECISION_KINDS.filter(k=>k===kind)).toEqual([kind])
+  expect(JSON.stringify(value)).toBe(before);expect(WORK_DECISION_KINDS).toHaveLength(72);expect(WORK_DECISION_KINDS.filter(k=>k===kind)).toEqual([kind])
  })
  it.each(['79228162514264337593543950335','-79228162514264337593543950335','0.0000000000000000000000000001','-0.0000000000000000000000000001'])('uses the existing native CLR callback losslessly at %s',raw=>{
   const value=sourceVoucherFixture(COMPANY_A);value.sourceVoucher.voucher={...value.sourceVoucher.voucher,functionalPayable:raw,lines:value.sourceVoucher.voucher.lines.map(line=>({...line,functionalAmount:raw}))};value.rules[0]!.actual=raw

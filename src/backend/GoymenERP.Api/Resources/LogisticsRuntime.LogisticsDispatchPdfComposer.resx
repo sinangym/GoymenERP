@@ -7,12 +7,19 @@
   <data name="Number" xml:space="preserve"><value>İrsaliye no</value></data>
   <data name="Customer" xml:space="preserve"><value>Müşteri</value></data>
   <data name="EDispatch" xml:space="preserve"><value>e-İrsaliye no</value></data>
+  <data name="VehiclePlate" xml:space="preserve"><value>Araç plakası</value></data>
+  <data name="TrailerPlate" xml:space="preserve"><value>Dorse plakası</value></data>
+  <data name="CarrierName" xml:space="preserve"><value>Nakliyeci</value></data>
+  <data name="DriverName" xml:space="preserve"><value>Şoför</value></data>
+  <data name="DriverPhone" xml:space="preserve"><value>Şoför telefonu</value></data>
+  <data name="DriverNationalId" xml:space="preserve"><value>Şoför TC kimlik no</value></data>
   <data name="Version" xml:space="preserve"><value>Talimat sürümü</value></data>
   <data name="Line" xml:space="preserve"><value>Satır</value></data>
   <data name="ProductCode" xml:space="preserve"><value>Ürün kodu</value></data>
   <data name="ProductName" xml:space="preserve"><value>Ürün</value></data>
   <data name="Quantity" xml:space="preserve"><value>Kayıtlı sevk miktarı</value></data>
   <data name="Unit" xml:space="preserve"><value>Birim</value></data>
+  <data name="QuantityWithPieces" xml:space="preserve"><value>{0} ({1} adet)</value></data>
   <data name="FrozenKg" xml:space="preserve"><value>Kesinleşmiş miktar (kg)</value></data>
   <data name="NotRecorded" xml:space="preserve"><value>Kaydedilmedi</value></data>
   <data name="Footer" xml:space="preserve"><value>Sistem kaydı · Parasal tutar içermez. Resmî e-İrsaliye gönderim kanıtı değildir.</value></data>

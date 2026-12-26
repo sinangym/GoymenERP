@@ -16,7 +16,7 @@ import {
   instrumentBody,
   movementBody,
 } from './customerInstrumentFixtures'
-import { PORTFOLIO_TITLE, PORTFOLIO_UNAVAILABLE } from './customerInstrumentText'
+import { ISSUE_TEXT, PORTFOLIO_TITLE, PORTFOLIO_UNAVAILABLE, RECEIVE_WARNING_TEXT } from './customerInstrumentText'
 import { AMOUNT_REDACTED } from './financeText'
 import { NO_REPLY, bankPage, body, found, recordingPort, renderFinance, succeeded } from './testHarness'
 
@@ -190,6 +190,35 @@ describe('CustomerInstrumentReceiveForm', () => {
     await screen.findByText('Portföye alındı — para etkisi yok.')
     expect(screen.getByRole('link', { name: 'Portföyde aç' }).getAttribute('href'))
       .toBe(`/finans/musteri-cek-senetleri?cekSenet=${INSTRUMENT_ID}`)
+  })
+
+  it.each([
+    'passive_party_receipt_exceeds_open_balance',
+    'passive_party_open_balance_unavailable',
+  ] as const)('Soru 9: a cheque from a passive account is taken and the screen keeps the server warning %s', async (code) => {
+    const { port, commands } = recordingPort((method, scope) =>
+      method === 'listBankAccounts' ? found(bankPage(scope.companyId)) : NO_REPLY)
+    renderFinance(<CustomerInstrumentReceiveForm party={PARTY} />, { port, router: true })
+    fireEvent.change(await screen.findByLabelText('Seri / belge no'), { target: { value: 'SENTETIK-CEK-P' } })
+    fireEvent.change(screen.getByLabelText('Keşideci / borçlu'), { target: { value: 'SENTETIK Keşideci' } })
+    fireEvent.change(screen.getByLabelText('Çekin bankası'), { target: { value: 'SENTETIK Banka' } })
+    fireEvent.change(screen.getByLabelText('Vade tarihi'), { target: { value: '2026-10-15' } })
+    fireEvent.change(screen.getByLabelText('Alış tarihi'), { target: { value: '2026-09-20' } })
+    fireEvent.change(screen.getByLabelText('Nominal tutar'), { target: { value: '10' } })
+    await waitFor(() => expect((screen.getByLabelText('Para birimi') as HTMLSelectElement).disabled).toBe(false))
+    fireEvent.change(screen.getByLabelText('Para birimi'), { target: { value: INSTRUMENT_CURRENCY } })
+    fireEvent.click(screen.getByRole('button', { name: 'Portföye al' }))
+    await waitFor(() => expect(commands).toHaveLength(1))
+    await commands[0].resolve(body({ outcome: 'Succeeded', isReplay: false, originalCorrelationId: 'SENTETIK-attempt-1',
+      resource: instrumentBody({ serialNumber: 'SENTETIK-CEK-P',
+        amount: { disclosure: 'Visible', money: { amount: '10.00', currencyId: INSTRUMENT_CURRENCY } } }),
+      issues: [{ field: 'money.amount', code }] }))
+    await screen.findByText('Portföye alındı — para etkisi yok.')
+    // The success warning, never the refusal text the same code carries on an endorsement.
+    expect(screen.getByRole('alert').textContent).toBe(RECEIVE_WARNING_TEXT[code])
+    expect(screen.getByRole('alert').textContent).toContain('alındı')
+    if (code === 'passive_party_open_balance_unavailable')
+      expect(screen.queryByText(ISSUE_TEXT[code], { exact: false })).toBeNull()
   })
 
   it('a note needs no bank', async () => {

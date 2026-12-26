@@ -74,6 +74,9 @@ public sealed class ProductManufacturingTechnicalSnapshotService(
         if (IsSynthetic(family.SourceRef) || IsSynthetic(template.SourceRef))
             throw new ProductOperationException(UnavailableCode, 503);
 
+        // The V1 facts are a flat product's thickness and width; a card without them is this card's answer, not a fault.
+        if (NominalFlatError(definition, template) is { } notFlat) return new(null, [notFlat]);
+
         var technicalErrors = ValidateTechnicalReferences(card.References, definition, template);
         if (technicalErrors.Count > 0) return new(null, technicalErrors);
         if (UsesSyntheticDictionaryValue(card.References, definition, template))
@@ -156,6 +159,15 @@ public sealed class ProductManufacturingTechnicalSnapshotService(
             return new(null, new(path, ProductFamilyPolicyCodesV1.PrecisionExceeded));
         return new(millimetres, null);
     }
+
+    /// <summary>
+    /// A long product (KIM-D130) has no thickness-and-width pair to publish: the reads that state one refuse this card on
+    /// <c>familyId</c> and keep the other cards of a batch. Null for every other family.
+    /// </summary>
+    internal static ProductFieldError? NominalFlatError(ProductFamilyDefinitionV2 definition, ProductTemplateV2 template) =>
+        ProductFamilyDefinitionRulesV2.ShapeOf(definition, template) is { } shape
+            && !(shape.MeasureRoles.Contains(ProductTemplateFieldRolesV2.Thickness) && shape.MeasureRoles.Contains(ProductTemplateFieldRolesV2.Width))
+                ? new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RuleSetUnavailable) : null;
 
     internal static bool IsSynthetic(string sourceRevision) =>
         sourceRevision.StartsWith("SYNTHETIC", StringComparison.OrdinalIgnoreCase)

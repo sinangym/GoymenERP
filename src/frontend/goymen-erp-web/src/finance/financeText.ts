@@ -26,7 +26,40 @@ export const FIELD_LABEL: Readonly<Record<keyof ManualReceiptFields, string>> = 
   collectionChannel: 'Tahsilat şekli',
   commissionAmount: 'Banka POS komisyonu',
   commissionBearer: 'Komisyonu üstlenen',
+  purpose: 'Paranın amacı',
+  refundsAdvanceId: 'İade edilen avans',
+  refundsReturnId: 'Karşılığı gelen mal iadesi',
+  confirmedOpenAdvance: 'Açık avans teyidi',
 }
+
+/** FNS-D263: what an incoming receipt is for. */
+export const RECEIPT_PURPOSE_LABEL = {
+  CustomerReceipt: 'Müşteri tahsilatı',
+  SupplierAdvanceRefund: 'Tedarikçi avans iadesi',
+  SupplierReturnRefund: 'Mal iadesi karşılığı',
+} as const
+export const RECEIPT_ADVANCE = {
+  notChosen: 'Seçilmedi',
+  chooseAdvance: 'Avans seçin',
+  chooseReturn: 'Mal iadesi seçin',
+  noReturn: 'Bu carinin bu para biriminde karşılığı beklenen mal iadesi yok.',
+  returned: 'Karşılığı gelen mal iadesi',
+  returnRefund: 'Mal iadesi karşılığı sayılan tutar',
+  subject: 'Carinin açık avansları',
+  none: 'Bu carinin bu para biriminde açık avansı yok.',
+  hidden: 'Açık avans tutarını görme yetkiniz yok. Amacı boş bırakabilirsiniz; tahsilatı yetkili bir kişi işaretler.',
+  unmarked: (total: string) => `Bu carinin ${total} açık avansı var. Amaç seçilmezse paranın bu tutara kadar olan kısmı incelemede bekler ve faturaya dağıtılamaz.`,
+  confirm: (total: string) => `Bu carinin ${total} açık avansı var. Gelen para bu avansın iadesi değil, müşteri tahsilatıdır.`,
+  left: (left: string) => `kalan ${left}`,
+  orderLinked: 'siparişe bağlı',
+  chosenBy: 'Amacı seçen',
+  refund: 'Avans iadesi sayılan tutar',
+  advance: 'İade edilen avans ödemesi',
+  review: 'İncelemede bekleyen tutar',
+  reviewNote: 'Bu tutar bir avansın iadesi olabilir. Amacı belli olana kadar faturaya dağıtılamaz. Düzeltmek için tahsilatı ters kaydedin ve amacını seçerek yeniden kaydedin.',
+  confirmed: 'Teyit edilen açık avans',
+  open: 'Carinin şimdiki açık avansı',
+} as const
 
 export const FIELD_HINT: Readonly<Partial<Record<keyof ManualReceiptFields, string>>> = {
   amount: 'Ondalık için virgül kullanın; nokta veya binlik ayırıcı yazmayın. Para birimi banka hesabınınkidir.',
@@ -179,6 +212,9 @@ export const DRAFT_CONTEXT_TEXT = {
 export const DRAFT_CONTEXT_RETRY = 'Bağlamı yeniden oku'
 export const SAVE_DRAFT = 'Taslağı kaydet'
 export const DRAFT_SAVED = 'Taslak kaydedildi — para etkisi yok.'
+/** Soru 9: money from a passive account is always recorded; the part past its debt is shown and refundable. */
+export const PASSIVE_EXCESS_RECEIPT = 'Pasif cariden fazla tahsilat: tutar carinin açık borcunu aşıyor. Kayıt yapıldı; fazla kısım carinin dağıtılmamış alacağı olarak kalır ve avans iadesiyle geri ödenebilir.'
+export const PASSIVE_UNKNOWN_RECEIPT = 'Pasif cari: carinin açık borcu okunamadı. Kayıt yapıldı; tutarın borcu aşıp aşmadığını cari ekstreden kontrol edin.'
 
 export const RECORD_ACTION = 'Kesin kayda al'
 export const RECORD_CONFIRM_TITLE = 'Kesin kayıt'
@@ -227,6 +263,8 @@ export const REFUSAL_AFTER_UNKNOWN =
 
 /** Stable issue codes from #258 PreparationValidator / Settings adapter. */
 const ISSUE_TEXT: Readonly<Record<string, string>> = {
+  // inceleme-A: the bank number's confirmer never finalises the source.
+  bank_transaction_confirmer_excluded: 'Bu banka numarasını teyit eden kişi bu kaydı kesinleştiremez, hazırlamış veya kaydetmiş olamaz; kaydı başka bir kişi kesinleştirmeli.',
   identity_required: 'Kayıt kimlikleri eksik.',
   company_required: 'Şirket bağlamı yok.',
   bank_account_unavailable: 'Banka hesabı bilgisi alınamadı.',
@@ -265,6 +303,19 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   finance_period_rule_unavailable: 'Ters kayıt dönemi doğrulanamadı; onay kapalı.',
   finance_treasury_balance_unavailable: 'Hesabın güncel bakiyesi doğrulanamadı; kayıt yapılmadı.',
   finance_treasury_balance_insufficient: 'Hesabın güncel bakiyesi bu işlem için yeterli değil; kayıt yapılmadı.',
+  // S10 / FNS-D270 (müşteri iadesi: iade edilebilir tutar ve sevkte kullanılan tutar)
+  finance_customer_refund_exceeds_shipment_cash_use: 'İade tutarı müşterinin iade edilebilir tutarını aşıyor; iade kaydedilmedi. Bu carinin bekleyen iade talepleri iade edilebilir tutardan düşülür.',
+  finance_customer_refund_cash_use_unavailable: 'Sevkte kullanılan tutar geçici olarak okunamadı; iade kaydedilmedi. Lütfen tekrar deneyin.',
+  // Para iadesi iptal / ret dilimi
+  finance_manual_bank_payment_closure_not_refund: 'Yalnız müşteri iadesi talepleri iptal edilir veya reddedilir.',
+  finance_manual_bank_payment_not_cancellable: 'Kesin kaydedilmiş ödeme iptal edilemez; ters kayıt yolunu kullanın.',
+  finance_manual_bank_payment_not_rejectable: 'Yalnız onay bekleyen talep reddedilebilir.',
+  finance_manual_bank_payment_reason_required: 'Gerekçe zorunlu (en çok 500 karakter, başında ve sonunda boşluk olmadan).',
+  finance_manual_bank_payment_cancel_not_preparer: 'Talebi yalnız hazırlayan kişi iptal edebilir.',
+  finance_manual_bank_payment_rejecter_is_preparer: 'Talebi hazırlayan veya düzenleyen kişi reddedemez.',
+  finance_manual_bank_payment_closed: 'Bu talep iptal edilmiş veya reddedilmiş; işlem yapılamaz.',
+  supplier_refund_debt_requires_order: 'Bu tedarikçinin bize iade borcu var. Ödeme, açık fatura borcunu aşıyor; aşan kısım avanstır ve yalnız onaylı, açık bir siparişe bağlanırsa verilebilir. Tutarı düşürün ya da ödemeyi Tedarikçi avansları ekranından siparişe bağlayın.',
+  supplier_refund_debt_unavailable: 'Tedarikçinin iade borcu şu an okunamıyor; kayıt yapılmadı. Daha sonra yeniden deneyin.',
   finance_period_not_open: 'Ters kayıt işlem tarihi açık bir muhasebe dönemine ait değil.',
   finance_reversal_before_receipt: 'Ters kayıt tarihi tahsilat tarihinden önce olamaz.',
   // API-23 (manual bank payment reversal)
@@ -288,8 +339,32 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   pos_commission_invalid: 'POS komisyonu geçerli bir tutar değil (sıfır veya pozitif, yalnız rakam).',
   pos_commission_not_below_gross: 'POS komisyonu brüt tutardan küçük olmalıdır.',
   pos_commission_bearer_invalid: 'Komisyonu üstlenen taraf geçersiz.',
+  // FNS-D263
+  receipt_refund_advance_required: 'İade edilen avansı seçin.',
+  receipt_refund_advance_not_allowed: 'Avans yalnız amaç "Tedarikçi avans iadesi" iken seçilir.',
+  receipt_refund_pos_not_allowed: 'POS tahsilatı tedarikçiden gelen iade olamaz.',
+  receipt_refund_return_required: 'Karşılığı gelen mal iadesini seçin.',
+  receipt_refund_return_not_allowed: 'Mal iadesi yalnız amaç "Mal iadesi karşılığı" iken seçilir.',
+  receipt_refund_return_not_found: 'Seçilen mal iadesi bu carinin bu para birimindeki açık iade alacakları arasında yok.',
+  receipt_refund_return_settled: 'Seçilen mal iadesinin karşılığı tamamen alınmış.',
+  receipt_amount_is_return_refund: 'Bu tutar bir mal iadesinin karşılığı olarak işaretli; müşteri faturasına dağıtılamaz.',
+  receipt_refund_return_unreadable: 'Carinin mal iadesi tutarları okunamadı; işlem yapılmadı.',
+  receipt_refund_advance_not_found: 'Seçilen avans bu carinin bu para birimindeki açık avansları arasında yok.',
+  receipt_refund_advance_used_up: 'Seçilen avansın iade edilebilecek kalanı yok.',
+  receipt_amount_is_advance_refund: 'Bu tutar bir tedarikçi avansının iadesi olarak işaretli; müşteri faturasına dağıtılamaz.',
+  receipt_amount_under_advance_review: 'Bu tahsilat incelemede. Niteliğini değiştirmek için tahsilatı ters kaydedip doğru nitelikle yeniden girin.',
+  receipt_advance_amount_unreadable: 'Carinin avans tutarları okunamadı; işlem yapılmadı.',
+  receipt_open_advance_confirmation_required: 'Bu carinin açık avansı var. Müşteri tahsilatı seçmek için açık avans tutarını teyit edin.',
+  receipt_open_advance_changed: 'Carinin açık avansı teyit ettiğiniz tutardan farklı. Taslağı açıp güncel tutarı yeniden teyit edin.',
+  receipt_open_advance_confirmation_not_allowed: 'Açık avans teyidi yalnız müşteri tahsilatında verilir.',
+  finance_reversal_has_advance_refund: 'Bu avans için kayıtlı bir iade tahsilatı var; önce o tahsilat ters kaydedilmeli.',
   // SINAN-CEVAP 7545246157
   manual_bank_payment_purpose_required: 'Ödemenin amacını seçin: tedarikçi ödemesi ya da müşteriye avans iadesi.',
+  // FNS-D214/D216/D217 (cash book date rule, cash receipt four-eyes)
+  cash_movement_future_dated: 'Kasa hareketi bugünden ileri bir tarihle kaydedilemez.',
+  finance_business_day_unavailable: 'Şirket iş günü şu anda belirlenemiyor; kayıt yapılmadı.',
+  cash_receipt_rejection_not_business_day: 'Ret günü değişti; kaydı yenileyip yeniden deneyin.',
+  finance_approver_is_recorder: 'Kaydı yapan kişi kendi onay veya ret kararını veremez; başka bir yetkili karar vermeli.',
 }
 
 export function issueText(code: string): string {
@@ -324,4 +399,16 @@ export const MANUAL_BANK_PAYMENT_SETTLEMENT_TEXT = {
   unknown: 'Sonuç bilinmiyor. İsteği değiştirmeyin, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
   retry: 'Aynı isteği yeniden gönder',
   busy: 'Gönderiliyor',
+} as const
+
+/** FNS-D253: what the supplier of a waiting payment still has to give back. The server computes every figure. */
+export const SUPPLIER_REFUND_DEBT_TEXT = {
+  title: 'Tedarikçinin iade borcu',
+  unreadable: 'Tedarikçinin iade borcu şu an okunamıyor.',
+  warning: 'Bu tedarikçinin bize iade etmesi beklenen para var.',
+  total: 'Beklenen iade',
+  returns: 'Mal iadesinden',
+  cancelledOrders: 'İptal edilen siparişin avansından',
+  openOrderAdvance: 'Süren siparişlerin avansı (bilgi)',
+  closedOrderAdvance: 'Kapanan siparişlerin kullanılmamış avansı (bilgi)',
 } as const

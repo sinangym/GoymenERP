@@ -51,17 +51,28 @@ internal sealed class LogisticsWeighingDifferenceScope(
 /// Host composition seam: Inventory owns the physical balances, Logistics consumes them through its own port. The adapter only
 /// reads; any failure other than cancellation answers "unreadable" so the record is refused, never evaluated on a guess.
 /// </summary>
-internal sealed class InventoryWeighingDifferenceStockAdapter(IInventoryProductPhysicalStockReadPortV1 inventory)
+internal sealed class InventoryWeighingDifferenceStockAdapter(IInventoryProductPhysicalStockReadPortV1 inventory,
+    IInventoryShipmentWeighingEntryReadPortV1 entries)
     : ILogisticsWeighingDifferenceStockReadPortV1
 {
-    public async Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId,
+    public Task<LogisticsWeighingDifferenceStockReadV1> ReadEnteredAsync(Guid companyId,
+        IReadOnlyCollection<Guid> shipmentIds, CancellationToken cancellationToken = default) =>
+        ReadSafelyAsync(() => entries.ReadAsync(companyId, shipmentIds, cancellationToken));
+
+    public Task<LogisticsWeighingDifferenceStockReadV1> ReadAsync(Guid companyId,
         IReadOnlyCollection<Guid> productIds, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(productIds);
+        return ReadSafelyAsync(() => inventory.ReadAsync(companyId, productIds, cancellationToken));
+    }
+
+    private static async Task<LogisticsWeighingDifferenceStockReadV1> ReadSafelyAsync(
+        Func<Task<InventoryProductPhysicalStockReadV1>> query)
+    {
         InventoryProductPhysicalStockReadV1 read;
         try
         {
-            read = await inventory.ReadAsync(companyId, productIds, cancellationToken);
+            read = await query();
         }
         catch (OperationCanceledException)
         {

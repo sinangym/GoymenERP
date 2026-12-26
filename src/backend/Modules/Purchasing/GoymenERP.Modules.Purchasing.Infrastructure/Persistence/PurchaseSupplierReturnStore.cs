@@ -206,6 +206,19 @@ public sealed class PurchaseSupplierReturnStore(PurchasingDbContext dbContext, I
             : null;
     }
 
+    public async Task<PurchaseSupplierReturnBilledPriceV1?> FindBilledPriceAsync(Guid goodsAcceptanceId, CancellationToken cancellationToken = default)
+    {
+        var company = RequireResolvedCompany();
+        var facts = await (from acceptance in dbContext.Acceptances.AsNoTracking()
+                           join line in dbContext.OrderLines.AsNoTracking() on acceptance.LineId equals line.LineId
+                           where acceptance.AcceptanceId == goodsAcceptanceId
+                           select new { acceptance.Quantity, line.UnitIsKilogram, line.UnitId, line.PriceUnitId }).SingleOrDefaultAsync(cancellationToken);
+        if (facts is null) return null;
+        var invoices = await PurchaseSupplierReturnPendingReadPort.ReadInvoicesOfAsync(dbContext, company, [goodsAcceptanceId], cancellationToken);
+        return PurchaseSupplierReturnPortion.BilledPrice(invoices, goodsAcceptanceId, facts.Quantity,
+            !facts.UnitIsKilogram && facts.PriceUnitId is { } unit && unit != facts.UnitId);
+    }
+
     // ---- writes ---------------------------------------------------------------------------------
 
     public async Task<StoredPurchaseSupplierReturn> SaveNewAsync(PurchaseSupplierReturnDraft draft, PurchasingWriteEnvelope envelope, string requestHash,
@@ -412,7 +425,8 @@ public sealed class PurchaseSupplierReturnStore(PurchasingDbContext dbContext, I
     private static void RequireDraft(PurchaseSupplierReturnDraft draft)
     {
         ValidateAllocation(draft);
-        var coherent = (draft.Status == PurchaseSupplierReturnStatus.Recorded && draft.CostBasis == PurchaseSupplierReturnCostBasis.InvoiceUnitCost)
+        var coherent = (draft.Status == PurchaseSupplierReturnStatus.Recorded
+                && draft.CostBasis is PurchaseSupplierReturnCostBasis.InvoiceUnitCost or PurchaseSupplierReturnCostBasis.OrderUnitCost)
             || (draft.Status == PurchaseSupplierReturnStatus.PendingCostException
                 && draft.CostBasis == PurchaseSupplierReturnCostBasis.ManualCostWithException);
         if (draft.ReturnId == Guid.Empty || draft.ReturnLineId == Guid.Empty || draft.PurchaseOrderId == Guid.Empty

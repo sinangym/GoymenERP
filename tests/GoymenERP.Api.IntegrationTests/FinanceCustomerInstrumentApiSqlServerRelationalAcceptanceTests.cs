@@ -283,7 +283,7 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
 
         public SqlServerRelationalApiFactory Factory { get; }
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(Action<IServiceCollection>? configure = null)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
@@ -296,6 +296,7 @@ public sealed partial class FinanceCustomerInstrumentApiSqlServerRelationalAccep
                 // P2-f1a/P2-f1c: the endorsee's Supplier role (a SENTETIK stand-in for Counterparty's V2 port).
                 services.RemoveAll<IFinancePartyAccountPortV2>();
                 services.AddScoped<IFinancePartyAccountPortV2, SyntheticSuppliers>();
+                configure?.Invoke(services);
             });
             var run = new Run(baseConnectionString, factory);
             using var client = factory.CreateClient();

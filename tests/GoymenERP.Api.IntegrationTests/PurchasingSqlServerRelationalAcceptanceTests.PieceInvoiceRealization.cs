@@ -212,10 +212,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
         Assert.Equal(new PurchaseInvoiceMatchKilograms(false, 9.8m, PieceKilogramsPerUnit), match.Kilograms);
         Assert.Equal((3m, (decimal?)4m), (match.Quantity, match.AcceptedQuantity));
-        Assert.Equal(7.35m, PurchaseInvoiceKilograms.Weighed(match)!.Value.Round(3));
+        Assert.Null(PurchaseInvoiceKilograms.Weighed(match)); // ALS-D162: nobody said yet that the pieces weigh the same.
         Assert.Equal(7.5m, PurchaseInvoiceKilograms.Theoretical(match));
         // 30,00 USD over 7,5 kg theoretical = 4,00; over 7,35 kg weighed = 4,08 (USD/kg, no rate: SAT-D439).
-        var view = PurchaseIncomingInvoiceWireV1.View(matched.Invoice);
+        Assert.Equal(new PurchaseKgPriceView("4.00", null, null, PurchaseKgPriceUnavailableCodes.WeighedKgUnavailable),
+            PurchaseIncomingInvoiceWireV1.View(matched.Invoice).Lines.Single().KgPrice);
+        await AnswerWeightAsync(run, matched.Invoice.Restore(), acceptanceId, "0", new(true));
+        var view = PurchaseIncomingInvoiceWireV1.View(await WeighAsync(run, run.Actor, weighed => weighed.ReadAsync(invoice.Id)));
         Assert.Equal(new PurchaseKgPriceView("4.00", null, "4.08", null), view.Lines.Single().KgPrice);
         Assert.Equal(new PurchaseKgPriceView("4.00", null, "4.08", null), view.KgPrice);
     }

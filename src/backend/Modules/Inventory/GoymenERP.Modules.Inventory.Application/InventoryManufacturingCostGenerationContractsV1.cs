@@ -16,7 +16,9 @@ public sealed record InventoryManufacturingCostGenerationCommandV1(Guid CompanyI
     Guid GenerationId, string ExpectedGenerationVersion, string ClosedOrderVersion,
     InventoryManufacturingCostGenerationStateV1 State, string InputFingerprint, string CalculatorVersion,
     string EvidenceJson, IReadOnlyList<InventoryManufacturingCostGenerationOutputV1> Outputs,
-    string Reason, DateTimeOffset OccurredAtUtc);
+    string Reason, DateTimeOffset OccurredAtUtc,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InventoryManufacturingCostTotalsV1? Totals = null);
 
 public sealed record InventoryManufacturingCostGenerationReversalV1(Guid CompanyId, Guid ManufacturingOrderId,
     Guid GenerationId, string ExpectedGenerationVersion, string ExpectedOrderVersion,
@@ -25,7 +27,9 @@ public sealed record InventoryManufacturingCostGenerationReversalV1(Guid Company
 /// <summary>All physical positions are explicit; only company-owned/held positions enter the local moving average (KLN-D84).</summary>
 public sealed record InventoryManufacturingCostPositionEffectV1(Guid LocationId, decimal? QuantityKg, decimal? TlValue,
     bool IncludedInMovingAverage, InventoryExactCostRatioV1? QuantityKgRatio = null,
-    InventoryExactCostRatioV1? TlValueRatio = null);
+    InventoryExactCostRatioV1? TlValueRatio = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null);
 
 /// <summary>Exact effect actually written to the 4dp average pool. The difference from the authoritative amount is
 /// immutable arithmetic provenance, never an automatic accounting entry or a discarded cent.</summary>
@@ -35,7 +39,9 @@ public sealed record InventoryManufacturingCostPoolEffectV1(Guid CurrencyId, Gui
     decimal? RecordedPoolValueEffect, decimal? AverageRoundingDifference,
     InventoryExactCostRatioV1? QuantityKgRatio = null, InventoryExactCostRatioV1? BeforeQuantityKgRatio = null,
     InventoryExactCostRatioV1? AfterQuantityKgRatio = null, InventoryExactCostRatioV1? AuthoritativeValueRatio = null,
-    InventoryExactCostRatioV1? RecordedPoolValueEffectRatio = null, InventoryExactCostRatioV1? AverageRoundingDifferenceRatio = null);
+    InventoryExactCostRatioV1? RecordedPoolValueEffectRatio = null, InventoryExactCostRatioV1? AverageRoundingDifferenceRatio = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null);
 
 /// <summary>
 /// Original output quantity = remaining physical quantity + consumed quantity, with explicit TL effects.
@@ -48,7 +54,19 @@ public sealed record InventoryManufacturingCostGenerationOutputResultV1(Guid Out
     decimal? OriginalTlAmount = null, IReadOnlyList<InventoryManufacturingCostPoolEffectV1>? PoolEffects = null,
     InventoryExactCostRatioV1? RemainingQuantityKgRatio = null, InventoryExactCostRatioV1? ConsumedQuantityKgRatio = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    InventoryManufacturingConsumedCostLineageV1? ConsumedCostLineage = null);
+    InventoryManufacturingConsumedCostLineageV1? ConsumedCostLineage = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    InventoryManufacturingProductionConsumptionV1? ProductionConsumption = null);
+
+/// <summary>
+/// ASSUMPTION-URTD125-2: the part of an output that was in another production order when its cost came. It is not sold, so it stays inside
+/// the output's remaining quantity and value; it is in no stock position either: its value is the cost of those issues.
+/// </summary>
+public sealed record InventoryManufacturingProductionConsumptionV1(InventoryExactCostRatioV1 NetRootQuantityKg, decimal TlAmount,
+    IReadOnlyList<InventoryManufacturingProductionIssueV1> Issues);
+
+public sealed record InventoryManufacturingProductionIssueV1(Guid MovementId, Guid ManufacturingOrderId, Guid LabelId, decimal NetQuantityKg,
+    InventoryExactCostRatioV1 NetRootQuantityKg);
 
 public sealed record InventoryManufacturingCostGenerationResultV1(Guid CompanyId, Guid ManufacturingOrderId,
     Guid GenerationId, string GenerationVersion, string ClosedOrderVersion, InventoryManufacturingCostGenerationStateV1 State,

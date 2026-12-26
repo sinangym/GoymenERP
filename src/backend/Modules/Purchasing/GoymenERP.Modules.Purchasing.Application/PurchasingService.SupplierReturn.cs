@@ -29,6 +29,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.SupplierReturnPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseSupplierReturnJsonV1.ValidateCreate(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -65,6 +66,15 @@ public sealed partial class PurchasingService
             // AK-3 (KLN-D119): the returned pieces are the undo quantity of a piece line; no count is inferred from kilograms.
             throw new PurchasingServiceException(422, PurchaseSupplierReturnCodesV1.PieceCountRequired,
                 [new("undoQuantity", PurchaseSupplierReturnCodesV1.PieceCountRequired)]);
+        }
+        if (request.SourceLabelId is null && receiptReads is not null
+            && stored.Order.Lines.SingleOrDefault(line => line.Id == lineId) is { Quantity.Unit: QuantityUnit.Kilogram }
+            && await GuardedAsync(scope, permission, () => receiptReads.GetReceiptAsync(orderId, request.GoodsAcceptanceId, cancellationToken),
+                cancellationToken) is { PieceCount: not null })
+        {
+            // KIM-D128: this path cannot take counted pieces out of the label yet, so nothing is recorded that approval could not post.
+            throw new PurchasingServiceException(422, PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported,
+                [new("goodsAcceptanceId", PurchaseSupplierReturnCodesV1.KilogramLinePiecesUnsupported)]);
         }
         if (await GuardedAsync(scope, permission, () => returns.ReturnIdExistsAsync(request.ReturnId, cancellationToken), cancellationToken))
         {
@@ -104,16 +114,15 @@ public sealed partial class PurchasingService
         {
             (status, basis, unitCost) = (lineage.Status, lineage.CostBasis, lineage.UnitCostTryPerKg);
         }
-        else if (await ReadReturnInvoiceCostAsync(scope, permission, request.GoodsAcceptanceId, cancellationToken) is { } invoiced)
+        else if (await ReadReturnCostAsync(scope, permission, request.GoodsAcceptanceId, cancellationToken) is { } known)
         {
             if (request.ManualUnitCostTryPerKg is not null)
             {
                 return await ReturnTerminalAsync(scope, permission, returns, orderId, envelope, requestHash, command,
-                    new(409, PurchaseSupplierReturnCodesV1.InvoiceCostAvailable,
-                        [new("manualUnitCostTryPerKg", PurchaseSupplierReturnCodesV1.InvoiceCostAvailable)]), cancellationToken);
+                    new(409, known.ManualRefusal, [new("manualUnitCostTryPerKg", known.ManualRefusal)]), cancellationToken);
             }
 
-            (status, basis, unitCost) = (PurchaseSupplierReturnStatus.Recorded, PurchaseSupplierReturnCostBasis.InvoiceUnitCost, invoiced);
+            (status, basis, unitCost) = (PurchaseSupplierReturnStatus.Recorded, known.Basis, known.UnitCostTryPerKg);
         }
         else
         {
@@ -201,6 +210,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || returnId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var returns = returnStore ?? throw ReturnUnavailable();
         var stored = await GuardedAsync(scope, permission, () => returns.FindAsync(orderId, returnId, cancellationToken), cancellationToken)
@@ -212,6 +222,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (limit is < 1 or > MaximumPageSize) throw new PurchasingServiceException(400, "validation_failed");
         if (orderId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var returns = returnStore ?? throw ReturnUnavailable();
@@ -235,6 +246,7 @@ public sealed partial class PurchasingService
         // SAT-D396: the cost exception is approved (or refused) under the order approval permission; the decision is audited.
         var permission = bindings.ApprovePermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || returnId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseSupplierReturnJsonV1.ValidateDecision(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -429,22 +441,31 @@ public sealed partial class PurchasingService
     }
 
     /// <summary>
-    /// SAT-D392: the invoice unit cost, or null when it cannot be read (no reader is registered until supplier invoices are recorded).
+    /// SAT-D392: the invoice unit cost; ALS-D157: the order's price while no invoice bills the receipt; null when neither can be read.
     /// An unusable answer (non-positive, more than four decimals or out of range) is fail-closed, never rounded.
     /// </summary>
-    private async Task<decimal?> ReadReturnInvoiceCostAsync(Scope scope, string? permission, Guid goodsAcceptanceId, CancellationToken cancellationToken)
+    private async Task<ReturnUnitCost?> ReadReturnCostAsync(Scope scope, string? permission, Guid goodsAcceptanceId, CancellationToken cancellationToken)
     {
         if (returnInvoiceCosts is null) return null;
         var answer = await GuardedAsync(scope, permission, () => returnInvoiceCosts.ReadAsync(scope.CompanyId, goodsAcceptanceId, cancellationToken),
             cancellationToken);
-        if (answer is null) throw new PurchasingServiceException(503, PurchaseSupplierReturnCodesV1.InvoiceCostInvalid);
-        if (answer.UnitCostTryPerKg is not { } cost) return null;
+        if (answer is null || answer is { UnitCostTryPerKg: not null, OrderUnitCostTryPerKg: not null })
+            throw new PurchasingServiceException(503, PurchaseSupplierReturnCodesV1.InvoiceCostInvalid);
+        if ((answer.UnitCostTryPerKg ?? answer.OrderUnitCostTryPerKg) is not { } cost) return null;
         if (cost <= 0m || cost >= UnitCostUpperBound || decimal.Round(cost, UnitCostScale) != cost)
         {
             throw new PurchasingServiceException(503, PurchaseSupplierReturnCodesV1.InvoiceCostInvalid);
         }
 
-        return cost;
+        return new(cost, answer.UnitCostTryPerKg is null ? PurchaseSupplierReturnCostBasis.OrderUnitCost : PurchaseSupplierReturnCostBasis.InvoiceUnitCost);
+    }
+
+    private sealed record ReturnUnitCost(decimal UnitCostTryPerKg, PurchaseSupplierReturnCostBasis Basis)
+    {
+        public string ManualRefusal => Basis == PurchaseSupplierReturnCostBasis.OrderUnitCost
+            ? PurchaseSupplierReturnCodesV1.OrderCostAvailable : PurchaseSupplierReturnCodesV1.InvoiceCostAvailable;
+        public string Source => Basis == PurchaseSupplierReturnCostBasis.OrderUnitCost
+            ? PurchaseSupplierReturnCostSourceV1.OrderUnitCost : PurchaseSupplierReturnCostSourceV1.InvoiceUnitCost;
     }
 
     // ---- replay / views ----------------------------------------------------------------------------
@@ -541,7 +562,8 @@ public sealed partial class PurchasingService
                 part.PurchaseOrderLineId, part.ReturnLineId, part.InventoryMovementId, Kg(part.QuantityKg), part.CostBasis.ToString(),
                 visible ? UnitCostText(part.UnitCostTryPerKg) : null, part.PieceCount, part.PendingKg, part.Invoiced,
                 visible && part.SupplierUnitPriceTry is { } supplierPrice ? UnitCostText(supplierPrice) : null, part.SupplierPieceQuantity,
-                visible && part.SupplierAmountTry is { } supplierAmount ? supplierAmount.ToString("0.##", CultureInfo.InvariantCulture) : null)).ToArray())
+                visible && part.SupplierAmountTry is { } supplierAmount ? supplierAmount.ToString("0.##", CultureInfo.InvariantCulture) : null,
+                visible ? part.SupplierPriceSource : null)).ToArray())
         {
             PriceDisclosure = visible ? PurchasingPriceDisclosureV1.Visible : PurchasingPriceDisclosureV1.Withheld,
         };

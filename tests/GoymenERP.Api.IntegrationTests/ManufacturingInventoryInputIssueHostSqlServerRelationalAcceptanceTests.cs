@@ -11,15 +11,18 @@ using GoymenERP.Modules.Inventory.Domain.Labels;
 using GoymenERP.Modules.Inventory.Domain.Lots;
 using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
+using GoymenERP.Modules.Inventory.Infrastructure;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Application;
 using GoymenERP.Modules.Manufacturing.Domain.Common;
 using GoymenERP.Modules.Manufacturing.Domain.Plans;
 using GoymenERP.Modules.Manufacturing.Infrastructure.Persistence;
+using GoymenERP.Modules.Organization.Application.Contracts;
 using GoymenERP.Modules.Settings.Application;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using InventoryKilograms = GoymenERP.Modules.Inventory.Domain.Quantities.Kilograms;
 
 namespace GoymenERP.Api.IntegrationTests;
@@ -187,6 +190,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             ("FOREIGN-SNAPSHOT", StockPartyKind.Counterparty, customer, StockPartyKind.Company, CompanyA, foreign),
             ("THIRD-PARTY-CUSTODY", StockPartyKind.Counterparty, customer,
                 StockPartyKind.Counterparty, customer, matching),
+            // ASSUMPTION-LOJD32-1: our own roll in an outside store comes back on a transfer first.
+            ("OWN-GOODS-OUTSIDE", StockPartyKind.Company, CompanyA, StockPartyKind.Counterparty, customer, null),
             ("COMMERCIAL-CONTEXT-COMPANY-OWNER", StockPartyKind.Company, CompanyA,
                 StockPartyKind.Company, CompanyA, matching),
         };
@@ -235,6 +240,62 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
                 "SELECT COUNT(*) FROM audit.AuditEvents WHERE CorrelationId = @correlation",
                 ("@correlation", metadata.CorrelationId)));
         }
+    }
+
+    /// <summary>URT-D126: 5.200 kg went out and 3.000 came back. The order takes 3.000 at most; the 2.200 stay outside and visible.</summary>
+    [SqlServerFact]
+    public async Task An_order_of_our_own_consumes_only_what_came_back_and_nothing_that_lies_outside()
+    {
+        await using var run = await StartManufacturingInventoryRunAsync();
+        var places = new ManufacturingHostPlaces(run);
+        await using var scope = ManufacturingHostScope.Create(run, CompanyA, new ManufacturingHostAuthority(GrantedManufacturingScope()),
+            places: places, refusals: new ManufacturingHostRefusals(run));
+        var subcontractor = Guid.NewGuid();
+        var back = await SeedManufacturingParentAsync(run, "SYN-D126-BACK", 3000m);
+        var outside = await SeedManufacturingParentAsync(run, "SYN-D126-OUT", 2200m, StockPartyKind.Company, CompanyA,
+            StockPartyKind.Counterparty, subcontractor);
+
+        var whole = await SeedManufacturingOrderAsync(run, scope.Store, back.Label.Id, 2, 5200m);
+        var tooMuch = await Assert.ThrowsAsync<InventoryManufacturingRealizationException>(() =>
+            scope.Host.IssueAsync(whole, ManufacturingHostMetadata(run, "whole")));
+        Assert.Equal((409, InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient), (tooMuch.Status, tooMuch.Code));
+        var rest = await SeedManufacturingOrderAsync(run, scope.Store, outside.Label.Id, 2, 2200m);
+        Assert.Equal(ManufacturingCustomerOwnedInputGuardV1.RefusalCode, (await Assert.ThrowsAsync<ManufacturingInventoryInputIssueHostException>(() =>
+            scope.Host.IssueAsync(rest, ManufacturingHostMetadata(run, "rest")))).Code);
+
+        // A warehouse of others keeps the goods whatever its kind, even when they were entered there as held by ourselves.
+        var command = await SeedManufacturingOrderAsync(run, scope.Store, back.Label.Id, 2, 3000m);
+        foreach (var kind in new[] { "'Subcontractor'", "'Storage'", "NULL" })
+        {
+            await MovePlaceAsync($"UPDATE organization.Locations SET IsExternal = 1, ExternalKind = {kind} WHERE Id = @id");
+            Assert.Equal(ManufacturingCustomerOwnedInputGuardV1.RefusalCode, (await Assert.ThrowsAsync<ManufacturingInventoryInputIssueHostException>(() =>
+                scope.Host.IssueAsync(command, ManufacturingHostMetadata(run, "external")))).Code);
+        }
+
+        await MovePlaceAsync("UPDATE organization.Locations SET IsExternal = 0, ExternalKind = NULL WHERE Id = @id");
+        places.Broken = true;
+        Assert.Equal(503, (await Assert.ThrowsAsync<InventoryManufacturingRealizationException>(() =>
+            scope.Host.IssueAsync(command, ManufacturingHostMetadata(run, "unreadable")))).Status);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM manufacturing.Facts"));
+
+        places.Broken = false;
+        var metadata = ManufacturingHostMetadata(run, "back");
+        Assert.False((await scope.Host.IssueAsync(command, metadata)).IsReplay);
+        Assert.Equal((0m, 2200m), (await HeldAsync(back), await HeldAsync(outside)));
+        places.Broken = true;
+        Assert.True((await scope.Host.IssueAsync(command, metadata)).IsReplay);
+
+        async Task MovePlaceAsync(string sql)
+        {
+            await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var update = new SqlCommand(sql, connection);
+            update.Parameters.AddWithValue("@id", back.LocationId);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync());
+        }
+
+        Task<decimal> HeldAsync(ManufacturingParentSeed seed) => run.ScalarAsync<decimal>(
+            "SELECT SUM(QuantityKg) FROM inventory.Balances WHERE LabelId = @label", ("@label", seed.Label.Id));
     }
 
     [SqlServerFact]
@@ -360,15 +421,19 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         Guid parentLabelId,
         long expectedLabelVersion,
         decimal quantity,
-        PlanCommercialContextSnapshotV1? commercialContext = null)
+        PlanCommercialContextSnapshotV1? commercialContext = null,
+        SlittingSpec? slitting = null)
     {
-        var workCenterId = await run.ScalarAsync<Guid>(
+        var workCenterId = slitting is not null ? await run.WorkCenterOfKindAsync(CompanyA, "Slitting") : await run.ScalarAsync<Guid>(
             "SELECT TOP (1) Id FROM organization.WorkCenters WHERE CompanyId = @company ORDER BY Id",
             ("@company", CompanyA));
-        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenterId, ManufacturingProcess.Slitting,
+        var plan = new ProductionPlan(Guid.NewGuid(), CompanyA, workCenterId,
+            slitting is null ? ManufacturingProcess.ColdRolling : ManufacturingProcess.Slitting,
             [new PlannedInput(parentLabelId, new Kilograms(quantity), expectedLabelVersion,
+                technicalSnapshot: slitting is null ? null : new(InventoryHostProduct, "1", Guid.NewGuid(), "SAC", "r1", Guid.NewGuid(), "1", "T",
+                    "r1", CompanyA, Guid.NewGuid(), "kg", Guid.NewGuid(), "1", TerminDay, 1.000m, 1_250m),
                 commercialContext: commercialContext)],
-            new ProductionTarget(TargetBasis.InputMass, new Kilograms(quantity)));
+            new ProductionTarget(TargetBasis.InputMass, new Kilograms(quantity)), slitting);
         var orderId = Guid.NewGuid();
         await store.SavePlanAsync(plan, ManufacturingHostMetadata(run, "seed-plan"));
         // URT-D66 (2): a plan without a termin is not approved; the termin does not move the plan version.
@@ -376,6 +441,9 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             ManufacturingHostMetadata(run, "seed-due-date"));
         // U2-d (URT-D2): another user approves than the actor who saved the plan.
         await store.ApprovePlanAsync(plan.Id, plan.Version, Guid.NewGuid(), At,
+            slitting is null ? null : new PlanParameterSnapshotV1(Guid.NewGuid(), "0", PlanParameterSnapshotV1.CatalogSource, ManufacturingProcess.Slitting,
+                null, TerminDay, null, TerminDay, [new("densityKgPerCubicMetre", "SENTETIK", 7_850m, null), new("lineSpeedMetresPerMinute", "SENTETIK", 100m, null)]),
+            slitting is null ? null : new Dictionary<Guid, bool> { [parentLabelId] = true },
             ManufacturingHostMetadata(run, "seed-approval"));
         await store.CreateOrderAsync(orderId, plan.Id, ManufacturingHostMetadata(run, "seed-order"));
         return new ManufacturingInventoryInputIssueCommand(orderId, 1, Guid.NewGuid(), parentLabelId,
@@ -664,7 +732,8 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             Run run,
             Guid companyId,
             IErpAuthorityRevalidationService authority,
-            Func<ManufacturingInventoryIssueStage, CancellationToken, Task>? observer = null)
+            Func<ManufacturingInventoryIssueStage, CancellationToken, Task>? observer = null,
+            IOrganizationTransferDestinationSourceV1? places = null, IInventoryNegativeStockAttemptRecorderV1? refusals = null)
         {
             var company = new CompanyContext();
             company.Set(companyId);
@@ -677,11 +746,40 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             var context = new ManufacturingDbContext(options, company);
             var store = new ManufacturingStore(context, company, audit, TimeProvider.System);
             var host = new ManufacturingInventoryInputIssueHost(context, store, company, authority,
-                ManufacturingSettings(run), observer);
+                ManufacturingSettings(run), places ?? new ManufacturingHostPlaces(run), observer, negativeStockAttempts: refusals);
             return new ManufacturingHostScope(context, store, host);
         }
 
         public ValueTask DisposeAsync() => context.DisposeAsync();
+    }
+
+    /// <summary>The real location cards, read on their own connection as the host does.</summary>
+    private sealed class ManufacturingHostPlaces(Run run) : IOrganizationTransferDestinationSourceV1
+    {
+        public bool Broken { get; set; }
+
+        public async Task<OrganizationTransferDestinationV1?> ReadAsync(Guid companyId, Guid locationId, CancellationToken cancellationToken = default)
+        {
+            if (Broken) throw new InvalidOperationException("SENTETIK: the location card cannot be read.");
+            await using var services = run.Factory.Services.CreateAsyncScope();
+            services.ServiceProvider.GetRequiredService<ICompanyContext>().Set(companyId);
+            return await services.ServiceProvider.GetRequiredService<IOrganizationTransferDestinationSourceV1>()
+                .ReadAsync(companyId, locationId, cancellationToken);
+        }
+    }
+
+    /// <summary>The real recorder of refused issues, on its own connection as the host has it.</summary>
+    private sealed class ManufacturingHostRefusals(Run run) : IInventoryNegativeStockAttemptRecorderV1
+    {
+        public async Task RecordAfterRollbackAsync(Exception refusal, CancellationToken cancellationToken = default)
+        {
+            var company = new CompanyContext();
+            company.Set(CompanyA);
+            await using var reads = InventoryHostContext(run, CompanyA);
+            await new InventoryNegativeStockAttempts(company, new ManufacturingHostCurrentUser(run.Actor, CompanyA),
+                new ManufacturingHostAuthority(GrantedManufacturingScope()), run.Factory.Services.GetRequiredService<IServiceScopeFactory>(), reads)
+                .RecordAfterRollbackAsync(refusal, cancellationToken);
+        }
     }
 
     private sealed class InventoryHostStoreScope(InventoryDbContext context, InventoryStore store)

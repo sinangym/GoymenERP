@@ -23,6 +23,7 @@ public sealed partial class InventoryDbContext
                 + "([QuantityKind] = 2 AND [Status] = 2 AND [UnitCostPerKg] IS NULL AND [Amount] IS NULL AND [UnitCostRatioJson] IS NULL "
                 + "AND (([BaseUnitCost] IS NULL AND [BaseAmount] IS NULL AND [BaseLedgerVersion] IS NULL) OR "
                 + "([BaseUnitCost] >= 0 AND [BaseUnitCost] IS NOT NULL AND [BaseAmount] >= 0 AND [BaseAmount] IS NOT NULL AND [BaseLedgerVersion] >= 1 AND [BaseLedgerVersion] IS NOT NULL)))");
+            table.HasCheckConstraint("CK_MovementCostStamps_CostClass", InventoryCostClasses.Check);
             table.HasCheckConstraint("CK_MovementCostStamps_Identity", "[LineNumber] >= 1 AND [StampVersion] >= 1 "
                 + "AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND ([SourceIssueMovementId] IS NULL OR [SourceIssueMovementId] <> '00000000-0000-0000-0000-000000000000')");
@@ -59,6 +60,7 @@ public sealed partial class InventoryDbContext
         stamp.Property(row => row.UnitCostPerKg).HasConversion(decimalText).HasColumnType("varchar(64)");
         stamp.Property(row => row.Amount).HasConversion(decimalText).HasColumnType("varchar(64)");
         stamp.Property(row => row.ForeignUnitCostPerKg).HasConversion(decimalText).HasColumnType("varchar(64)");
+        stamp.Property(row => row.CostClass).HasDefaultValue(InventoryCostClasses.NotChosen).ValueGeneratedNever();
         stamp.Property(row => row.UnitCostRatioJson).HasColumnType("nvarchar(max)");
         stamp.Property(row => row.ForeignUnitCostRatioJson).HasColumnType("nvarchar(max)");
         stamp.Property(row => row.PoolEffectJson).HasColumnType("nvarchar(max)");
@@ -83,13 +85,15 @@ public sealed partial class InventoryDbContext
                 + "AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' AND [LocationId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [ProductId] <> '00000000-0000-0000-0000-000000000000' AND [CurrencyId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_CurrencyAverageCostLedger_State", AverageCostLedgerStateCheck);
+            table.HasCheckConstraint("CK_CurrencyAverageCostLedger_CostClass", InventoryCostClasses.Check);
         });
         ledger.HasKey(row => row.Id);
         ledger.Property(row => row.Id).ValueGeneratedNever();
         ledger.Property(row => row.QuantityKg).HasPrecision(18, 3);
         ledger.Property(row => row.AverageCostPerKg).HasPrecision(18, 4);
         ledger.Property(row => row.RowVersion).IsRowVersion();
-        ledger.HasIndex(row => new { row.CompanyId, row.LocationId, row.ProductId, row.CurrencyId }).IsUnique();
+        ledger.Property(row => row.CostClass).HasDefaultValue(InventoryCostClasses.NotChosen).ValueGeneratedNever();
+        ledger.HasIndex(row => new { row.CompanyId, row.LocationId, row.ProductId, row.CurrencyId, row.CostClass }).IsUnique();
         ledger.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(row => row.CompanyId).OnDelete(DeleteBehavior.Restrict);
         LocationOf(ledger);
         ledger.HasQueryFilter(row => row.CompanyId == companyContext.CompanyId);
@@ -104,6 +108,7 @@ public sealed partial class InventoryDbContext
                 + "OR ([QuantityKind] = 2 AND [AverageCostPerBaseUnit] >= 0 AND [AverageCostPerBaseUnit] IS NOT NULL)) "
                 + "AND [UnreadableReason] IS NULL) OR ([Status] = 2 AND [QuantityRatioJson] IS NULL AND [AverageCostPerKg] IS NULL "
                 + "AND [AverageCostPerBaseUnit] IS NULL AND [UnreadableReason] BETWEEN 1 AND 9 AND [UnreadableReason] IS NOT NULL))");
+            table.HasCheckConstraint("CK_ExactCostPools_CostClass", InventoryCostClasses.Check);
             table.HasCheckConstraint("CK_ExactCostPools_BaseUnit", "([QuantityKind] = 1 AND [UnitId] IS NULL AND [UnitProfileId] IS NULL AND [UnitProfileVersion] IS NULL AND [QuantityScale] IS NULL AND [AverageCostPerBaseUnit] IS NULL) OR "
                 + "([QuantityKind] = 2 AND [AverageCostPerKg] IS NULL AND [UnitId] IS NOT NULL AND [UnitId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [UnitProfileId] IS NOT NULL AND [UnitProfileId] <> '00000000-0000-0000-0000-000000000000' AND [UnitProfileVersion] > 0 AND [UnitProfileVersion] IS NOT NULL "
@@ -111,7 +116,8 @@ public sealed partial class InventoryDbContext
         });
         exactPool.Property(row => row.QuantityKind).HasDefaultValue(1);
         exactPool.Property(row => row.AverageCostPerBaseUnit).HasPrecision(18, 4);
-        exactPool.HasKey(row => new { row.CompanyId, row.LocationId, row.ProductId, row.CurrencyId });
+        exactPool.Property(row => row.CostClass).HasDefaultValue(InventoryCostClasses.NotChosen).ValueGeneratedNever();
+        exactPool.HasKey(row => new { row.CompanyId, row.LocationId, row.ProductId, row.CurrencyId, row.CostClass });
         exactPool.Property(row => row.QuantityRatioJson).HasColumnType("nvarchar(max)");
         exactPool.Property(row => row.AverageCostPerKg).HasPrecision(18, 4);
         exactPool.Property(row => row.RowVersion).IsRowVersion();

@@ -19,6 +19,17 @@ public sealed class FinanceCreditMovementWorkInboxSourceV1Tests : FinanceWorkInb
 
     private protected override string ExpectedPermission => ErpPermissions.FinanceCreditsApprove;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        var row = Movement(company, at, Maker, CreditMovementStatusV1.Approved, CreditMovementKindV1.Drawdown);
+        row.DecidedAtUtc = at.AddHours(2);
+        db.CreditMovements.Add(row);
+        return (row.Id, WorkInboxDecisionsV1.Approved, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceCreditMovementWorkInboxSourceV1(db, fence);
 

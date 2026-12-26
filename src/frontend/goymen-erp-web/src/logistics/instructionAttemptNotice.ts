@@ -138,6 +138,7 @@ export function refusalMovesRecord(state: AttemptState<unknown, unknown>): boole
       code === LOGISTICS_PROBLEM_CODE.instructionState ||
       code === LOGISTICS_PROBLEM_CODE.instructionShipped ||
       code === LOGISTICS_PROBLEM_CODE.concurrentChange ||
+      code === LOGISTICS_PROBLEM_CODE.salesOrderLineBusy ||
       code === LOGISTICS_PROBLEM_CODE.duplicateShare ||
       code === LOGISTICS_PROBLEM_CODE.loadExceedsInstructed ||
       code === LOGISTICS_PROBLEM_CODE.lineBlocked ||

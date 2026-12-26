@@ -37,7 +37,8 @@ export function devHeaders(): Record<string, string> {
 
 export const ACCOUNTING_BASE = `${API_BASE}/accounting`
 
-async function read<T>(
+/** One exact-200 read of the bound company; also used by the S9a Finance rejection list. */
+export async function read<T>(
   url: string,
   companyId: string,
   decode: (body: unknown) => T | null,

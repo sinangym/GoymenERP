@@ -22,7 +22,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { StateBlock } from '../shell/StateBlock'
 import { useShellDispatch } from '../shell/shellContext'
-import { decodeBankAccountPage, decodeSourceDetailFor, type SourceDetail } from './contract'
+import { decodeBankAccountPage, decodeSourceDetailFor, type AmountView, type SourceDetail } from './contract'
 import {
   useFinanceRead,
   useReceiptCommand,
@@ -35,6 +35,9 @@ import {
   BANK_NAME_UNAVAILABLE,
   CANCEL,
   DETAIL,
+  FIELD_LABEL,
+  RECEIPT_ADVANCE,
+  RECEIPT_PURPOSE_LABEL,
   FIELD_ERROR,
   RECORD_ACTION,
   RECORD_CONFIRM,
@@ -66,10 +69,12 @@ import {
   SOURCE_SUBJECT,
   financeRef,
   sourceNumberShown,
+  PASSIVE_EXCESS_RECEIPT,
+  PASSIVE_UNKNOWN_RECEIPT,
 } from './financeText'
 import { WithCurrencyCodes, currencyShown } from './currencyCodes'
 import { isDateOnly } from './dateOnly'
-import { isFrozen, type AttemptState } from './receiptCommand'
+import { hasPassiveExcess, hasPassiveUnknown, isFrozen, type AttemptState } from './receiptCommand'
 import { amountShown, amountText, statusViewOf } from './sourceView'
 import { SourceStatus } from './SourceStatus'
 import { CommandAttemptPanel } from './CommandAttemptPanel'
@@ -195,6 +200,7 @@ export function FinanceSourceDetail({
         <SourceLinkFact term={DETAIL.reverses} sourceId={data.reversesSourceId} />
       </dl>
       {data.pos === null ? null : <PosFacts source={data} />}
+      <PurposeFacts source={data} />
 
       {recordDone ? (
         <p className={styles.notice} role="status">
@@ -214,6 +220,29 @@ export function FinanceSourceDetail({
         <ReverseAction command={reverse} source={data} onReread={detail.refetch} />
       ) : null}
     </div>
+  )
+}
+
+/** FNS-D263: what the money is for, who said so, and what waits or stays open because of a supplier advance. */
+function PurposeFacts({ source }: { readonly source: SourceDetail }) {
+  const { purpose, purposeChosenBy, refundsAdvanceId, advanceRefund, underAdvanceReview, confirmedOpenAdvance, openAdvance, refundsReturnId, returnRefund } = source
+  if (purpose === undefined && underAdvanceReview === undefined && openAdvance === undefined) return null
+  const amount = (value: AmountView) => amountText(amountShown(value))
+  return (
+    <section className={styles.summary} aria-label={FIELD_LABEL.purpose}>
+      <dl className={styles.facts}>
+        <Fact term={FIELD_LABEL.purpose} value={purpose === undefined ? RECEIPT_ADVANCE.notChosen : RECEIPT_PURPOSE_LABEL[purpose]} />
+        {purposeChosenBy === undefined ? null : <Fact term={RECEIPT_ADVANCE.chosenBy} value={purposeChosenBy} />}
+        {refundsAdvanceId === undefined ? null : <Fact term={RECEIPT_ADVANCE.advance} value={financeRef(refundsAdvanceId)} />}
+        {advanceRefund === undefined ? null : <Fact term={RECEIPT_ADVANCE.refund} value={amount(advanceRefund)} />}
+        {refundsReturnId === undefined ? null : <Fact term={RECEIPT_ADVANCE.returned} value={financeRef(refundsReturnId)} />}
+        {returnRefund === undefined ? null : <Fact term={RECEIPT_ADVANCE.returnRefund} value={amount(returnRefund)} />}
+        {confirmedOpenAdvance === undefined ? null : <Fact term={RECEIPT_ADVANCE.confirmed} value={amount(confirmedOpenAdvance)} />}
+        {openAdvance === undefined ? null : <Fact term={RECEIPT_ADVANCE.open} value={amount(openAdvance)} />}
+        {underAdvanceReview === undefined ? null : <Fact term={RECEIPT_ADVANCE.review} value={amount(underAdvanceReview)} />}
+      </dl>
+      {underAdvanceReview === undefined ? null : <p className={styles.notice} role="note">{RECEIPT_ADVANCE.reviewNote}</p>}
+    </section>
   )
 }
 
@@ -297,6 +326,8 @@ function RecordAction({
   return (
     <section className={styles.command} aria-label={RECORD_CONFIRM_TITLE}>
       {stale ? <StaleVersionNotice onReread={onReread} /> : <CommandAttemptPanel command={command} />}
+      {hasPassiveExcess(command.state) ? <p className={styles.notice} role="alert">{PASSIVE_EXCESS_RECEIPT}</p> : null}
+      {hasPassiveUnknown(command.state) ? <p className={styles.notice} role="alert">{PASSIVE_UNKNOWN_RECEIPT}</p> : null}
       {!confirming || frozen || stale ? (
         <button type="button" disabled={frozen || stale || !command.available} onClick={() => setConfirming(true)}>
           {RECORD_ACTION}

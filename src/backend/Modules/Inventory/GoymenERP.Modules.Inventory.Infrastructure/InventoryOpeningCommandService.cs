@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain;
@@ -14,6 +15,7 @@ using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace GoymenERP.Modules.Inventory.Infrastructure;
 
@@ -34,6 +36,15 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// payload is <c>idempotency_conflict</c> and discloses nothing. A conflict or a not-found answer is terminal
 /// (§7): recorded alone and replayed. A same-key race (§8) re-reads the key: the loser answers the winner's
 /// record.</item>
+/// <item><b>Single entry closed by default:</b> the route's own call (<see cref="RecordAsync"/>) records only while the
+/// server setting <see cref="InventoryOpeningCountOptions.SingleEntryEnabled"/> is on (off by default; turning it on is a
+/// human decision). Closed, it answers 409 <see cref="InventoryOpeningCodesV1.SingleEntryDisabled"/> right after the
+/// authority and the key's replay, before any owner read, and writes nothing; the approved file path is not gated by it.
+/// Gerekçe: T07=A tekil stok açılışı için değişti; karar dosyası henüz yok.</item>
+/// <item><b>Opening period:</b> every recording — the single route and an approved batch's counts alike — needs the
+/// company's opening period open (<see cref="IInventoryOpeningPeriodReaderV1"/>, Settings' policy) right after the key's
+/// replay and before any owner read: closed is 409 <see cref="InventoryOpeningCodesV1.PeriodClosed"/>, unreadable or no
+/// reader is 503 <see cref="InventoryOpeningCodesV1.PeriodUnavailable"/>; nothing is written or kept under the key.</item>
 /// <item><b>Book = count:</b> the store writes each counted piece's receipt exactly as counted; a later
 /// difference is ST-05 with its own second approval, never this command.</item>
 /// </list>
@@ -47,7 +58,9 @@ public sealed class InventoryOpeningCommandService(
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,
     TimeProvider timeProvider,
-    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null) : IInventoryOpeningCommandService
+    IInventoryOpeningOwnerAccountPortV1? ownerAccounts = null,
+    IOptions<InventoryOpeningCountOptions>? singleEntry = null,
+    IInventoryOpeningPeriodReaderV1? openingPeriod = null) : IInventoryOpeningCommandService
 {
     public const string RecordCommand = "inventory.opening-count.record";
     private const int IdentityMaximumLength = 128;
@@ -71,7 +84,8 @@ public sealed class InventoryOpeningCommandService(
 
     public Task<OpeningCountResultV1> RecordAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
         CancellationToken cancellationToken) =>
-        RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken);
+        RecordCoreAsync(request, metadata, InventoryPermissionManifestV1.OpeningStockRecord, cancellationToken,
+            singleEntryRoute: true);
 
     /// <summary>
     /// P2-b (YOL-D51): records one count of an approved opening batch under the approver's own
@@ -89,7 +103,8 @@ public sealed class InventoryOpeningCommandService(
     }
 
     private async Task<OpeningCountResultV1> RecordCoreAsync(OpeningCountRequestV1 request, InventoryCommandMetadata metadata,
-        string permission, CancellationToken cancellationToken, Func<CancellationToken, Task>? stageBatchFence = null)
+        string permission, CancellationToken cancellationToken, Func<CancellationToken, Task>? stageBatchFence = null,
+        bool singleEntryRoute = false)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
@@ -118,6 +133,13 @@ public sealed class InventoryOpeningCommandService(
         {
             return prior;
         }
+
+        if (singleEntryRoute)
+        {
+            RequireSingleEntryEnabled();
+        }
+
+        await RequireOpenPeriodAsync(scope, cancellationToken);
 
         var positionContext = ParsePositionContext(request.PositionContext, scope.CompanyId);
         var count = Parse(request, scope.CompanyId, positionContext.Owner, positionContext.Custodian);
@@ -196,6 +218,15 @@ public sealed class InventoryOpeningCommandService(
         if (issues.Count > 0)
         {
             throw new InventoryOpeningServiceException(422, InventoryOpeningCodesV1.ProductIneligible, issues);
+        }
+
+        // AG-020: the family decides whether a new label is counted in pieces; the count is asked for, never derived from the kg.
+        var uncounted = request.Lines.Select((line, index) => (line, index))
+            .Where(item => item.line.PieceCount is null && answers[(item.line.ProductId, item.line.ProductVersion)].TracksPieces)
+            .Select(item => Issue($"lines[{item.index}].pieceCount", InventoryOpeningCodesV1.PieceCountRequired)).ToArray();
+        if (uncounted.Length > 0)
+        {
+            throw Validation(uncounted);
         }
 
         // One save: the key's record, the count, its lots, labels, receipts and balances, and their audit.
@@ -416,6 +447,14 @@ public sealed class InventoryOpeningCommandService(
                 continue;
             }
 
+            // A customer's goods are in no average of ours, so they have no class.
+            if (line.CostClass is not null && (InventoryCostClasses.Of(line.CostClass) == InventoryCostClasses.NotChosen
+                    || owner.Kind != StockPartyKind.Company || owner.Id != companyId))
+            {
+                issues.Add(Issue($"{prefix}.costClass", InventoryOpeningCodesV1.CostClassInvalid));
+                continue;
+            }
+
             try
             {
                 var lot = new MaterialLot(line.LotId, companyId, line.ProductId, line.HeatNumber, line.CoilNumber);
@@ -423,7 +462,7 @@ public sealed class InventoryOpeningCommandService(
                     line.ProductVersion,
                     heatNumber: line.HeatNumber, coilNumber: line.CoilNumber);
                 lines.Add(new OpeningCountLine(line.LineId, lot, label, quantity,
-                    line.PieceCount is { } pieces ? PieceCount.Positive(pieces) : null));
+                    line.PieceCount is { } pieces ? PieceCount.Positive(pieces) : null, line.CostClass));
             }
             catch (InventoryRuleException exception)
             {
@@ -556,10 +595,23 @@ public sealed class InventoryOpeningCommandService(
     }
 
     /// <summary>A lossless kilogram text: digits with an optional point, no sign, exponent, grouping or spaces.</summary>
-    private static bool TryKilograms(string? text, out Kilograms quantity, out string code)
+    internal static bool TryKilograms(string? text, out Kilograms quantity, out string code)
     {
         quantity = Kilograms.Zero;
         code = InventoryRuleCodes.QuantityNotPositive;
+        // YOL-D268: "12.500" is refused, never read; the command takes the canonical text, so a comma is refused too.
+        if (DecimalEntryText.IsAmbiguous(text))
+        {
+            code = InventoryOpeningCodesV1.QuantityAmbiguous;
+            return false;
+        }
+
+        if (DecimalEntryText.HasDecimalComma(text))
+        {
+            code = InventoryOpeningCodesV1.QuantityDecimalComma;
+            return false;
+        }
+
         if (string.IsNullOrEmpty(text) || text.Length > 40 || !text.All(character => char.IsAsciiDigit(character) || character == '.')
             || !decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
@@ -634,6 +686,41 @@ public sealed class InventoryOpeningCommandService(
         if (current.CompanyId != scope.CompanyId || !string.Equals(current.ActorId, scope.ActorId, StringComparison.Ordinal))
         {
             throw Forbidden();
+        }
+    }
+
+    /// <summary>
+    /// The single-entry gate: configuration re-read on every call, never recorded under the key (re-opening the route
+    /// must not meet a stored refusal). Unset, unreadable or off is closed.
+    /// </summary>
+    private void RequireSingleEntryEnabled()
+    {
+        bool enabled;
+        try
+        {
+            enabled = singleEntry?.Value.SingleEntryEnabled == true;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            enabled = false;
+        }
+
+        if (!enabled)
+        {
+            throw new InventoryOpeningServiceException(409, InventoryOpeningCodesV1.SingleEntryDisabled);
+        }
+    }
+
+    /// <summary>
+    /// The opening period gate (<see cref="InventoryOpeningPeriodGate"/>). A refusal is answered under fresh authority and
+    /// recorded nowhere; an open period is used only after the next owner read's fence, before the write.
+    /// </summary>
+    private async Task RequireOpenPeriodAsync(Scope scope, CancellationToken cancellationToken)
+    {
+        if (await InventoryOpeningPeriodGate.RefusalAsync(openingPeriod, scope.CompanyId, cancellationToken) is { } refusal)
+        {
+            await RequireStillAsync(scope, cancellationToken);
+            throw new InventoryOpeningServiceException(refusal.Status, refusal.Code);
         }
     }
 

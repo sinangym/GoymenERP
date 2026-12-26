@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * UI-62 / UI-64 (API-32 / API-33): the Turkish texts of the invoice draft create on S-08 and the draft's submit / approve /
  * reject / cancel controls. Every amount on these screens is the server's text; nothing here describes a calculation the screen
@@ -69,7 +70,7 @@ export const INVOICE_SERVICE_LINE_TEXT = {
   quantityError: {
     required: 'Miktar girin.',
     invalid: 'Miktar bir sayı olmalı.',
-    'ambiguous-separator': 'Miktarı belirsiz yazmayın: binlik ayırıcı kullanmayın, ondalık için virgül kullanın.',
+    'ambiguous-separator': `Miktar belirsiz. ${AMBIGUOUS_NUMBER_HINT}`,
     'not-positive': 'Miktar sıfırdan büyük olmalı.',
     scale: 'Miktar en fazla 3 ondalık basamak olabilir.',
   },

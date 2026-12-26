@@ -48,7 +48,7 @@ export function receivedLine(overrides: Record<string, unknown> = {}): Record<st
     partyId: IOB_PARTY, companyAccountId: IOB_ACCOUNT, issuedOrReceivedOn: '2026-11-20', asOfDate: '2026-12-31',
     dueOn: '2027-02-15', currencyCode: 'TRY', amount: '15000.50', exchangeRate: null, functionalAmount: null,
     mikroFunctionalAmount: null, bankAccountName: null, bankAccountId: null, endorseePartyCode: null, endorseeLegalName: null,
-    instrumentId: IOB_INSTRUMENT, state: 'Pending', warnings: [], ...overrides,
+    instrumentId: IOB_INSTRUMENT, state: 'Pending', warnings: [], exclusion: null, ...overrides,
   }
 }
 

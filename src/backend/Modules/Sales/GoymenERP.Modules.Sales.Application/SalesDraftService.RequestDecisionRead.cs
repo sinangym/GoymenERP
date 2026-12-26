@@ -22,6 +22,7 @@ public sealed partial class SalesDraftService : ISalesRequestDecisionReadV1
             await Fence(cancellationToken);
             if (found is null) return new(SalesRequestDecisionReadStateV1.NotFound, null);
             if (found.CompanyId != scope!.CompanyId || found.Id != requestId) return new(SalesRequestDecisionReadStateV1.Unavailable, null);
+            if (!await SeesRequestAsync(scope, found, cancellationToken)) return new(SalesRequestDecisionReadStateV1.NotFound, null);
             var detail = RequestDetail(found);
             var result = new SalesRequestDecisionDetailV1(detail, found.State == SalesRequestState.Submitted,
                 found.State is SalesRequestState.Submitted or SalesRequestState.Approved,

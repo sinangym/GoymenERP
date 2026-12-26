@@ -1,4 +1,5 @@
 using System.Globalization;
+using GoymenERP.Modules.Purchasing.Domain.GoodsReceipts;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
@@ -45,6 +46,24 @@ public sealed record PurchaseAcceptanceStageRequestV1(
     /// bulk-receipt label (the batch keeps its own comparison).
     /// </summary>
     public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
+
+    /// <summary>
+    /// AG-177 (R18 decision 5): the delivery slice the user chose for this receipt and the schedule version it was taken from; both
+    /// or neither. A user fact, so it is part of the request hash (only when present: earlier keys hash as before).
+    /// </summary>
+    public GoodsReceiptSliceLink? SliceLink { get; init; }
+
+    /// <summary>
+    /// AG-177 (ALS-D114): how the service judged the whole receipt on its FIRST attempt; recorded with the acceptance and answered
+    /// on a replay. A derived server fact, not hashed; null on a replay.
+    /// </summary>
+    public GoodsReceiptOverdeliveryJudgement? Overdelivery { get; init; }
+
+    /// <summary>
+    /// AG-177: the quantity this share may still pass the line's remainder by (what the rule or the approver let through, less what
+    /// earlier labels of the same receipt used). Zero: the share never passes the remainder.
+    /// </summary>
+    public decimal PermittedLineExcess { get; init; }
 }
 
 /// <summary>
@@ -72,6 +91,10 @@ public sealed record PurchaseAcceptanceStageResultV1(
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
+
+    /// <summary>AG-177: the recorded overdelivery judgement; null for an acceptance recorded before it (unknown, never inferred).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseReceiptOverdeliveryV1? Overdelivery { get; init; }
 }
 
 /// <summary>

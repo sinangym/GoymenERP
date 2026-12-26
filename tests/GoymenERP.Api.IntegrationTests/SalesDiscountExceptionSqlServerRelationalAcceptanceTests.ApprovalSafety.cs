@@ -26,6 +26,7 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
 {
     private const string DiscountApprover = "SENTETIK-discount-checker";
 
+    /// <summary>The name is pinned by the SQL regression manifest; since SAT-D555 the unlisted maker is EXCLUDED too (no self exception).</summary>
     [SqlServerFact]
     public async Task Owned_discount_preserves_listed_maker_exclusion_unlisted_self_exception_raw_hash_and_original_result()
     {
@@ -38,7 +39,15 @@ public sealed partial class SalesDiscountExceptionSqlServerRelationalAcceptanceT
         }
         Assert.Equal(0, await DiscountDecisionCount(run, listed.Id));
         var unlisted = await SeedSafeDiscount(run); var key = "SENTETIK-discount-original";
-        await using var self = SafeDiscountScope(run, actor: run.Actor);
+        // SAT-D555 (replaces SAT-D45): the list-less line's maker is refused too; nothing is written.
+        await using (var maker = SafeDiscountScope(run, actor: run.Actor))
+        {
+            var denied = await Assert.ThrowsAsync<SalesDraftServiceException>(() => maker.Service.ApproveDiscountExceptionsAsync(unlisted.Id, SafeDiscountRequest(unlisted), SafeDiscountMetadata("maker-unlisted")));
+            Assert.Equal(422, denied.Status); Assert.Equal(SalesRuleCodes.DiscountExceptionSameActor, Assert.Single(denied.Errors).Code);
+            Assert.Empty(maker.Db.ChangeTracker.Entries()); Assert.False(maker.Writer.HasPendingDrafts);
+        }
+        Assert.Equal(0, await DiscountDecisionCount(run, unlisted.Id));
+        await using var self = SafeDiscountScope(run);
         var body = SafeDiscountRequest(unlisted);
         var first = await self.Service.ApproveDiscountExceptionsAsync(unlisted.Id, body, SafeDiscountMetadata(key));
         Assert.False(first.IsReplay); Assert.Equal((unlisted.Version + 1).ToString(CultureInfo.InvariantCulture), first.Detail.Draft.Version);

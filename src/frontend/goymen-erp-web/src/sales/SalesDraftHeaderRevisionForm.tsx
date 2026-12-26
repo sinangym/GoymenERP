@@ -318,7 +318,7 @@ function HeaderRevisionEditor({
         <span id={`${accountId}-hint`} className={styles.muted}>
           {/* #1312 review: a locked form does not invite typing; the state notice above says why it is locked. */}
           {accounts === null ? T.accountsUnavailable
-            : accountsOffer?.searchFailed != null ? ORDER_DRAFT_TEXT.references.accountsSearchFailed(accountsOffer.searchFailed)
+            : accountsOffer?.searchFailed != null ? ORDER_DRAFT_TEXT.references.accountsSearchFailed
             : disabled ? null : ORDER_DRAFT_TEXT.references.accountPickerHint}
         </span>
         {accountsOffer?.searchFailed != null && !disabled ? (
@@ -394,6 +394,8 @@ function HeaderRevisionEditor({
           outcome={taxOptionsRead.data}
           disabled={disabled}
           onChange={setBuyerTaxInput}
+          onRetry={() => { void taxOptionsRead.refetch() }}
+          retrying={taxOptionsRead.isFetching}
         />
       )}
 

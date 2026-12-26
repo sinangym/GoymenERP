@@ -7,6 +7,10 @@ namespace GoymenERP.Modules.Product.Application;
 internal static class ProductFamilyRequiredReferencesV2
 {
     internal static async Task<List<ProductFieldError>> ValidateAsync(IProductFamilyDefinitionSourceV2 source,
+        ProductCardView card, CancellationToken cancellationToken) => (await ReadAsync(source, card, cancellationToken)).Errors;
+
+    /// <summary>The errors with the card's rule set; the rule set is null when the card's family could not be read.</summary>
+    internal static async Task<(List<ProductFieldError> Errors, string? RuleSet)> ReadAsync(IProductFamilyDefinitionSourceV2 source,
         ProductCardView card, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(card);
@@ -19,12 +23,12 @@ internal static class ProductFamilyRequiredReferencesV2
         var family = ProductFamilyDefinitionRulesV2.FamilyOf(definition, card.Product.FamilyId, out var familyError);
         if (familyError is not null)
         {
-            return [familyError];
+            return ([familyError], null);
         }
 
         if (family!.RuleSet == ProductFamilyRuleSetsV2.StockableNonSteel)
         {
-            return [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RuleSetUnavailable)];
+            return ([new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RuleSetUnavailable)], family.RuleSet);
         }
 
         var template = ProductFamilyDefinitionRulesV2.TemplateOf(definition, family.Id)
@@ -46,6 +50,6 @@ internal static class ProductFamilyRequiredReferencesV2
                 references.Attributes, requireComplete: true));
         }
 
-        return errors;
+        return (errors, family.RuleSet);
     }
 }

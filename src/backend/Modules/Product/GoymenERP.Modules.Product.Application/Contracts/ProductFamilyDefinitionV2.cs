@@ -154,10 +154,17 @@ public static class ProductFamilyPolicyCodesV1
     /// <summary>A measure has more than three decimals (Ö2); it is refused, never rounded.</summary>
     public const string PrecisionExceeded = "family_precision_exceeded";
 
+    /// <summary>KIM-D130: the measure does not fit the card's other measures (e.g. two walls wider than the tube).</summary>
+    public const string MeasuresContradict = "family_measures_contradict";
+
+    /// <summary>KIM-D130: an active card of the same family, measures, length, grade and finish exists; it answers on <c>familyId</c>.</summary>
+    public const string TechnicalDuplicate = "product_technical_duplicate";
+
     /// <summary>The value is not one of the owner's controlled references.</summary>
     public const string NotControlled = "family_not_controlled";
 
-    /// <summary>The family's first path is kg→kg: the sales unit must be the stock unit (no conversion).</summary>
+    /// <summary>The family's first path is kg→kg: the sales unit must be the stock unit (no conversion). Cut sheet and long products
+    /// may also be sold by the piece (KIM-D94, KIM-D128).</summary>
     public const string UnitPathMismatch = "family_unit_path_mismatch";
 
     /// <summary>The value is a candidate entry: held, but not approved, so it does not satisfy the field.</summary>

@@ -11,7 +11,15 @@ public sealed record PurchaseInvoiceFinanceAdmissionRequestV1(Guid CompanyId, st
     string? CausationId, string IdempotencyKey, Guid AdmissionId, Guid InvoiceId, string FinalizedVersion,
     Guid SupplierPartyId, Guid CompanyAccountId, Guid CurrencyId, string? OfficialRate,
     IReadOnlyList<PurchaseInvoiceFinanceInstallmentV1> Installments,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    // AG-043 (FNS-D144): the purchase orders whose goods or services this invoice bills. Finance proposes offsetting the advances
+    // linked to them. An additional-cost (freight, customs) share is not listed: its order's advance was paid for the goods.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? PurchaseOrderIds = null,
+    // ALS-D99 (3): every line bills an order or a recorded acceptance, so Finance also admits it for a supplier made passive since.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool ClosesEarlierDocument = false,
+    // YOL-D259: the supplier's own invoice number and its date, so that Finance finds a debt the opening balances already hold.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceDocumentNo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? DocumentDate = null);
 
 public enum PurchaseInvoiceFinanceAdmissionOutcomeV1 { Admitted = 1, Refused = 2, KeyConflict = 3, Retry = 4, Unavailable = 5 }
 public sealed record PurchaseInvoiceFinanceAdmissionAnswerV1(PurchaseInvoiceFinanceAdmissionOutcomeV1 Outcome, string Reason)

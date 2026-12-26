@@ -210,6 +210,28 @@ public static partial class FinanceEndpoints
             .ProducesErpServiceUnavailable(Sorted(FinanceOpenItemOpeningBatchHttpCodesV1.Status503Codes))
             .ProducesErpAuthenticatedProblems();
 
+        // kural: the batch's completion lines with the server's five numbers, for the approver's acknowledgement.
+        endpoints.MapGet(OpenItemOpeningBatchRoute + "/review/completions", async (
+                Guid batchId,
+                HttpContext httpContext,
+                IFinanceOpenItemOpeningBatchServiceV1 service,
+                ICorrelationContext correlation,
+                CancellationToken cancellationToken) =>
+            {
+                SetPrivateNoStore(httpContext);
+                return await OpenItemOpeningBatchAsync(correlation,
+                    async () => Results.Json(await service.ReadCompletionsAsync(batchId, cancellationToken), ContractJson));
+            })
+            .WithName("ListFinanceOpenItemOpeningCompletionsV1")
+            .WithTags("Finance")
+            .WithMetadata(new PrivateNoStoreOnAuthorizationFailureMetadata())
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.FinanceOpeningBalancesApprove)
+            .Produces<FinanceOpenItemOpeningCompletionsV1>(StatusCodes.Status200OK)
+            .ProducesErpNotFound(Sorted(FinanceOpenItemOpeningBatchHttpCodesV1.Status404Codes))
+            .ProducesErpServiceUnavailable(Sorted(FinanceOpenItemOpeningBatchHttpCodesV1.Status503Codes))
+            .ProducesErpAuthenticatedProblems();
+
         MapOpenItemOpeningBatchReads(endpoints, OpenItemOpeningBatchRoute, "GetFinanceOpenItemOpeningBatchV1",
             "ListFinanceOpenItemOpeningLinesV1", ErpPermissions.FinanceOpeningBalancesPropose, forDecision: false);
         MapOpenItemOpeningBatchReads(endpoints, OpenItemOpeningBatchRoute + "/review",

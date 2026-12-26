@@ -61,6 +61,7 @@ import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { ManufacturingListExport } from './ManufacturingListExport'
 import styles from './ScrapPriceListPage.module.css'
 
 /** Presentation only: an unreadable instant is shown as it came, never rewritten. */
@@ -335,6 +336,7 @@ function ScrapPrices({ namespace }: { readonly namespace: string | null }) {
         <StateBlock state={{ kind: 'empty-no-data' }} subject={SCRAP_PRICE_TEXT.subject} />
       ) : (
         <div className={styles.tableWrap}>
+          {companyId === null ? null : <ManufacturingListExport companyId={companyId} list="scrap-prices" year={shown.year} />}
           <table className={styles.table}>
             <caption className={styles.caption}>{SCRAP_PRICE_TEXT.caption}</caption>
             <thead>

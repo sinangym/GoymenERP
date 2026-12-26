@@ -9,6 +9,7 @@ using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Periods;
 using GoymenERP.Modules.Accounting.Domain.Posting;
 using GoymenERP.Modules.Audit.Application.Contracts;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -43,7 +44,10 @@ public sealed partial class AccountingStore(
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider,
     AccountingAmountScaleVerifier amounts,
-    IAccountingPeriodCarryForwardPortV1? periodCarry = null, IAuditTransactionWriterV1? normalApprovalAuditWriter = null) : IAccountingPeriodStore, IAccountingPostingStore, IAccountingCommandLog,
+    IAccountingPeriodCarryForwardPortV1? periodCarry = null, IAuditTransactionWriterV1? normalApprovalAuditWriter = null,
+    ISettingsAccountingJournalGmApprovalLimitProviderV1? generalManagerLimits = null,
+    ISettingsMoneyCandidateReader? generalManagerCurrencies = null,
+    FinanceCashTransferRecorderReadV1? cashTransferRecorders = null) : IAccountingPeriodStore, IAccountingPostingStore, IAccountingCommandLog,
     IAccountingNormalJournalDraftStore, IAccountingJournalReversalProposalStoreV1, IAccountingPeriodReopeningStoreV1
 {
     private const int Open = 1;
@@ -202,8 +206,12 @@ public sealed partial class AccountingStore(
             rows.Count > pageSize ? ListCursor.EncodePeriod(companyId, page[^1].StartsOn) : null);
     }
 
-    public async Task<PostingOutcome> ReceiveAsync(PostingRequest request, Guid periodId, AccountingCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+    public Task<PostingOutcome> ReceiveAsync(PostingRequest request, Guid periodId, AccountingCommandMetadata metadata,
+        CancellationToken cancellationToken = default) => ReceiveAsync(request, periodId, metadata, null, cancellationToken);
+
+    /// <summary>FNS-D267: the same posting with the foreign part of each line, in the order of the request's lines.</summary>
+    internal async Task<PostingOutcome> ReceiveAsync(PostingRequest request, Guid periodId, AccountingCommandMetadata metadata,
+        IReadOnlyList<AccountingForeignAmountV1?>? foreign, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         // Null parts are caller errors, not rules: refused before anything else (SİPARİŞ #294/#298 P3-1).
@@ -260,7 +268,12 @@ public sealed partial class AccountingStore(
 
         if (outcome.Kind == PostingOutcomeKind.Posted)
         {
-            await AddJournalAsync(outcome.Journal!, periodRow, correctionId: null, metadata, cancellationToken);
+            var closed = await AccountingPostingAccountMappingStoreV1.ClosedAccountsAsync(dbContext,
+                [.. outcome.Journal!.Lines.Select(line => line.Account.AccountId).Distinct()], cancellationToken);
+            await OwnedPostingReadFenceAsync(cancellationToken);
+            // KIM-D153: no new voucher on an account two people closed. Undoing an older voucher stays possible.
+            if (closed.Count > 0) throw Refused(AccountingStoreCodes.AccountClosed, "Fişteki hesaplardan biri kayda kapalı işaretli.");
+            await AddJournalAsync(outcome.Journal!, periodRow, correctionId: null, metadata, cancellationToken, foreign);
             await OwnedPostingReadFenceAsync(cancellationToken);
         }
 
@@ -283,6 +296,13 @@ public sealed partial class AccountingStore(
         RequireMetadata(metadata);
         RequireCompany(draft.CompanyId);
         RequireNormalDraft(draft);
+        // FNS-D264 C: a manual draft without a supporting document (or an always-General-Manager purpose) needs a reason.
+        if (draft.Reason is null && NormalDraftReasonRequiredAtCreate(draft))
+        {
+            throw Refused(NormalJournalDraftStoreCodesV1.ReasonRequired,
+                "Dayanak belgesiz veya Genel Müdür onayı gereken normal fiş taslağında gerekçe zorunludur; hiçbir şey kaydedilmedi.");
+        }
+
         var hash = NormalDraftHash(draft);
         var existing = await dbContext.NormalJournalDrafts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == draft.Id, cancellationToken);
@@ -327,6 +347,11 @@ public sealed partial class AccountingStore(
             PostingRuleApprovedAtUtc = draft.Rule.ApprovedAtUtc,
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
+            SupportingDocumentType = draft.SupportingDocument?.DocumentType,
+            SupportingDocumentNumber = draft.SupportingDocument?.DocumentNumber,
+            SupportingDocumentDate = draft.SupportingDocument?.DocumentDate,
+            SupportingAttachmentId = draft.SupportingDocument?.AttachmentId,
+            Reason = draft.Reason,
         };
         dbContext.NormalJournalDrafts.Add(row);
         var lineRows = draft.Request.Lines.Select((line, index) => new NormalJournalDraftLineRow
@@ -339,6 +364,11 @@ public sealed partial class AccountingStore(
             AccountId = line.Account!.Value.AccountId,
             Amount = line.Amount!.Value,
         }).ToArray();
+        for (var index = 0; index < lineRows.Length; index++)
+        {
+            AccountingForeignLines.Write(lineRows[index], draft.Foreign?[index]);
+        }
+
         dbContext.NormalJournalDraftLines.AddRange(lineRows);
 
         var record = RestoreNormalDraft(row, lineRows);
@@ -393,6 +423,10 @@ public sealed partial class AccountingStore(
                 throw new AccountingVersionConflictException(expectedVersion, row.Version);
             }
 
+            // S26c: the Accounting Manager already approved; only the General Manager decides now.
+            if (row.Status == (int)NormalJournalDraftStatusV1.AwaitingGeneralManager)
+                throw Refused(NormalJournalDraftStoreCodesV1.AwaitingGeneralManager,
+                    "Normal fiş taslağı muhasebe müdürünce onaylandı; Genel Müdür onayını bekliyor.");
             if (row.Status != (int)NormalJournalDraftStatusV1.Draft)
             {
                 throw Refused(NormalJournalDraftStoreCodesV1.NotPending, "Normal fiş taslağı artık onay beklemiyor.");
@@ -408,6 +442,8 @@ public sealed partial class AccountingStore(
                 throw Refused(NormalJournalDraftStoreCodesV1.SelfApproval,
                     "Normal fiş taslağını hazırlayan kişi aynı taslağı onaylayamaz.");
             }
+            // FNS-D248: whoever recorded the cash transfer in Finance never approves its virman journal (coded 422).
+            await RefuseCashTransferRecorderAsync(row, approvedByUserId, cancellationToken);
             await freshAuthorityFence(cancellationToken);
 
             var lineRows = await dbContext.NormalJournalDraftLines
@@ -416,11 +452,21 @@ public sealed partial class AccountingStore(
                 .ToListAsync(cancellationToken);
             var before = RestoreNormalDraft(row, lineRows);
 
+            // S26c (FNS-D136): for a manual draft or the virman journal only, above the company limit, without a limit or in
+            // another currency nothing is posted here; the draft waits for the General Manager with the period the manager chose.
+            if (await AwaitNormalDraftGeneralManagerIfRequiredAsync(row, lineRows, periodId, approvedByUserId, freshAuthorityFence,
+                    metadata, cancellationToken) is { } awaiting)
+            {
+                if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+                return awaiting;
+            }
+
             // This follows the draft/version reads. ReceiveAsync then performs the real scale,
             // period and ledger reads while every write remains inside this transaction.
             await freshAuthorityFence(cancellationToken);
             var postingMetadata = metadata with { Completion = null };
-            var outcome = await ReceiveAsync(before.Request, periodId, postingMetadata, cancellationToken);
+            var foreign = ForeignParts(lineRows);
+            var outcome = await ReceiveAsync(InTl(before.Request, foreign), periodId, postingMetadata, foreign, cancellationToken);
             if (outcome.Kind != PostingOutcomeKind.Posted || outcome.Journal is null || outcome.Journal.Id != draftId)
             {
                 throw Refused(NormalJournalDraftStoreCodesV1.PostingConflict,
@@ -439,6 +485,8 @@ public sealed partial class AccountingStore(
             row.PostedJournalId = outcome.Journal.Id;
             row.Version = checked(versionBefore + 1);
             row.UpdatedAtUtc = now;
+            // FNS-D236: a Finance rejection that waited for this journal becomes its reversal proposal in this transaction.
+            await AdvanceWaitingFinanceRejectionsAsync(row, metadata, cancellationToken);
 
             var record = RestoreNormalDraft(row, lineRows);
             var approvalContext = JsonSerializer.Serialize(new
@@ -470,12 +518,46 @@ public sealed partial class AccountingStore(
 
     public async Task<PostingOutcome> ReverseAsync(string consumer, string messageId, Guid reversedJournalId,
         Guid reversalJournalId, PostingDates dates, Guid periodId, AccountingCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => await ReversalTransactionAsync(async () =>
     {
+        await RefuseClosedByReceivableAsync(RequireResolvedCompany(), reversedJournalId, cancellationToken);
         var outcome = await PrepareReversalAsync(consumer, messageId, reversedJournalId, reversalJournalId,
             dates, periodId, metadata, cancellationToken);
         await SaveAsync(cancellationToken);
         return outcome;
+    }, cancellationToken);
+
+    /// <summary>
+    /// FNS-D249: an expense is undone once. The question takes the lock of the claim payment, which the receivable takes as well, and holds it
+    /// until the reversal's own transaction ends; so whichever side is first is seen by the other.
+    /// </summary>
+    private async Task RefuseClosedByReceivableAsync(Guid companyId, Guid sourceJournalId, CancellationToken cancellationToken)
+    {
+        if (await AccountingRejectedExpenseReceivableGuardV1.IsClosedAsync(dbContext, companyId, sourceJournalId, cancellationToken))
+        {
+            throw Refused(AccountingJournalReversalStoreCodesV1.ClosedByReceivable,
+                "Bu masraf fişini reddedilen ödemenin alacağı zaten kapatıyor; ayrıca ters çevrilemez.");
+        }
+    }
+
+    private async Task<T> ReversalTransactionAsync<T>(Func<Task<T>> write, CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.CurrentTransaction is not null) return await write();
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var answer = await write();
+            await transaction.CommitAsync(cancellationToken);
+            return answer;
+        }
+        catch (Exception exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            dbContext.ChangeTracker.Clear();
+            if (exception is AccountingStoreException || !IsPeriodTransactionDeadlock(exception)) throw;
+            throw Refused(AccountingStoreCodes.ConcurrentChange,
+                "Aynı dönem ya da kayıt eşzamanlı bir işlemle çakıştı; hiçbir şey kaydedilmedi.", exception);
+        }
     }
 
     private async Task<PostingOutcome> PrepareReversalAsync(string consumer, string messageId, Guid reversedJournalId,
@@ -509,18 +591,28 @@ public sealed partial class AccountingStore(
 
         if (outcome.Kind == PostingOutcomeKind.Posted)
         {
-            await AddJournalAsync(outcome.Journal!, periodRow, correctionId: null, metadata, cancellationToken);
+            // kural: the reversal keeps the original lines' foreign amount and rate, never the rate of its own day.
+            var foreign = await JournalForeignPartsAsync(reversedJournalId, cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
+            await AddJournalAsync(outcome.Journal!, periodRow, correctionId: null, metadata, cancellationToken, foreign);
         }
 
         AddDelivery(consumer, messageId, requestHash, outcome, metadata);
         return outcome;
     }
 
-    public async Task<(AccountingJournalReversalProposalV1 Proposal, AccountingWriteOutcome Outcome)> CreateAsync(
+    public Task<(AccountingJournalReversalProposalV1 Proposal, AccountingWriteOutcome Outcome)> CreateAsync(
         AccountingJournalReversalProposalV1 proposal,
         Func<CancellationToken, Task> freshAuthorityFence,
         AccountingCommandMetadata metadata,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ReversalTransactionAsync(() => CreateReversalProposalAsync(proposal, freshAuthorityFence, metadata, cancellationToken), cancellationToken);
+
+    private async Task<(AccountingJournalReversalProposalV1 Proposal, AccountingWriteOutcome Outcome)> CreateReversalProposalAsync(
+        AccountingJournalReversalProposalV1 proposal,
+        Func<CancellationToken, Task> freshAuthorityFence,
+        AccountingCommandMetadata metadata,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(proposal);
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
@@ -544,13 +636,22 @@ public sealed partial class AccountingStore(
             return (restored, AccountingWriteOutcome.Replayed);
         }
 
-        var sourceExists = await dbContext.Journals.AsNoTracking().AnyAsync(
-            row => row.CompanyId == proposal.CompanyId && row.Id == proposal.SourceJournalId,
-            cancellationToken);
-        if (!sourceExists)
+        var source = await dbContext.Journals.AsNoTracking()
+            .Where(row => row.CompanyId == proposal.CompanyId && row.Id == proposal.SourceJournalId)
+            .Select(row => new { row.Kind, row.PostingPurpose })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (source is null)
         {
             throw Refused(AccountingJournalReversalStoreCodesV1.SourceJournalNotFound,
                 "Bu şirketin terslenecek kaynak fişi yok.");
+        }
+
+        // Q-19 P2-1 (OPEN-ACF-1): the opening journal's reversal waits for its decision; nothing is staged.
+        if (source.Kind == (int)JournalKind.Original
+            && string.Equals(source.PostingPurpose, AccountingOpeningJournalV1.PostingPurpose, StringComparison.Ordinal))
+        {
+            throw Refused(AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+                "Açılış fişinin ters kaydı karar bekliyor (OPEN-ACF-1). Düzeltme fişiyle düzeltin.");
         }
 
         // The period is admitted under the bound company before anything is staged: an unknown or other-company
@@ -564,6 +665,7 @@ public sealed partial class AccountingStore(
                 "Bu şirketin ters kayıt için seçilen dönemi yok.");
         }
 
+        await RefuseClosedByReceivableAsync(proposal.CompanyId, proposal.SourceJournalId, cancellationToken);
         var row = ToReversalProposalRow(proposal);
         dbContext.JournalReversalProposals.Add(row);
         await freshAuthorityFence(cancellationToken);
@@ -611,12 +713,27 @@ public sealed partial class AccountingStore(
                 ?? throw Refused(AccountingJournalReversalStoreCodesV1.NotFound,
                     "Bu şirketin böyle bir ters kayıt teklifi yok.");
             await JournalReversalApprovalFenceAsync(cancellationToken);
+            // FNS-D238 (S26b): the Accounting Manager already approved; only the General Manager decides now.
+            if (row.Status == (int)AccountingJournalReversalProposalStatusV1.AwaitingGeneralManager)
+                throw Refused(AccountingJournalReversalStoreCodesV1.AwaitingGeneralManager,
+                    "Ters kayıt teklifi muhasebe müdürünce onaylandı; Genel Müdür onayını bekliyor.");
             if (row.Version != expectedVersion)
             {
                 throw new AccountingVersionConflictException(expectedVersion, row.Version);
             }
 
             var before = RestoreReversalProposal(row);
+            // Q-19 inceleme (OPEN-ACF-1): a proposal staged before the propose-time refusal existed is refused at
+            // approval too; it stays Pending and nothing is posted.
+            if (await dbContext.Journals.AsNoTracking().AnyAsync(journal => journal.CompanyId == companyId
+                    && journal.Id == before.SourceJournalId && journal.Kind == (int)JournalKind.Original
+                    && journal.PostingPurpose == AccountingOpeningJournalV1.PostingPurpose, cancellationToken))
+            {
+                throw Refused(AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+                    "Açılış fişinin ters kaydı karar bekliyor (OPEN-ACF-1). Düzeltme fişiyle düzeltin.");
+            }
+
+            await JournalReversalApprovalFenceAsync(cancellationToken);
             // KLN-D17 remains applicable to the invoice's cancellation reversal. The general reversal
             // maker/checker rule below also refuses the proposal's preparer; these are separate actors.
             var ownCancelledInvoice = await dbContext.SourceDocumentVoucherDrafts.AsNoTracking().AnyAsync(voucher =>
@@ -626,6 +743,35 @@ public sealed partial class AccountingStore(
             await JournalReversalApprovalFenceAsync(cancellationToken);
             if (ownCancelledInvoice)
                 throw new AccountingJournalReversalPolicyExceptionV1(AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired, "checkerId");
+            // A proposal that was already decided keeps its own answer.
+            if (before.Status == AccountingJournalReversalProposalStatusV1.Pending)
+                await RefuseClosedByReceivableAsync(companyId, before.SourceJournalId, cancellationToken);
+            // FNS-D237/D235: the Finance rejecter and recorder of a rejected source never approve its reversal (the proposer
+            // is refused below by the general rule). Same maker/checker code: FNS-D136's preparer != approver principle.
+            // S9p lockout: the refusal names the excluded role as a fixed code (the proposer of such a reversal included).
+            var excludedFinanceActor = await FinanceRejectionExcludedAsAsync(proposalId, before.ProposedBy, checkerId, cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
+            if (excludedFinanceActor is not null) throw ExcludedActorRefusal(excludedFinanceActor);
+            // S9a/S26b approval-time re-check: a correction now linked to the source journal closes a Finance-rejection
+            // reversal instead of posting it (or sending it to the General Manager); the rejection returns to review.
+            var financeRejection = await dbContext.FinanceRejectionReversals
+                .SingleOrDefaultAsync(x => x.ProposalId == proposalId, cancellationToken);
+            await JournalReversalApprovalFenceAsync(cancellationToken);
+            if (await CloseIfFinanceRejectionCorrectedAsync(row, before, expectedVersion, checkerId, financeRejection, null,
+                    freshAuthorityFence, metadata, cancellationToken) is { } closed)
+            {
+                if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+                return closed;
+            }
+            // FNS-D238 (S26b): a reversal linked to a Finance rejection whose journal needs the General Manager is not posted
+            // here; it waits for the General Manager (other reversal proposals keep the one-step approval).
+            if (await AwaitGeneralManagerIfRequiredAsync(row, before, expectedVersion, checkerId, freshAuthorityFence, metadata,
+                    cancellationToken) is { } awaiting)
+            {
+                if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+                return awaiting;
+            }
+
             var reversalJournalId = Guid.NewGuid();
             var decidedAtUtc = timeProvider.GetUtcNow();
             var approved = AccountingJournalReversalPolicyV1.Approve(
@@ -720,6 +866,15 @@ public sealed partial class AccountingStore(
 
         if (outcome.Kind == PostingOutcomeKind.Posted)
         {
+            // kural: a correction states TL only. Moving a line that carries a foreign amount would leave that amount on the old account.
+            var moved = correctionLines.Select(line => line.Account.AccountId).ToArray();
+            if (await dbContext.JournalLines.AsNoTracking().AnyAsync(line => line.JournalId == correctedJournalId
+                && line.ForeignCurrencyId != null && moved.Contains(line.AccountId), cancellationToken))
+            {
+                throw new AccountingDomainException(AccountingErrorCodes.JournalLineInvalid,
+                    "Düzeltilecek fiş satırı döviz tutarı taşıyor; düzeltme yalnız TL yazabildiği için hiçbir şey kaydedilmedi.");
+            }
+
             await AddJournalAsync(outcome.Journal!, periodRow, correctionId, metadata, cancellationToken);
         }
 
@@ -1025,8 +1180,17 @@ public sealed partial class AccountingStore(
         }, Json);
 
     private async Task AddJournalAsync(Journal journal, PeriodRow periodRow, Guid? correctionId,
-        AccountingCommandMetadata metadata, CancellationToken cancellationToken)
+        AccountingCommandMetadata metadata, CancellationToken cancellationToken, IReadOnlyList<AccountingForeignAmountV1?>? foreign = null)
     {
+        if (foreign is not null && foreign.Count != journal.Lines.Count)
+        {
+            throw new ArgumentException("Every journal line needs its foreign part or an explicit null.", nameof(foreign));
+        }
+
+        // kural: the one write point of the posting, reversal and correction paths.
+        AccountingTlEquivalentGuardV1.Require(journal.CurrencyId, foreign);
+        AccountingTlEquivalentGuardV1.RequireLineAmounts(journal, foreign);
+
         var journalExists = await dbContext.Journals.AsNoTracking().AnyAsync(row => row.Id == journal.Id, cancellationToken);
         await JournalReversalApprovalFenceAsync(cancellationToken);
         await OwnedPostingReadFenceAsync(cancellationToken);
@@ -1034,6 +1198,9 @@ public sealed partial class AccountingStore(
         {
             throw Refused(AccountingStoreCodes.JournalIdTaken, "Bu fiş kimliği şirketin başka bir fişinde kullanılıyor.");
         }
+
+        // FNS-D264 A2 (safe hold): the one write point of the posting, reversal and correction paths.
+        await RefuseUnreleasedReopenedPeriodAsync(periodRow.Id, cancellationToken);
 
         var now = timeProvider.GetUtcNow();
         dbContext.Journals.Add(new JournalRow
@@ -1059,7 +1226,7 @@ public sealed partial class AccountingStore(
         var number = 0;
         foreach (var line in journal.Lines)
         {
-            dbContext.JournalLines.Add(new JournalLineRow
+            var row = new JournalLineRow
             {
                 CompanyId = journal.CompanyId,
                 JournalId = journal.Id,
@@ -1067,7 +1234,9 @@ public sealed partial class AccountingStore(
                 AccountId = line.Account.AccountId,
                 Debit = line.Debit,
                 Credit = line.Credit,
-            });
+            };
+            AccountingForeignLines.Write(row, foreign?[number - 1]);
+            dbContext.JournalLines.Add(row);
         }
 
         // The period is the posting's concurrency token: a close racing this posting cannot also commit.
@@ -1234,6 +1403,13 @@ public sealed partial class AccountingStore(
             throw Refused(AccountingStoreCodes.ConcurrentChange,
                 "Aynı dönem, olgu ya da kuyruk kaydı başka bir yazmayla değişti; hiçbir şey kaydedilmedi.", exception);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 } opening
+            && opening.Message.Contains(AccountingDbContext.OpeningJournalIndex, StringComparison.Ordinal))
+        {
+            // Q-19: a racing approval posted this currency's opening journal first (UX_Journals_Opening).
+            throw Refused(AccountingOpeningJournalCodesV1.AlreadyPosted,
+                "Bu para biriminin açılış fişi başka bir onayla kaydedildi; hiçbir şey kaydedilmedi.", exception);
+        }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             throw Refused(AccountingStoreCodes.ConcurrentChange,
@@ -1337,7 +1513,43 @@ public sealed partial class AccountingStore(
             .ThenBy(line => line.credit, StringComparer.Ordinal),
     });
 
-    private static string NormalDraftHash(NormalJournalDraftV1 draft) => Hash(new
+    // FNS-D264 A4: the supporting document is part of the draft's immutable content; a draft without one keeps the earlier
+    // canonical form, so a stored draft's hash (and its replays) do not move.
+    // FNS-D264 C: the reason joins the same way (only when present), so a draft without one keeps its earlier hash.
+    /// <summary>The foreign parts join the content hash only when a line has one, so earlier drafts keep theirs.</summary>
+    private static string NormalDraftHash(NormalJournalDraftV1 draft) => draft.Foreign is { } foreign
+        ? Hash(new
+        {
+            content = NormalDraftHashInTl(draft),
+            foreign = foreign.Select(part => part is null ? null : new
+            {
+                part.CurrencyId,
+                amount = Canonical(part.Amount),
+                rate = Canonical(part.Rate),
+                rateDate = part.RateDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                part.RateType,
+                part.RateSource,
+            }).ToArray(),
+        })
+        : NormalDraftHashInTl(draft);
+
+    private static string NormalDraftHashInTl(NormalJournalDraftV1 draft) => draft.Reason is { } reason
+        ? Hash(new { content = NormalDraftHashContent(draft), reason })
+        : Hash(NormalDraftHashContent(draft));
+
+    private static object NormalDraftHashContent(NormalJournalDraftV1 draft) => draft.SupportingDocument is { } support
+        ? new { draft = NormalDraftContent(draft), supportingDocument = NormalDraftSupportContent(support) }
+        : NormalDraftContent(draft);
+
+    private static object NormalDraftSupportContent(NormalJournalSupportingDocumentV1 support) => new
+    {
+        documentType = support.DocumentType,
+        documentNumber = support.DocumentNumber,
+        documentDate = support.DocumentDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        attachmentId = support.AttachmentId,
+    };
+
+    private static object NormalDraftContent(NormalJournalDraftV1 draft) => new
     {
         operation = "normal-journal-draft",
         draft.Id,
@@ -1381,7 +1593,7 @@ public sealed partial class AccountingStore(
                 })
                 .ToArray(),
         },
-    });
+    };
 
     private static object BusinessDates(PostingDates dates) => new
     {
@@ -1529,23 +1741,35 @@ public sealed partial class AccountingStore(
         row.FirstMessageId,
     }, Json);
 
-    private static string NormalDraftAudit(NormalJournalDraftRecordV1 record) => JsonSerializer.Serialize(new
+    private static string NormalDraftAudit(NormalJournalDraftRecordV1 record)
     {
-        record.Id,
-        status = record.Status.ToString(),
-        record.Version,
-        record.PreparedByUserId,
-        record.PreparedAtUtc,
-        record.ApprovedByUserId,
-        record.ApprovedAtUtc,
-        record.PeriodId,
-        record.PostedJournalId,
-        source = new { record.Request.Source.SourceId, record.Request.Source.PostingPurpose },
-        record.Request.PostingRuleVersion,
-        record.AccountPlanSourceVersion,
-        accountPlanSha256 = record.AccountPlanSourceSha256,
-        lines = record.Request.Lines.Count,
-    }, Json);
+        var content = new
+        {
+            record.Id,
+            status = record.Status.ToString(),
+            record.Version,
+            record.PreparedByUserId,
+            record.PreparedAtUtc,
+            record.ApprovedByUserId,
+            record.ApprovedAtUtc,
+            record.PeriodId,
+            record.PostedJournalId,
+            source = new { record.Request.Source.SourceId, record.Request.Source.PostingPurpose },
+            record.Request.PostingRuleVersion,
+            record.AccountPlanSourceVersion,
+            accountPlanSha256 = record.AccountPlanSourceSha256,
+            lines = record.Request.Lines.Count,
+        };
+        // FNS-D264 A4: the supporting document joins the audit only when the draft has one (the earlier shape is kept).
+        // FNS-D264 C: the reason joins the audit only when the draft has one.
+        return (record.SupportingDocument, record.Reason) switch
+        {
+            ({ } support, { } reason) => JsonSerializer.Serialize(new { draft = content, supportingDocument = NormalDraftSupportContent(support), reason }, Json),
+            ({ } support, null) => JsonSerializer.Serialize(new { draft = content, supportingDocument = NormalDraftSupportContent(support) }, Json),
+            (null, { } reason) => JsonSerializer.Serialize(new { draft = content, reason }, Json),
+            _ => JsonSerializer.Serialize(content, Json),
+        };
+    }
 
     private void RequireNormalDraft(NormalJournalDraftV1 draft)
     {
@@ -1560,6 +1784,21 @@ public sealed partial class AccountingStore(
         {
             throw Refused(NormalJournalDraftStoreCodesV1.ContentConflict,
                 "Normal fiş taslağı onaylı plan/kural snapshot'ı ve kaynak içeriğiyle tutarlı değil.");
+        }
+
+        // FNS-D264 A4: a supporting document is stored only in its normalized, complete shape (the check constraint backs it).
+        if (draft.SupportingDocument is { } support
+            && (!NormalJournalSupportingDocumentRulesV1.TryNormalize(new NormalJournalSupportingDocumentRequestV1(support.DocumentType,
+                    support.DocumentNumber, support.DocumentDate, support.AttachmentId), out var normalized) || normalized != support))
+        {
+            throw Refused(NormalJournalDraftStoreCodesV1.ContentConflict, "Dayanak belge eksik veya geçersiz.");
+        }
+
+        // FNS-D264 C: a reason is stored only trimmed, non-blank and within its column.
+        if (draft.Reason is { } stored && (!NormalJournalDraftReasonRulesV1.TryNormalize(stored, out var normalizedReason)
+            || !string.Equals(normalizedReason, stored, StringComparison.Ordinal)))
+        {
+            throw Refused(NormalJournalDraftStoreCodesV1.ContentConflict, "Gerekçe boş veya geçersiz.");
         }
 
         if (draft.Rule.Mirror.SourceVersion.Length > IdentityMaximumLength)
@@ -1618,8 +1857,19 @@ public sealed partial class AccountingStore(
             row.AccountPlanApprovedAtUtc,
             row.PostingRuleApprovedByUserId,
             row.PostingRuleApprovedAtUtc,
-            request);
+            request,
+            NormalDraftSupport(row),
+            row.Reason,
+            ForeignParts(lines));
     }
+
+    /// <summary>FNS-D264 A4: the stored supporting document, null when the draft has none.</summary>
+    internal static NormalJournalSupportingDocumentV1? NormalDraftSupport(NormalJournalDraftRow row) =>
+        row.SupportingDocumentType is null && row.SupportingDocumentNumber is null && row.SupportingDocumentDate is null
+        && row.SupportingAttachmentId is null
+            ? null
+            : new NormalJournalSupportingDocumentV1(row.SupportingDocumentType, row.SupportingDocumentNumber,
+                row.SupportingDocumentDate, row.SupportingAttachmentId);
 
     private static AccountingStoreException Refused(string code, string message, Exception? inner = null) =>
         new AccountingStoreException(code, message, inner);

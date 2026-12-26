@@ -110,6 +110,9 @@ public sealed partial class AccountingInventoryCostStoreV1
         var profiles = await CancellationProfiles(view.CompanyId, prepared.AccountingDate, evidence.Pending, cancellationToken);
         if (Encode(profiles) != Encode(prepared.MoneyProfiles)) throw Refuse("inventory_cost_preparation_stale");
         var period = await ApprovalRead(() => db.Periods.SingleAsync(x => x.Id == prepared.PeriodId, cancellationToken), cancellationToken);
+        // FNS-D264 A2 (safe hold): no cancellation journal into a closed-then-reopened period without a General Manager release.
+        await ApprovalRead(async () => { await AccountingReopenedPeriodHoldV1.RefuseAsync(db, prepared.PeriodId, cancellationToken); return true; },
+            cancellationToken);
         var restored = AccountingPeriod.Restore(period.Id, period.CompanyId, period.StartsOn, period.EndsOn,
             period.PreparedByUserId, period.PreparedAtUtc, period.ApprovedByUserId, period.ApprovedAtUtc,
             period.ClosedByUserId, period.ClosedAtUtc);
@@ -240,6 +243,7 @@ public sealed partial class AccountingInventoryCostStoreV1
 
     private void AddCancellationJournal(Journal journal, Guid periodId, AccountingCommandMetadata metadata)
     {
+        AccountingTlEquivalentGuardV1.Require(journal.CurrencyId, foreign: null); // kural: this writer keeps no rate on its lines.
         db.Journals.Add(new() { CompanyId = journal.CompanyId, Id = journal.Id, Kind = (int)journal.Kind,
             SourceId = journal.Source.SourceId, PostingPurpose = journal.Source.PostingPurpose, PostingRuleVersion = journal.PostingRuleVersion,
             CurrencyId = journal.CurrencyId, TransactionDate = journal.Dates.TransactionDate, AccountingDate = journal.Dates.AccountingDate,

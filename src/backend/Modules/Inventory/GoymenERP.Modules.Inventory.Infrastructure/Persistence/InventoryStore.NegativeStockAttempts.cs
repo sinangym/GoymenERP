@@ -71,11 +71,12 @@ public sealed partial class InventoryStore
         negativeCountBoundaries.Add(key, version);
     }
 
-    private async Task<T> WithinPhysicalValidationTransactionAsync<T>(Func<Task<T>> action, CancellationToken token)
+    private async Task<T> WithinPhysicalValidationTransactionAsync<T>(Func<Task<T>> action, CancellationToken token,
+        IsolationLevel isolation = IsolationLevel.ReadCommitted)
     {
         if (dbContext.Database.CurrentTransaction is not null)
             return await action(); // The host alone rolls back/commits; replay does not need the physical guard.
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(token);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(isolation, token);
         try
         {
             var result = await action();
@@ -136,6 +137,8 @@ public sealed partial class InventoryStore
             CompanyId = count.CompanyId, ProductId = count.ProductId, LocationId = count.LocationId,
             Version = boundaryVersion, StockCountId = count.Id, DecidedAtUtc = now, DecidedBy = metadata.ActorId,
         });
+        // One save may approve counts of several labels of the same product and location; each takes the next version.
+        negativeCountBoundaries[(count.ProductId, count.LocationId)] = boundaryVersion;
         var ids = await dbContext.NegativeStockAttempts
             .Where(row => row.CompanyId == count.CompanyId && row.ProductId == count.ProductId
                 && row.LocationId == count.LocationId

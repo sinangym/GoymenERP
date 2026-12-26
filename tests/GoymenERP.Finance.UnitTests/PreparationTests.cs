@@ -16,7 +16,7 @@ public sealed class PreparationTests
     private static ReceiptPreparation Preparation(string amount = "1000") => new(PartyId, AccountId,
         BankId, new(amount, Currency), Reference, new(2026, 9, 13), null, null, null);
     private static BankAccountView Bank => new(BankId, Company, Currency, "SENTETIK/NOT_ENV", true, true, "9007199254740993");
-    private static PartyAccountEligibility Party => new(PartyId, AccountId, Company, true);
+    private static PartyAccountEligibility Party => new(PartyId, AccountId, Company, true, IsPartyActive: true);
     private static MoneyProfileV1 Profile => new(Company, Currency, "SENTETIK", "SENTETIK-operation", new(Guid.Parse(Reference.ProfileId), 9007199254740993L), 3, true, new(2026, 1, 1), null);
 
     [Fact]

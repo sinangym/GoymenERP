@@ -20,7 +20,8 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
     IPurchaseInvoiceImportProductSearchV1? productSearch = null,
     IPurchasingProductItemTypePortV1? itemTypes = null,
     IPurchasingInvoiceDuplicateCandidateSourceV1? duplicates = null,
-    IPurchaseInvoiceImportDraftProofV1? draftProof = null) : IPurchaseInvoiceImportAdmissionV1, IPurchaseInvoiceImportMappingV1
+    IPurchaseInvoiceImportDraftProofV1? draftProof = null,
+    IPurchaseEarlierDocumentReadPortV1? earlierDocuments = null, IPurchasingRecordGateV1? records = null) : IPurchaseInvoiceImportAdmissionV1, IPurchaseInvoiceImportMappingV1
 {
     private sealed record Scope(Guid Company, string Actor, IReadOnlyCollection<string> Roles);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -29,6 +30,7 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
         PurchaseInvoiceImportAdmissionRequestV1 request, PurchasingCommandMetadata metadata, CancellationToken token = default)
     {
         var scope = await RequireAsync(token);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.InvoiceImport, scope.Company, scope.Actor, importId, token);
         if (request is null || request.Source is null || request.ExpectedInvoiceVersion != "0" || importId == Guid.Empty
             || request.Lines is not { Count: > 0 and <= PurchaseInvoiceFileBoundsV1.MaximumRows }
             || request.Lines.Any(x => x is null) || request.Installments is not { Count: > 0 and <= PurchaseInvoiceFileBoundsV1.MaximumRows }
@@ -76,8 +78,8 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
             if (supplier.Outcome == PurchasingPartyAccountOutcomeV1.Unavailable) throw Unavailable();
             if (supplier.Outcome != PurchasingPartyAccountOutcomeV1.Found || supplier.Account is not { } account
                 || account.CompanyId != scope.Company || account.PartyId != request.SupplierPartyId
-                || account.CompanyAccountId != request.CompanyAccountId || !account.PartyIsActive || !account.AccountIsActive
-                || !account.AccountHasSupplierRole) throw Invalid();
+                || account.CompanyAccountId != request.CompanyAccountId || !account.AccountHasSupplierRole) throw Invalid();
+            await RequireOpenSupplierAsync(scope, account, token);
             if (account.PartyVersion != request.ExpectedPartyVersion || account.AccountVersion != request.ExpectedAccountVersion) throw Conflict();
             var money = await MoneyAsync(scope, request.CurrencyId, file.InvoiceDate, token);
             if (money.CurrencyCode != file.Currency) throw Invalid();
@@ -331,6 +333,15 @@ public sealed partial class PurchaseInvoiceImportAdmission(ICompanyContext compa
         => new(Decimal(amounts.Net), Decimal(amounts.Vat), Decimal(amounts.Withholding));
     private static bool Identity(string value, int maximum) => !string.IsNullOrWhiteSpace(value) && value == value.Trim()
         && value.Length <= maximum && !value.Any(char.IsControl);
+    /// <summary>ALS-D99 (3): a passive supplier's invoice is recorded only when it can close an order or acceptance opened before.</summary>
+    private async Task RequireOpenSupplierAsync(Scope scope, PurchasingPartyAccountV2 account, CancellationToken token)
+    {
+        if (account.PartyIsActive && account.AccountIsActive) return;
+        if (earlierDocuments is null || !await GuardAsync(scope, () => earlierDocuments.ExistsAsync(scope.Company, account.PartyId,
+            account.CompanyAccountId, token), token))
+            throw new PurchasingServiceException(400, "validation_failed", [new("companyAccountId", "passive_company_account")]);
+    }
+
     private static PurchasingServiceException Invalid() => new(400, "validation_failed");
     private static PurchasingServiceException Conflict() => new(409, PurchasingProblemCodesV1.VersionConflict);
     private static PurchasingServiceException Forbidden() => new(403, "forbidden");

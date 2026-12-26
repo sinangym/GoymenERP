@@ -147,10 +147,27 @@ public sealed class PurchasingPersistenceModelTests
     public void The_request_and_order_screens_and_their_controls_are_published()
     {
         var declarations = new PurchasingShellCapabilityProvider().GetDeclarations();
-        Assert.Equal("1.27", PurchasingShellCapabilityProvider.OwnerContractVersion);
-        Assert.Equal(39, declarations.Count);
+        Assert.Equal("1.32", PurchasingShellCapabilityProvider.OwnerContractVersion);
+        Assert.Equal(46, declarations.Count);
         Assert.All(declarations, declaration => Assert.Equal(!declaration.CapabilityId.StartsWith("purchasing.invoices.", StringComparison.Ordinal) && declaration.CapabilityId != PurchasingShellCapabilityProvider.UnorderedCommercialReviewCapabilityId, declaration.ImplementationAvailable));
         var byId = declarations.ToDictionary(declaration => declaration.CapabilityId, StringComparer.Ordinal);
+        // 1.32 API-11: the line closure / reopening control on the close name; the allocation-releasing closure on both names.
+        var lineClose = byId[PurchasingShellCapabilityProvider.LineCloseCapabilityId];
+        Assert.Equal((PurchasingShellCapabilityProvider.DetailCapabilityId, PurchasingShellCapabilityProvider.DetailRoutePath),
+            (lineClose.ParentCapabilityId, lineClose.RoutePath));
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersClose], lineClose.RequiredPermissions);
+        var releasing = byId[PurchasingShellCapabilityProvider.LineCloseReleasingAllocationsCapabilityId];
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, releasing.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersClose,
+            PurchasingPermissionManifestV1.FutureAllocationRelease], releasing.RequiredPermissions);
+        Assert.Equal(2, declarations.Count(declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersClose)));
+        Assert.Single(declarations, declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.FutureAllocationRelease));
+        // AG-177 (ALS-D116): its own permission; neither the kg variance approval nor the order approval opens it.
+        var overdelivery = byId[PurchasingShellCapabilityProvider.GoodsReceiptOverdeliveryDecisionCapabilityId];
+        Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, overdelivery.ParentCapabilityId);
+        Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery],
+            overdelivery.RequiredPermissions);
+        Assert.True(overdelivery.ImplementationAvailable);
         var unordered = byId[PurchasingShellCapabilityProvider.UnorderedAcceptanceRecordCapabilityId];
         Assert.Null(unordered.ParentCapabilityId);
         Assert.Equal("/satinalma/siparissiz-kabul", unordered.RoutePath);
@@ -259,16 +276,21 @@ public sealed class PurchasingPersistenceModelTests
             Assert.Equal(ShellCapabilityContextRequirement.SingleCompany, declaration.ContextRequirement));
         // ALS-D133 adds purchasing.unordered-service-control.decide and the registered unordered commercial review decide;
         // both are names only (company-wide, not Critical, never automatically granted).
-        Assert.Equal(21, PurchasingPermissionManifestV1.Names.Count);
+        Assert.Equal(26, PurchasingPermissionManifestV1.Names.Count);
+        // AG-031: the line approvers' names, registered without a grant or a shell control (no screen yet).
+        foreach (var line in new[] { "department", "investment" })
+            Assert.Contains("purchasing.orders.lines.approve-" + line, PurchasingPermissionManifestV1.Names);
         Assert.Contains(PurchasingPermissionManifestV1.UnorderedServiceControlDecide, PurchasingPermissionManifestV1.Names);
         Assert.Contains(PurchasingPermissionManifestV1.UnorderedCommercialReviewDecide, PurchasingPermissionManifestV1.Names);
-        // ALC-S3 (ALS-D83/D85): the release name measures the link drop and the drop-and-cancel / drop-and-close commands; no shell
-        // control (the screen lives under the order detail capability).
+        // ALC-S3 (ALS-D83/D85): the release name measures the link drop and the drop-and-cancel / drop-and-close commands. Since 1.32
+        // it gates exactly one shell control — the allocation-releasing line closure — beside the close name.
         Assert.Contains("purchasing.future-allocation.release", PurchasingPermissionManifestV1.Names);
-        Assert.DoesNotContain(declarations, declaration =>
-            declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.FutureAllocationRelease));
+        Assert.Equal(PurchasingShellCapabilityProvider.LineCloseReleasingAllocationsCapabilityId, Assert.Single(declarations, declaration =>
+            declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.FutureAllocationRelease)).CapabilityId);
         // ALC-S5 (B-19): supplier return creation is a child control; cost exception uses orders.approve.
         Assert.Contains("purchasing.supplier-returns.record", PurchasingPermissionManifestV1.Names);
+        foreach (var verb in new[] { "prepare", "approve", "finalize" })
+            Assert.Contains("purchasing.supplier-return-invoices." + verb, PurchasingPermissionManifestV1.Names);
         Assert.Equal([PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.SupplierReturnsRecord],
             byId[PurchasingShellCapabilityProvider.SupplierReturnCapabilityId].RequiredPermissions);
         // WP8: a standalone approval-purpose screen does not grant order browsing or prices.
@@ -283,9 +305,11 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal(ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, receiptPurpose.RoutePrecedence);
         Assert.Equal(ShellCapabilityScopeRequirement.CompanyWide, receiptPurpose.ScopeRequirement);
         Assert.Equal([PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance], receiptPurpose.RequiredPermissions);
-        // API-11 (ALS-D10/D12): the close name measures the line closure and reopening commands only; no shell control yet (frontend lane).
+        // API-11 (ALS-D10/D12): the close name measures the line closure and reopening commands; since 1.32 it gates exactly the two
+        // line-closure controls of the order detail (asserted above), never a screen.
         Assert.Contains("purchasing.orders.close", PurchasingPermissionManifestV1.Names);
-        Assert.DoesNotContain(declarations, declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersClose));
+        Assert.All(declarations.Where(declaration => declaration.RequiredPermissions.Contains(PurchasingPermissionManifestV1.OrdersClose)),
+            declaration => Assert.Equal(PurchasingShellCapabilityProvider.DetailCapabilityId, declaration.ParentCapabilityId));
         // A3 API-30 (ALS-D94): the revise name measures the schedule command; F-027 (UI-07, EK16 §2a) brings its one control, a child
         // of the order detail measured with the read and the revise names (create alone does not show it).
         Assert.Contains("purchasing.orders.revise", PurchasingPermissionManifestV1.Names);
@@ -376,8 +400,9 @@ public sealed class PurchasingPersistenceModelTests
                 "20261130014746_RetainPurchaseSupplierConfirmations",
                 "20261209225330_AddPurchaseServiceProductLines",
                 "20261210132011_RecordInvoicedServiceQuantitiesOnClosureAndCancel",
-                "20261214125451_AddPurchaseOrderRejection"],
-            context.Database.GetMigrations().TakeLast(36));
+                "20261214125451_AddPurchaseOrderRejection", "20261222125825_AddGoodsReceiptOverdelivery", "20261222145746_AddSupplierReturnInvoices", "20261223050344_AddPurchaseOrderLineApprovals",
+                "20261223092813_AddPurchaseOrderServiceLineApprovals", "20261223105749_AddPurchaseInvoiceClosure", "20261223182208_AddInvoiceWeightSteps", "20261223200245_AddReceiptAdjustmentWeights", "20261223234821_AddOrderJointClosures", "20261224011232_AddPurchaseInvoiceCorrection", "20261224015842_AddPurchaseCertificateRequests", "20261224041045_AddPurchaseReceiptCostClass", "20261224053406_AddOrderRevisions", "20261224084346_AddSupplierReturnShares"],
+            context.Database.GetMigrations().TakeLast(49));
         Assert.False(context.Database.HasPendingModelChanges());
 
         var requests = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(PurchaseRequestRow))!;
@@ -601,11 +626,12 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal([nameof(PurchasingOutboxRow.Id)], outbox.FindPrimaryKey()!.Properties.Select(property => property.Name));
         var outboxChecks = outbox.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal(PurchasingDbContext.OutboxEventTypeCheck, outboxChecks["CK_OutboxMessages_EventType"]);
-        Assert.Equal("[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')", outboxChecks["CK_OutboxMessages_EventType"]);
+        Assert.Equal("[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1', 'purchasing.invoice.weight-share.decided.v1', 'purchasing.supplier-return-invoice.finalized.v1')", outboxChecks["CK_OutboxMessages_EventType"]);
         var invoiceOutboxMigration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AllowPurchaseIncomingInvoiceFinalizedOutboxEvents();
         var upEventCheck = Assert.Single(invoiceOutboxMigration.UpOperations
             .OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>());
-        Assert.Equal(("purchasing", "OutboxMessages", "CK_OutboxMessages_EventType", PurchasingDbContext.OutboxEventTypeCheck),
+        Assert.Equal(("purchasing", "OutboxMessages", "CK_OutboxMessages_EventType",
+                "[EventType] IN ('purchasing.order-line.closed.v1', 'purchasing.order-line.revived.v1', 'purchasing.invoice.finalized.v1')"),
             (upEventCheck.Schema, upEventCheck.Table, upEventCheck.Name, upEventCheck.Sql));
         Assert.Empty(invoiceOutboxMigration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
         var invoiceOutboxGuard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(invoiceOutboxMigration.DownOperations[0]);
@@ -653,14 +679,17 @@ public sealed class PurchasingPersistenceModelTests
         using PurchasingDbContext context = Context();
         var model = context.GetService<IDesignTimeModel>().Model;
         // ALC-S16 (KLN-D41/KLN-D43/KLN-D45): one unreleased label code per company, the supplier number in its own searchable
-        // column, a pending batch carries no decision and an outside-tolerance or tolerance-not-set batch posts only with a decider
+        // column, a pending batch still misses a needed decision (AG-177: two separate ones) and an outside-tolerance or tolerance-not-set batch posts only with a decider
         // other than the preparer (binary).
         var batches = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchRow))!;
         var batchChecks = batches.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal("[Status] IN (1, 2, 3)", batchChecks["CK_PurchaseGoodsReceiptBatches_Status"]);
         Assert.Contains("[DecidedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"], StringComparison.Ordinal);
-        Assert.Contains("[Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL",
+        Assert.Equal(PurchasingDbContext.GoodsReceiptBatchDecisionCheck, batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"]);
+        Assert.Contains("[Status] = 1 AND [DecisionReason] IS NULL AND [OverdeliveryDecisionReason] IS NULL "
+            + "AND (([DecidedBy] IS NULL AND [KilogramsPerUnit] IS NULL AND [VarianceOutcome] IN (3, 4)) "
+            + "OR ([OverdeliveryDecidedBy] IS NULL AND [OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Decision"], StringComparison.Ordinal);
         Assert.Contains("[Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL",
             batchChecks["CK_PurchaseGoodsReceiptBatches_Variance"], StringComparison.Ordinal);
@@ -702,7 +731,7 @@ public sealed class PurchasingPersistenceModelTests
         var returns = model.FindEntityType(typeof(PurchaseSupplierReturnRow))!;
         var checks = returns.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
         Assert.Equal(PurchasingDbContext.SupplierReturnDecisionCheck, checks["CK_PurchaseSupplierReturns_Decision"]);
-        Assert.Equal("[Status] IN (1, 2, 3) AND [CostBasis] IN (1, 2)", checks["CK_PurchaseSupplierReturns_Status"]);
+        Assert.Equal("[Status] IN (1, 2, 3) AND [CostBasis] IN (1, 2, 3)", checks["CK_PurchaseSupplierReturns_Status"]);
         // ALS-D91: a "replacement expected" return exists only on the receipt-adjusting path (expected order version + undo
         // quantity), exactly what the service and the store accept; SAT-D396's same-actor rule stays a policy, not a CHECK.
         Assert.Equal(PurchasingDbContext.SupplierReturnValuesCheck, checks["CK_PurchaseSupplierReturns_Values"]);
@@ -943,8 +972,9 @@ public sealed class PurchasingPersistenceModelTests
             };
             context.Orders.Attach(order);
             order.CurrencyId = Guid.NewGuid();
+            // ALS-D9: only an approved revision that carries the currency writes it, and only to an order without one.
             var refusal = await Assert.ThrowsAsync<InvalidOperationException>(() => context.SaveChangesAsync());
-            Assert.Contains("izinli alan", refusal.Message, StringComparison.Ordinal);
+            Assert.Equal("Siparişin para birimi yalnız fiyat veren ilk revizyonla ve bir kez yazılır.", refusal.Message);
         }
     }
 
@@ -1076,11 +1106,13 @@ public sealed class PurchasingPersistenceModelTests
         Assert.Equal((true, 18, 6), (perUnit.IsNullable, perUnit.GetPrecision(), perUnit.GetScale()));
         Assert.Contains(batches.GetCheckConstraints(), check => check.Name == "CK_PurchaseGoodsReceiptBatches_Variance"
             && check.Sql == PurchasingDbContext.GoodsReceiptBatchVarianceCheck);
-        // A kilogram batch keeps KLN-D45's rule word for word; a piece batch is always posted without a decider (BS-16/BS-17).
+        // A kilogram batch keeps KLN-D45's rule word for word; a piece batch never has a variance decider (BS-16/BS-17) and is
+        // unposted only for the separate overdelivery approval (AG-177).
         Assert.Contains("[KilogramsPerUnit] IS NULL AND ([VarianceOutcome] <> 2 OR [VarianceAcknowledged] = 1) "
             + "AND ([Status] <> 2 OR [VarianceOutcome] IN (1, 2) OR [DecidedBy] IS NOT NULL)",
             PurchasingDbContext.GoodsReceiptBatchVarianceCheck, StringComparison.Ordinal);
-        Assert.Contains("[KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [Status] = 2 AND [DecidedBy] IS NULL",
+        Assert.Contains("[KilogramsPerUnit] IS NOT NULL AND [KilogramsPerUnit] > 0 AND [DecidedBy] IS NULL "
+            + "AND ([Status] = 2 OR ([OverdeliveryOutcome] IS NOT NULL AND [OverdeliveryOutcome] = 4))",
             PurchasingDbContext.GoodsReceiptBatchVarianceCheck, StringComparison.Ordinal);
 
         var labels = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchLabelRow))!;
@@ -1099,6 +1131,42 @@ public sealed class PurchasingPersistenceModelTests
         var restored = migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.AddCheckConstraintOperation>()
             .Single(operation => operation.Name == "CK_PurchaseGoodsReceiptBatches_Variance");
         Assert.Equal(PurchasingDbContext.GoodsReceiptBatchVarianceCheckBeforePieceFacts, restored.Sql);
+    }
+
+    [Fact]
+    public void The_AG_177_overdelivery_facts_are_nullable_checked_columns_and_the_Down_refuses_while_one_is_recorded()
+    {
+        using var context = Context();
+        var model = context.GetService<IDesignTimeModel>().Model;
+        static Dictionary<string, string> Checks(IEntityType entity) => entity.GetCheckConstraints().ToDictionary(check => check.Name!, check => check.Sql);
+        var line = model.FindEntityType(typeof(PurchaseOrderLineRow))!;
+        var excess = line.FindProperty(nameof(PurchaseOrderLineRow.AcceptedExcess))!;
+        Assert.Equal((false, 18, 3), (excess.IsNullable, excess.GetPrecision(), excess.GetScale()));
+        Assert.Equal(PurchasingDbContext.OrderLineSharesCheck, Checks(line)["CK_PurchaseOrderLines_Shares"]);
+
+        var acceptance = model.FindEntityType(typeof(PurchaseAcceptanceRow))!;
+        var batch = model.FindEntityType(typeof(PurchaseGoodsReceiptBatchRow))!;
+        Assert.Equal(PurchasingDbContext.GoodsReceiptSliceLinkCheck, Checks(acceptance)["CK_PurchaseAcceptanceShares_SliceLink"]);
+        Assert.Equal(PurchasingDbContext.AcceptanceOverdeliveryCheck, Checks(acceptance)["CK_PurchaseAcceptanceShares_Overdelivery"]);
+        Assert.Equal(PurchasingDbContext.GoodsReceiptSliceLinkCheck, Checks(batch)["CK_PurchaseGoodsReceiptBatches_SliceLink"]);
+        Assert.Equal(PurchasingDbContext.GoodsReceiptBatchOverdeliveryCheck, Checks(batch)["CK_PurchaseGoodsReceiptBatches_Overdelivery"]);
+        // An older row stays unknown: every fact is nullable and none has a default.
+        foreach (var entity in new[] { acceptance, batch })
+        {
+            Assert.All(entity.GetProperties().Where(property => property.Name.StartsWith("Overdelivery", StringComparison.Ordinal)
+                    || property.Name is "DeliverySliceId" or "DeliveryScheduleVersion" or "LineExcessQuantity"),
+                property => Assert.True(property.IsNullable && property.GetDefaultValue() is null, property.Name));
+        }
+
+        var migration = new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddGoodsReceiptOverdelivery();
+        Assert.Empty(migration.UpOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>());
+        Assert.Contains("THROW 52626", guard.Sql, StringComparison.Ordinal);
+        foreach (var fact in new[] { "[AcceptedExcess] <> 0", "[DeliverySliceId] IS NOT NULL", "[OverdeliveryOutcome] IS NOT NULL", "[OverdeliveryDecidedBy] IS NOT NULL" })
+        {
+            Assert.Contains(fact, guard.Sql, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

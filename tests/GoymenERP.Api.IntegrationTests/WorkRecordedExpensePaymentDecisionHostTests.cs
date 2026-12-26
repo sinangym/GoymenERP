@@ -26,6 +26,24 @@ public sealed class WorkRecordedExpensePaymentDecisionHostTests
             approve ? ExpensePaymentRecordApprovalStatusV1.Approved : ExpensePaymentRecordApprovalStatusV1.Rejected,
             Actor, At.AddHours(1), approve ? null : Reason, approve ? null : new DateOnly(2026, 12, 15)));
 
+    [Fact]
+    public async Task A_rejection_into_the_payees_receivable_is_a_work_rejection_success()
+    {
+        // FNS-D249: the owner books no reversal (ReversalOn null); the amount became the payee's receivable on its day.
+        var run = new Rig();
+        run.Source.Version = "2";
+        var rejected = Value(approve: false);
+        run.Owner.Answer = new(CommandOutcome.Succeeded, rejected with
+        {
+            RecordApproval = rejected.RecordApproval! with { ReversalOn = null, ReceivableOn = new DateOnly(2026, 12, 15) },
+        }, false, "SENTETIK-work", []);
+
+        var result = await run.Host.DecideAsync(run.Source.Kind, Id, new("2", false, Reason), "original-key", default);
+
+        Assert.Equal(("Rejected", false), (result.State, result.Replayed));
+        Assert.Equal(new RejectRecordedExpensePaymentRequest(Id, "2", Reason), run.Owner.Rejected);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(true, true)]
@@ -62,7 +80,7 @@ public sealed class WorkRecordedExpensePaymentDecisionHostTests
     [InlineData("company")] [InlineData("id")] [InlineData("status")] [InlineData("decision")] [InlineData("actor")]
     [InlineData("time")] [InlineData("version")] [InlineData("recorder")] [InlineData("cash")] [InlineData("currency")]
     [InlineData("item")] [InlineData("amount")] [InlineData("reversal")] [InlineData("reason")] [InlineData("approver")]
-    [InlineData("correlation")]
+    [InlineData("correlation")] [InlineData("both-days")]
     public async Task An_unproven_owner_answer_never_becomes_a_work_rejection_success(string fault)
     {
         var run = new Rig();
@@ -83,6 +101,8 @@ public sealed class WorkRecordedExpensePaymentDecisionHostTests
             "item" => v with { Preparation = p with { ExpenseItemId = Guid.NewGuid() } },
             "amount" => v with { Preparation = p with { Money = new MoneyText("126", Currency) } },
             "reversal" => v with { RecordApproval = v.RecordApproval! with { ReversalOn = null } },
+            // FNS-D249: a rejection names one day only (the receivable's, or a replayed earlier reversal's).
+            "both-days" => v with { RecordApproval = v.RecordApproval! with { ReceivableOn = new DateOnly(2026, 12, 15) } },
             "reason" => v with { RecordApproval = v.RecordApproval! with { RejectionReason = "SENTETIK başka" } },
             "approver" => v with { ApprovedBy = Actor },
             _ => v,

@@ -27,6 +27,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.FutureAllocationReleasePermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty)
         {
             throw new PurchasingServiceException(404, "not_found");
@@ -72,6 +73,7 @@ public sealed partial class PurchasingService
         var permission = bindings.FutureAllocationReleasePermission;
         const string commandName = PurchasingCommands.OrderFutureAllocationReleaseV1;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         var expectedAllocationVersion = ParseAllocationVersion(request.ExpectedAllocationVersion);
         // The allocation is a second path identity: it is part of the replay identity beside the order's.
         var requestHash = PurchasingRequestHash.Compute(commandName, orderId, new { allocationId, request });

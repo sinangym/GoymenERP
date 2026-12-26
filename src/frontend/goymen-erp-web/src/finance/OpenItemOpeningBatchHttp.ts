@@ -17,9 +17,11 @@
  * for the retry: the key is reserved in `sessionStorage` before the request leaves (see `claimOpenItemOpeningKey`).
  */
 
+import { decodeOpeningLateTransfer, type OpeningLateTransferView } from './OpeningLateTransferContract'
 import type { ViewOutcome } from '../shell/uiState'
 import {
   decodeOpenItemOpeningBatchView,
+  decodeOpenItemOpeningCompletions,
   decodeOpenItemOpeningDecisionResult,
   decodeOpenItemOpeningLines,
   decodeOpenItemOpeningPendingLines,
@@ -27,6 +29,7 @@ import {
   decodeOpenItemOpeningProblemIssues,
   decodeOpenItemOpeningQueue,
   type OpenItemOpeningBatchView,
+  type OpenItemOpeningCompletions,
   type OpenItemOpeningDecisionResult,
   type OpenItemOpeningIssue,
   type OpenItemOpeningLines,
@@ -255,6 +258,11 @@ export interface OpenItemOpeningDecision {
   readonly expectedVersion: number
   readonly contentSha256: string
   readonly reason: string | null
+  /**
+   * kural (rule B): the completion lines the approver acknowledges one by one (each declaration contradicts the opening
+   * record). Sent only when the batch has completion lines; omitted otherwise so older decisions hash the same.
+   */
+  readonly acknowledgedCompletionLines?: readonly number[]
 }
 
 export function decideOpenItemOpeningBatch(companyId: string, batchId: string, decision: OpenItemOpeningDecision,
@@ -263,7 +271,9 @@ export function decideOpenItemOpeningBatch(companyId: string, batchId: string, d
     const result = decodeOpenItemOpeningDecisionResult(body)
     return result !== null && result.batch.batchId.toLowerCase() === batchId.toLowerCase() &&
       result.batch.contentSha256 === decision.contentSha256 &&
-      result.batch.status === (decision.approve ? 'Approved' : 'Rejected') ? result : null
+      // kural + YOL-D264: an approval of a late batch while the opening journal's period is closed waits for a period decision.
+      (decision.approve ? result.batch.status === 'Approved' || result.batch.status === 'AwaitingPeriodDecision'
+        : result.batch.status === 'Rejected') ? result : null
   })
 }
 
@@ -335,4 +345,22 @@ export function fetchOpenItemOpeningPendingLines(companyId: string, batchId: str
 
 export function fetchOpenItemOpeningQueue(companyId: string, signal?: AbortSignal): Promise<ViewOutcome<OpenItemOpeningQueue>> {
   return read(`${OPEN_ITEM_OPENING_PATH}/review-queue`, companyId, decodeOpenItemOpeningQueue, signal)
+}
+
+/** kural + YOL-D152: the late-transfer state for the screens (preparer route, or the approver's `/review` route). */
+export const OPENING_LATE_TRANSFER_PATH = `${API_BASE}/finance/opening-late-transfer`
+
+export function fetchOpeningLateTransfer(companyId: string, forDecision: boolean, signal?: AbortSignal):
+  Promise<ViewOutcome<OpeningLateTransferView>> {
+  return read(forDecision ? `${OPENING_LATE_TRANSFER_PATH}/review` : OPENING_LATE_TRANSFER_PATH, companyId,
+    decodeOpeningLateTransfer, signal)
+}
+
+/** kural: the batch's completion lines with the server's figures (`GET …/{id}/review/completions`, approve). */
+export function fetchOpenItemOpeningCompletions(companyId: string, batchId: string, signal?: AbortSignal):
+  Promise<ViewOutcome<OpenItemOpeningCompletions>> {
+  return read(`${openItemOpeningBatchPath(batchId)}/review/completions`, companyId, (body) => {
+    const decoded = decodeOpenItemOpeningCompletions(body)
+    return decoded !== null && decoded.batchId.toLowerCase() === batchId.toLowerCase() ? decoded : null
+  }, signal)
 }

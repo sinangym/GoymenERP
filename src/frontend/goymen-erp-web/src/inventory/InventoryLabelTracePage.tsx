@@ -308,6 +308,7 @@ function TraceBody({ trace }: { readonly trace: InventoryLabelTrace }) {
     { key: 'production', status: trace.productionStatus, text: TEXT.production[trace.productionStatus] },
     { key: 'party', status: trace.partyStatus, text: TEXT.party[trace.partyStatus] },
     { key: 'party-name', status: trace.partyNameStatus, text: TEXT.partyName[trace.partyNameStatus] },
+    { key: 'invoice', status: trace.invoiceStatus, text: TEXT.invoice[trace.invoiceStatus] },
   ].filter((note) => note.text !== null)
 
   return <>
@@ -335,6 +336,7 @@ function TraceBody({ trace }: { readonly trace: InventoryLabelTrace }) {
             <th scope="col">{TEXT.eventsHeaders.source}</th>
             <th scope="col">{TEXT.eventsHeaders.party}</th>
             <th scope="col">{TEXT.eventsHeaders.supplierNumber}</th>
+            <th scope="col">{TEXT.eventsHeaders.invoice}</th>
           </tr></thead>
           <tbody>{trace.events.map((item) => <tr
             key={`${item.movementId}:${item.lineNumber}`}
@@ -356,6 +358,7 @@ function TraceBody({ trace }: { readonly trace: InventoryLabelTrace }) {
             </td>
             <td>{partyText(item, trace.parties)}</td>
             <td>{item.step === 'SupplierReceipt' ? item.supplierLabelNumber ?? TEXT.partyUnknown : TEXT.notApplicable}</td>
+            <td>{invoiceText(item, trace)}</td>
           </tr>)}</tbody>
         </table></div>}
     </section>
@@ -413,6 +416,16 @@ function TraceBody({ trace }: { readonly trace: InventoryLabelTrace }) {
       </table></div>
     </section>
   </>
+}
+
+/** The sales invoices of a shipment step; "not invoiced yet" only when Sales answered. */
+function invoiceText(item: LabelTraceEvent, trace: InventoryLabelTrace): string {
+  if (item.step !== 'Shipment') return TEXT.notApplicable
+  if (trace.invoiceStatus !== 'Answered') return TEXT.partyUnknown
+  const own = trace.invoices.filter((invoice) => invoice.lineNumber === item.lineNumber &&
+    invoice.movementId.toLowerCase() === item.movementId.toLowerCase())
+  return own.length === 0 ? TEXT.notInvoiced
+    : own.map((invoice) => TEXT.invoiceItem(invoice.documentNo, invoice.businessDate, invoice.isFinal)).join(', ')
 }
 
 /** The owner's party of a receipt or shipment step, by its code and name; never guessed when unanswered. */

@@ -425,6 +425,7 @@ public sealed partial class CounterpartyPartyMergeSqlServerRelationalAcceptanceT
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => test.ExecuteAsync(guard, Guid.Empty));
         Assert.Equal(DownGuardNumber, refused.Number);
+        await CounterpartyDraftFixture.LeaveDraftAsync(test.Factory.DatabaseConnectionString);
         var migratorRefused = await Assert.ThrowsAnyAsync<SqlException>(() =>
             test.MigrateCounterpartyToAsync(PreviousMigration));
         Assert.Equal(DownGuardNumber, migratorRefused.Number);

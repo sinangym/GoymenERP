@@ -180,6 +180,40 @@ public sealed partial class SalesStore : ISalesRequestApprovalStoreV1
         InvalidOperationException { InnerException: DbUpdateException { InnerException: SqlException sql } } => sql.Number,
         _ => null,
     };
+    /// <summary>
+    /// A13 / inceleme: the deadlock victim (1205) anywhere in a failure — the <see cref="Exception.InnerException"/> chain and
+    /// every <see cref="AggregateException.InnerExceptions"/> member, at any depth (bounded) — read by the reviewed
+    /// <see cref="SqlNumber"/> classifier at each node; null when there is none.
+    /// </summary>
+    internal static Exception? DeadlockVictimIn(Exception failure)
+    {
+        const int maximumNodes = 64;
+        var pending = new Stack<Exception>();
+        pending.Push(failure);
+        for (var visited = 0; pending.Count > 0 && visited < maximumNodes; visited++)
+        {
+            var cause = pending.Pop();
+            if (SqlNumber(cause) == 1205)
+            {
+                return cause;
+            }
+
+            if (cause is AggregateException aggregate)
+            {
+                for (var index = aggregate.InnerExceptions.Count - 1; index >= 0; index--)
+                {
+                    pending.Push(aggregate.InnerExceptions[index]);
+                }
+            }
+            else if (cause.InnerException is { } inner)
+            {
+                pending.Push(inner);
+            }
+        }
+
+        return null;
+    }
+
     private static SalesDraftStoreException RequestApprovalUnavailable() =>
         new(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Satış talebi güvenli karar sınırı kullanılamıyor.");
     private sealed record OwnedRequestApproval(Guid CompanyId, SalesDraftWriteEnvelope Envelope, string Hash, string Command,

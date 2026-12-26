@@ -113,7 +113,7 @@ public sealed partial class ManufacturingCommandServiceTests
             [new PlannedInput(Roll, new Kilograms(900m), long.Parse(LabelVersion))]);
         if (released)
         {
-            plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At, null, profile);
+            plan = plan.ApprovedOrStored(Guid.NewGuid(), At, null, profile);
             var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
             order.Cancel(order.Version, Actor, At, "SENTETIK cancellation");
             plan.ReleaseCancelledOrder(order.Id);

@@ -393,6 +393,12 @@ internal static class C01E2eStagedDeclarations
                     ContextRequirement = ShellCapabilityContextRequirement.SingleCompany,
                     ImplementationAvailable = true,
                 },
+                // KLN-D158 (Counterparty 1.12): closed in both envelopes; a control keeps its parent route's context.
+                CounterpartyShellCapabilityProvider.PartiesExportCapabilityId => declaration with
+                {
+                    ContextRequirement = ShellCapabilityContextRequirement.SingleCompany,
+                    ImplementationAvailable = false,
+                },
                 CounterpartyShellCapabilityProvider.DetailCapabilityId => declaration with
                 {
                     ImplementationAvailable = detail,
@@ -403,6 +409,7 @@ internal static class C01E2eStagedDeclarations
                     or CounterpartyShellCapabilityProvider.LinkCapabilityId
                     or CounterpartyShellCapabilityProvider.PartyIbansReadCapabilityId
                     or CounterpartyShellCapabilityProvider.PartyIbansManageCapabilityId
+                    or CounterpartyShellCapabilityProvider.PartyIbansApproveCapabilityId
                     or CounterpartyShellCapabilityProvider.TaxIdentityWorkDecisionCapabilityId
                     or CounterpartyShellCapabilityProvider.LegalNameWorkDecisionCapabilityId
                     or CounterpartyShellCapabilityProvider.PartyMergeCapabilityId
@@ -410,7 +417,9 @@ internal static class C01E2eStagedDeclarations
                     or CounterpartyShellCapabilityProvider.OpeningBatchPrepareCapabilityId
                     or CounterpartyShellCapabilityProvider.OpeningBatchApproveCapabilityId
                     // KIM-D72 (Counterparty 1.11): the integration code control is closed too; neither envelope edits it.
-                    or CounterpartyShellCapabilityProvider.IntegrationCodeUpdateCapabilityId => declaration with
+                    or CounterpartyShellCapabilityProvider.IntegrationCodeUpdateCapabilityId
+                    // KIM-D63 (Counterparty 1.12): the draft activation control is closed too; neither envelope activates a cari.
+                    or CounterpartyShellCapabilityProvider.DraftActivateCapabilityId => declaration with
                 {
                     ImplementationAvailable = false,
                 },

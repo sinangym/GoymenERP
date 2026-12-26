@@ -260,7 +260,8 @@ export function decideInstrumentOpeningBatch(companyId: string, batchId: string,
     const result = decodeInstrumentOpeningDecisionResult(body)
     return result !== null && result.batch.batchId.toLowerCase() === batchId.toLowerCase() &&
       result.batch.contentSha256 === decision.contentSha256 &&
-      result.batch.status === (decision.approve ? 'Approved' : 'Rejected') ? result : null
+      (decision.approve ? result.batch.status === 'Approved' || result.batch.status === 'AwaitingPeriodDecision'
+        : result.batch.status === 'Rejected') ? result : null
   })
 }
 

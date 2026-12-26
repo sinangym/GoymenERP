@@ -33,6 +33,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     private const int RejectionDownGuardNumber = 52596;
     private const int RecordFirstDownGuardNumber = 52597;
     private const int CheckConstraintViolation = 547;
+    private const int ReceivableDownGuardNumber = 52722;
 
     [SqlServerFact]
     public async Task A_record_first_payment_moves_the_ledger_at_its_record_and_another_persons_approval_keeps_its_version_and_event()
@@ -82,8 +83,10 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
     }
 
     [SqlServerFact]
-    public async Task A_record_first_rejection_books_its_reversal_on_the_rejection_day_once_with_the_counter_event()
+    public async Task A_record_first_rejection_makes_the_employee_payee_owe_the_amount_once_and_brings_nothing_back()
     {
+        // FNS-D249 (2a): the rejection books no reversal — the bank balance stays as recorded and the employee payee owes the
+        // amount from the rejection day; the save publishes the receivable event and never the earlier counter event.
         await using var run = await Run.StartAsync();
         var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK record-first bank");
         await run.FundBankAsync(bank, "2000");
@@ -91,25 +94,31 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         var request = new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK yanlis kayit");
 
         ExpensePaymentCommandResult rejected;
-        await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
+        await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt,
+                         real => new RejectionDayAnswer(real, TreasuryBalanceOutcome.Unavailable)))
         {
+            // No money moves, so even an unreadable rejection-day book does not stop it (no balance is asked).
             rejected = await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-reject-r"), request, CancellationToken.None);
         }
 
-        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Rejected, RecordFirstRejectionDay, null,
-                recorded.Version),
+        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Rejected, (DateOnly?)null,
+                (DateOnly?)RecordFirstRejectionDay, null, recorded.Version),
             (rejected.Outcome, rejected.Resource!.RecordApproval!.Status, rejected.Resource.RecordApproval.ReversalOn,
-                rejected.Resource.ApprovedBy, rejected.Resource.Version));
+                rejected.Resource.RecordApproval.ReceivableOn, rejected.Resource.ApprovedBy, rejected.Resource.Version));
         Assert.Equal(1, await run.ScalarAsync<int>(
-            "SELECT COUNT(*) FROM finance.ExpensePaymentRejections WHERE PaymentId=@id AND TreasuryAccountId=@bank "
-            + "AND AmountText=@amount AND OccurredOn=@day AND RecordedBy=@r AND RejectedBy=@a",
+            "SELECT COUNT(*) FROM finance.ExpensePaymentRejections r JOIN finance.EmployeeAdvances a ON a.Id = r.ReceivableAdvanceId "
+            + "JOIN finance.EmployeeAdvanceMovements m ON m.AdvanceId = a.Id "
+            + "WHERE r.PaymentId=@id AND r.Disposition=2 AND r.TreasuryAccountId=@bank AND r.AmountText=@amount AND r.OccurredOn=@day "
+            + "AND r.RecordedBy=@r AND r.RejectedBy=@a AND a.EmployeeId=@employee AND a.AmountText=@amount AND a.RemainingText=@amount "
+            + "AND a.ReceivableSourceKind=2 AND a.ReceivableSourceId=@id AND a.Status=1 AND a.DueOn IS NULL AND a.ApprovedOn=@day "
+            + "AND m.Kind=3 AND m.Status=2 AND m.AmountText=@amount AND m.OccurredOn=@day",
             ("@id", recorded.Id), ("@bank", bank), ("@amount", Amount), ("@day", RecordFirstRejectionDay.ToDateTime(TimeOnly.MinValue)),
-            ("@r", Recorder), ("@a", Approver)));
-        // The reversal brings the exact amount back into the same account; the payment day's movement is untouched.
-        Assert.Equal(TreasuryBalanceOutcome.Sufficient, (await run.ProtectedBalanceAsync(bank, "2000")).Outcome);
-        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ProtectedBalanceAsync(bank, "2000.01")).Outcome);
+            ("@r", Recorder), ("@a", Approver), ("@employee", SyntheticExpensePayees.EmployeeId)));
+        // Nothing comes back: the balance is the record's.
+        Assert.Equal(TreasuryBalanceOutcome.Sufficient, (await run.ProtectedBalanceAsync(bank, "749.50")).Outcome);
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ProtectedBalanceAsync(bank, "749.51")).Outcome);
 
-        // The same key replays the same answer; another key finds nothing pending. Still one reversal.
+        // The same key replays the same answer; another key finds nothing pending. Still one rejection and one receivable.
         await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt.AddHours(1)))
         {
             var replay = await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-reject-r"), request, CancellationToken.None);
@@ -121,58 +130,165 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
 
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections WHERE PaymentId=@id",
             ("@id", recorded.Id)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.EmployeeAdvances WHERE ReceivableSourceId=@id",
+            ("@id", recorded.Id)));
+        // The database holds one receivable per rejected payment, whoever writes it.
+        var twice = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "INSERT INTO finance.EmployeeAdvances (Id, CompanyId, Version, EmployeeId, CurrencyId, AmountText, RemainingText, Description, "
+            + "Purpose, Status, PreparedBy, PreparedAtUtc, LastSavedBy, LastSavedAtUtc, ApprovedBy, ApprovedAtUtc, ApprovedOn, "
+            + "ReceivableSourceKind, ReceivableSourceId) SELECT NEWID(), CompanyId, 1, EmployeeId, CurrencyId, AmountText, RemainingText, "
+            + "Description, 1, 1, PreparedBy, PreparedAtUtc, LastSavedBy, LastSavedAtUtc, ApprovedBy, ApprovedAtUtc, ApprovedOn, "
+            + "ReceivableSourceKind, ReceivableSourceId FROM finance.EmployeeAdvances WHERE ReceivableSourceId=@id", ("@id", recorded.Id)));
+        Assert.Equal(2601, twice.Number);
         Assert.Equal(ExpensePaymentRecordApprovals.Rejected, await run.ScalarAsync<int>(
             "SELECT RecordApproval FROM finance.ExpensePayments WHERE Id=@id", ("@id", recorded.Id)));
 
-        // FNS-D224: the record's event and the rejection's counter event, both on the recorded version, both readable by the
-        // outbox source the dispatcher reads.
+        // The record's event and the receivable event, both on the recorded version, both readable by the outbox source the
+        // dispatcher reads; never the earlier counter event.
         var company = new CompanyContext(); company.Set(CompanyA);
         await using var database = OutboxDatabase(run, company);
         var events = (await new FinanceCreditOutboxEventSourceV1(database, company).ReadAfterAsync(null, 50, CancellationToken.None))
-            .Where(item => item.EventType is FinanceFinancialMovementEventsV1.ExpensePaymentRecorded
-                or FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed).ToList();
+            .Where(item => item.EventType.StartsWith("finance.expense-payment.", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, events.Count);
         Assert.Equal(2, await database.OutboxMessages.CountAsync(item => item.AggregateId == recorded.Id));
         Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRecorded);
-        var counter = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed);
-        var reversed = JsonSerializer.Deserialize<FinanceExpensePaymentRejectionReversedV1>(counter.PayloadJson,
+        Assert.DoesNotContain(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed);
+        var counter = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectedToReceivable);
+        var receivable = JsonSerializer.Deserialize<FinanceExpensePaymentRejectedToReceivableV1>(counter.PayloadJson,
             new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
-        Assert.Equal(counter.EventId, reversed.EventId);
-        Assert.Equal((ExpensePaymentRecordApprovalStatusV1.Rejected, Approver, RecordFirstRejectionDay, recorded.Version),
-            (reversed.Source.RecordApproval!.Status, reversed.Source.RecordApproval.DecidedBy, reversed.Source.RecordApproval.ReversalOn,
-                reversed.Source.Version));
+        Assert.Equal((counter.EventId, CompanyA, recorded.Id, recorded.Version, SyntheticExpensePayees.Employee, Amount,
+                RecordFirstRejectionDay, Approver, "SENTETIK yanlis kayit", ExpensePaymentSourceKind.Bank, bank),
+            (receivable.EventId, receivable.CompanyId, receivable.PaymentId, receivable.PaymentVersion, receivable.Payee,
+                receivable.Amount, receivable.RejectedOn, receivable.RejectedBy, receivable.Reason,
+                receivable.OriginalTreasury.SourceKind, receivable.OriginalTreasury.AccountId));
+        Assert.Equal(await run.ScalarAsync<Guid>("SELECT ReceivableAdvanceId FROM finance.ExpensePaymentRejections WHERE PaymentId=@id",
+            ("@id", recorded.Id)), receivable.ReceivableAdvanceId);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentCommands WHERE CommandName=@n",
             ("@n", ExpensePaymentService.RejectRecordedCommand)));
     }
 
     [SqlServerFact]
-    public async Task A_record_first_rejection_is_refused_and_writes_nothing_when_the_rejection_day_book_is_short_or_unreadable()
+    public async Task A_record_first_payment_to_a_party_rejected_after_its_record_is_a_debit_on_its_party_ledger_and_moves_no_cash()
     {
+        // FNS-D249 (2a): a party payee owes the amount: the party ledger reads the rejection as its debit row on the rejection
+        // day; no employee receivable is opened and the bank balance stays as recorded.
         await using var run = await Run.StartAsync();
         var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK record-first bank");
         await run.FundBankAsync(bank, "2000");
-        var recorded = await run.RecordFirstRecordedAsync(bank, "rf-d11");
-
-        foreach (var (answer, outcome, code) in new[]
-                 {
-                     (TreasuryBalanceOutcome.Insufficient, CommandOutcome.ValidationFailed, TreasuryBalanceAnswer.InsufficientCode),
-                     (TreasuryBalanceOutcome.Unavailable, CommandOutcome.Unavailable, TreasuryBalanceAnswer.UnavailableCode),
-                 })
+        ExpensePaymentView draft;
+        await using (var maker = run.OpenRecordFirst(CompanyA, Preparer, RecordFirstRecordedAt))
+            draft = (await maker.Payments.DraftSaveAsync(maker.Context, Key("rf-party-d"), Draft(bank) with
+            {
+                Preparation = Draft(bank).Preparation with { Payee = SyntheticExpensePayees.Party },
+            }, CancellationToken.None)).Resource!;
+        ExpensePaymentView recorded;
+        await using (var recorder = run.OpenRecordFirst(CompanyA, Recorder, RecordFirstRecordedAt))
+            recorded = (await recorder.Payments.RecordAsync(recorder.Context, Key("rf-party-r"),
+                new RecordExpensePaymentRequest(draft.Id, draft.Version, PaymentConfirmed: true), CancellationToken.None)).Resource!;
+        await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
         {
-            await using var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt,
-                real => new RejectionDayAnswer(real, answer));
-            var refused = await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-d11-" + answer),
+            var rejected = await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-party-n"),
                 new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
-            Assert.Equal((outcome, code), (refused.Outcome, Assert.Single(refused.Issues).Code));
+            Assert.Equal((CommandOutcome.Succeeded, SyntheticExpensePayees.Party), (rejected.Outcome, rejected.Resource!.Preparation.Payee));
+        }
+
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.ExpensePaymentRejections r JOIN finance.ExpensePayments p ON p.Id = r.PaymentId "
+            + "WHERE r.PaymentId=@id AND r.Disposition=2 AND r.ReceivableAdvanceId IS NULL AND p.PayeeKind=2 AND p.PayeePartyId=@party "
+            + "AND p.PayeePartyAccountId=@account AND p.PayeeEmployeeId IS NULL",
+            ("@id", recorded.Id), ("@party", SyntheticExpensePayees.PartyId), ("@account", SyntheticExpensePayees.PartyAccountId)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.EmployeeAdvances"));
+        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ProtectedBalanceAsync(bank, "749.51")).Outcome);
+        // The party ledger's own fact query (the payee's party and account) finds exactly this rejection.
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.ExpensePaymentRejections r JOIN finance.ExpensePayments p ON r.PaymentId = p.Id "
+            + "WHERE r.Disposition = 2 AND p.PayeeKind = 2 AND p.PayeePartyId=@party AND p.PayeePartyAccountId=@account",
+            ("@party", SyntheticExpensePayees.PartyId), ("@account", SyntheticExpensePayees.PartyAccountId)));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE AggregateId=@id AND EventType=@t "
+            + "AND JSON_VALUE(PayloadJson, '$.payee.kind') = N'Party' AND JSON_VALUE(PayloadJson, '$.receivableAdvanceId') IS NULL",
+            ("@id", recorded.Id), ("@t", FinanceFinancialMovementEventsV1.ExpensePaymentRejectedToReceivable)));
+
+        // inceleme: the party ledger itself (a dated range, through the service on real SQL) lists the rejection as one debit
+        // row of its day and counts it in the balance; outside the range it is not listed.
+        await using (var reader = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
+        {
+            var company = new CompanyContext(); company.Set(CompanyA);
+            var service = new PartyLedgerService(reader.Db, company, new FixedCurrentUser(Approver, CompanyA), new SyntheticPermissions());
+            var rejectedOn = await run.ScalarAsync<DateTime>("SELECT CONVERT(datetime2, OccurredOn) FROM finance.ExpensePaymentRejections WHERE PaymentId=@id",
+                ("@id", recorded.Id));
+            var day = DateOnly.FromDateTime(rejectedOn);
+            var ledger = await service.ReadAuthorizedAsync(reader.Context, new PartyLedgerRequest(SyntheticExpensePayees.PartyId,
+                SyntheticExpensePayees.PartyAccountId, day.AddDays(-30), day.AddDays(30)), CancellationToken.None);
+            Assert.Equal(PartyLedgerOutcome.Found, ledger.Outcome);
+            var entry = Assert.Single(Assert.Single(ledger.Ledger!.Currencies).Entries);
+            Assert.Equal((PartyLedgerEntryKind.ExpensePaymentReceivable, day), (entry.Kind, entry.OccurredOn));
+            var outside = await service.ReadAuthorizedAsync(reader.Context, new PartyLedgerRequest(SyntheticExpensePayees.PartyId,
+                SyntheticExpensePayees.PartyAccountId, day.AddDays(1), day.AddDays(30)), CancellationToken.None);
+            Assert.Equal(PartyLedgerOutcome.Found, outside.Outcome);
+            Assert.DoesNotContain(outside.Ledger!.Currencies.SelectMany(x => x.Entries), x => x.Kind == PartyLedgerEntryKind.ExpensePaymentReceivable);
+        }
+
+        // The database refuses a payee that names both sides or misses its account.
+        var mixed = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(
+            "UPDATE finance.ExpensePayments SET PayeeEmployeeId = NEWID() WHERE Id=@id", ("@id", recorded.Id)));
+        Assert.Contains("CK_ExpensePayments_Payee", mixed.Message, StringComparison.Ordinal);
+    }
+
+    [SqlServerFact]
+    public async Task A_payment_recorded_before_fns_d249_without_a_payee_waits_and_its_rejection_writes_nothing()
+    {
+        // FNS-D249 (2a): no payee was named before FNS-D249; whom the amount would be owed by is not guessed — the rejection
+        // waits (refused, nothing written), and a new draft or record without a payee is refused too.
+        await using var run = await Run.StartAsync();
+        var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK record-first bank");
+        await run.FundBankAsync(bank, "2000");
+        var recorded = await run.RecordFirstRecordedAsync(bank, "rf-legacy");
+        await run.ExecuteAsync("UPDATE finance.ExpensePayments SET PayeeKind = NULL, PayeeEmployeeId = NULL WHERE Id=@id", ("@id", recorded.Id));
+        var events = await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages");
+
+        await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
+        {
+            var refused = await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-legacy-n"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, ExpensePaymentService.PayeeRequiredCode),
+                (refused.Outcome, Assert.Single(refused.Issues).Code));
+        }
+        await using (var maker = run.OpenRecordFirst(CompanyA, Preparer, RecordFirstRecordedAt))
+        {
+            var noPayee = await maker.Payments.DraftSaveAsync(maker.Context, Key("rf-legacy-nopayee"), Draft(bank) with
+            {
+                Preparation = Draft(bank).Preparation with { Payee = null },
+            }, CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, ExpensePaymentService.PayeeRequiredCode),
+                (noPayee.Outcome, string.Join(",", noPayee.Issues.Select(issue => issue.Code))));
         }
 
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections"));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.EmployeeAdvances"));
         Assert.Equal(ExpensePaymentRecordApprovals.Pending, await run.ScalarAsync<int>(
             "SELECT RecordApproval FROM finance.ExpensePayments WHERE Id=@id", ("@id", recorded.Id)));
-        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages WHERE EventType=@t",
-            ("@t", FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed)));
-        Assert.Equal(TreasuryBalanceOutcome.Sufficient, (await run.ProtectedBalanceAsync(bank, "749.50")).Outcome);
-        Assert.Equal(TreasuryBalanceOutcome.Insufficient, (await run.ProtectedBalanceAsync(bank, "749.51")).Outcome);
+        Assert.Equal(events, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages"));
+    }
+
+    [SqlServerFact]
+    public async Task The_receivable_migration_down_refuses_while_a_payee_or_a_receivable_exists()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddExpensePaymentRejectionReceivables().DownOperations[0]).Sql;
+        var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK record-first bank");
+        await run.FundBankAsync(bank, "2000");
+        await run.ExecuteAsync(guard);
+
+        var recorded = await run.RecordFirstRecordedAsync(bank, "rf-d249-down");
+        var payee = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
+        Assert.Equal(ReceivableDownGuardNumber, payee.Number);
+        await using (var checker = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
+            Assert.Equal(CommandOutcome.Succeeded, (await checker.Payments.RejectRecordedAsync(checker.Context, Key("rf-d249-down-n"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None)).Outcome);
+        // Without the payee the receivable, its row and its opening still hold the guard.
+        await run.ExecuteAsync("UPDATE finance.ExpensePayments SET PayeeKind = NULL, PayeeEmployeeId = NULL WHERE Id=@id", ("@id", recorded.Id));
+        Assert.Equal(ReceivableDownGuardNumber, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections WHERE Disposition = 2"));
     }
 
     [SqlServerFact]
@@ -225,6 +341,60 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             "SELECT COUNT(*) FROM finance.ExpensePayments WHERE Id=@id AND RecordApproval=1 AND ApprovedBy IS NULL",
             ("@id", recorded.Id)));
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections"));
+    }
+
+    [SqlServerFact]
+    public async Task The_preparer_and_a_reviser_of_the_draft_cannot_reject_and_the_reviser_cannot_approve_and_no_reversal_is_written()
+    {
+        // #1505 review (ExpensePaymentService.RecordApproval.cs, FNS-D231/FNS-D233/FNS-D118): everyone on the preparer's side of
+        // the draft is excluded from the after-record decision, the rejection too. Only a different person's rejection reverses.
+        const string Reviser = "SENTETIK-record-first-reviser";
+        await using var run = await Run.StartAsync();
+        var bank = await run.ApprovedBankAccountAsync(CompanyA, "SENTETIK record-first bank");
+        await run.FundBankAsync(bank, "2000");
+        ExpensePaymentView draft;
+        await using (var maker = run.OpenRecordFirst(CompanyA, Preparer, RecordFirstRecordedAt))
+            draft = (await maker.Payments.DraftSaveAsync(maker.Context, Key("rf-rev-d"), Draft(bank), CancellationToken.None)).Resource!;
+        await using (var editor = run.OpenRecordFirst(CompanyA, Reviser, RecordFirstRecordedAt))
+        {
+            var revised = await editor.Payments.DraftSaveAsync(editor.Context, Key("rf-rev-e"),
+                Draft(bank, "SENTETIK duzeltme") with { PaymentId = draft.Id, ExpectedVersion = draft.Version }, CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, revised.Outcome);
+            draft = revised.Resource!;
+        }
+        ExpensePaymentView recorded;
+        await using (var recorder = run.OpenRecordFirst(CompanyA, Recorder, RecordFirstRecordedAt))
+        {
+            var result = await recorder.Payments.RecordAsync(recorder.Context, Key("rf-rev-r"),
+                new RecordExpensePaymentRequest(draft.Id, draft.Version, PaymentConfirmed: true), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
+            recorded = result.Resource!;
+        }
+        var events = await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages");
+
+        foreach (var actor in new[] { Preparer, Reviser })
+        {
+            await using var scope = run.OpenRecordFirst(CompanyA, actor, RecordFirstDecidedAt);
+            var reject = await scope.Payments.RejectRecordedAsync(scope.Context, Key($"rf-rev-{actor}-n"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, "payment_approval_invalid"), (reject.Outcome, Assert.Single(reject.Issues).Code));
+        }
+        await using (var reviser = run.OpenRecordFirst(CompanyA, Reviser, RecordFirstDecidedAt))
+        {
+            var approve = await reviser.Payments.ApproveRecordedAsync(reviser.Context, Key("rf-rev-reviser-a"),
+                new ApproveRecordedExpensePaymentRequest(recorded.Id, recorded.Version), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, "payment_approval_invalid"), (approve.Outcome, Assert.Single(approve.Issues).Code));
+        }
+        Assert.Equal(1, await run.ScalarAsync<int>(
+            "SELECT COUNT(*) FROM finance.ExpensePayments WHERE Id=@id AND RecordApproval=1 AND ApprovedBy IS NULL", ("@id", recorded.Id)));
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections"));
+        Assert.Equal(events, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.OutboxMessages"));
+
+        // A different person rejects it: exactly one reversal, so the refusals above were the people rule.
+        await using (var other = run.OpenRecordFirst(CompanyA, Approver, RecordFirstDecidedAt))
+            Assert.Equal(CommandOutcome.Succeeded, (await other.Payments.RejectRecordedAsync(other.Context, Key("rf-rev-other-n"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None)).Outcome);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.ExpensePaymentRejections"));
     }
 
     [SqlServerFact]
@@ -298,7 +468,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
                 new ExpensePaymentAuditEnvelopes(Envelope(FinancePermissionNames.ExpensePaymentDraftSave),
                     Envelope(FinancePermissionNames.ExpensePaymentApprove), Envelope(FinancePermissionNames.ExpensePaymentRecord)),
                 new FixedRecordFirstClock(now), documentNumbers: new SyntheticFinanceRecordNumbers(),
-                bankEvidence: new SyntheticFinanceBankEvidence());
+                bankEvidence: new SyntheticFinanceBankEvidence(), payeeParties: SyntheticExpensePayees.Instance, payeeEmployees: SyntheticExpensePayees.Instance);
             return new Scope(db, service, new FinanceContext(company, actor, Correlation, null));
         }
 

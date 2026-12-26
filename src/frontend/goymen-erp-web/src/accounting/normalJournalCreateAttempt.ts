@@ -11,6 +11,13 @@ function storageKey(namespace: string): string {
   return `${PREFIX}${namespace}`
 }
 
+function isForeignPart(raw: unknown): boolean {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false
+  const part = raw as Record<string, unknown>
+  return GUID.test(String(part.currencyId)) && typeof part.amount === 'string' && part.amount.length > 0
+    && typeof part.exchangeRate === 'string' && part.exchangeRate.length > 0
+}
+
 function isCreateSnapshot(value: unknown): value is NormalJournalCreateSnapshot {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const snapshot = value as Record<string, unknown>
@@ -19,6 +26,7 @@ function isCreateSnapshot(value: unknown): value is NormalJournalCreateSnapshot 
   const request = snapshot.request as Record<string, unknown>
   if (!GUID.test(String(request.draftId)) || !GUID.test(String(request.sourceId))) return false
   if (!DATE.test(String(request.transactionDate)) || !DATE.test(String(request.accountingDate))) return false
+  if (!(request.reason === undefined || typeof request.reason === 'string')) return false
   if (!(request.valueDate === null || DATE.test(String(request.valueDate)))) return false
   if (!HASH.test(String(request.expectedPreparationVersion)) || !Array.isArray(request.lines) || request.lines.length < 2) return false
   return request.lines.every(raw => {
@@ -28,6 +36,7 @@ function isCreateSnapshot(value: unknown): value is NormalJournalCreateSnapshot 
       && (line.side === 'Debit' || line.side === 'Credit')
       && typeof line.amount === 'string'
       && line.amount.length > 0
+      && (line.foreign === undefined || isForeignPart(line.foreign))
   })
 }
 

@@ -25,8 +25,14 @@ public static class InventoryOpeningBatchFormatV1
     public static IReadOnlyList<string> Columns { get; } =
     [
         "sourceSystem", "sourceId", "locationCode", "labelCode", "productCode", "mikroStockCode", "heatNumber", "coilNumber",
-        "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note",
+        "quantityKg", "pieceCount", "weightBasis", "ownerPartyCode", "note", CostClassColumn,
     ];
+
+    /// <summary>
+    /// URT-D128: the main account of our own goods, 150, 151, 152 or 153. Empty: nobody chose, and their cost waits. A file made before this
+    /// column existed is read as one that leaves it empty.
+    /// </summary>
+    public const string CostClassColumn = "costClass";
 
     /// <summary>YOL-D82: the <c>weightBasis</c> of a weighed label.</summary>
     public const string WeightBasisWeighed = "Weighed";
@@ -50,6 +56,13 @@ public static class InventoryOpeningBatchCodesV1
     public const string Empty = "inventory_opening_batch_empty";
     public const string Required = "required";
     public const string TooLong = "too_long";
+
+    /// <summary>
+    /// The source system's name is stored one byte per character: a letter outside ASCII (such as the Turkish dotted capital I)
+    /// would be changed without a word and the same document could then be loaded twice under two names.
+    /// </summary>
+    public const string SourceSystemNotAscii = "source_system_not_ascii";
+
     public const string Duplicate = "duplicate_in_file";
     public const string SourceAlreadyLoaded = "source_already_loaded";
     public const string LocationUnknown = "location_unknown";
@@ -59,11 +72,26 @@ public static class InventoryOpeningBatchCodesV1
     public const string ProductNotEligible = "product_not_eligible";
     public const string LabelCodeTaken = "label_code_taken";
     public const string QuantityInvalid = "quantity_invalid";
+
+    /// <summary>
+    /// YOL-D268: a kg text of the shape "12.500" (twelve thousand five hundred or twelve and a half?) is refused, never
+    /// read; the screen shows <see cref="GoymenERP.BuildingBlocks.Quantities.DecimalEntryText.AmbiguousHint"/>.
+    /// </summary>
+    public const string QuantityAmbiguous = "quantity_ambiguous";
     /// <summary>KIM-D128: a piece count that is not a positive whole number.</summary>
     public const string PieceCountInvalid = "piece_count_invalid";
 
+    /// <summary>AG-020 (KIM-D66, KIM-D128): the product's family is counted in pieces and the line has no piece count.</summary>
+    public const string PieceCountRequired = "piece_count_required";
+
     /// <summary>YOL-D82: a <c>weightBasis</c> other than Weighed or Theoretical.</summary>
     public const string ValueInvalid = "value_invalid";
+
+    /// <summary>URT-D128: a cost class other than 150, 151, 152 or 153.</summary>
+    public const string CostClassInvalid = "cost_class_invalid";
+
+    /// <summary>URT-D128: a class for goods the company does not own.</summary>
+    public const string CostClassNotOurs = "cost_class_not_ours";
 
     /// <summary>YOL-D82: an unweighed label (theoretical kilograms) without the note that says so.</summary>
     public const string NoteRequired = "note_required";
@@ -260,7 +288,7 @@ public static class InventoryOpeningBatchHttpCodesV1
         InventoryOpeningBatchCodesV1.AlreadyDecided, InventoryOpeningBatchCodesV1.ApplyRefused,
         InventoryOpeningBatchCodesV1.HashMismatch, InventoryOpeningBatchCodesV1.NotIncomplete, InventoryOpeningBatchCodesV1.SelfDecision,
         InventoryOpeningBatchCodesV1.SourceAlreadyLoaded, InventoryOpeningBatchCodesV1.Stale,
-        InventoryOpeningBatchCodesV1.VersionConflict, InventoryOpeningCodesV1.IdempotencyConflict,
+        InventoryOpeningBatchCodesV1.VersionConflict, InventoryOpeningCodesV1.IdempotencyConflict, InventoryOpeningCodesV1.PeriodClosed,
     ];
 
     public static IReadOnlyList<string> Status422Codes { get; } = [InventoryOpeningBatchCodesV1.HasIssues, InventoryOpeningBatchCodesV1.LinesInvalid];
@@ -268,7 +296,7 @@ public static class InventoryOpeningBatchHttpCodesV1
     public static IReadOnlyList<string> Status503Codes { get; } =
     [
         InventoryOpeningCodesV1.LocationUnavailable, InventoryOpeningCodesV1.PermissionUnregistered,
-        InventoryOpeningCodesV1.ProductEligibilityUnavailable,
+        InventoryOpeningCodesV1.ProductEligibilityUnavailable, InventoryOpeningCodesV1.PeriodUnavailable,
     ];
 }
 

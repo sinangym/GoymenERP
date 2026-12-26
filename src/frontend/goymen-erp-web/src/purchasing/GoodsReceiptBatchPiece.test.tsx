@@ -8,7 +8,7 @@ import { buildGoodsReceiptBatchLabels, decodeGoodsReceiptBatch, decodeGoodsRecei
   pieceCountInput, type GoodsReceiptBatchLabelDraft, type SubmitGoodsReceiptBatchRequest } from './goodsReceiptBatchContract'
 import { GOODS_RECEIPT_BATCH_PROBLEM_TEXT, GOODS_RECEIPT_BATCH_TEXT as T, GOODS_RECEIPT_PIECE_VARIANCE_TEXT,
   goodsReceiptBatchProblemMessages } from './goodsReceiptBatchText'
-import { GOODS_RECEIPT_TEXT } from './goodsReceiptText'
+import { GOODS_RECEIPT_PROBLEM_TEXT, GOODS_RECEIPT_TEXT } from './goodsReceiptText'
 
 vi.mock('../shell/useAuthBoundary', () => ({ useAuthBoundary: () => ({ capture: () => ({ token: 1 }), report: vi.fn() }) }))
 
@@ -80,7 +80,11 @@ describe('AK-3b piece bulk receipt decoder', () => {
     ['a fractional piece count', pieceBatch({ labels: [label(1, { pieceCount: 19.5 }), label(2, { pieceCount: 20.5 })] })],
     ['a text piece count', pieceBatch({ labels: [label(1, { pieceCount: '20' }), label(2)] })],
     ['a zero piece count', pieceBatch({ labels: [label(1, { pieceCount: 0 }), label(2, { pieceCount: 40 })] })],
-    ['a kilogram batch whose label carries a piece count', { ...kgBatch(), labels: [label(1), label(2)] }],
+    ['a null cost class', pieceBatch({ labels: [label(1, { costClass: null }), label(2)] })],
+    ['a cost class a receipt cannot have', pieceBatch({ labels: [label(1, { costClass: 'SemiFinished' }), label(2)] })],
+    // KIM-D128: a kilogram batch may carry counted pieces, but on every label or on none.
+    ['a kilogram batch with a count on only one label', { ...kgBatch(), labels: [label(1), (({ pieceCount: _p, ...item }) => item)(label(2))] }],
+    ['a kilogram batch with a zero count', { ...kgBatch(), labels: [label(1, { pieceCount: 0 }), label(2)] }],
   ])('refuses %s as a whole', (_, value) => {
     expect(decodeGoodsReceiptBatch(value, COMPANY, ORDER)).toBeNull()
   })
@@ -157,6 +161,12 @@ describe('AK-3b piece bulk receipt submit', () => {
     expect(decodeGoodsReceiptBatchResponse(answer(pieceBatch(), { extra: 1 }), COMPANY, ORDER, LINE, request, false)).toBeNull()
     expect(decodeGoodsReceiptBatchResponse(answer(pieceBatch({ batchId: LOCATION })), COMPANY, ORDER, LINE, request, false)).toBeNull()
     expect(decodeGoodsReceiptBatchResponse(answer(), COMPANY, ORDER, LOCATION, request, false)).toBeNull()
+    // URT-D128: the answer names the class each label was sent with, or none.
+    const classed = { ...request, labels: [{ ...request.labels[0], costClass: 'Trade' as const }, request.labels[1]] }
+    const classedBatch = pieceBatch({ labels: [label(1, { costClass: 'Trade' }), label(2)] })
+    expect(decodeGoodsReceiptBatchResponse(answer(classedBatch), COMPANY, ORDER, LINE, classed, false)).not.toBeNull()
+    expect(decodeGoodsReceiptBatchResponse(answer(), COMPANY, ORDER, LINE, classed, false)).toBeNull()
+    expect(decodeGoodsReceiptBatchResponse(answer(classedBatch), COMPANY, ORDER, LINE, request, false)).toBeNull()
     // A kilogram answer to a piece request, a piece answer to a kilogram request, another piece count.
     expect(decodeGoodsReceiptBatchResponse(answer(kgBatch()), COMPANY, ORDER, LINE, request, false)).toBeNull()
     expect(decodeGoodsReceiptBatchResponse(answer(), COMPANY, ORDER, LINE, kgRequest, false)).toBeNull()
@@ -220,6 +230,9 @@ describe('AK-3b piece bulk receipt submit', () => {
       .toEqual([GOODS_RECEIPT_BATCH_PROBLEM_TEXT.purchasing_goods_receipt_batch_exceeds_remaining])
     expect(goodsReceiptBatchProblemMessages(409, 'purchasing_version_conflict', [])).toEqual([T.submitFailed('purchasing_version_conflict')])
     expect(goodsReceiptBatchProblemMessages(422, null, [])).toEqual([T.submitFailed(422)])
+    // AG-177 (ALS-D114): the missing thresholds are named, on both receipt screens.
+    expect(goodsReceiptBatchProblemMessages(409, 'purchasing_goods_receipt_overdelivery_policy_missing', [])[0]).toContain('Fazla teslim eşiği girilmemiş; Ayarlar\'dan girilmeli')
+    expect(GOODS_RECEIPT_PROBLEM_TEXT.purchasing_goods_receipt_overdelivery_policy_missing).toContain('Fazla teslim eşiği girilmemiş; Ayarlar\'dan girilmeli')
   })
 })
 
@@ -246,6 +259,14 @@ describe('AK-3b piece batch in the bulk goods receipt list', () => {
     const compared = within(card).getByTestId('purchase-order-goods-receipt-batch-1-piece-kilograms')
     expect(compared.textContent).toContain('+15.9 kg')
     expect(within(compared).getByRole('alert').textContent).toBe(GOODS_RECEIPT_TEXT.pieceOutsideTolerance)
+  })
+
+  it('shows the approver the cost class picked for each label, or that none was (URT-D128)', async () => {
+    mount({ items: [pieceBatch({ labels: [label(1, { costClass: 'Trade' }), label(2)] })], searchWindowFull: false })
+    const table = await screen.findByRole('table', { name: T.labelsCaption(1) })
+    const column = within(table).getAllByRole('columnheader').findIndex((cell) => cell.textContent === 'Maliyet sınıfı')
+    expect(within(table).getAllByRole('row').slice(1).map((line) => within(line).getAllByRole('cell')[column].textContent))
+      .toEqual(['Satmak için (ticari mal)', 'Maliyet sınıfı seçilmedi'])
   })
 
   it('keeps a kilogram batch as before: no piece column, no comparison', async () => {

@@ -122,23 +122,26 @@ internal sealed class AccountingWorkInboxFence(
             ? ShortReference(id)
             : documentNumber;
 
-    /// <summary>Builds the page: null items when any row breaks the owner's invariants.</summary>
+    /// <summary>Builds the page: null items when any row breaks the owner's invariants (the shared follow-up kit's paging).</summary>
     public static (IReadOnlyList<WorkInboxItemV1>? Items, bool HasMore) Page<TRow>(
         IReadOnlyList<TRow> rows,
         int maxCount,
-        Func<TRow, WorkInboxItemV1?> map)
+        Func<TRow, WorkInboxItemV1?> map) => WorkInboxFollowUpKitV1.Page(rows, maxCount, map);
+
+    /// <summary>
+    /// WRK-03: the follow-up's company check (no user: the scheduler resolves the company). True only while the server-resolved
+    /// company is <paramref name="companyId"/>.
+    /// </summary>
+    public bool SameCompany(Guid companyId) =>
+        companyId != Guid.Empty && companyContext.IsResolved && companyContext.CompanyId == companyId;
+
+    /// <summary>
+    /// WRK-03: the check a follow-up read runs between its own reads: a cancellation stops it and another company throws, so
+    /// the follow-up kit answers Denied (a company change) or Unavailable.
+    /// </summary>
+    public Func<CancellationToken, Task> FollowUpFence(Guid companyId) => token =>
     {
-        var items = new List<WorkInboxItemV1>(Math.Min(rows.Count, maxCount));
-        foreach (var row in rows.Take(maxCount))
-        {
-            if (map(row) is not { } item)
-            {
-                return (null, false);
-            }
-
-            items.Add(item);
-        }
-
-        return (items, rows.Count > maxCount);
-    }
+        token.ThrowIfCancellationRequested();
+        return SameCompany(companyId) ? Task.CompletedTask : throw new UnauthorizedAccessException();
+    };
 }

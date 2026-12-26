@@ -118,8 +118,9 @@ internal sealed partial class SettingsCompanyPolicyAdministration(
 
     private static decimal ContractRate(CompanyPolicyVersionRow row) =>
         row.PercentValue is { } rate && rate >= 0 && rate <= 100 && decimal.Round(rate, 4) == rate
-            && row.BooleanValue is null && row.WholeNumberValue is null && row.VatApplies is null && row.VatPercent is null
-            && row.ExemptionCode is null && row.WithholdingApplies is null && row.WithholdingPercent is null && row.WithholdingCode is null
+            && row.AmountValue is null && row.BooleanValue is null && row.WholeNumberValue is null && row.VatApplies is null
+            && row.VatPercent is null && row.ExemptionCode is null && row.WithholdingApplies is null && row.WithholdingPercent is null
+            && row.WithholdingCode is null
         ? rate : throw new SettingsPrerequisiteException(CompanyPolicyProblemCodesV1.ProfileInvalid);
 
     public async Task<FinanceOpeningPeriodViewV1> GetFinanceOpeningPeriodAsync(CancellationToken cancellationToken = default)

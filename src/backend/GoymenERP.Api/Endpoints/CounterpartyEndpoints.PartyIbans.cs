@@ -82,6 +82,30 @@ public static partial class CounterpartyEndpoints
             .Produces<CounterpartyPartyIbanCommandResultV1>(StatusCodes.Status422UnprocessableEntity)
             .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
             .AllowsCodeLessErpBadRequestBody().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable();
+
+        // KIM-D64 / CARI-DEC-004 (AG-034): another person approves or rejects a pending IBAN add/deactivation request.
+        group.MapPost("/{partyId:guid}/iban-requests/{requestId:guid}/decision", async (Guid partyId, Guid requestId,
+            DecideCounterpartyPartyIbanChangeV1 request, ICounterpartyPartyIbanService service, ICurrentUser user,
+            ICompanyContext company, ICorrelationContext correlation, HttpContext context, CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(context.Response.Headers);
+            if (context.Request.Query.Count != 0
+                || !TryReadCommandMetadata(context, user, company, correlation, out var metadata))
+                return Results.Problem(statusCode: StatusCodes.Status400BadRequest);
+            return PartyIbanCommand(context, await service.DecideAsync(partyId, requestId, request, metadata.IdempotencyKey,
+                metadata.CorrelationId, metadata.CausationId, metadata.SourceChannel, metadata.ClientIpAddress,
+                metadata.UserAgent, cancellationToken));
+        })
+            .RequireCompanyContext()
+            .RequiresNonEmptyGuidPathParameter("partyId")
+            .RequiresNonEmptyGuidPathParameter("requestId")
+            .WithName("DecideCounterpartyPartyIbanChangeV1").WithIdempotencyContract(StatusCodes.Status200OK)
+            .Accepts<DecideCounterpartyPartyIbanChangeV1>("application/json")
+            .Produces<CounterpartyPartyIbanCommandResultV1>(StatusCodes.Status200OK)
+            .Produces<CounterpartyPartyIbanCommandResultV1>(StatusCodes.Status409Conflict)
+            .Produces<CounterpartyPartyIbanCommandResultV1>(StatusCodes.Status422UnprocessableEntity)
+            .ProducesErpAuthenticatedProblems().ProducesErpBadRequest().AllowsEmptyErpBadRequestBody()
+            .AllowsCodeLessErpBadRequestBody().ProducesErpCodeLessNotFound().ProducesErpServiceUnavailable();
     }
 
     private static IResult PartyIbanCommand(HttpContext context, CounterpartyPartyIbanCommandResultV1 result)

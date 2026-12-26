@@ -124,11 +124,16 @@ internal static class InventoryLabelDispositionReader
     {
         StockMovementKind.Receipt or StockMovementKind.Return or StockMovementKind.TransferAccept
             or StockMovementKind.TransferDispatchCancellation
-            or StockMovementKind.TransferReceiptOverage => direction == StockDirection.In,
+            or StockMovementKind.TransferReceiptOverage
+            or StockMovementKind.DefiniteShipmentReversal or StockMovementKind.WeighingDifferenceEntry
+            or StockMovementKind.CustomerReturnSendBackCancellation => direction == StockDirection.In,
         StockMovementKind.Issue or StockMovementKind.Scrap or StockMovementKind.TransferDispatch
             or StockMovementKind.ManufacturingOutputReversal
             or StockMovementKind.TransferReceiptShortage
-            or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal => direction == StockDirection.Out,
+            or StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
+                or StockMovementKind.CustomerGoodsReceiptReversal
+                or StockMovementKind.CustomerReturnSendBack
+                or StockMovementKind.WeighingDifferenceEntryReversal => direction == StockDirection.Out,
         _ => true,
     };
 
@@ -151,8 +156,17 @@ internal static class InventoryLabelDispositionReader
             case StockMovementKind.Issue when line.SourceKind == DefiniteShipmentSourceKind:
                 totals.ShippedKg += quantity;
                 return;
+            // AG-081: a cancelled shipment is no longer shipped.
+            case StockMovementKind.DefiniteShipmentReversal
+                when line.SourceKind == InventoryDefiniteShipmentReversalOutboxV1.SourceKind:
+                totals.ShippedKg -= quantity;
+                return;
             case StockMovementKind.Return when line.SourceKind == InventoryCustomerReturnContractV1.SourceKind:
                 totals.CustomerReturnedKg += quantity;
+                return;
+            // SAT-D546: goods that were sent back are with the customer again; a cancelled sending is here again.
+            case StockMovementKind.CustomerReturnSendBack or StockMovementKind.CustomerReturnSendBackCancellation:
+                totals.CustomerReturnedKg += into ? quantity : -quantity;
                 return;
             case StockMovementKind.Issue
                 when line.SourceKind == InventoryManufacturingRealizationContractV1.InputIssueSourceKind:

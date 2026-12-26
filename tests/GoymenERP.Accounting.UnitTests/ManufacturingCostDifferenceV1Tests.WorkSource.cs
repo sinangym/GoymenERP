@@ -16,7 +16,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
             ApprovedBy = status == "Posted" ? Checker : null, JournalId = status == "Posted" ? Guid.NewGuid() : null };
         source = source with { Proposal = p }; var detail = CostWorkDetail(source);
         var company = new CostCompany(); var user = new CostUser(); var authority = new CostAuthority(); await using var db = CostDb(company);
-        var owner = new CostWorkOwner(detail); var adapter = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, user, authority), owner);
+        var owner = new CostWorkOwner(detail); var adapter = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, user, authority), owner, voucherOwners: new SyntheticVoucherOwner());
         var snapshot = (await adapter.ReadDecisionAsync(CostWorkContext(), EventId, default))!;
         Assert.Equal(version.ToString(CultureInfo.InvariantCulture), snapshot.SourceVersion); Assert.Equal(status == "Prepared", snapshot.Pending);
         var proof = Assert.IsType<WorkManufacturingCostDifferenceProofV1>(snapshot.ManufacturingCostDifferenceProof);
@@ -47,7 +47,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
             "output" => detail with { Proposal = detail.Proposal with { Outputs = [] } }, _ => detail with { Proposal = null! },
         };
         var company = new CostCompany(); await using var db = CostDb(company);
-        var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, new CostUser(), new CostAuthority()), new CostWorkOwner(detail));
+        var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, new CostUser(), new CostAuthority()), new CostWorkOwner(detail), voucherOwners: new SyntheticVoucherOwner());
         await Assert.ThrowsAsync<InvalidOperationException>(() => source.ReadDecisionAsync(CostWorkContext(), EventId, default));
         Assert.False(db.ChangeTracker.HasChanges());
     }
@@ -61,7 +61,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
             if (fault == "permission") authority.Granted = false; if (fault == "company") company.Set(Guid.NewGuid());
             if (fault == "actor") user.Actor = Maker; if (fault == "member") user.Member = false; if (fault == "cancel") cancel.Cancel();
         } };
-        await using var db = CostDb(company); var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, user, authority), owner);
+        await using var db = CostDb(company); var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, user, authority), owner, voucherOwners: new SyntheticVoucherOwner());
         if (fault == "cancel") await Assert.ThrowsAnyAsync<OperationCanceledException>(() => source.ReadDecisionAsync(CostWorkContext(), EventId, cancel.Token));
         else await Assert.ThrowsAsync<UnauthorizedAccessException>(() => source.ReadDecisionAsync(CostWorkContext(), EventId, default));
         Assert.Equal(1, owner.Reads); Assert.False(db.ChangeTracker.HasChanges());
@@ -71,11 +71,11 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
     public async Task Cost_work_source_preserves_owner_refusal_classes_and_requires_registered_purpose_owner(AccountingApiStatus status)
     {
         var company = new CostCompany(); await using var db = CostDb(company); var fence = new AccountingWorkInboxFence(company, new CostUser(), new CostAuthority());
-        var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence, new CostWorkOwner(null) { Status = status });
+        var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence, new CostWorkOwner(null) { Status = status }, voucherOwners: new SyntheticVoucherOwner());
         if (status == AccountingApiStatus.NotFound) Assert.Null(await source.ReadDecisionAsync(CostWorkContext(), EventId, default));
         else if (status == AccountingApiStatus.Denied) await Assert.ThrowsAsync<UnauthorizedAccessException>(() => source.ReadDecisionAsync(CostWorkContext(), EventId, default));
         else await Assert.ThrowsAsync<InvalidOperationException>(() => source.ReadDecisionAsync(CostWorkContext(), EventId, default));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence).ReadDecisionAsync(CostWorkContext(), EventId, default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence, voucherOwners: new SyntheticVoucherOwner()).ReadDecisionAsync(CostWorkContext(), EventId, default));
     }
 
     [Theory] [InlineData("maker")] [InlineData("scope")] [InlineData("scoped-context")]
@@ -83,7 +83,7 @@ public sealed partial class ManufacturingCostDifferenceV1Tests
     {
         var sourceFacts = DecisionSource(); if (fault == "maker") sourceFacts = sourceFacts with { Proposal = sourceFacts.Proposal with { PreparedBy = Checker } };
         var owner = new CostWorkOwner(CostWorkDetail(sourceFacts)); var company = new CostCompany(); var authority = new CostAuthority { CompanyWide = fault != "scope" };
-        await using var db = CostDb(company); var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, new CostUser(), authority), owner);
+        await using var db = CostDb(company); var source = new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(company, new CostUser(), authority), owner, voucherOwners: new SyntheticVoucherOwner());
         var context = CostWorkContext(); if (fault == "scoped-context") context = context with { GrantScope = new(new HashSet<Guid> { Guid.NewGuid() }, new HashSet<Guid>(), new HashSet<Guid>()) };
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => source.ReadDecisionAsync(context, EventId, default));
         Assert.Equal(fault == "maker" ? 1 : 0, owner.Reads); Assert.False(db.ChangeTracker.HasChanges());

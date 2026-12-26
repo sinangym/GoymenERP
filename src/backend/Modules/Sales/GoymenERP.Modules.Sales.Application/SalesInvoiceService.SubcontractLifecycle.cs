@@ -41,9 +41,15 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
         ArgumentNullException.ThrowIfNull(request);
         var expected = ParseExpectedVersion(request.ExpectedVersion);
         return RunSubcontractCommandAsync(invoiceId, metadata, command, permission, SubcontractHash(command, invoiceId, request),
-            new(command, operation, reason), (scope, _, _) =>
-                Task.FromResult<Action<SalesSubcontractServiceInvoice, DateTimeOffset>>((target, now) => mutate(target, scope.ActorId, expected, now)),
-            cancellationToken);
+            new(command, operation, reason), async (scope, invoice, token) =>
+            {
+                if (command is SalesSubcontractInvoiceLifecycleCommandsV1.Submit or SalesSubcontractInvoiceLifecycleCommandsV1.Approve)
+                {
+                    await RequireDomesticCustomerAsync(invoice.Header.PartyId, invoice.Header.CompanyAccountId, token);
+                }
+
+                return (target, now) => mutate(target, scope.ActorId, expected, now);
+            }, cancellationToken);
     }
 
     public async Task<SalesSubcontractServiceInvoiceCommandResult> MatchSubcontractInvoiceAsync(Guid invoiceId,
@@ -129,7 +135,8 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
                         item.DueDate, Text(item.Amount, invoice.Header.AmountScale),
                         item.FunctionalAmount is { } functional ? Text(functional, invoice.Rate!.FunctionalScale) : null))],
                     invoice.Match!.OfficialNo, invoice.Match.Ettn,
-                    invoice.Match.HasCompleteSourceProof(scope.CompanyId) ? invoice.Match.InvoiceDate : null);
+                    invoice.Match.HasCompleteSourceProof(scope.CompanyId) ? invoice.Match.InvoiceDate : null,
+                    SalesEarlierDocumentProofV1.Closes([invoice.Source.SalesOrderId]), invoice.Match.InvoiceDate);
                 SalesFinanceAdmissionAnswerV1 answer;
                 try { answer = await financeAdmission.AdmitAsync(offer, token) ?? SalesFinanceAdmissionAnswerV1.Unavailable; }
                 catch (Exception exception) when (exception is not OperationCanceledException)
@@ -156,6 +163,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractInvoiceLifecy
         var reader = subcontractInvoices ?? throw new SalesDraftServiceException(503, "service_unavailable");
         var envelope = new SalesDraftWriteEnvelope(scope.ActorId, permission, scope.RoleCodes, metadata.CorrelationId, metadata.CausationId,
             metadata.IdempotencyKey, correlation.SourceChannel, correlation.ClientIpAddress, correlation.UserAgent);
+        await RequireVisibleSubcontractInvoiceAsync(scope, permission, invoiceId, token);
         var replay = await StoreAsync(scope, () => store.FindLifecycleReplayAsync(envelope, hash, command, token), token, permission);
         await FreshFence(token);
         if (replay is not null) return DiscloseSubcontractResult(SubcontractReplay(replay),

@@ -22,6 +22,15 @@ public sealed partial class PurchaseServiceOrderStoreV1(PurchasingDbContext data
     public Task<PurchaseServiceOrderState?> ReadAsync(Guid orderId, CancellationToken token) =>
         ReadOwnerAsync(orderId, null, token);
 
+    public async Task<IReadOnlyList<PurchaseServiceOrderState>> ReadVersionsAsync(Guid orderId, CancellationToken token)
+    {
+        var scope = Company();
+        var versions = (await database.ServiceOrderRevisions.AsNoTracking().Where(row => row.OrderId == orderId).OrderBy(row => row.Version)
+            .Select(row => row.SnapshotJson).ToListAsync(token)).Select(Restore).ToArray();
+        return Company() == scope && versions.Length > 0 && versions.All(item => item.CompanyId == scope && item.OrderId == orderId)
+            ? versions : throw new InvalidOperationException("Hizmet siparişinin sürümleri okunamadı.");
+    }
+
     public Task<PurchaseServiceOrderState?> ReadForApprovalPreparationAsync(Guid orderId,
         Func<CancellationToken, Task> freshFence, CancellationToken token)
     {
@@ -56,10 +65,17 @@ public sealed partial class PurchaseServiceOrderStoreV1(PurchasingDbContext data
             if (Company() != scope) throw new InvalidOperationException("Hizmet siparişi kapsamı değişti.");
         }
     }
-    public async Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(CancellationToken token)
+    public async Task<IReadOnlyList<PurchaseServiceOrderState>> ListAsync(GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken token)
     {
         var scope = Company();
-        var rows = await database.ServiceOrders.AsNoTracking().OrderBy(x => x.OrderId).Take(100).ToArrayAsync(token);
+        var parents = database.ServiceOrders.AsNoTracking();
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            var visible = (await new PurchasingDocumentVisibilityStoreV1(database).ServiceOrdersAsync(null, visibility, token)).ToArray();
+            parents = parents.Where(x => visible.Contains(x.OrderId));
+        }
+
+        var rows = await parents.OrderBy(x => x.OrderId).Take(100).ToArrayAsync(token);
         var values = new List<PurchaseServiceOrderState>();
         foreach (var row in rows) values.Add(await ReadAsync(row.OrderId, token) ?? throw new InvalidOperationException());
         if (Company() != scope) throw new InvalidOperationException(); return values;
@@ -215,7 +231,7 @@ public sealed partial class PurchaseServiceOrderStoreV1(PurchasingDbContext data
             if (value is null) return new PurchaseSubcontractOrderAnswerV1(PurchaseSubcontractOrderOutcomeV1.NotFound, null);
             if (value.Kind != PurchaseServiceOrderKind.OwnMaterialSubcontract) return new PurchaseSubcontractOrderAnswerV1(PurchaseSubcontractOrderOutcomeV1.NotSubcontract, null);
             return new PurchaseSubcontractOrderAnswerV1(PurchaseSubcontractOrderOutcomeV1.Available, new PurchaseSubcontractOrderV1(value.CompanyId, value.OrderId, Text(value.Version), value.SupplierPartyId,
-                value.CompanyAccountId, value.Status == PurchaseServiceOrderStatus.Approved, value.IsOpen,
+                value.CompanyAccountId, value.Status == PurchaseServiceOrderStatus.Approved && !value.IsDropped, value.IsOpen,
                 value.Lines.Select(x => new PurchaseSubcontractServiceLineV1(x.LineId, x.ServiceTypeId, Text(x.ServiceTypeVersion), x.UnitId,
                     Text(x.Quantity), Text(x.AcceptedQuantity))).ToArray(), value.Materials, value.ExpectedOutputs));
         }
@@ -241,7 +257,7 @@ public sealed partial class PurchaseServiceOrderStoreV1(PurchasingDbContext data
     }
     private Guid Company() => company.IsResolved && company.CompanyId != Guid.Empty ? company.CompanyId : throw new InvalidOperationException("Şirket bağlamı gerekli.");
     private bool IsCompany(Guid id) => id != Guid.Empty && company.IsResolved && company.CompanyId == id;
-    private static PurchaseServiceOrderState Restore(string json)
+    internal static PurchaseServiceOrderState Restore(string json)
     { var v = JsonSerializer.Deserialize<PurchaseServiceOrderState>(json, Json) ?? throw new InvalidOperationException(); PurchaseServiceOrder.Validate(v);
       if (string.IsNullOrWhiteSpace(v.DocumentNumber) || v.DocumentNumber.Length > 64) throw new InvalidOperationException("Kayıtlı belge numarası okunamadı."); return v; }
     private static string Text(decimal value) => value.ToString("0.############################", System.Globalization.CultureInfo.InvariantCulture);

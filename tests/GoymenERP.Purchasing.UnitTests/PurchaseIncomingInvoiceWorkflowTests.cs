@@ -152,6 +152,10 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
         Assert.Equal(PurchaseIncomingInvoiceStatus.FinancePending, result.Invoice.Status);
         Assert.Equal(3, result.Invoice.FinalizedVersion);
         Assert.Equal(text, result.FinanceOutcome);
+        // A refusal and a decision Finance cannot take yet carry its code; it reaches the HTTP answer and is absent otherwise.
+        var refused = outcome is PurchaseInvoiceFinanceAdmissionOutcomeV1.Refused or PurchaseInvoiceFinanceAdmissionOutcomeV1.Unavailable;
+        Assert.Equal(refused ? "SENTETIK" : null, result.FinanceReason);
+        Assert.Equal(refused, System.Text.Json.JsonSerializer.Serialize(PurchaseIncomingInvoiceWireV1.Response(result)).Contains("\"FinanceReason\":\"SENTETIK\"", StringComparison.Ordinal));
         Assert.Equal(new[] { PurchaseIncomingInvoiceCommandsV1.Finalize }, world.Store.Committed);
     }
 
@@ -160,7 +164,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
     {
         var world = new World(); world.Finance.Throw = true;
         var pending = await world.Service().FinalizeAsync(world.Id, new("2"), Metadata("finalize"));
-        Assert.Equal("unavailable", pending.FinanceOutcome);
+        Assert.Equal(("unavailable", null), (pending.FinanceOutcome, pending.FinanceReason));
         Assert.Single(world.Diagnostics.Errors);
         world.Finance.Throw = false; world.User.Actor = "SENTETIK-other";
         var accepted = await world.Service().RetryFinanceAsync(world.Id, new("3"), Metadata("retry"));
@@ -170,6 +174,9 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
         Assert.Equal(world.Finance.Offers[0].Installments, world.Finance.Offers[1].Installments);
         Assert.NotEqual(world.Finance.Offers[0].IdempotencyKey, world.Finance.Offers[1].IdempotencyKey);
         Assert.Equal("3", world.Finance.Offers[1].FinalizedVersion);
+        // YOL-D259: the supplier's number and date, the same on every offer.
+        Assert.All(world.Finance.Offers, offer => Assert.Equal((pending.Invoice.Source.OfficialNumber, (DateOnly?)pending.Invoice.Source.InvoiceDate),
+            (offer.SourceDocumentNo, offer.DocumentDate)));
         var replay = await world.Service().RetryFinanceAsync(world.Id, new("3"), Metadata("retry"));
         Assert.True(replay.IsReplay);
         Assert.Equal(2, world.Finance.Offers.Count);
@@ -260,7 +267,8 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
         public Diagnostics Diagnostics { get; } = new();
         public IPurchaseIncomingInvoiceMatchSourceV1? Matching { get; set; }
         public Guid Id => Store.Current.Id;
-        public PurchaseIncomingInvoiceWorkflow Service() => new(Company, User, Authority, new Correlation(), Store, new Clock(), Finance, Diagnostics, Matching);
+        public IPurchasingRecordGateV1? Records { get; set; }
+        public PurchaseIncomingInvoiceWorkflow Service() => new(Company, User, Authority, new Correlation(), Store, new Clock(), Finance, Diagnostics, Matching, records: Records);
     }
     private static PurchaseIncomingInvoice Invoice(bool variance, bool matched = true)
     {
@@ -413,6 +421,18 @@ public sealed partial class PurchaseIncomingInvoiceWorkflowTests
     {
         public int Calls { get; private set; }
         public Action? BeforeRead { get; init; }
+        public IReadOnlyList<PurchaseInvoiceReturnSelectionV1> LastReturns { get; private set; } = [];
+        public Task<IReadOnlyList<PurchaseInvoiceReturnedGoods>> ReadReturnedGoodsAsync(PurchaseIncomingInvoice invoice,
+            IReadOnlyList<PurchaseInvoiceReturnSelectionV1> selected, Guid? previousInvoiceId, CancellationToken cancellationToken = default)
+        {
+            Assert.True(owner.InMutation); LastReturns = selected; var line = Assert.Single(invoice.Lines);
+            return Task.FromResult<IReadOnlyList<PurchaseInvoiceReturnedGoods>>(selected.Select(item => new PurchaseInvoiceReturnedGoods(item.SupplierReturnId,
+                Guid.NewGuid(), item.PurchaseOrderId, Guid.NewGuid(), line.ProductId, line.UnitId, line.Quantity * ReturnedShare)).ToArray());
+        }
+        public decimal ReturnedShare { get; init; } = 1m;
+        public PurchaseInvoiceCorrectionSourceV1? Correction { get; set; }
+        public Task<PurchaseInvoiceCorrectionSourceV1> ReadCorrectionAsync(PurchaseIncomingInvoice invoice, CancellationToken cancellationToken = default) =>
+            Correction is { } source ? Task.FromResult(source) : throw new InvalidOperationException("SENTETIK-unreadable");
         public Task<PurchaseIncomingInvoiceMatchSourceV1> ReadAsync(PurchaseIncomingInvoice invoice,
             IReadOnlyList<PurchaseInvoiceReceiptSelectionV1> selected, CancellationToken cancellationToken = default)
         {

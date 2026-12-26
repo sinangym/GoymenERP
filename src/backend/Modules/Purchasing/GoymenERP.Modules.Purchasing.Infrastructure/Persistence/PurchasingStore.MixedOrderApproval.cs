@@ -123,7 +123,10 @@ public sealed partial class PurchasingStore : IPurchaseMixedOrderApprovalStoreV1
                 selected.ServiceOrderId == child.OrderId && selected.ExpectedVersion == child.Version.ToString(CultureInfo.InvariantCulture)
                 && selected.LineIds.Count == child.Lines.Count && selected.LineIds.ToHashSet().SetEquals(child.Lines.Select(x => x.LineId)))))
                 throw new PurchasingServiceException(409, PurchasingProblemCodesV1.VersionConflict);
+            // AG-031: the service then knows whether every line is decided, those of the service orders included.
+            var history = await owner.ReadServiceOrderHistoryAsync(loaded, token);
             await Fence(token);
+            loaded.Order.BindServiceOrderLines(original, history);
             var supplied = await prepare(loaded, original, token);
             if (supplied?.Services is null || supplied.TheoreticalKilograms is null || supplied.Services.Count != original.Count
                 || supplied.Services.Any(child => child is null || child.Lines is null || child.Materials is null || child.ExpectedOutputs is null || child.Acceptances is null))

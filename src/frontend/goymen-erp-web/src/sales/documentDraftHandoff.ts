@@ -1,3 +1,4 @@
+import { decimalInputText } from '../ui/decimalInput'
 import type { DocumentDraft } from '../ai/documentDraftContract'
 import { isDateOnly, parseQuantityInput } from './wirePrimitives'
 import { LIMITS } from './contract'
@@ -32,7 +33,7 @@ export function prepareSalesDocumentLines(draft: DocumentDraft, values: OrderDra
     const id = newId()
     result = addLine(result, id)
     result = setLineProduct(result, id, line.product.productId)
-    result = updateLine(result, id, { orderUnitId: line.unit.unitId, quantityText: line.quantity })
+    result = updateLine(result, id, { orderUnitId: line.unit.unitId, quantityText: decimalInputText(line.quantity) })
   }
   return result
 }

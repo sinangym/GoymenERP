@@ -25,6 +25,7 @@ public sealed partial class SalesDraftService : ISalesQuoteConversionDecisionRea
                 || selected.CompanyId != scope!.CompanyId || quote.CompanyId != scope.CompanyId || selected.SubjectId != quote.Id
                 || selected.Kind != SalesApprovalRequestKind.QuoteExpiredConversion)
                 return new(SalesQuoteDecisionReadStateV1.Unavailable, null);
+            if (!await SeesQuoteAsync(scope!, quote, cancellationToken)) return new(SalesQuoteDecisionReadStateV1.NotFound, null);
             // Same native disclosure rule: the approval permission does not grant price visibility or QuotesRead.
             var disclosure = await DiscloseAsync(scope!, cancellationToken);
             await Fence(cancellationToken);

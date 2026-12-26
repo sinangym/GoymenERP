@@ -10,6 +10,6 @@ internal sealed class SyntheticFinanceBankEvidence : IFinanceBankTransactionEvid
     {
         token.ThrowIfCancellationRequested();
         return Task.FromResult<FinanceVerifiedBankTransactionV1?>(context.CompanyId == request.CompanyId
-            ? new(request, $"SENTETIK-BANK-{request.SourceKind}-{request.SourceId:D}-{request.BankAccountId:D}", request.SourceId, "1") : null);
+            ? new(request, $"SENTETIK-BANK-{request.SourceKind}-{request.SourceId:D}-{request.BankAccountId:D}", request.SourceId, "1", ConfirmedBy: "SENTETIK-bank-confirmer") : null);
     }
 }

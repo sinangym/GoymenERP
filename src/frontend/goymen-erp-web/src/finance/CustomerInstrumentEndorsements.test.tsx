@@ -23,7 +23,7 @@ import {
   SUPPLIER_PARTY,
   instrumentBody,
 } from './customerInstrumentFixtures'
-import { ALLOCATION, OVERDUE, RELEASE_KIND_LABEL } from './customerInstrumentText'
+import { ALLOCATION, EVIDENCE, OVERDUE, RELEASE_KIND_LABEL } from './customerInstrumentText'
 import { NO_REPLY, body, found, recordingPort, renderFinance } from './testHarness'
 import { TURKISH_LIRA_CURRENCY_ID, crossAmountCurrencies } from './currencyCodes'
 
@@ -67,6 +67,18 @@ function overduePort(items: () => readonly unknown[], outcome: 'Found' | 'Denied
     }
     return NO_REPLY
   })
+}
+
+/** FNS-D276: fill one selected instrument's evidence block (its own fieldset, named by the serial). */
+function fillEvidence(panel: HTMLElement, serial: string, reference: string) {
+  const group = within(panel).getByRole('group', { name: EVIDENCE.itemLegend(serial) })
+  fireEvent.change(within(group).getByLabelText(EVIDENCE.kind), { target: { value: 'BankStatementLine' } })
+  fireEvent.change(within(group).getByLabelText(EVIDENCE.reference), { target: { value: ` ${reference} ` } })
+  fireEvent.change(within(group).getByLabelText(EVIDENCE.documentOn), { target: { value: '2026-10-19' } })
+}
+
+function evidence(reference: string) {
+  return { kind: 'BankStatementLine', reference, documentOn: '2026-10-19' }
 }
 
 function money(amount: string) {
@@ -128,12 +140,19 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
 
     fireEvent.click(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll }))
     fireEvent.change(within(panel).getByLabelText(OVERDUE.occurredOn), { target: { value: '2026-10-20' } })
+    // FNS-D276: nothing leaves while a selected instrument has no document.
+    fillEvidence(panel, 'SENTETIK-CEK-1', 'SENTETIK-EKSTRE-1')
+    fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
+    await within(panel).findByText(`SENTETIK-CEK-2: ${EVIDENCE.required}`)
+    expect(commands).toHaveLength(0)
+    fillEvidence(panel, 'SENTETIK-CEK-2', 'SENTETIK-EKSTRE-2')
     fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
     await waitFor(() => expect(commands).toHaveLength(1))
     expect(commands[0].method).toBe('settleEndorsements')
     expect(commands[0].request).toEqual({
       occurredOn: '2026-10-20',
-      items: [{ instrumentId: INSTRUMENT_ID, expectedVersion: '2' }, { instrumentId: SECOND_ID, expectedVersion: '2' }],
+      items: [{ instrumentId: INSTRUMENT_ID, expectedVersion: '2', evidence: evidence('SENTETIK-EKSTRE-1') },
+        { instrumentId: SECOND_ID, expectedVersion: '2', evidence: evidence('SENTETIK-EKSTRE-2') }],
       note: null,
     })
 
@@ -144,6 +163,8 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
     expect(within(panel).getByRole('checkbox', { name: `${OVERDUE.select}: SENTETIK-CEK-2` })).toHaveProperty('disabled', true)
     expect(within(panel).getByLabelText(OVERDUE.occurredOn)).toHaveProperty('readOnly', true)
     expect(within(panel).getByLabelText(OVERDUE.note)).toHaveProperty('readOnly', true)
+    expect(within(within(panel).getByRole('group', { name: EVIDENCE.itemLegend('SENTETIK-CEK-1') }))
+      .getByLabelText(EVIDENCE.reference)).toHaveProperty('readOnly', true)
     fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
     await waitFor(() => expect(commands).toHaveLength(2))
     expect(commands[1].key).toBe(commands[0].key)
@@ -171,6 +192,7 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
     const panel = await screen.findByRole('region', { name: OVERDUE.title })
     await within(panel).findByRole('table', { name: OVERDUE.caption })
     fireEvent.click(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll }))
+    fillEvidence(panel, 'SENTETIK-CEK-1', 'SENTETIK-EKSTRE-1')
     fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
     await waitFor(() => expect(commands).toHaveLength(1))
 
@@ -189,6 +211,7 @@ describe('Overdue endorsed instruments (P2-f1c madde 1)', () => {
     const panel = await screen.findByRole('region', { name: OVERDUE.title })
     await within(panel).findByRole('table', { name: OVERDUE.caption })
     fireEvent.click(within(panel).getByRole('checkbox', { name: OVERDUE.selectAll }))
+    fillEvidence(panel, 'SENTETIK-CEK-1', 'SENTETIK-EKSTRE-1')
     fireEvent.click(within(panel).getByRole('button', { name: OVERDUE.submit }))
     await waitFor(() => expect(commands).toHaveLength(1))
     await commands[0].resolve(bulkResult([refusedItem(INSTRUMENT_ID, 'VersionConflict', 'version_conflict')]))

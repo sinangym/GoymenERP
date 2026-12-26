@@ -7,7 +7,10 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Shell;
 public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvider
 {
     public const string OwnerId = "CHATGPT-BUSINESS/CARI";
-    public const string OwnerContractVersion = "1.11";
+    /// <summary>1.12 (AG-034; KIM-D64): adds the IBAN request decision control (cari.party-ibans.approve). 1.13 (KLN-D158): the
+    /// C-01 list export control (cari.parties.export).
+    /// 1.14 (KIM-D63): the closed draft activation control (cari.parties.activate).</summary>
+    public const string OwnerContractVersion = "1.14";
     public const string ListCapabilityId = "cari.parties.list";
     public const string ListRouteId = "cari.list";
     public const string ListRoutePath = "/cari";
@@ -33,6 +36,12 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
     public const string PartyMergeCapabilityId = "cari.parties.merge";
     public const string PartyIbansReadCapabilityId = "cari.party-ibans.read";
     public const string PartyIbansManageCapabilityId = "cari.party-ibans.manage";
+
+    /// <summary>
+    /// KIM-D64 / CARI-DEC-004 (AG-034, Counterparty 1.12): the approve/reject buttons of another person's pending IBAN
+    /// request. Grants nothing; the API re-checks the approve permission and refuses the requester's own request.
+    /// </summary>
+    public const string PartyIbansApproveCapabilityId = "cari.party-ibans.approve";
 
     public const string TaxIdentityWorkDecisionCapabilityId = "cari.tax-identity-change.work-decision";
     public const string LegalNameWorkDecisionCapabilityId = "cari.legal-name-change.work-decision";
@@ -62,6 +71,19 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
     /// </summary>
     public const string IntegrationCodeUpdateCapabilityId = "cari.accounts.integration-code.update";
 
+    /// <summary>
+    /// KLN-D158 (Counterparty 1.13): a control inside the C-01 list. <c>cari.parties.export</c> shows the Excel button; it needs
+    /// <c>counterparty.parties.export</c> (registered, held by nobody until a human grants it) and
+    /// <c>counterparty.parties.read</c>. A declaration grants nothing; the API re-checks both permissions per request.
+    /// </summary>
+    public const string PartiesExportCapabilityId = "cari.parties.export";
+
+    /// <summary>
+    /// KIM-D63 (1.14): the draft activation control of the card, behind the closed counterparty.parties.activate (registered,
+    /// held by nobody until a human grants it) and counterparty.parties.read.
+    /// </summary>
+    public const string DraftActivateCapabilityId = "cari.parties.activate";
+
     public string Owner => OwnerId;
 
     public string ContractVersion => OwnerContractVersion;
@@ -78,18 +100,25 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
             ShellCapabilityScopeRequirement.CompanyWide,
             [ErpPermissions.CounterpartyPartiesRead],
             ImplementationAvailable: true);
+        var list = new ShellCapabilityDeclaration(
+            ListCapabilityId,
+            ListRouteId,
+            ListRoutePath,
+            ListScreenId,
+            ShellCapabilityRoutePrecedence.Static,
+            ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
+            ShellCapabilityScopeRequirement.CompanyWide,
+            [ErpPermissions.CounterpartyPartiesRead],
+            ImplementationAvailable: true);
         return
         [
-            new ShellCapabilityDeclaration(
-                ListCapabilityId,
-                ListRouteId,
-                ListRoutePath,
-                ListScreenId,
-                ShellCapabilityRoutePrecedence.Static,
-                ShellCapabilityContextRequirement.SingleOrAuthorizedMultiCompanyRead,
-                ShellCapabilityScopeRequirement.CompanyWide,
-                [ErpPermissions.CounterpartyPartiesRead],
-                ImplementationAvailable: true),
+            list,
+            list with
+            {
+                CapabilityId = PartiesExportCapabilityId,
+                ParentCapabilityId = ListCapabilityId,
+                RequiredPermissions = [ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartiesExport],
+            },
             new ShellCapabilityDeclaration(
                 CreateCapabilityId,
                 CreateRouteId,
@@ -157,6 +186,12 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
             },
             detail with
             {
+                CapabilityId = DraftActivateCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [ErpPermissions.CounterpartyPartiesRead, ErpPermissions.CounterpartyPartiesActivate],
+            },
+            detail with
+            {
                 CapabilityId = PartyIbansManageCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 RequiredPermissions =
@@ -164,6 +199,17 @@ public sealed class CounterpartyShellCapabilityProvider : IShellCapabilityProvid
                     ErpPermissions.CounterpartyPartiesRead,
                     ErpPermissions.CounterpartyPartyIbansRead,
                     ErpPermissions.CounterpartyPartyIbansManage,
+                ],
+            },
+            detail with
+            {
+                CapabilityId = PartyIbansApproveCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions =
+                [
+                    ErpPermissions.CounterpartyPartiesRead,
+                    ErpPermissions.CounterpartyPartyIbansRead,
+                    ErpPermissions.CounterpartyPartyIbansApprove,
                 ],
             },
         ];

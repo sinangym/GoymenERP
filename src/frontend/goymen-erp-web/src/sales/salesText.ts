@@ -1,7 +1,9 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
 /**
  * User-facing Sales texts. Turkish, in one place, so they stay localizable.
  */
 
+import { UNSUPPORTED_ORDER_UNIT_CODE, UNSUPPORTED_ORDER_UNIT_TEXT } from './pieceUnitText'
 import type {
   AcceptanceAxisState,
   InvoicingGate,
@@ -17,10 +19,13 @@ import type { DueBasis } from './headerRevision'
 import { APPROVAL_STATE, COMMERCIAL_STAGE, SALES_PROBLEM_CODE, type ApprovalState, type CancellationStatus, type CommercialStage, type SalesProblemCode } from './contract'
 
 export const ORDER_DRAFT_TEXT = {
-  heading: 'Yeni satış siparişi taslağı',
+  heading: 'Satış siparişi',
+  /** Personel kullanımı (e): the new order's status beside the heading, in words. */
+  statusNew: 'Taslak',
+  newCustomer: 'Yeni müşteri',
   singleCompanyOnly: 'Taslak yalnız tek bir şirket seçiliyken oluşturulabilir.',
   field: {
-    customer: 'Cari ve şirket hesabı',
+    customer: 'Müşteri',
     businessDate: 'Sipariş tarihi',
     currency: 'Para birimi',
     requestedDeliveryDate: 'Üst termin',
@@ -31,6 +36,10 @@ export const ORDER_DRAFT_TEXT = {
     orderUnit: 'Sipariş birimi',
     lineDeliveryDate: 'Satır termini',
     lineNote: 'Satır açıklaması',
+    legacyOrderNo: 'Eski sipariş no (31 Aralık devri)',
+    legacyOrderNoHelp: 'Yalnız eski sistemden devreden açık sipariş için doldurun. Girdiğiniz miktar eski siparişin SEVK EDİLMEMİŞ kısmı olmalıdır; program bunu bilemez, siparişin onayında ikinci kişi kontrol eder. Bir eski sipariş satırı aynı anda yalnız bir açık siparişe bağlanır.',
+    legacyLineNo: 'Eski satır no',
+    legacyOrderNoShown: 'Eski sipariş no',
     slices: 'Termin dilimleri',
     sliceQuantity: 'Dilim miktarı',
     sliceDate: 'Dilim termini',
@@ -70,18 +79,19 @@ export const ORDER_DRAFT_TEXT = {
      * the Cari owner's list; the search and the continuation are the server's own.
      */
     accountPicker: {
-      listLabel: 'Cari hesaplar',
-      empty: 'Aramaya uyan cari yok.',
-      loading: 'Cariler okunuyor…',
-      count: (count: number) => `${count} cari listelendi`,
+      listLabel: 'Müşteriler',
+      empty: 'Aramaya uyan müşteri yok.',
+      loading: 'Müşteriler okunuyor…',
+      count: (count: number) => `${count} müşteri listelendi`,
     },
     accountPickerHint: 'Kod ya da ada göre yazın; listeyi sunucu süzer. Ok tuşlarıyla seçip Enter ile onaylayın.',
-    accountsMore: 'Daha fazla cari',
+    accountsMore: 'Daha fazla müşteri',
     accountsMoreLoading: 'Yükleniyor…',
-    accountsMoreFailed: (reason: string) => `Sonraki cariler okunamadı (${reason}); listelenenler yerinde kaldı.`,
-    accountsEnd: 'Aramaya uyan tüm cariler listelendi.',
+    // Personel kullanımı (e): the reason (HTTP status) is the folded support detail, not part of the sentence.
+    accountsMoreFailed: 'Sonraki müşteriler okunamadı; listelenenler yerinde kaldı.',
+    accountsEnd: 'Aramaya uyan tüm müşteriler listelendi.',
     /** #1294 review N3: the new term's read failed; the last list read stays and can be searched again. */
-    accountsSearchFailed: (reason: string) => `Aranan cariler okunamadı (${reason}); son okunan liste gösteriliyor.`,
+    accountsSearchFailed: 'Aranan müşteriler okunamadı; son okunan liste gösteriliyor.',
     accountsSearchRetry: 'Aramayı yeniden dene',
     currencyIdle: 'Para birimleri sipariş tarihine göre listelenir; önce sipariş tarihini girin.',
     currencyLoading: 'Para birimleri okunuyor…',
@@ -98,7 +108,7 @@ export const ORDER_DRAFT_TEXT = {
     productEmpty: 'Bu aramada uygun ürün adayı dönmedi; bu sonuç tüm katalogda uygun ürün olmadığı anlamına gelmez.',
     productUnavailable: (reason: string) => `Satışa uygun ürünler okunamadı (${reason}).`,
     productWindowFull: 'İlk 25 aday gösteriliyor; aradığınız ürün yoksa kod veya adla aramayı daraltın.',
-    deliveryIdle: 'Teslimat adresi ve kişisi cari hesabı seçildikten sonra listelenir.',
+    deliveryIdle: 'Teslimat adresi ve kişisi müşteri seçildikten sonra listelenir.',
     deliveryLoading: 'Yükleniyor…',
     noAddress: 'Kayıtlı adres yok',
     noContact: 'Kayıtlı kişi yok',
@@ -109,13 +119,13 @@ export const ORDER_DRAFT_TEXT = {
     /** Product/date read is not ready; the header stays usable while lines and submit remain withheld. */
     linesWithheld: 'Satışa uygun ürün adayları hazır olana kadar satırlar ve gönderim kapalı.',
   },
-  addLine: 'Satır ekle',
+  addLine: 'Ürün ekle',
   removeLine: 'Satırı kaldır',
   addSlice: 'Termin dilimi ekle',
   removeSlice: 'Dilimi kaldır',
   unplanned: (quantity: string) => `Planlanmamış miktar: ${quantity}`,
   unplannedNote: 'Planlanmamış miktar teslim edilmiş miktar değildir.',
-  save: 'Taslak olarak kaydet',
+  save: 'Taslağı kaydet',
   errorSummary: 'Taslak gönderilmedi. Şu alanları düzeltin:',
   /**
    * The same summary while an earlier send is still unresolved. "Gönderilmedi" would be
@@ -126,22 +136,29 @@ export const ORDER_DRAFT_TEXT = {
   referencesUnavailable:
     'Cari hesabı, satışa uygun ürün, birim ve para birimi seçenekleri şu anda okunamıyor. Seçenekler olmadan taslak oluşturulamaz.',
   /** Which reference source is missing and why, from the real answers — no source is guessed. */
+  /** The statuses behind `referencesMissing`, for the folded support detail. */
+  referencesMissingDetail: (missing: readonly { readonly source: string; readonly reason: string }[]) =>
+    missing.filter((m) => m.reason !== 'no-list-route').map((m) => `${m.source}: ${m.reason}`).join('; '),
   referencesMissing: (missing: readonly { readonly source: string; readonly reason: string }[]) =>
     'Sunulmayan kaynaklar: ' +
     missing
       .map((m) => {
         const name =
           m.source === 'accounts' ? 'cari hesapları' : m.source === 'currencies' ? 'para birimleri' : 'satışa uygun ürünler ve birimler'
-        const why = m.reason === 'no-list-route' ? 'liste kaynağı yayımlanmadı' : `gerçek yanıt ${m.reason}`
-        return `${name} (${why})`
+        // The HTTP status of a failed read goes to the support detail (`referencesMissingDetail`), not into the sentence.
+        return m.reason === 'no-list-route' ? `${name} (bu ekrana henüz bağlanmadı)` : name
       })
       .join('; ') +
     '.',
   validation: {
-    customerRequired: 'Cari ve bu şirketteki hesabını seçin.',
-    customerNotOffered: 'Seçilen cari hesabı artık seçilebilir değil. Listeden yeniden seçin.',
+    customerRequired: 'Müşteriyi seçin.',
+    customerNotOffered: 'Seçilen müşteri artık seçilemiyor. Listeden yeniden seçin.',
     businessDateRequired: 'Sipariş tarihini girin.',
     dateInvalid: 'Takvimde var olan bir tarih girin.',
+    legacyOrderNoTooLong: 'Eski sipariş numarası en fazla 64 karakter olur.',
+    legacyLineNoRequired: 'Eski siparişten devreden her satıra eski satır numarasını yazın.',
+    legacyLineNoTooLong: 'Eski satır numarası en fazla 32 karakter olur.',
+    legacyLineNoRepeated: 'Aynı eski satır numarası iki satıra verilemez.',
     currencyRequired: 'Para birimini seçin.',
     currencyNotOffered: 'Seçilen para birimi artık seçilebilir değil.',
     deliveryAddressNotOffered: 'Seçilen teslimat adresi bu cari hesabında artık sunulmuyor. Listeden yeniden seçin.',
@@ -154,7 +171,7 @@ export const ORDER_DRAFT_TEXT = {
     quantityRequired: 'Miktarı girin.',
     quantityInvalid: 'Miktar yalnız rakam ve tek ondalık ayırıcı içerebilir.',
     quantityAmbiguous:
-      'Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. 1000 ya da 1,5 biçiminde yazın.',
+      `Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. ${AMBIGUOUS_NUMBER_HINT}`,
     quantityNotPositive: 'Miktar sıfırdan büyük olmalı.',
     orderUnitRequired: 'Sipariş birimini seçin.',
     orderUnitNotOffered: 'Seçilen birim bu ürün için kullanılamıyor.',
@@ -162,7 +179,7 @@ export const ORDER_DRAFT_TEXT = {
     tooManySlices: 'Bir satırda en fazla 500 termin dilimi olabilir.',
     slicesExceedOrder: 'Termin dilimlerinin toplamı satır miktarını aşıyor.',
     priceInvalid: 'Birim fiyat yalnız rakam ve tek ondalık ayırıcı içerebilir.',
-    priceAmbiguous: 'Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. 1250 ya da 1,25 biçiminde yazın.',
+    priceAmbiguous: `Nokta binlik ayırıcı mı ondalık mı anlaşılmıyor. ${AMBIGUOUS_NUMBER_HINT}`,
     priceUnitRequired: 'Birim fiyatın hangi birim için olduğunu seçin.',
     priceUnitWithoutPrice: 'Fiyat birimi seçildi ama birim fiyat boş. Fiyatı girin ya da fiyat birimini boşaltın.',
     priceUnitNotOffered: 'Seçilen fiyat birimi bu ürün için sunulmuyor.',
@@ -229,6 +246,10 @@ export const ORDER_CREATE_LAYOUT_TEXT = {
 
 /** Messages for the stable codes in `SalesDraftFieldCodesV1`. Never parsed from `title`. */
 export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
+  // SAT-D540 (temporary): foreign customers wait for the invoice scenario field.
+  sales_invoice_export_customer_blocked: 'Yurt dışı müşteri faturası şimdilik kesilemiyor: fatura senaryosu alanı henüz yok. Türkiye içi teslimde de geçerlidir.',
+  sales_invoice_customer_country_missing: 'Cari kartında ülke bilgisi yok; müşterinin yurt dışı olup olmadığı bilinmiyor. Cari kartına ülkeli bir adres ekleyin.',
+  sales_invoice_customer_country_unreadable: 'Cari kartındaki ülke bilgisi okunamadı. Cari okuma yetkinizi kontrol edip yeniden deneyin.',
   [SALES_PROBLEM_CODE.validationFailed]: 'Gönderilen bilgi geçerli değil.',
   [SALES_PROBLEM_CODE.companyMismatch]: 'Seçilen cari hesabı bu şirkete ait değil.',
   [SALES_PROBLEM_CODE.passiveCompanyAccount]: 'Seçilen cari hesabı pasif; yeni işlemde kullanılamaz.',
@@ -267,6 +288,16 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
     'Kapatma etkisi siz gördükten sonra değişti; sipariş kapatılmadı. Güncel etkiyi yeniden okuyun.',
   [SALES_PROBLEM_CODE.orderNotReadyToClose]:
     'Sipariş kapanmaya hazır değil; kapatılmadı. Bütün durum eksenleri tamamlandığında yeniden deneyin.',
+  [SALES_PROBLEM_CODE.cashConversionVehicleInTransit]:
+    'Bu sipariş için yükleme talimatı verildi; talimat verilmiş sipariş peşine çevrilemez. Araç çıktıktan ya da talimat iptal edildikten sonra yeniden deneyin.',
+  [SALES_PROBLEM_CODE.cashConversionVehicleStateUnavailable]:
+    'Siparişin yükleme talimatı şu an okunamadı; sipariş peşine çevrilmedi. Biraz sonra yeniden deneyin.',
+  [SALES_PROBLEM_CODE.cashConversionTermsUnavailable]:
+    'Müşterinin çalışma şartı (peşin/vadeli) şu an okunamadı; sipariş peşine çevrilmedi. Biraz sonra yeniden deneyin.',
+  [SALES_PROBLEM_CODE.legacyOrderLineTaken]:
+    'Bu eski sipariş satırı başka bir açık siparişe bağlı; sipariş kaydedilmedi. Önce o siparişi iptal edin ya da numarayı düzeltin.',
+  [SALES_PROBLEM_CODE.cashConversionAlreadyCash]:
+    'Bu müşterinin ödeme şartı zaten peşin; sipariş peşine çevrilmedi (çevirecek bir şey yok).',
   [SALES_PROBLEM_CODE.overDeliveryNotAwaitingApproval]:
     'Bu satır artık onay bekleyen bir fazla teslim değil; fazla teslim onaylanmadı. Güncel durum gösteriliyor.',
   [SALES_PROBLEM_CODE.overDeliveryBlocked]:
@@ -320,6 +351,7 @@ export const PROBLEM_CODE_TEXT: Record<SalesProblemCode, string> = {
 
 export function problemCodeText(code: string | null): string | null {
   if (code === null) return null
+  if (code === UNSUPPORTED_ORDER_UNIT_CODE) return UNSUPPORTED_ORDER_UNIT_TEXT
   return Object.hasOwn(PROBLEM_CODE_TEXT, code) ? PROBLEM_CODE_TEXT[code as SalesProblemCode] : null
 }
 
@@ -336,7 +368,13 @@ const CREATE_PRICE_FIELD_TEXT: Readonly<Record<string, string>> = {
     'Fason hizmet siparişinde yalnız kalem tipi "Hizmet" olan ürün seçilebilir; mal satışı ayrı, normal siparişle yapılır.',
   sales_price_scale_exceeded: 'Birim fiyat para biriminin onaylı ondalık basamak sayısını aşıyor; fiyat yuvarlanmaz.',
   sales_price_unit_unsupported: 'Fiyat birimi ürünün stok, satış ya da sipariş birimi olmalı.',
+  // SAT-D541 guard: until the kg-priced piece order lands, a price is written in the line's own order unit.
+  sales_price_unit_not_order_unit: 'Fiyat birimi satırın sipariş birimiyle aynı olmalı; başka birimde fiyat henüz desteklenmiyor.',
   sales_price_unit_pairing: 'Birim fiyat ve fiyat birimi birlikte verilir.',
+  // YOL-D259 (A8): the old order / line numbers of an order carried over from the old system.
+  sales_legacy_order_no_invalid: 'Eski sipariş numarası boş olamaz ve en fazla 64 karakter olur.',
+  sales_legacy_line_no_invalid: 'Eski siparişten devreden her satır farklı bir eski satır numarası taşır (en fazla 32 karakter).',
+  sales_legacy_order_line_taken: 'Bu eski sipariş satırı başka bir açık siparişe bağlı; sipariş kaydedilmedi. Önce o siparişi iptal edin ya da numarayı düzeltin.',
   sales_discount_out_of_range: 'İskonto yüzdesi 0 ile 100 arasında olmalıdır.',
   sales_discount_without_price: 'İskonto için birim fiyat gerekir.',
 }
@@ -498,6 +536,9 @@ export const ORDER_DETAIL_TEXT = {
     belowInvoiced: 'Bir hizmet satırının sipariş miktarı faturalanmış miktarın altında ya da faturalı hizmet satırı çıkarılmış; faturalanmış miktarın altına inilmez.',
     /** SAT-D123 (EK18): the approval refuses an order without due terms. */
     dueTermsRequired: 'Siparişin vadesi girilmemiş; vade girilmeden sipariş onaylanamaz. Vadeyi "Başlığı revize et" ile girin.',
+    /** Soru 11: the server names the first line without a unit price (its position on the order). */
+    linePriceRequired: (position: number | null) =>
+      `${position === null ? 'Bir satırın' : `${position}. satırın`} birim fiyatı girilmemiş; fiyatı boş satır varken sipariş onaya gönderilemez. Fiyatı "Fiyat revizyonu" ile girin.`,
     /** SAT-D201 (EK31). */
     subcontractPriceRequired:
       'Fason siparişte kg fiyatı girilmemiş hizmet satırı var; sipariş onaya gönderilemez. Fiyatı "Fiyat revizyonu" ile kg başına girin.',
@@ -577,7 +618,9 @@ export const ORDER_DETAIL_TEXT = {
     open: 'Revizyon oluştur',
     close: 'Revizyondan vazgeç',
     description:
-      'Satır miktarlarını gerekçeyle değiştirin. Birim, ürün, fiyat ve termin dilimleri bu revizyonda değişmez; yeni miktar planlanan dilimlerin toplamından küçük olamaz.',
+      'Satır miktarlarını ya da istenen sertifikayı gerekçeyle değiştirin. Birim, ürün, fiyat ve termin dilimleri bu revizyonda değişmez; yeni miktar planlanan dilimlerin toplamından küçük olamaz.',
+    // SAT-D556: the stored request beside a changed choice (the approved revision keeps it until the new one is approved).
+    certificateWas: (stored: string) => `Kayıtlı sertifika talebi: ${stored}. Yeni seçim revizyon onaylanınca geçerli olur.`,
     approvedWarning:
       'Onaylı siparişte miktar değişikliği önceki onayı silmez; mevcut revizyon gerekçesiyle arşivlenir ve sipariş yeni revizyonla ' +
       'yeniden onaya girer. Onay beklerken sevkiyat son onaylı miktara kadar sürer: artış ancak onaydan sonra sevk edilir, ' +
@@ -629,6 +672,9 @@ export const ORDER_DETAIL_TEXT = {
    */
   lineRevision: {
     heading: 'Satır revizyonu',
+    legacyAddedLineNote:
+      'Bu sipariş eski sistemden devraldı. Burada eklediğiniz yeni satıra eski satır numarası girilemez; eski numara yalnız siparişin ilk kaydındaki satırlarda tutulur.',
+    legacyRemovedLineNote: "Silinen satırın eski satır no'su sipariş kapanana kadar tutulur.",
     open: 'Satır ekle / çıkar / ürün değiştir',
     close: 'Satır revizyonundan vazgeç',
     description:
@@ -770,7 +816,7 @@ export const ORDER_DETAIL_TEXT = {
   cancellation: {
     heading: 'Sipariş iptali',
     description:
-      'İptal etkisi her kategori için kendi sahibinden okunur. Bağlı bir kayıt varken ya da bir sahip okunamazken ' +
+      'İptal etkisi her kategori için kendi sahibinden okunur. Engelleyen bir kayıt varken ya da bir sahip okunamazken ' +
       'iptal yapılmaz; Satış başka modülün kaydını serbest bırakmaz veya geri almaz. İptal geçmişi silmez. ' +
       'Sipariş bir tekliften dönüştürüldüyse iptal sonrası teklifin karşıladığı satış talepleri açık kalır; bu talepler için yeni ' +
       'teklif hazırlanıp yeniden siparişe dönüştürülebilir. Dönüşmüş teklif ikinci kez siparişe dönüştürülmez.',
@@ -794,6 +840,11 @@ export const ORDER_DETAIL_TEXT = {
       Unreadable: 'Okunamadı — iptali engeller; sıfır varsayılmaz',
       NoSource: 'Kaynak yok — bu bağı tutan modül henüz yok; sıfır değildir',
     } as Record<string, string>,
+    /** URT-D113: linked production on an order that can be cancelled. */
+    productionDecision:
+      'Kayıt var; iptali engellemez. Üretim durmaz, ne yapılacağına üretim planlayıcısı karar verir ' +
+      '(serbest bırak, başka siparişe aktar, stok için üretmeye devam).',
+    productionPresent: 'Kayıt var',
     linesCaption: 'Satır bazında sahiplerin kayıtları',
     lineNo: 'Satır',
     ordered: 'Sipariş',
@@ -843,7 +894,7 @@ export const ORDER_DETAIL_TEXT = {
       'Onaylı fiziksel iadeler teslim edilen miktarı düzeltir. Faturalanan ve teslim edilmiş fakat faturalanmamış miktarlar kesinleşmiş fatura kaynağından okunur; kaynak okunamazsa sayı gösterilmez. ' +
       'Kalan = sipariş − net teslim edilen. Eksik/fazla teslim toleransı henüz karara bağlanmadığı için satır kapanışı ya da uyarı gösterilmez.',
     subject: 'teslimat durumu',
-    caption: 'Satır bazında sipariş, sevk, teslim ve kalan miktar ile sevk eden',
+    caption: 'Satır bazında sipariş, sevk, teslim ve kalan miktar, sevk eden, açık kalan ve hazır (tahsis)',
     lineNo: 'Satır',
     ordered: 'Sipariş',
     shipped: 'Sevk edilen',
@@ -859,6 +910,41 @@ export const ORDER_DETAIL_TEXT = {
     shippedByUnknown: 'Bilinmiyor',
     /** Nothing is shipped on the line yet. */
     shippedByNone: '—',
+    /**
+     * H-8 / YOL-D143: the two columns of the Sevkiyat raporu, read separately (a failed read leaves the rest of
+     * the table as it is and never shows 0).
+     */
+    shipmentNote:
+      'Açık kalan ve Hazır sütunları Raporlar → Sevkiyat raporu ile aynı rakamlardır ve sunucuda hesaplanır. Açık kalan (sevk edilecek): ' +
+      'açık sipariş raporunun satır için verdiği, sipariş biriminde sevk edilecek miktar; raporda açık görünmeyen satırda 0. ' +
+      'Hazır (tahsis): siparişe ayrılan aktif fiziksel stok tahsisi, tahsisin kendi biriminde; kg, adet ve metre ayrı gösterilir, ' +
+      'birbirine çevrilmez ve toplanmaz. Soldaki Kalan sütunu ise sipariş − net teslim edilendir.',
+    openRemaining: 'Açık kalan (sevk edilecek)',
+    /** S17: hazır is shown in the allocation's own unit — the header names no unit. */
+    ready: 'Hazır (tahsis)',
+    /** A measured open remainder with the line's order unit (never converted). */
+    openRemainingValue: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
+    /** API-41 could not measure the line: no number, never 0. */
+    unmeasured: {
+      PendingReapproval: 'Ölçülemedi (revizyon karşılaştırılamadı)',
+      TolerancePolicyUnavailable: 'Ölçülemedi (tolerans okunamadı)',
+      DeliveryAnswerInvalid: 'Ölçülemedi (sevk bilgisi okunamadı)',
+    },
+    /** The order is outside the open-order report (not open, or never approved): nothing to ship. */
+    notOpen: '—',
+    /**
+     * S17: "Hazır miktar tahsisin kendi birimiyle
+     * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit's quantity (the server's decimal text, as every
+     * quantity cell here and the shipment report show it) with its code; the units stand side by side ("250.5 kg · 12 adet") — listed, never added.
+     */
+    readyQuantity: (quantity: string, unitCode: string) => `${quantity} ${unitCode}`,
+    readySeparator: ' · ',
+    readyNone: '0',
+    /** The allocation owner could not state this order's allocations per unit (or a unit is unknown): unknown, never 0. */
+    readyUnreadable: 'Okunamadı (tahsis birimi okunamadı)',
+    /** The shipment status read failed, was refused, or its answer was malformed: unknown, never 0. */
+    shipmentUnreadable: 'Okunamadı',
+    shipmentLoading: 'Okunuyor…',
   },
   /** AT-055: the dispatch-note drafts of this order's shipments (Logistics owns them; linked, never copied). */
   dispatchNotes: {
@@ -1041,6 +1127,7 @@ export const LINE_PRICING_TEXT = {
     submitting: 'İstisna onayı gönderiliyor…',
     unknown: 'Sonuç alınamadı. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece işlem iki kez kaydedilmez.',
     failed: 'İstisna onaylanmadı. Güncel kaydı okuyup gerekçeleri düzeltin.',
+    sameActor: 'Bu siparişi hazırladığınız, bu satırın (ya da aynı ürünün önceki satırının) fiyatını veya iskontosunu girdiğiniz ya da miktarını artırdığınız için onaylayamazsınız. Başka bir yetkili onaylamalı.',
     forbidden: 'Bu şirkette taban fiyat istisnasını onaylama yetkiniz yok; onay kaydedilmedi.',
     conflict: 'Fiyatlar siz baktıktan sonra değişti; onay kaydedilmedi. Güncel sipariş yeniden okunuyor.',
     unavailable: 'Servis şu anda yanıt vermiyor; onay kaydedilmiş olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece onay iki kez kaydedilmez.',
@@ -1433,6 +1520,38 @@ export const USER_CLOSE_TEXT = {
   revision: 'Kapatılan revizyon',
 } as const
 
+/** SAT-D538 (Soru 12): "Peşine çevir" on S-04 (`SalesDraftCashConversion`). */
+export const CASH_CONVERSION_TEXT = {
+  heading: 'Peşine çevir',
+  description:
+    'Vadeli siparişin sevk edilmemiş kısmı bundan sonra peşin sevk edilir: her araç ödeme kapsamına bakılarak çıkar ve bu kısım ' +
+    'kredi limitini doldurmaz. Bu siparişi taşıyan araç, başka sipariş taşısa da bütünüyle peşin sayılır. Geri dönüş yoktur. ' +
+    'Yolda aracı olan sipariş çevrilemez. Değişikliği reddedilmiş onaylı sipariş, son onaylı sürümü üzerinden çevrilir.',
+  reasonLabel: 'Gerekçe (zorunlu)',
+  reasonRequired: 'Gerekçe yazın; gerekçesiz çevirme gönderilmez.',
+  submit: 'Peşine çevir',
+  submitting: 'Peşine çevirme gönderiliyor…',
+  unknown: 'Peşine çevirmenin sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi tekrar göndermek ikinci bir çevirme oluşturmaz.',
+  completed: 'Sipariş peşine çevrildi.',
+  replayed: 'Bu çevirme daha önce kaydedilmişti; güncel durum gösteriliyor.',
+  retry: 'Aynı çevirmeyi tekrar dene',
+  abandon: 'Bu işlemi bırak',
+  unauthenticated: 'Oturumunuz sona erdi; sipariş peşine çevrilmedi.',
+  forbidden: 'Bu şirkette siparişi peşine çevirme yetkiniz yok; çevrilmedi.',
+  notFound: 'Sipariş bulunamadı; peşine çevrilmedi.',
+  conflict: 'Sipariş peşine çevrilmedi; sipariş yeniden okundu.',
+  versionConflict: 'Sipariş siz okuduktan sonra değişti; güncel durum gösteriliyor.',
+  validation: 'Sipariş peşine çevrilmedi; gerekçe boş ya da çok uzun.',
+  unexpected: 'Sipariş peşine çevrilmedi. Beklenmeyen bir yanıt alındı.',
+  recordHeading: 'Peşine çevrildi',
+  recordSubject: 'peşine çevirme kaydı',
+  recordNote: 'Bu sipariş vadeliden peşine çevrildi; geri dönüş yoktur. Sevk edilmemiş kısmı peşin sevk edilir.',
+  convertedBy: 'Çeviren',
+  convertedAt: 'Çevirme zamanı',
+  reason: 'Gerekçe',
+  revision: 'Çevrildiği revizyon',
+} as const
+
 /** AT-024: the partly delivered remainder panel (`SalesDraftRemainderChangePanel`). */
 export const REMAINDER_CHANGE_TEXT = {
   heading: 'Kısmi teslimat kalanı',
@@ -1446,6 +1565,7 @@ export const REMAINDER_CHANGE_TEXT = {
   unknown: 'Sonuç alınamadı; kayıt yapılmış olabilir. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı işlemi yeniden deneyin. Böylece kayıt iki kez yapılmaz.',
   failed: 'İşlem uygulanmadı.', invalid: 'Satır, miktar ve gerekçeyi kontrol edin.',
   failedWithCode: (code: string) => `İşlem uygulanmadı (${code}).`,
+  exceedsExceptionScope: 'Bu satırın iskonto ya da taban fiyat onayı mevcut miktar içindir. Artış için miktar revizyonu açın; onay yeni miktar için yeniden istenir. O zamana kadar onaylı miktar geçerli kalır.',
   unauthenticated: 'Oturumunuz sona erdi; işlem uygulanmadı.',
   forbidden: 'Bu işlem için yetkiniz yok; işlem uygulanmadı.',
   conflict: 'Sipariş siz baktıktan sonra değişti; işlem uygulanmadı. Güncel kayıt yeniden okunuyor.',
@@ -1783,6 +1903,11 @@ export const ORDER_TAX_TEXT = {
     'alıcıda KDV %0 olur; istisna kodu ve belge bilgisi eksikse fatura bekler.',
   optionsLoading: 'Alıcı durumları okunuyor…',
   optionsUnavailable: "Alıcı durumu listesi okunamadı; sipariş “Normal” alıcı durumuyla açılır.",
+  situationUnverified: 'Müşterinin vergi durumu doğrulanamadı. Yeniden deneyin.',
+  situationUnverifiedEffect: 'Şimdi kaydederseniz sipariş “Normal” alıcı durumuyla açılır; faturadan önce vergi durumu kontrol edilmelidir.',
+  situationRetry: 'Yeniden dene',
+  situationRetrying: 'Okunuyor…',
+  keptValuesLabel: 'Korunan değerler',
   optionsEmpty: (reason: string | null) => `Ayarlar'da alıcı durumu listesi yok (${reason === null ? '—' : taxReasonText(reason)}).`,
   exemptionCodeLabel: 'İstisna kodu',
   exemptionCodeNone: 'Seçilmedi (fatura bekler)',
@@ -1810,6 +1935,7 @@ export const ORDER_TAX_TEXT = {
   buildError: {
     'situation-required': 'Alıcı vergi durumu seçin.',
     'document-incomplete': 'Belge numarası ve tarihi birlikte girilir.',
+    'situation-unverified': 'Müşterinin vergi durumu doğrulanamadı; girdiğiniz belge ve istisna kodu korunuyor. Listeyi yeniden deneyin, sonra kaydedin.',
     'tax-situation-required': 'Satırın vergisi değişiyorsa alıcı durumunu seçin.',
     'tax-reason-required': 'Satırın vergisi değişiyorsa gerekçe yazın.',
   } as const,
@@ -2010,12 +2136,13 @@ export const HEADER_REVISION_TEXT = {
     passive_company_account: 'Seçilen cari hesap pasif.',
     unsupported_currency: 'Seçilen para birimi siparişin tarihinde kullanılamıyor.',
   } as Readonly<Record<string, string>>,
-  localError: (error: { readonly kind: string; readonly row?: number }) =>
+  localError: (error: { readonly kind: string; readonly row?: number; readonly error?: string }) =>
     error.kind === 'reason-required' ? 'Revizyon gerekçesi zorunludur.'
       : error.kind === 'no-instalment' ? 'En az bir taksit girin veya vadeyi kaldırın.'
         : error.kind === 'days' ? `${error.row}. taksitte gün 0 ile 36600 arasında tam sayı olmalıdır.`
           : error.kind === 'share' ? `${error.row}. taksitte pay 0’dan büyük bir sayı olmalıdır.`
-            : error.kind === 'buyer-tax' ? 'Alıcı vergi durumunu seçin; belge numarası ve tarihi birlikte girilir.'
+            : error.kind === 'buyer-tax' && error.error === 'situation-unverified' ? ORDER_TAX_TEXT.buildError['situation-unverified']
+              : error.kind === 'buyer-tax' ? 'Alıcı vergi durumunu seçin; belge numarası ve tarihi birlikte girilir.'
               : 'Başlıkta hiçbir değer değişmedi; onay boşuna düşürülmez.',
 } as const
 
@@ -2057,4 +2184,26 @@ export const KILOGRAM_PRICE_TEXT = {
   kilogramsPerUnit: 'Teorik kg/adet (onayda kaydedildi)',
   invoiceTheoreticalKg: 'Teorik kg (bilgi)',
   invoiceActualKg: 'Gerçek kg (bilgi)',
+} as const
+
+/** AG-049: the four quantity buckets (server figures; the screen recomputes nothing). */
+export const QUANTITY_BUCKETS_TEXT = {
+  heading: 'Miktar özeti',
+  subject: 'Kalem',
+  productUndetermined: 'Ürünü belirlenmemiş',
+  notRequested: 'Sevki istenmemiş',
+  openRequested: 'Açık istek',
+  countedShipped: { commitment: 'Bağlantıya sayılan', orderLine: 'Satıra sayılan' },
+  overShipped: 'Fazla sevk',
+  overShippedNote: { commitment: 'Bağlantı payını aşan sevk', orderLine: 'Satır miktarını aşan sevk' },
+  totalShipped: 'Siparişten sevk edilen toplam',
+  requestedBeyondShare: 'Paydan fazla istek',
+  remaining: { commitment: 'Bağlantıda kalan', orderLine: 'Satırda kalan' },
+  returned: 'İade edilen',
+  withCustomer: 'Müşteride kalan',
+  shareCorrection: (quantity: string) => `Pay düzeltmesi bekliyor: ${quantity} iade edildiği hâlde bağlantıya sayılıyor. Pay kendiliğinden değişmez; yetkili, gerekçesini yazarak payı bu kadar azaltabilir.`,
+  unknown: 'Hesaplanamadı',
+  note: 'Dört kova birbirini dışlar ve toplamları bağlantıya (siparişte satır miktarına) eşittir. Siparişten sevk edilenin yalnız pay kadarı bağlantıya sayılır; üstü "Fazla sevk"te görünür ve sonradan bağlanırsa yeni sevk olmadan bağlantıya geçer. "Paydan fazla istek" payın karşılamadığı açık istektir; varsa dört kovanın toplamı o kadar fazla çıkar. İstek olmadan yapılan sevk de sayılır ve isteği kapatmaz. Kaynağı okunamayan kova "Hesaplanamadı" görünür. Sayılar sunucudan gelir.',
+  commitmentRow: 'Bağlantı',
+  orderLineRow: (lineNo: number) => `Satır ${lineNo}`,
 } as const

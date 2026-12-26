@@ -23,9 +23,20 @@ public sealed class FinanceFinancialMovementNormalJournalSourceProviderV1(
     ICurrentUser user,
     ICorrelationContext correlation,
     IFinanceCashExchangeJournalSourceProviderV1? exchanges = null,
-    ICreditMovementNormalJournalSourceProviderV1? credits = null) : INormalJournalDraftServerSourceProviderV1
+    ICreditMovementNormalJournalSourceProviderV1? credits = null,
+    AccountingOpeningJournalSourceProviderV1? openings = null) : INormalJournalDraftServerSourceProviderV1
 {
     public async Task<NormalJournalDraftServerSourceV1?> ResolveAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        var resolved = await ResolveRoutedAsync(companyId, sourceId, cancellationToken);
+        // Q-19: the opening purpose belongs to the opening kind alone; any other route carrying it is unavailable.
+        return resolved is not null && AccountingOpeningJournalV1.IsOpeningPurpose(resolved.Rule.PostingPurpose)
+            && await kinds.ResolveKindAsync(companyId, sourceId, cancellationToken) != NormalJournalSourceKindsV1.OpeningJournal
+            ? null
+            : resolved;
+    }
+
+    private async Task<NormalJournalDraftServerSourceV1?> ResolveRoutedAsync(Guid companyId, Guid sourceId, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (companyId == Guid.Empty || sourceId == Guid.Empty || !Current(companyId, out var actor) || !correlation.IsResolved) return null;
@@ -37,6 +48,11 @@ public sealed class FinanceFinancialMovementNormalJournalSourceProviderV1(
         {
             var exchange = exchanges is null ? null : await exchanges.ResolveAsync(companyId, sourceId, cancellationToken);
             return Same(companyId, actor) ? exchange : null;
+        }
+        if (kind == NormalJournalSourceKindsV1.OpeningJournal)
+        {
+            var opening = openings is null ? null : await openings.ResolveAsync(companyId, sourceId, cancellationToken);
+            return Same(companyId, actor) ? opening : null;
         }
         if (kind == NormalJournalSourceKindsV1.RecordedCreditMovement)
         {

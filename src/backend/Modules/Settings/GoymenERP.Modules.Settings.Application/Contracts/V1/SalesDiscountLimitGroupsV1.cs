@@ -322,4 +322,15 @@ public interface ISettingsPersonDirectoryV1
 
     Task<SettingsPersonCompaniesAnswerV1> GetActiveCompaniesAsync(Guid contextCompanyId, string actorId, Guid userId,
         IReadOnlyList<Guid> companyIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Whether the person's account itself is closed (not merely without a role in the company); null when Identity cannot say.</summary>
+    Task<bool?> IsAccountClosedAsync(Guid companyId, string actorId, Guid userId, CancellationToken cancellationToken = default);
+
+    /// <summary>The names of people a record already shows, active or not; one Identity cannot answer is missing.</summary>
+    Task<IReadOnlyList<SalesDiscountLimitPersonV1>> NamesAsync(Guid companyId, string actorId, IReadOnlyList<Guid> people,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Which of the given people do not hold the permission in the company now; null when Identity cannot say.</summary>
+    Task<IReadOnlyList<Guid>?> WithoutPermissionAsync(Guid companyId, string permission, IReadOnlyList<Guid> people,
+        CancellationToken cancellationToken = default);
 }

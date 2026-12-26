@@ -56,7 +56,7 @@ public sealed partial class PurchasingService
     /// otherwise <c>unsupported_currency</c> (422) — or 403/503 for the owner's denied/unavailable answers (the Sales mapping).
     /// </summary>
     private async Task<PurchaseOrderMoney?> ResolveOrderMoneyAsync(Scope scope, Guid? currencyId, DateOnly effectiveOn,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? permission = null)
     {
         if (currencyId is not { } currency)
         {
@@ -67,7 +67,7 @@ public sealed partial class PurchasingService
         MoneyProfileV1 profile;
         try
         {
-            profile = await GuardedAsync(scope, bindings.CreatePermission,
+            profile = await GuardedAsync(scope, permission ?? bindings.CreatePermission,
                 () => provider.GetMoneyProfileAsync(currency, PurchasingMoneyOperationsV1.OrderV1, effectiveOn, cancellationToken), cancellationToken);
         }
         catch (SettingsPrerequisiteException exception)
@@ -170,9 +170,12 @@ public sealed partial class PurchasingService
             : PurchasingPriceDisclosureV1.Withheld;
     }
 
-    private static PurchaseOrderLinePriceView? PriceView(PurchaseOrderLine line, PurchaseOrderMoney? money)
+    private static PurchaseOrderLinePriceView? PriceView(PurchaseOrderLine line, PurchaseOrderMoney? money) => PriceView(line, line.Price, money);
+
+    /// <summary>What <paramref name="line"/> is worth at a price that is not, or not yet, its own.</summary>
+    private static PurchaseOrderLinePriceView? PriceView(PurchaseOrderLine line, PurchaseOrderLinePrice? own, PurchaseOrderMoney? money)
     {
-        if (line.Price is not { } price)
+        if (own is not { } price)
         {
             return null;
         }

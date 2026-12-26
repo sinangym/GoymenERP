@@ -59,7 +59,9 @@ public sealed record AccountingSalesInvoiceFinalizedLineV1(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     AccountingSalesInvoiceShipmentSourceV1? ShipmentSource = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    AccountingSalesInvoiceServiceLineSourceV1? ServiceLineSource = null);
+    AccountingSalesInvoiceServiceLineSourceV1? ServiceLineSource = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? IsExport = null);
 
 /// <summary>
 /// B2c-3: Sales' source of a service (HZM) line invoiced without a dispatch note (no goods moved, no inventory cost evidence).

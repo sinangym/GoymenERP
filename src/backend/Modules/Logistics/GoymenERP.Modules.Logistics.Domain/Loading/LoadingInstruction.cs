@@ -93,6 +93,9 @@ public sealed class LoadingInstruction
 
     public DateTimeOffset? CancelledAtUtc { get; private set; }
     public string? CancelReason { get; private set; }
+    public string? ClosedBy { get; private set; }
+    public DateTimeOffset? ClosedAtUtc { get; private set; }
+    public string? CloseReason { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; }
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
@@ -162,7 +165,7 @@ public sealed class LoadingInstruction
     /// second reservation.
     /// </summary>
     public LoadingInstructionLine AddLine(long expectedVersion, Guid lineId, SourceOrderLineRef source, Guid productId, Guid unitId,
-        Guid? allocationId, Quantity instructed, DateTimeOffset now)
+        Guid? allocationId, Quantity instructed, DateTimeOffset now, LoadingRequestLink requestLink = default)
     {
         RequireVersion(expectedVersion);
         RequireStatus(LoadingInstructionStatus.Draft, LogisticsRuleCodes.InstructionNotDraft, "Yalnız taslak talimata satır eklenebilir.");
@@ -185,7 +188,7 @@ public sealed class LoadingInstruction
             throw new LogisticsRuleException(LogisticsRuleCodes.DuplicateLineId, "Aynı talimat satırı kimliği ikinci kez eklenemez.");
         }
 
-        var line = new LoadingInstructionLine(lineId, source, productId, unitId, allocationId, instructed);
+        var line = new LoadingInstructionLine(lineId, source, productId, unitId, allocationId, instructed, requestLink);
         lines.Add(line);
         Touch(now);
         return line;
@@ -237,6 +240,48 @@ public sealed class LoadingInstruction
         Touch(now);
     }
 
+    /// <summary>
+    /// SAT-D539: closes the unshipped remainder of an issued instruction with a reason. Shipped goods keep their deliveries, weighings
+    /// and notes; nothing further is loaded or shipped, and the Sales line's open quantity may be instructed again. One-way.
+    /// </summary>
+    public void CloseRemainder(long expectedVersion, string closedBy, string reason, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        RequireStatus(LoadingInstructionStatus.Issued, LogisticsRuleCodes.InstructionNotIssued, "Yalnız yayımlanmış talimatın kalanı kapatılır.");
+        RequireNotClosed();
+        RequireActor(closedBy, "Kalanı kapatan kullanıcı belirtilmelidir.", nameof(closedBy));
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > DispatchNoteCancelReasonMaximumLength)
+        {
+            throw new ArgumentException("Kapatma gerekçesi boş olamaz ve en fazla 500 karakterdir.", nameof(reason));
+        }
+
+        if (lines.All(line => line.ShippedQuantity.IsZero)
+            || lines.All(line => line.ShippedQuantity.Value >= line.InstructedQuantity.Value))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.InstructionNothingToClose,
+                "Kalan kapatma yalnız kısmen sevk edilmiş talimatta yapılır; hiç sevk yoksa talimat iptal edilir.");
+        }
+
+        RestoreRemainderClosed(closedBy.Trim(), reason.Trim(), now);
+    }
+
+    /// <summary>The stored close replayed by the store: a later shipment cancellation must not make the rebuild refuse it.</summary>
+    public void RestoreRemainderClosed(string closedBy, string reason, DateTimeOffset now)
+    {
+        ClosedBy = closedBy;
+        ClosedAtUtc = now.ToUniversalTime();
+        CloseReason = reason;
+        Touch(now);
+    }
+
+    private void RequireNotClosed()
+    {
+        if (ClosedAtUtc is not null)
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.InstructionClosed, "Kalanı kapatılmış talimatta yükleme ve sevk yapılamaz.");
+        }
+    }
+
     private void RequireNotCancelled()
     {
         if (Status == LoadingInstructionStatus.Cancelled)
@@ -267,10 +312,11 @@ public sealed class LoadingInstruction
     /// what remains to load; a blocked line loads nothing; the same load id is one load.
     /// </summary>
     public LoadingShare RecordLoad(long expectedVersion, Guid loadId, Guid lineId, Quantity loaded,
-        MeasurementKind measurement, DateTimeOffset now, Quantity? kilograms = null)
+        MeasurementKind measurement, DateTimeOffset now, Quantity? kilograms = null, decimal? weighingApprovalPercent = null)
     {
         RequireVersion(expectedVersion);
         RequireStatus(LoadingInstructionStatus.Issued, LogisticsRuleCodes.InstructionNotIssued, "Yükleme yalnız yayımlanmış talimata kaydedilir.");
+        RequireNotClosed();
         if (!Enum.IsDefined(measurement))
         {
             throw new LogisticsRuleException(LogisticsRuleCodes.MeasurementRequired, "Ölçüm niteliği belirtilmelidir.");
@@ -285,6 +331,11 @@ public sealed class LoadingInstruction
 
         var line = FindLine(lineId);
         RequireNotBlocked(line, "Bloklu satıra yükleme kaydedilemez.");
+        if (!IsContractProcessingDelivery && weighingApprovalPercent is { } percent)
+        {
+            line.Tolerate(loaded, percent);
+        }
+
         RequirePositiveShare(loadId, loaded, line.RemainingToLoad, LogisticsRuleCodes.LoadExceedsInstructed,
             "Yüklenen pay talimatın yüklenmemiş kalanını aşamaz.");
         RequirePhysicalKilograms(line, kilograms);
@@ -301,10 +352,11 @@ public sealed class LoadingInstruction
     /// definite shipment are Inventory's (T11/T12) and belong in the same transaction as this share.
     /// </summary>
     public LoadingShare MarkShipped(long expectedVersion, Guid shipmentId, Guid lineId, Quantity shipped, DateTimeOffset now,
-        Quantity? kilograms = null)
+        Quantity? kilograms = null, int? pieceCount = null)
     {
         RequireVersion(expectedVersion);
         RequireStatus(LoadingInstructionStatus.Issued, LogisticsRuleCodes.InstructionNotIssued, "Sevk yalnız yayımlanmış talimatta kaydedilir.");
+        RequireNotClosed();
         if (IsContractProcessingDelivery && Weighing is null)
         {
             // LOJ-D12: a subcontract delivery's net kilograms come from the weighbridge; no weighing, no definite shipment.
@@ -324,9 +376,15 @@ public sealed class LoadingInstruction
                 "Adetli satırda sevk edilen kg yüklenmiş ama sevk edilmemiş kg'yi aşamaz.");
         }
 
+        if (pieceCount is { } pieces && (pieces <= 0 || shipped.Unit != QuantityUnit.Kilogram))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.PieceCountInvalidOnShipment,
+                "Sevk adedi yalnız kg satırında ve sıfırdan büyük tam sayı olarak kaydedilir.");
+        }
+
         line.AddShipped(shipped);
         return Add(new LoadingShare(shipmentId, line.Id, LoadingShareKind.Shipped, shipped, null, null, now.ToUniversalTime(),
-            kilograms), now);
+            kilograms, pieceCount), now);
     }
 
     /// <summary>
@@ -533,7 +591,7 @@ public sealed class LoadingInstruction
 
         var lines = chosen.OrderBy(shipment => IndexOfShare(shipment.ShareId))
             .Select((shipment, index) => new DispatchNoteLine(index + 1, shipment.ShareId, shipment.LineId, shipment.Quantity,
-                shipment.Kilograms))
+                shipment.Kilograms, shipment.PieceCount))
             .ToArray();
         var draft = new DispatchNoteDraft(dispatchNoteId, DispatchNoteStatus.Draft, Array.AsReadOnly(lines), shares.Count, createdBy.Trim(),
             now.ToUniversalTime(), DispatchSteps + 1);
@@ -732,6 +790,45 @@ public sealed class LoadingInstruction
     /// <summary>What a definite shipment still has undelivered: its quantity minus the deliveries that name it.</summary>
     public Quantity UndeliveredOf(Guid shipmentId) => UndeliveredOf(FindShipment(shipmentId));
 
+    /// <summary>
+    /// AG-081: the definite shipment may be cancelled in full only while nothing built on it exists — no delivery, no active
+    /// dispatch note — and never on a subcontract delivery. Invoice, official document and returned goods are the host's fences.
+    /// </summary>
+    public LoadingShare RequireShipmentCancellable(Guid shipmentId)
+    {
+        RequireNotCancelled();
+        if (IsContractProcessingDelivery)
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelNotSupported, "Fason teslim sevki iptal edilemez.");
+        }
+
+        var shipment = FindShipment(shipmentId);
+        if (shares.Any(share => share.Kind == LoadingShareKind.Delivered && share.SourceShipmentId == shipmentId))
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDelivered, "Teslimi kaydedilmiş sevk iptal edilemez.");
+        }
+
+        if (DispatchNoteOf(shipmentId) is not null)
+        {
+            throw new LogisticsRuleException(LogisticsRuleCodes.ShipmentCancelDispatchNoteActive,
+                "Sevkin etkin irsaliyesi var; önce irsaliye iptal edilmelidir.");
+        }
+
+        return shipment;
+    }
+
+    /// <summary>AG-081: records the full cancellation; the quantity is loaded and not shipped again.</summary>
+    public LoadingShare CancelShipment(long expectedVersion, Guid shipmentId, DateTimeOffset now)
+    {
+        RequireVersion(expectedVersion);
+        var shipment = RequireShipmentCancellable(shipmentId);
+        FindLine(shipment.LineId).RemoveShipped(shipment.Quantity);
+        var cancelled = shipment with { Kind = LoadingShareKind.ShipmentCancelled, CancelledSharesBefore = shares.Count };
+        shares[shares.IndexOf(shipment)] = cancelled;
+        Touch(now);
+        return cancelled;
+    }
+
     private Quantity UndeliveredOf(LoadingShare shipment) =>
         shares.Where(share => share.Kind == LoadingShareKind.Delivered && share.SourceShipmentId == shipment.ShareId)
             .Aggregate(shipment.Quantity, (left, delivery) => left.Subtract(delivery.Quantity));
@@ -839,6 +936,10 @@ public enum LoadingShareKind
     Loaded = 1,
     Shipped = 2,
     Delivered = 3,
+
+    /// <summary>AG-081: a definite shipment cancelled in full. Every reader of definite shipments filters <see cref="Shipped"/>, so a
+    /// cancelled one no longer counts; the row stays, with its cancellation record beside it.</summary>
+    ShipmentCancelled = 4,
 }
 
 /// <summary>
@@ -847,4 +948,5 @@ public enum LoadingShareKind
 /// document, not a stock movement.
 /// </summary>
 public sealed record LoadingShare(Guid ShareId, Guid LineId, LoadingShareKind Kind, Quantity Quantity,
-    MeasurementKind? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc, Quantity? Kilograms = null);
+    MeasurementKind? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc, Quantity? Kilograms = null,
+    int? PieceCount = null, int? CancelledSharesBefore = null);

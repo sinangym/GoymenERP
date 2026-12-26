@@ -8,9 +8,11 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// Adds current supplier presentation to authorized order reads without widening Purchasing authority
 /// or granting a generic Cari permission. Missing owner rows fail closed instead of exposing raw ids alone.
 /// </summary>
-public sealed class PurchasingOrderReadServiceV1(
+public sealed partial class PurchasingOrderReadServiceV1(
     IPurchasingOrderRecordReadSourceV1 orders,
     IPurchasingSupplierDisplaySourceV1 supplierDisplays,
+    IPurchaseAwaitingReceiptReadPortV1 awaitingReceipts,
+    IPurchasingProductDisplayPortV1? productDisplays,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
     IErpAuthorityRevalidationService authority,

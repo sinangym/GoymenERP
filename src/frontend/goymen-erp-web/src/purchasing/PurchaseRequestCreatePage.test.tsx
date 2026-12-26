@@ -38,7 +38,7 @@ function applied() {
 }
 
 async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText('İş tarihi'), '2026-09-23')
+  await user.type(screen.getByLabelText('Talep tarihi'), '2026-09-23')
   await user.click(screen.getByRole('button', { name: 'Ara' }))
   await screen.findByRole('option', { name: 'PRD-7 — Bant · kg' })
   await user.selectOptions(screen.getByLabelText('Ürün 1'), PRODUCT)

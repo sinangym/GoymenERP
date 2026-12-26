@@ -15,6 +15,7 @@ import { fetchPriceLists } from './api'
 import { PRICE_LIST_CAPABILITY, PRICE_LIST_ROUTE, priceListDetailPath } from './capabilities'
 import { formatDate, type PriceListSummary } from './contract'
 import { PRICE_LIST_TEXT as T } from './priceListText'
+import { PriceListListExport } from './PriceListListExport'
 import styles from './PriceListPages.module.css'
 
 export function PriceListListPage() {
@@ -78,6 +79,7 @@ export function PriceListListPage() {
         <p className={styles.muted} data-testid="price-list-empty">{T.emptyList}</p>
       ) : (
         <>
+          {companyId === null ? null : <PriceListListExport companyId={companyId} />}
           <div className={styles.tableWrap}>
             <table className={styles.table} data-testid="price-list-table">
               <thead>

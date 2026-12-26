@@ -19,7 +19,7 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed partial class AccountingPeriodOpeningWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IAccountingPeriodDecisionReadV1? owner = null) : IWorkInboxSourceV1
+    IAccountingPeriodDecisionReadV1? owner = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.period-opening.v1";
@@ -40,13 +40,17 @@ internal sealed partial class AccountingPeriodOpeningWorkInboxSourceV1(
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            token => dbContext.Periods.AsNoTracking()
-                .Where(row => row.CompanyId == context.CompanyId && row.Status == (int)AccountingPeriodStatus.Proposed)
-                .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
-                .Take(maxCount + 1)
-                .ToListAsync(token),
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
             rows => AccountingWorkInboxFence.Page(rows, maxCount, Item),
             cancellationToken);
+
+    /// <summary>The one pending read of the screen list and the follow-up list: Proposed periods, oldest first, at most max + 1.</summary>
+    private Task<List<PeriodRow>> ReadPendingAsync(Guid company, int maxCount, CancellationToken token) =>
+        dbContext.Periods.AsNoTracking()
+            .Where(row => row.CompanyId == company && row.Status == (int)AccountingPeriodStatus.Proposed)
+            .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
+            .Take(maxCount + 1)
+            .ToListAsync(token);
 
     private static WorkInboxItemV1? Item(PeriodRow row)
     {

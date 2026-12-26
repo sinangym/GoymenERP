@@ -8,6 +8,7 @@ namespace GoymenERP.Modules.Manufacturing.Domain.Engines;
 internal sealed class EngineInputs
 {
     private const int MeasureScale = 3;
+    private const int UnitMassScale = 4;
 
     private readonly List<string> _missing = [];
 
@@ -18,10 +19,18 @@ internal sealed class EngineInputs
     public bool IsComplete => _missing.Count == 0 && RefusalCode is null;
 
     /// <summary>A kilogram or nominal millimetre: positive, at most three decimals.</summary>
-    public decimal Measure(decimal? value, string parameter)
+    public decimal Measure(decimal? value, string parameter) => Scaled(value, MeasureScale, parameter);
+
+    /// <summary>
+    /// The mass of ONE piece (AG-182): positive, at most four decimals. A factor, not a kilogram quantity: it is never
+    /// rounded itself, and every quantity keeps <see cref="Measure"/>'s three decimals.
+    /// </summary>
+    public decimal UnitMass(decimal? value, string parameter) => Scaled(value, UnitMassScale, parameter);
+
+    private decimal Scaled(decimal? value, int scale, string parameter)
     {
         var present = Positive(value, parameter);
-        if (value is { } supplied && supplied > 0m && decimal.Round(supplied, MeasureScale) != supplied)
+        if (value is { } supplied && supplied > 0m && decimal.Round(supplied, scale) != supplied)
         {
             Refuse(EngineCodes.PrecisionExceeded, parameter);
         }

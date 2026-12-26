@@ -30,10 +30,10 @@ public sealed partial class PurchasingService
     private bool QuantityRulesAccepted => (returnPolicy ?? PurchaseSupplierReturnPolicyV1.Default).QuantityRulesGoldenAccepted;
 
     private sealed record ReturnLineageRow(Guid GoodsAcceptanceId, PurchaseSupplierReturnAcceptanceOwnerV1 Owner, decimal QuantityKg,
-        int? Pieces, PurchaseSupplierReturnReceiptStateV1 Receipt, bool SelectionRequired, decimal? InvoiceCost, string CostSource);
+        int? Pieces, PurchaseSupplierReturnReceiptStateV1 Receipt, bool SelectionRequired, ReturnUnitCost? KnownCost, string CostSource);
 
     private sealed record ReturnLineagePlan(PurchaseSupplierReturnLineageModeV1 Mode, PurchaseSupplierReturnLineageV1 Lineage,
-        IReadOnlyList<ReturnLineageRow> Rows, PurchaseSupplierReturnQuantityPriceV1? QuantityPrice, PurchasingServiceException? Refusal);
+        IReadOnlyList<ReturnLineageRow> Rows, PurchaseSupplierReturnQuantityPriceV1? QuantityPrice, string? QuantityPriceSource, PurchasingServiceException? Refusal);
 
     private sealed record ReturnLineageDecision(PurchaseSupplierReturnLineageModeV1 Mode, PurchaseSupplierReturnStatus Status,
         PurchaseSupplierReturnCostBasis CostBasis, decimal UnitCostTryPerKg, IReadOnlyList<PurchaseSupplierReturnLineagePartV1> Parts);
@@ -56,6 +56,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || goodsAcceptanceId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         if (sourceLabelId == Guid.Empty || !PurchaseSupplierReturnJsonV1.IsPositiveQuantity(quantityKg) || pieceCount is < 1)
             throw new PurchasingServiceException(400, "validation_failed");
@@ -120,6 +121,7 @@ public sealed partial class PurchasingService
         var total = PurchaseSupplierReturnLineagePartsV1.ParseKg(quantityKg);
         var rows = new List<ReturnLineageRow>();
         PurchaseSupplierReturnQuantityPriceV1? quantityPrice = null;
+        string? priceSource = null;
         if (mode == PurchaseSupplierReturnLineageModeV1.Lineage)
         {
             foreach (var root in lineage.Roots)
@@ -136,9 +138,9 @@ public sealed partial class PurchasingService
                     continue;
                 }
 
-                var invoiceCost = await ReadReturnInvoiceCostAsync(scope, permission, receipt.GoodsAcceptanceId, cancellationToken);
-                rows.Add(Row(receipt, owners[receipt.GoodsAcceptanceId]!, kg, receipt.DistributedPieces, invoiceCost,
-                    invoiceCost is null ? PurchaseSupplierReturnCostSourceV1.ManualCostException : PurchaseSupplierReturnCostSourceV1.InvoiceUnitCost,
+                var known = await ReadReturnCostAsync(scope, permission, receipt.GoodsAcceptanceId, cancellationToken);
+                rows.Add(Row(receipt, owners[receipt.GoodsAcceptanceId]!, kg, receipt.DistributedPieces, known,
+                    known?.Source ?? PurchaseSupplierReturnCostSourceV1.ManualCostException,
                     Refuse));
             }
 
@@ -153,11 +155,16 @@ public sealed partial class PurchasingService
             var receipt = await GuardedAsync(scope, permission,
                 () => port.ReadReceiptAsync(scope.CompanyId, goodsAcceptanceId, cancellationToken), cancellationToken);
             if (receipt is null || receipt.GoodsAcceptanceId != goodsAcceptanceId) throw PurchaseSupplierReturnLineagePlannerV1.Unavailable();
-            var price = PurchaseSupplierReturnQuantityPriceRuleV1.Resolve(QuantityPriceLine(order, lineId), QuantityRulesAccepted);
+            var billed = QuantityRulesAccepted ? await GuardedAsync(scope, permission,
+                () => returns.FindBilledPriceAsync(goodsAcceptanceId, cancellationToken), cancellationToken) : null;
+            var price = billed is null
+                ? PurchaseSupplierReturnQuantityPriceRuleV1.Resolve(QuantityPriceLine(order, lineId), QuantityRulesAccepted)
+                : PurchaseSupplierReturnQuantityPriceRuleV1.ResolveBilled(QuantityPriceLine(order, lineId), billed);
             switch (price.Outcome)
             {
                 case PurchaseSupplierReturnQuantityPriceOutcomeV1.Priced:
                     quantityPrice = price;
+                    priceSource = billed is null ? PurchaseSupplierReturnPriceSourcesV1.PurchaseOrder : PurchaseSupplierReturnPriceSourcesV1.PurchaseInvoice;
                     break;
                 case PurchaseSupplierReturnQuantityPriceOutcomeV1.NotAKilogramTryLine:
                     Refuse(new PurchasingServiceException(409, PurchaseSupplierReturnCodesV1.LineageReceiptMismatch,
@@ -179,12 +186,12 @@ public sealed partial class PurchasingService
                 Refuse));
         }
 
-        return new ReturnLineagePlan(mode, lineage, rows, quantityPrice, refusal);
+        return new ReturnLineagePlan(mode, lineage, rows, quantityPrice, priceSource, refusal);
     }
 
     /// <summary>TI3 for one receipt: an unreadable part history is 503; a share above the receipt's open quantity is refused.</summary>
     private static ReturnLineageRow Row(PurchaseSupplierReturnReceiptStateV1 receipt, PurchaseSupplierReturnAcceptanceOwnerV1 owner,
-        decimal kg, int? pieces, decimal? invoiceCost, string costSource, Action<PurchasingServiceException> refuse)
+        decimal kg, int? pieces, ReturnUnitCost? knownCost, string costSource, Action<PurchasingServiceException> refuse)
     {
         if (!receipt.PartsReadable || !PurchaseSupplierReturnLineagePartsV1.TryKg(receipt.OpenKg, out var open)
             || !PurchaseSupplierReturnLineagePartsV1.TryKg(receipt.PendingRemainingKg, out var pending) || receipt.Invoiced is null
@@ -195,7 +202,7 @@ public sealed partial class PurchasingService
         if (kg > open) refuse(LimitExceeded());
         var openParts = (pending > 0m ? 1 : 0)
             + receipt.Invoiced.Count(item => PurchaseSupplierReturnLineagePartsV1.ParseKg(item.RemainingKg) > 0m);
-        return new ReturnLineageRow(receipt.GoodsAcceptanceId, owner, kg, pieces, receipt, openParts > 1, invoiceCost, costSource);
+        return new ReturnLineageRow(receipt.GoodsAcceptanceId, owner, kg, pieces, receipt, openParts > 1, knownCost, costSource);
     }
 
     /// <summary>
@@ -249,10 +256,13 @@ public sealed partial class PurchasingService
                 supplierPieces = price.PerPiece ? request.SupplierPieceQuantity : null;
                 if (quantityRulesAccepted)
                 {
-                    // SAT-D453/SAT-D456: the document amount is the quantity × the rounded net price, rounded once to kuruş;
+                    // SAT-D453/SAT-D456: the document amount is the quantity × the rounded net price, rounded once to kuruş; invoiced
+                    // goods take their part of the invoice line instead (SAT-D536). A manual cost is a price of four decimals that must
+                    // reach the same kuruş (SAT-D461), so on that path the rounded price stays.
                     // Inventory measures the difference between the kuruş-rounded stock exit amount and this amount.
                     supplierPrice = unitPrice;
-                    supplierAmount = PurchaseSupplierReturnQuantityPriceRuleV1.Amount(supplierPieces ?? row.QuantityKg, unitPrice);
+                    supplierAmount = PurchaseSupplierReturnQuantityPriceRuleV1.Amount(supplierPieces ?? row.QuantityKg,
+                        row.CostSource == PurchaseSupplierReturnCostSourceV1.MovingAverage ? price : price with { Exact = null });
                     if (supplierAmount <= 0m) throw PurchaseSupplierReturnLineagePlannerV1.Unavailable();
                 }
 
@@ -284,12 +294,11 @@ public sealed partial class PurchasingService
                     (basis, unitCost) = (PurchaseSupplierReturnCostBasis.ManualCostWithException, manual.Value);
                 }
             }
-            else if (row.InvoiceCost is { } invoiced)
+            else if (row.KnownCost is { } known)
             {
                 if (manual is not null)
-                    throw new PurchasingServiceException(409, PurchaseSupplierReturnCodesV1.InvoiceCostAvailable,
-                        [new("manualUnitCostTryPerKg", PurchaseSupplierReturnCodesV1.InvoiceCostAvailable)]);
-                (basis, unitCost) = (PurchaseSupplierReturnCostBasis.InvoiceUnitCost, invoiced);
+                    throw new PurchasingServiceException(409, known.ManualRefusal, [new("manualUnitCostTryPerKg", known.ManualRefusal)]);
+                (basis, unitCost) = (known.Basis, known.UnitCostTryPerKg);
             }
             else
             {
@@ -301,14 +310,15 @@ public sealed partial class PurchasingService
 
             parts.Add(new PurchaseSupplierReturnLineagePartV1(row.GoodsAcceptanceId, row.Owner.PurchaseOrderId, row.Owner.PurchaseOrderLineId,
                 part.ReturnLineId, part.InventoryMovementId, row.QuantityKg, basis, unitCost, row.Pieces, part.PendingKg, part.Invoiced,
-                supplierPrice, supplierPrice is null ? null : supplierPieces, supplierAmount));
+                supplierPrice, supplierPrice is null ? null : supplierPieces, supplierAmount,
+                supplierPrice is null ? null : plan.QuantityPriceSource));
         }
 
         var anchor = parts.Single(part => part.GoodsAcceptanceId == request.GoodsAcceptanceId);
-        var pending = parts.Any(part => part.CostBasis == PurchaseSupplierReturnCostBasis.ManualCostWithException);
+        var header = PurchaseSupplierReturnLineagePartsV1.HeaderBasis(parts);
         return new ReturnLineageDecision(plan.Mode,
-            pending ? PurchaseSupplierReturnStatus.PendingCostException : PurchaseSupplierReturnStatus.Recorded,
-            pending ? PurchaseSupplierReturnCostBasis.ManualCostWithException : PurchaseSupplierReturnCostBasis.InvoiceUnitCost,
+            header == PurchaseSupplierReturnCostBasis.ManualCostWithException ? PurchaseSupplierReturnStatus.PendingCostException : PurchaseSupplierReturnStatus.Recorded,
+            header,
             anchor.UnitCostTryPerKg, parts);
     }
 

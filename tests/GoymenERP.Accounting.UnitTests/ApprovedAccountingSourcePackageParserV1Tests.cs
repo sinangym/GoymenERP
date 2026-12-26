@@ -115,6 +115,32 @@ public sealed class ApprovedAccountingSourcePackageParserV1Tests
         Assert.Contains(result.Issues, issue => issue.Code == code);
     }
 
+    /// <summary>Q-19: the opening purpose and the opening source kind come only together; no other row opens an opening.</summary>
+    [Theory]
+    [InlineData(NormalJournalSourceKindsV1.OpeningJournal, "approved-normal-receipt", false)]
+    [InlineData(NormalJournalSourceKindsV1.RecordedManualReceipt, AccountingOpeningJournalV1.PostingPurpose, false)]
+    [InlineData(NormalJournalSourceKindsV1.OpeningJournal, AccountingOpeningJournalV1.PostingPurpose, true)]
+    public void The_opening_purpose_and_the_opening_source_kind_are_accepted_only_together(string sourceKind, string purpose,
+        bool valid)
+    {
+        var mappings = Mappings().Replace(
+            $"{NormalJournalSourceKindsV1.RecordedManualReceipt},source-v2",
+            $"{sourceKind},source-v2", StringComparison.Ordinal).Replace(
+            ",approved-normal-receipt,", $",{purpose},", StringComparison.Ordinal);
+
+        var result = Parser().Preview(Trusted(), Request(Bytes(Accounts()), Bytes(mappings)));
+
+        Assert.Equal(valid, result.IsValid);
+        Assert.Equal(!valid, result.Issues.Any(issue =>
+            issue.Code == ApprovedAccountingSourcePackageCodesV1.OpeningPurposeMismatch && issue.Field == "postingPurpose"));
+        if (valid)
+        {
+            var binding = Assert.Single(result.Package!.Bindings);
+            Assert.Equal((AccountingOpeningJournalV1.SourceKind, AccountingOpeningJournalV1.PostingPurpose),
+                (binding.SourceKind, binding.Rule.PostingPurpose));
+        }
+    }
+
     [Fact]
     public void Mapping_to_an_account_outside_the_same_mirror_is_refused()
     {

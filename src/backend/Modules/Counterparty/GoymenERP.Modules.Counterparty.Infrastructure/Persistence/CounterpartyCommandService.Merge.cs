@@ -24,7 +24,8 @@ namespace GoymenERP.Modules.Counterparty.Infrastructure.Persistence;
 /// itself merged and two different VKN/TCKN values are refused (409). There is no unmerge command (#77).</item>
 /// <item>One append-only <see cref="PartyMerge"/> record, one audit event in the approving company and one
 /// <see cref="CounterpartyPartyMergedOutboxV1"/> row per affected company, all in one transaction. Company accounts,
-/// balances, documents and other modules' references are not touched here: each consumer moves its own.</item>
+/// balances, documents and other modules' references are not touched: documents stay on their own card (KLN-D77) and an open
+/// balance moves only with the separate transfer voucher (KLN-D72).</item>
 /// </list>
 /// </summary>
 internal sealed partial class CounterpartyCommandService : ICounterpartyPartyMergeService

@@ -6,8 +6,15 @@
 
 import { describe, expect, it } from 'vitest'
 import {
+  EXCHANGE_RATE_DUTIES_PATH,
+  EXCHANGE_RATE_DUTIES_PEOPLE_PATH,
+  EXCHANGE_RATE_DUTIES_PUBLISH_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_DECISION_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_PATH,
+  EXCHANGE_RATE_DUTIES_SETUP_PEOPLE_PATH,
   EXCHANGE_RATE_IMPORTS_PATH,
   EXCHANGE_RATE_PROBLEM,
+  exchangeRateApprovalPath,
   exchangeRateCorrectionPath,
   exchangeRateHalfDayMarkPath,
   exchangeRateListPath,
@@ -75,9 +82,14 @@ describe('exchange rate client ↔ canonical OpenAPI', () => {
   it('calls only routes the backend declares, with the method and success status it uses', () => {
     expect(okReference('get', exchangeRateListPath(DAY, DAY))).toBe('#/components/schemas/ExchangeRateDayListV1')
     expect(okReference('get', exchangeRateResolutionPath(DAY, 'USD'))).toBe('#/components/schemas/ExchangeRateResolutionV1')
-    for (const command of [exchangeRateCorrectionPath(DAY), exchangeRateHalfDayMarkPath(DAY), exchangeRateReverificationPath(DAY)]) {
+    for (const command of [exchangeRateCorrectionPath(DAY), exchangeRateHalfDayMarkPath(DAY), exchangeRateReverificationPath(DAY),
+      exchangeRateApprovalPath(DAY), EXCHANGE_RATE_DUTIES_PUBLISH_PATH, EXCHANGE_RATE_DUTIES_SETUP_PATH, EXCHANGE_RATE_DUTIES_SETUP_DECISION_PATH]) {
       expect(Object.keys(operation('post', command).responses ?? {})).toContain('204')
     }
+    expect(okReference('get', EXCHANGE_RATE_DUTIES_PATH)).toBe('#/components/schemas/ExchangeRateApprovalDutiesViewV1')
+    expect(okReference('get', EXCHANGE_RATE_DUTIES_PEOPLE_PATH)).toBe('#/components/schemas/SalesDiscountLimitPersonListV1')
+    expect(okReference('get', EXCHANGE_RATE_DUTIES_SETUP_PATH)).toBe('#/components/schemas/ExchangeRateDutiesSetupViewV1')
+    expect(okReference('get', EXCHANGE_RATE_DUTIES_SETUP_PEOPLE_PATH)).toBe('#/components/schemas/SalesDiscountLimitPersonListV1')
     expect(okReference('post', EXCHANGE_RATE_IMPORTS_PATH)).toBe('#/components/schemas/ExchangeRateImportSummaryV1')
   })
 
@@ -85,6 +97,11 @@ describe('exchange rate client ↔ canonical OpenAPI', () => {
     expectFits({ expectedVersion: '2', currencyCode: 'USD', sellingRate: '34.5', reason: 'r' }, exchangeRateCorrectionPath(DAY))
     expectFits({ expectedVersion: '0', state: 'HalfDay', reason: 'r' }, exchangeRateHalfDayMarkPath(DAY))
     expectFits({ expectedVersion: '2', reason: 'r' }, exchangeRateReverificationPath(DAY))
+    expectFits({ expectedVersion: '2', recordId: DAY, decision: 'Approved', reason: null }, exchangeRateApprovalPath(DAY))
+    expectFits({ expectedVersion: '0', financeApproverUserId: 'a', generalApproverUserId: 'b', secondManagerUserId: 'c', reason: 'r', temporaryUntil: null },
+      EXCHANGE_RATE_DUTIES_PUBLISH_PATH)
+    expectFits({ expectedVersion: '0', financeApproverUserId: 'a', generalApproverUserId: 'b', secondManagerUserId: 'c', reason: 'r' }, EXCHANGE_RATE_DUTIES_SETUP_PATH)
+    expectFits({ expectedVersion: '0', setupId: 'a', decision: 'Rejected', reason: 'r' }, EXCHANGE_RATE_DUTIES_SETUP_DECISION_PATH)
     expectFits({ from: DAY, to: DAY }, EXCHANGE_RATE_IMPORTS_PATH)
   })
 
@@ -94,12 +111,24 @@ describe('exchange rate client ↔ canonical OpenAPI', () => {
       'bulletinSourceEnabled', 'companyId', 'days', 'from', 'halfDaySourceEnabled', 'to',
     ])
     expect(members('ExchangeRateDayViewV1')).toEqual([
-      'bulletinState', 'date', 'halfDayProvenance', 'halfDayState', 'rates', 'records', 'version',
+      'bulletinState', 'date', 'halfDayProvenance', 'halfDayState', 'pendingApprovals', 'pendingHalfDay', 'rates', 'records', 'version',
     ])
     expect(members('ExchangeRateValueViewV1')).toEqual(['currencyCode', 'provenance', 'recordId', 'recordVersion', 'sellingRate'])
     expect(members('ExchangeRateLineV1')).toEqual(['currencyCode', 'sellingRate'])
     expect(members('ExchangeRateRecordViewV1')).toEqual([
-      'kind', 'provenance', 'rates', 'reason', 'recordId', 'recordVersion', 'recordedAtUtc', 'recordedBy', 'sourceReference', 'state',
+      'approval', 'approvalState', 'kind', 'provenance', 'rates', 'reason', 'recordId', 'recordVersion', 'recordedAtUtc', 'recordedBy', 'sourceReference', 'state',
+    ])
+    expect(members('ExchangeRateApprovalViewV1')).toEqual([
+      'decidedAtUtc', 'decidedBy', 'decision', 'dutiesVersion', 'duty', 'previousProvenance', 'previousRate', 'reason',
+    ])
+    expect(members('ExchangeRatePendingApprovalViewV1')).toEqual([
+      'canDecide', 'currencyCode', 'rateInForce', 'rateInForceProvenance', 'reason', 'recordId', 'recordedAtUtc', 'recordedBy',
+      'requiredDuty', 'sellingRate', 'situation',
+    ])
+    expect(members('ExchangeRateApprovalDutiesViewV1')).toEqual(['approversWithoutPermission', 'companyId', 'current', 'mayPublish', 'version', 'versions'])
+    expect(members('ExchangeRateDutiesSetupViewV1')).toEqual(['companyId', 'mayApprove', 'mayReject', 'mayStart', 'openKind', 'pending', 'pendingPeople', 'version'])
+    expect(members('ExchangeRateDutiesSetupPendingViewV1')).toEqual([
+      'financeApproverUserId', 'generalApproverUserId', 'kind', 'reason', 'secondManagerUserId', 'setupId', 'startedAtUtc', 'startedBy',
     ])
     expect(members('ExchangeRateImportSummaryV1')).toEqual(['days'])
     expect(members('ExchangeRateImportDayV1')).toEqual(['bulletinOutcome', 'date', 'halfDayOutcome'])

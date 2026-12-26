@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Inventory.Application;
+using GoymenERP.Modules.Inventory.Domain.Costing;
 using GoymenERP.Modules.Inventory.Domain.Movements;
 using GoymenERP.Modules.Inventory.Domain.Stock;
 using GoymenERP.Modules.Settings.Application.Contracts.V1;
@@ -42,6 +43,9 @@ public sealed class InventoryManufacturingCostReadPort(InventoryDbContext db, IC
                 movement.SourceId == manufacturingOrderId && kinds.Contains(movement.SourceKind), cancellationToken);
             if (actualMovementCount != ids.Length) return Unreadable(companyId, manufacturingOrderId);
             var stamps = await db.MovementCostStamps.AsNoTracking().Where(row => ids.Contains(row.MovementId)).ToListAsync(cancellationToken);
+            // ASSUMPTION-URTD125-2: an issue that waited for the cost of its goods has it in its completion; the stamp stays as it was.
+            var completed = (await db.ShipmentCostCompletions.AsNoTracking().Where(row => ids.Contains(row.MovementId)).ToListAsync(cancellationToken))
+                .ToDictionary(row => row.MovementId, row => (Row: row, Stored: StoredShipmentCostCompletion.Read(row.ResultJson, Json)));
             var outputIds = rows.Where(fact => fact.Movement.SourceKind == InventoryManufacturingRealizationContractV1.OutputSourceKind)
                 .Select(fact => fact.Movement.SourceLineId!.Value).ToArray();
             var commands = await db.Commands.AsNoTracking().Where(row => row.TargetId != null && outputIds.Contains(row.TargetId.Value)
@@ -63,8 +67,18 @@ public sealed class InventoryManufacturingCostReadPort(InventoryDbContext db, IC
                 var usd = InventoryMovementCostStampProjection.Read(usdRow, line.QuantityKg, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD"));
                 if (movement.SourceKind == InventoryManufacturingRealizationContractV1.InputIssueSourceKind)
                 {
+                    var currency = Currency(tlRow);
+                    if (tl.Status != InventoryMovementCostStampStatusV1.Known && completed.TryGetValue(movement.Id, out var late)
+                        && late.Stored.ProductionIssue is { } cost)
+                    {
+                        tl = new(InventoryMovementCostStampStatusV1.Known, SettingsCurrencyIdentitiesV1.TurkishLira, cost.UnitCostPerKg,
+                            cost.UnitCostPerKg * line.QuantityKg, Math.Max(late.Stored.PoolVersion, 1), $"{tl.StampVersion}/completed/{late.Row.Id:D}",
+                            null, InventoryExactCostRatioV1.From(ExactCostRatio.Of(cost.UnitCostPerKg)));
+                        currency = cost.Currency ?? currency;
+                    }
+
                     issues.Add(new InventoryManufacturingCostIssueV1(movement.SourceLineId!.Value, movement.Id, movement.SourceKind, (StockMovementKind)movement.Kind,
-                        line.LabelId, line.ProductId, fact.Label.ProductVersion!, line.QuantityKg, tl, usd, Currency(tlRow)));
+                        line.LabelId, line.ProductId, fact.Label.ProductVersion!, line.QuantityKg, tl, usd, currency));
                 }
                 else if (movement.SourceKind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind)
                 {

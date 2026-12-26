@@ -261,7 +261,9 @@ internal sealed class ProductProfileWeightTableService(
     /// <summary>
     /// URN-D16 / KLN-D87: the kg/m of the company's CURRENT table for a card's measures — exact values, no tolerance. The card's
     /// kind reads the rows of <see cref="ProductDimensionSectionKindsV1.WeightTableKind"/>: a profile / ERW profile by (width,
-    /// height, wall), a round tube / ERW tube by (outer diameter, wall), a structural profile by (series, size designation).
+    /// height, wall), a round tube / ERW tube by (outer diameter, wall), a structural profile by (series, size designation);
+    /// AG-020: a flat bar and an equal angle by (width, thickness), an unequal angle by (both legs, thickness), a square bar by its
+    /// side, a rebar by its diameter.
     /// <see cref="ProfileWeightLookup.None"/> for any other kind, without a table or without that row.
     /// <para>
     /// URN-D19 (SINAN-CEVAP 34.10): a profile also matches with width and height swapped (40×60 finds the table's 60×40 row); the
@@ -272,9 +274,13 @@ internal sealed class ProductProfileWeightTableService(
     /// </summary>
     internal static async Task<ProfileWeightLookup> FindAsync(ProductPriceListDbContext database, Guid companyId,
         string? sectionKind, decimal? widthMm, decimal? heightMm, decimal? outerDiameterMm, decimal? wallThicknessMm,
-        CancellationToken cancellationToken, string? profileSeries = null, string? profileSize = null)
+        CancellationToken cancellationToken, string? profileSeries = null, string? profileSize = null, decimal? thicknessMm = null)
     {
         var tableKind = ProductDimensionSectionKindsV1.WeightTableKind(sectionKind);
+        // AG-020: a flat bar's and an angle's thickness stands in the table's wall thickness column.
+        wallThicknessMm ??= thicknessMm;
+        // An unequal angle turned over is the same steel, as a box profile is (URN-D19).
+        var directional = tableKind is ProductDimensionSectionKindsV1.Profile or ProductDimensionSectionKindsV1.UnequalAngle;
         if (tableKind is null)
         {
             return ProfileWeightLookup.None;
@@ -300,9 +306,30 @@ internal sealed class ProductProfileWeightTableService(
                 lines = current.Where(line => line.ProfileSeries == series && line.ProfileSize == size);
             }
         }
+        else if (tableKind == ProductDimensionSectionKindsV1.SquareBar)
+        {
+            if (widthMm is { } side)
+            {
+                lines = current.Where(line => line.WidthMm == side);
+            }
+        }
+        else if (tableKind == ProductDimensionSectionKindsV1.Rebar)
+        {
+            if (outerDiameterMm is { } bar)
+            {
+                lines = current.Where(line => line.OuterDiameterMm == bar);
+            }
+        }
         else if (wallThicknessMm is { } wall)
         {
-            if (tableKind == ProductDimensionSectionKindsV1.Profile)
+            if (tableKind is ProductDimensionSectionKindsV1.FlatBar or ProductDimensionSectionKindsV1.EqualAngle)
+            {
+                if (widthMm is { } leg)
+                {
+                    lines = current.Where(line => line.WallThicknessMm == wall && line.WidthMm == leg);
+                }
+            }
+            else if (directional)
             {
                 if (widthMm is { } width && heightMm is { } height)
                 {
@@ -336,7 +363,7 @@ internal sealed class ProductProfileWeightTableService(
         // each hold exactly one kg/m names both values; the conflict stays a conflict (no consumer is given a value through it),
         // but an owner read may present the entered direction as the document's value with the reversed one as the warning.
         // Anything else (a square section, two values in one direction) carries no direction values.
-        if (tableKind == ProductDimensionSectionKindsV1.Profile && widthMm is { } enteredWidth && heightMm is { } enteredHeight
+        if (directional && widthMm is { } enteredWidth && heightMm is { } enteredHeight
             && enteredWidth != enteredHeight && wallThicknessMm is { } enteredWall)
         {
             var entered = await current.Where(line => line.WallThicknessMm == enteredWall && line.WidthMm == enteredWidth

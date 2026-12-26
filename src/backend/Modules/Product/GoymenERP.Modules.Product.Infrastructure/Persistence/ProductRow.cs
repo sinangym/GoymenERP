@@ -89,6 +89,35 @@ public sealed class ProductRow
         CopyState(record);
     }
 
+    /// <summary>
+    /// Z-01 (b): the one path that changes an active or inactive card's roles: an approved purpose decision (two people).
+    /// Each changed role is written as Manual; a family-derived role is never changed by hand. Any change advances the
+    /// card by one version; no change leaves the card untouched. A draft card's roles change only through its draft edit.
+    /// </summary>
+    public bool ApplyPurposeRoles(bool purchasable, bool sellable, bool productionInput, bool productionOutput, DateTimeOffset at)
+    {
+        if (Lifecycle == (int)Domain.Products.ProductLifecycle.Draft || at.Offset != TimeSpan.Zero)
+            throw new InvalidOperationException("Purpose roles change only on an active or inactive card, at a UTC instant.");
+        var changed = false;
+        (PurchasableValue, PurchasableProvenance) = Next(PurchasableValue, PurchasableProvenance, purchasable, ref changed);
+        (SellableValue, SellableProvenance) = Next(SellableValue, SellableProvenance, sellable, ref changed);
+        (ProductionInputValue, ProductionInputProvenance) = Next(ProductionInputValue, ProductionInputProvenance, productionInput, ref changed);
+        (ProductionOutputValue, ProductionOutputProvenance) = Next(ProductionOutputValue, ProductionOutputProvenance, productionOutput, ref changed);
+        if (!changed) return false;
+        Version = checked(Version + 1);
+        UpdatedAtUtc = at;
+        return true;
+
+        static (bool?, int) Next(bool? value, int provenance, bool wanted, ref bool changed)
+        {
+            if (value == wanted) return (value, provenance);
+            if (provenance == (int)Domain.Products.ProductRoleProvenance.Derived)
+                throw new InvalidOperationException("Türetilmiş ürün rolü elle değiştirilemez.");
+            changed = true;
+            return (wanted, (int)Domain.Products.ProductRoleProvenance.Manual);
+        }
+    }
+
     public ProductStoredRecord ToRecord() => new(Id, Code, Name, GroupId, ClassId, FamilyId,
         new(PurchasableValue, PurchasableProvenance), new(SellableValue, SellableProvenance),
         new(ProductionInputValue, ProductionInputProvenance), new(ProductionOutputValue, ProductionOutputProvenance),

@@ -114,10 +114,17 @@ public static class SalesDiscountDecisionBindingV1
         return new(receipt.CompanyId, receipt.DraftId, h.DocumentNo, receipt.ExpectedVersion, revision, h.State, h.ApprovalState,
             h.PartyId, h.CompanyAccountId, h.CurrencyId, h.BusinessDate, h.SubcontractService == true, Array.AsReadOnly(lines));
     }
-    private static SalesWorkInboxDraftLineV1[] Below(SalesDiscountDecisionSourceV1 source) => source.Lines
-        .Where(x => !source.IsSubcontractService && SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine)).OrderBy(x => x.LineNo)
-        .Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode, x.ProductName, x.Commercial,
-            x.IsServiceLine)).ToArray();
+    private static SalesWorkInboxDraftLineV1[] Below(SalesDiscountDecisionSourceV1 source)
+    {
+        var over = source.Lines
+            .Where(x => !source.IsSubcontractService && SalesOrderDraft.NeedsDiscountExceptionApproval(x.Commercial, x.IsServiceLine))
+            .OrderBy(x => x.LineNo).ToArray();
+        // finding: while lines wait, the decision names only them (an approved, unchanged line is not asked again); once none
+        // waits, every over-limit line is shown as before (the decided view).
+        var waiting = over.Where(x => x.Commercial.DiscountCheck?.IsApproved != true).ToArray();
+        return (waiting.Length > 0 ? waiting : over).Select(x => new SalesWorkInboxDraftLineV1(x.LineId, x.LineNo, x.ProductId, x.ProductCode,
+            x.ProductName, x.Commercial, x.IsServiceLine)).ToArray();
+    }
 
     /// <summary>
     /// B2c-2b (SINAN-CEVAP #1189 7567469098 (1)) / #1293 B P1-1: a recorded decision names every line that waits by its price, and

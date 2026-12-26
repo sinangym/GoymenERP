@@ -1,3 +1,4 @@
+import { formatWithUnit } from './workInboxText'
 import { JOURNAL_REVERSAL_WORK_KIND as journalReversalKind, JOURNAL_REVERSAL_WORK_CAPABILITY as journalReversalCap } from './workJournalReversalDecision'
 import { journalReversalFixture } from './journalReversalDecisionFixture'
 import { accountingOpeningFixture, accountingReopeningFixture, openingPeriodKind, reopeningPeriodKind } from './accountingPeriodDecisionFixture'
@@ -198,6 +199,44 @@ describe('WP8 native Purchasing request purpose',()=>{
 const orderKind='purchasing.order.v1',orderCap='purchasing.order.work-decision'
 const orderPath=`/work/decisions/${orderKind}/${id}`,orderRoute=`/onaylarim/${orderKind}/${id}`
 const orderPreview={...preview,kind:orderKind,documentLabel:'SENTETIK siparis',rejectionSupported:true}
+
+describe('AG-031 purchase order line purposes',()=>{
+ const lineKind='purchasing.order-line-department.v1',lineCap='purchasing.order-line-department.work-decision'
+ const linePath=`/work/decisions/${lineKind}/${id}`,lineRoute=`/onaylarim/${lineKind}/${id}`
+ const linePreview={...preview,kind:lineKind,documentLabel:'SENTETIK siparis / 2',rejectionSupported:true,
+  rules:[{ruleCode:'purchasing.order-line-department',threshold:'1000',actual:'1250.5',deviation:null,unit:'TRY'},
+   {ruleCode:'purchasing.order-line-amount',threshold:null,actual:'250.5',deviation:null,unit:'TRY'}],
+  references:[{role:'purchase-order',label:'SENTETIK siparis',recordId:id,link:null},{role:'department',label:'SENTETIK uretim',recordId:id,link:null}]}
+ it('shows the kind, the department and the amounts of the line before it is decided',async()=>{
+  installFetch({capabilities:[lineCap],respond:url=>url.includes(linePath)?json(linePreview):undefined})
+  mount(lineRoute);await screen.findByText('SENTETIK siparis / 2',{exact:false})
+  expect(screen.getByText(/Satırın türü: Bölüm gideri/)).toBeTruthy()
+  expect(screen.getByText('Bölüm: SENTETIK uretim')).toBeTruthy()
+  expect(screen.getByText('Bu satırın KDV hariç tutarı')).toBeTruthy()
+  for(const amount of ['1000','1250.5','250.5'])expect(screen.getByText(formatWithUnit(amount,'TRY'))).toBeTruthy()
+  expect((screen.getByRole('button',{name:T.approve}) as HTMLButtonElement).disabled).toBe(false)
+ })
+ it('refuses a line of the wrong kind with a reason and accepts that its order stays a draft',async()=>{
+  let decided=false
+  const calls=installFetch({capabilities:[lineCap],respond:(url,init)=>{
+   if(!url.includes(linePath))return undefined
+   if(init?.method==='POST'){decided=true;return json({companyId:COMPANY_A,kind:lineKind,itemId:id,state:'Draft',replayed:false,originalCorrelationId:'SENTETIK'})}
+   return json(decided?{...linePreview,pending:false,sourceVersion:'8'}:linePreview)
+  }})
+  mount(lineRoute);await screen.findByText('SENTETIK siparis / 2',{exact:false})
+  expect(screen.getByText(T.rejectionReasonRequired(500))).toBeTruthy()
+  expect((screen.getByRole('button',{name:T.reject}) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'SENTETIK yatirim satiri'}})
+  await userEvent.setup().click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.done)
+  expect(calls.filter(call=>call.method==='POST').map(call=>call.body)).toEqual([{expectedVersion:'7',approve:false,reason:'SENTETIK yatirim satiri',delegationId:null}])
+ })
+ it('says how many earlier rejected lines the approval of the whole order drops',async()=>{
+  installFetch({capabilities:[orderCap],respond:url=>url.includes(orderPath)?json({...orderPreview,
+   rules:[{ruleCode:'purchasing.order-rejected-lines',threshold:null,actual:'1',deviation:null,unit:null}]}):undefined})
+  mount(orderRoute)
+  expect(await screen.findByText('Daha önce reddedilen 1 satır bu onayla siparişten düşecek.')).toBeTruthy()
+ })
+})
 
 describe('WP8 native purchase order purpose (approve and KLN-D130 reject)',()=>{
  it('shows approval and a reasoned rejection for a purpose-only approver and grants no order browse or create access',async()=>{
@@ -1358,6 +1397,15 @@ it('shows zero-book count evidence without invoking the legacy positive-book dec
  expect(screen.getByRole('region',{name:T.countProposal}).textContent).toContain(T.countReadOnly)
  expect(screen.getAllByText('0').length).toBeGreaterThanOrEqual(2);expect(screen.queryByRole('spinbutton')).toBeNull()
 })
+it.each([
+ [problem(409,{code:'inventory_stock_count_cost_not_calculated',unpricedLabels:{codes:['SENTETIK-B'],total:1}}),'Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; maliyeti eksik etiketler: SENTETIK-B. Önce maliyetlerini onaylayın.'],
+ [problem(409,{code:'inventory_stock_count_cost_not_calculated'}),'Bu depoda bu ürünün ortalama maliyeti hesaplanamıyor; sayım eksiği uygulanmadı. Önce maliyeti eksik etiketlerin maliyetini onaylayın.'],
+ [problem(409,{code:'inventory_stock_count_stale'}),`${T.refused} (409)`],[problem(409),`${T.refused} (409)`],
+])('says which labels wait for a cost only for that refusal of a count shortage',async(answer,text)=>{
+ installFetch({capabilities:[countCap],respond:(url,init)=>url.includes(countPath)?init?.method==='POST'?answer:json(countPreview):undefined})
+ mountCount();await screen.findByRole('heading',{name:T.countProposal});fireEvent.change(screen.getByRole('textbox',{name:T.reason}),{target:{value:'SENTETIK karar notu'}})
+ fireEvent.click(screen.getByRole('button',{name:T.approve}));expect((await screen.findByText(text)).getAttribute('role')).toBe('alert')
+})
 it('renders null piece tracking explicitly without turning it into zero',async()=>{
  installFetch({capabilities:[countCap],respond:url=>url.includes(countPath)?json({...countPreview,inventoryStockCount:{...countHuman,bookPieceCount:null,countedPieceCount:null}}):undefined})
  mountCount();await screen.findByRole('heading',{name:T.countProposal});expect(screen.getAllByText(T.countNoPieces)).toHaveLength(2)
@@ -1612,7 +1660,7 @@ it('mounts dispatch as the 25th native purpose under its exact standalone capabi
  expect(route?.path).toBe(`onaylarim/${dispatchKind}/:approvalId`)
  const element=route?.element as ReactElement<{capability:readonly string[];children:ReactElement<{kind:string}>}>
  expect(element.props.capability).toEqual([dispatchCap]);expect(element.props.children.type).toBe(WorkDecisionPage);expect(element.props.children.props.kind).toBe(dispatchKind)
- expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(66)
+ expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(72)
 })
 it.each([{companyId:COMPANY_B},{logisticsDispatchNote:{...dispatchProof,dispatchNoteId:COMPANY_A}},{rejectionSupported:true}])('does not expose malformed/foreign dispatch proof %j',async(delta)=>{
  installFetch({capabilities:[dispatchCap],respond:url=>url.includes(dispatchPath)?json({...dispatchPreview,...delta}):undefined});mountDispatchPurpose()
@@ -1639,7 +1687,7 @@ const customerFacts={loadingInstructionId:COMPANY_A,loadingInstructionLineId:id,
 const customerPreview={...preview,kind:customerKind,sourceVersion:'1',rejectionSupported:true,approvalSupported:true,logisticsCustomerReturn:customerFacts,
  references:[{role:'loading-instruction',label:'Talimat',recordId:COMPANY_A,link:'/lojistik/yukleme-talimatlari/'+COMPANY_A}],rules:[{ruleCode:'logistics.customer-return-request',threshold:'100',actual:'1.25',deviation:null,unit:'kg'}]}
 function mountCustomerCandidate(){return mount(`/onaylarim/${customerKind}/${id}`)}
-it.each([true,false])('shows all 15 native return facts and submits an optional unbounded trimmed note; approve=%s',async approve=>{
+it.each([true])('shows all 15 native return facts and submits an optional unbounded trimmed note; approve=%s',async approve=>{
  const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>url.includes(customerPath)?init?.method==='POST'?json({companyId:COMPANY_A,kind:customerKind,itemId:id,state:approve?'Approved':'Rejected',replayed:false,originalCorrelationId:'SENTETIK'}):json(customerPreview):undefined})
  mountCustomerCandidate();const region=await screen.findByRole('region',{name:T.customerReturnProposal})
  expect(region.querySelectorAll('dt')).toHaveLength(15);expect(within(region).getByText(customerFacts.reason)).toBeTruthy();expect(within(region).getByText(customerFacts.occurredAtUtc)).toBeTruthy();expect(within(region).getByText('1.250')).toBeTruthy();expect(within(region).getByText('100.000')).toBeTruthy()
@@ -1651,15 +1699,14 @@ it.each([true,false])('shows all 15 native return facts and submits an optional 
  if(approve)expect(body.logisticsCustomerReturn?.inventoryMovementId).toMatch(/^[0-9a-f-]{36}$/i);else expect(Object.hasOwn(body,'logisticsCustomerReturn')).toBe(false)
  expect(calls.some(call=>call.url.includes('/logistics/customer-returns/'))).toBe(false)
 })
-it('keeps Piece approval disabled while an empty-note rejection remains native and omits movement selection',async()=>{
- const value={...customerPreview,approvalSupported:false,logisticsCustomerReturn:{...customerFacts,quantityUnit:'Piece',quantity:'1.000',sourceDeliveredQuantity:'2.000'},rules:[{...customerPreview.rules[0],actual:'1',threshold:'2',unit:'adet'}]}
- const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>url.includes(customerPath)?init?.method==='POST'?json({companyId:COMPANY_A,kind:customerKind,itemId:id,state:'Rejected',replayed:false,originalCorrelationId:'SENTETIK'}):json(value):undefined})
+it('offers no inbox rejection for a customer return and links to the return form instead',async()=>{
+ const calls=installFetch({capabilities:[customerCap],respond:url=>url.includes(customerPath)?json({...customerPreview,approvalSupported:false,logisticsCustomerReturn:{...customerFacts,quantityUnit:'Piece',quantity:'1.000',sourceDeliveredQuantity:'2.000'},rules:[{...customerPreview.rules[0],actual:'1',threshold:'2',unit:'adet'}]}):undefined})
  mountCustomerCandidate();await screen.findByRole('region',{name:T.customerReturnProposal});expect(screen.getByText(T.customerReturnPieceUnavailable)).toBeTruthy()
- expect((screen.getByRole('button',{name:T.approve}) as HTMLButtonElement).disabled).toBe(true);expect((screen.getByRole('button',{name:T.reject}) as HTMLButtonElement).disabled).toBe(false)
- fireEvent.click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.done)
- expect(calls.filter(call=>call.url.includes(customerPath)&&call.method==='POST')[0]!.body).toEqual({expectedVersion:'1',approve:false,reason:null,delegationId:null})
+ expect((screen.getByRole('button',{name:T.approve}) as HTMLButtonElement).disabled).toBe(true);expect(screen.queryByRole('button',{name:T.reject})).toBeNull()
+ expect(screen.getByRole('link',{name:T.customerReturnRejectOnScreen}).getAttribute('href')).toBe('/lojistik/yukleme-talimatlari/'+COMPANY_A)
+ expect(calls.some(call=>call.method==='POST')).toBe(false)
 })
-it.each([true,false])('freezes the original return selection/body/key through unknown remount and terminal version2, approve=%s',async approve=>{
+it.each([true])('freezes the original return selection/body/key through unknown remount and terminal version2, approve=%s',async approve=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-return-session'});let posts=0
  const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>{
   if(!url.includes(customerPath))return undefined
@@ -1686,7 +1733,7 @@ it('mounts the customer return purpose under its exact standalone capability amo
  expect(route?.path).toBe(`onaylarim/${customerKind}/:approvalId`)
  expect(route).toBeDefined()
  expect((route!.element as ReactElement<{capability:readonly string[]}>).props.capability).toEqual([customerCap])
- expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(66)
+ expect(workRoutes.filter(candidate=>candidate.path?.startsWith('onaylarim/')&&candidate.path.endsWith('/:approvalId')&&candidate.path!=='onaylarim/:kind/:approvalId')).toHaveLength(72)
 })
 it('does not restore a customer-return unknown attempt under another authentication session',async()=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-return-old'})
@@ -1698,7 +1745,7 @@ it('does not restore a customer-return unknown attempt under another authenticat
 
 const retainedReturnWeighing={weighingId:id,direction:'TareFirst',firstWeighingKg:'10.125',secondWeighingKg:'14.25',netKg:'4.125',recordedBy:'SENTETIK kaydedilmiş tartımcı',recordedAtUtc:'2026-11-27T10:00:00Z'}
 const retainedPieceReturn={...customerPreview,sourceVersion:'2',logisticsCustomerReturn:{...customerFacts,quantityUnit:'Piece',quantity:'1.000',sourceDeliveredQuantity:'2.000',weighing:retainedReturnWeighing},rules:[{...customerPreview.rules[0],unit:'adet'}]}
-it.each([true,false])('shows the seven retained weighing facts without a weighing input and freezes native version2, approve=%s',async approve=>{
+it.each([true])('shows the seven retained weighing facts without a weighing input and freezes native version2, approve=%s',async approve=>{
  const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>url.includes(customerPath)?init?.method==='POST'?json({companyId:COMPANY_A,kind:customerKind,itemId:id,state:approve?'Approved':'Rejected',replayed:false,originalCorrelationId:'SENTETIK'}):json(retainedPieceReturn):undefined})
  mountCustomerCandidate();const region=await screen.findByRole('region',{name:T.customerReturnWeighing})
  expect(region.querySelectorAll('dt')).toHaveLength(7)
@@ -1710,7 +1757,7 @@ it.each([true,false])('shows the seven retained weighing facts without a weighin
  expect(body).toMatchObject({expectedVersion:'2',approve,reason:null,delegationId:null});expect(Object.keys(body).sort()).toEqual((approve?['approve','delegationId','expectedVersion','logisticsCustomerReturn','reason']:['approve','delegationId','expectedVersion','reason']).sort())
  expect(JSON.stringify(body)).not.toContain('weighing');expect(JSON.stringify(sessionStorage)).not.toContain(retainedReturnWeighing.recordedBy)
 })
-it.each([true,false])('replays original version2 and movement/body/key after weighed return becomes terminal3, approve=%s',async approve=>{
+it.each([true])('replays original version2 and movement/body/key after weighed return becomes terminal3, approve=%s',async approve=>{
  Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-piece-weighing'});let posts=0
  const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>{
   if(!url.includes(customerPath))return undefined
@@ -1723,19 +1770,6 @@ it.each([true,false])('replays original version2 and movement/body/key after wei
  fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.done)
  const sent=calls.filter(call=>call.url.includes(customerPath)&&call.method==='POST');expect(sent).toHaveLength(2);expect(sent[0]!.body).toEqual(sent[1]!.body);expect(sent[0]!.headers['Idempotency-Key']).toBe(sent[1]!.headers['Idempotency-Key'])
  expect(sent[1]!.body).toMatchObject({expectedVersion:'2',reason:'SENTETIK özgün karar'})
-})
-it('keeps a prior version1 rejection frozen after another native command records weighing at version2',async()=>{
- Object.assign(IDENTITY,{authenticationSessionBinding:'SENTETIK-piece-old-key'});let posts=0
- const unweighed={...retainedPieceReturn,sourceVersion:'1',approvalSupported:false,logisticsCustomerReturn:{...retainedPieceReturn.logisticsCustomerReturn,weighing:undefined}}
- const calls=installFetch({capabilities:[customerCap],respond:(url,init)=>{
-  if(!url.includes(customerPath))return undefined
-  if(init?.method==='POST')return ++posts===1?problem(503):problem(409)
-  return json(posts===0?unweighed:retainedPieceReturn)
- }})
- mountCustomerCandidate();await screen.findByText(T.customerReturnPieceUnavailable);fireEvent.click(screen.getByRole('button',{name:T.reject}));await screen.findByText(T.unknown)
- cleanup();mountCustomerCandidate();await screen.findByRole('region',{name:T.customerReturnWeighing});await screen.findByText(T.unknown);expect(screen.getByText(`${T.version}: 1`)).toBeTruthy()
- fireEvent.click(screen.getByRole('button',{name:T.retry}));await screen.findByText(T.refused,{exact:false})
- const sent=calls.filter(call=>call.url.includes(customerPath)&&call.method==='POST');expect(sent).toHaveLength(2);expect(sent[0]!.body).toEqual(sent[1]!.body);expect(sent[0]!.headers['Idempotency-Key']).toBe(sent[1]!.headers['Idempotency-Key']);expect(sent[1]!.body).toEqual({expectedVersion:'1',approve:false,reason:null,delegationId:null})
 })
 it.each([{approvalSupported:false},{sourceVersion:'1'},{logisticsCustomerReturn:{...retainedPieceReturn.logisticsCustomerReturn,weighing:{...retainedReturnWeighing,netKg:'4.1250'}}}])('does not display malformed weighing/support/version proof %#',async delta=>{
  const calls=installFetch({capabilities:[customerCap],respond:url=>url.includes(customerPath)?json({...retainedPieceReturn,...delta}):undefined});mountCustomerCandidate()
@@ -1838,6 +1872,17 @@ it('clears manual payment approval when a fresh server 403 removes its standalon
  expect(calls.filter(call=>call.method==='POST')).toHaveLength(1)
 })
 
+
+const recordedExpenseKind='finance.recorded-expense-payment.v1',recordedExpenseCap='finance.recorded-expense-payment.work-decision'
+const recordedExpensePreview=(account:'bank-account'|'cash-account')=>({...preview,kind:recordedExpenseKind,documentLabel:'SENTETIK masraf ödemesi',rejectionSupported:true,approvalReasonRequired:false,
+ references:['expense-payment',account,'expense-item','currency'].map((role,index)=>({role,recordId:index===0?id:`eeeeeeee-0000-4000-8000-00000000000${index}`,label:'SENTETIK '+role,link:null})),
+ rules:[{ruleCode:'finance.recorded-expense-payment-approval-required',threshold:null,actual:'123.45',deviation:null,unit:null}]})
+it.each([['bank-account',T.recordedExpensePaymentRejectionDayBank,T.recordedExpensePaymentRejectionDay],['cash-account',T.recordedExpensePaymentRejectionDay,T.recordedExpensePaymentRejectionDayBank]] as const)
+ ('tells a recorded expense payment paid from the %s what its rejection does (FNS-D240 (4): no money back from the bank)',async(account,shown,hidden)=>{
+ installFetch({capabilities:[recordedExpenseCap],respond:url=>url.includes(`/work/decisions/${recordedExpenseKind}/${id}`)?json(recordedExpensePreview(account)):undefined})
+ mount(`/onaylarim/${recordedExpenseKind}/${id}`,true);await screen.findByRole('button',{name:T.reject})
+ expect(screen.getByText(shown)).toBeTruthy();expect(screen.queryByText(hidden)).toBeNull()
+})
 
 const cashReceiptKind='finance.cash-receipt.v1',cashReceiptCap='finance.cash-receipt.work-decision'
 const cashReceiptPath=`/work/decisions/${cashReceiptKind}/${id}`

@@ -142,7 +142,8 @@ export const WORK_DECISION_TEXT = {
   customerReturnDelivery:'Kaynak teslimat',customerReturnShipment:'Kaynak sevk',customerReturnOrder:'Satış siparişi',customerReturnOrderLine:'Sipariş satırı',customerReturnUnit:'Birim kaydı',
   customerReturnUnitKind:'Miktar birimi',customerReturnQuantity:'İade miktarı',customerReturnDelivered:'Kaynak teslim edilen miktar',customerReturnRequestedBy:'İadeyi hazırlayan',
   customerReturnRequestedAt:'Talep zamanı (UTC)',customerReturnOccurredAt:'İade zamanı (UTC)',customerReturnStatus:'İade durumu',
-  customerReturnNoteHelp:'Onay ve ret için karar notu isteğe bağlıdır. Girilen notun başındaki ve sonundaki boşluklar kaldırılır.',
+  customerReturnRejectOnScreen:'Reddet: iade ekranındaki ret formunu aç (yer, sorumlu ve neden gerekir)',
+  customerReturnNoteHelp:'Onay için karar notu isteğe bağlıdır. Ret, iade ekranındaki formdan yapılır. Girilen notun başındaki ve sonundaki boşluklar kaldırılır.',
   customerReturnPieceUnavailable:'Adet birimli iadenin onayı, doğrulanmış kg kaynağı olmadan kullanılamaz. Ret işlemi kullanılabilir.',
   customerReturnUnits:{Kilogram:'Kilogram',Piece:'Adet'},
   customerReturnWeighing:'Kaydedilmiş iade tartımı',customerReturnWeighingId:'Tartım kaydı',customerReturnWeighingDirection:'Tartım sırası',
@@ -281,12 +282,17 @@ export const WORK_DECISION_TEXT = {
   version: 'Kayıt sürümü', reason: 'Karar gerekçesi', approve: 'Onayla', reject: 'Reddet', done: 'Karar kaydedildi.',
   closed: 'Bu kayıt artık karar beklemiyor.', unknown: 'Sonuç doğrulanamadı. Aynı isteği yeniden gönderin.',
   retry: 'Aynı isteği yeniden gönder', refused: 'Karar uygulanmadı. Güncel kaydı ve yetkinizi kontrol edin.',
+  sameActor: 'Bu siparişi hazırladığınız, bu satırın (ya da aynı ürünün önceki satırının) fiyatını veya iskontosunu girdiğiniz ya da miktarını artırdığınız için onaylayamazsınız. Başka bir yetkili onaylamalı.',
   reload: 'Kaydı yenile', back: 'İş kutusuna dön', reference: 'Dayanak kayıtlar',
   cost: 'Beyan edilen birim maliyet (şirket para birimi / kg)', hiddenCost: 'Birim maliyet, ayrı maliyet görme yetkisine tabidir.',
+  purchaseOrderRejectedLines: (count: string) => `Daha önce reddedilen ${count} satır bu onayla siparişten düşecek.`,
   rejectionReasonRequired: (limit: number) => `Reddetmek için gerekçe zorunludur. En fazla ${limit} karakter yazabilirsiniz.`,
   // E-35 / FNS-D214 / FNS-D212: the rejection of a recorded cash receipt.
   // FNS-D213/D215: the rejection of a recorded expense payment.
   recordedExpensePaymentRejectionDay: 'Ödeme kaydedildi; para hesaptan çıktı. Reddederseniz aynı tutar, ret günü olan bugünün tarihiyle ters kayıtla aynı hesaba geri alınır; tarih seçilmez.',
+  // FNS-D240 (4): the bank payment was recorded after its bank confirmation; a rejection closes the ERP record only.
+  recordedExpensePaymentRejectionDayBank: 'Ödeme banka teyidinden sonra kaydedildi. Reddederseniz ERP kaydı ret günü olan bugünün tarihiyle ters kayıtla kapatılır; bankadan çıkan para bu retle geri gelmez. Tarih seçilmez.',
+  cashTransferRejectionDay: 'Virman kaydedildiğinde para hesaplar arasında aktarıldı. Reddederseniz virman, ret günü olan bugünün tarihiyle ters kayıtla geri alınır; tarih seçilmez. Para giriş hesabından çıkmışsa ret yapılamaz.',
   cashReceiptRejectionDay: 'Para kasaya kaydedildi. Reddederseniz tahsilat, ret günü olan bugünün tarihiyle ters kayıtla geri alınır; tarih seçilmez. Faturaya dağıtılmış bir tahsilat, dağıtımı kaldırılmadan reddedilemez.',
   batchReason: (limit: number) => `Reddetmek için gerekçe zorunludur. Onayda gerekçe isteğe bağlıdır; en fazla ${limit} karakter yazabilirsiniz.`,
   approvalReasonRequired: (limit: number) => `Onaylamak için gerekçe zorunludur. En fazla ${limit} karakter yazabilirsiniz.`,

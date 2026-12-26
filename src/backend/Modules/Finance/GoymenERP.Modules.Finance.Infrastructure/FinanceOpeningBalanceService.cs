@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Finance.Contracts;
@@ -66,6 +67,12 @@ public sealed partial class FinanceOpeningBalanceService(
     /// (422, field <c>targetKind</c>); party openings are entered only as open item openings.
     /// </summary>
     public const string PartyTargetClosed = "opening_balance_party_target_closed";
+
+    /// <summary>YOL-D268: an amount text of the shape "12.500" is refused, never read (DecimalEntryText.AmbiguousHint).</summary>
+    public const string AmountAmbiguous = "opening_amount_ambiguous";
+
+    /// <summary>YOL-D268: the command takes the canonical text; a decimal comma is refused (DecimalEntryText.CommandCommaHint).</summary>
+    public const string AmountDecimalComma = "opening_amount_decimal_comma";
     private const string EntityType = "Finance.OpeningBalance";
     internal const int CashAccountKind = 1;
     internal const int BankAccountKind = 2;
@@ -154,6 +161,8 @@ public sealed partial class FinanceOpeningBalanceService(
                 cancellationToken);
         var heldByOpenItems = kind == PartyAccountKind
             && await OpenItemOpeningHoldsAsync(request.TargetId, request.CurrencyId, cancellationToken);
+        var heldByBatch = kind is CashAccountKind or BankAccountKind
+            && await TreasuryOpeningBatchHoldsAsync(kind, request.TargetId, request.CurrencyId, cancellationToken);
         if (await FenceAsync(context, action, cancellationToken) is { } afterRead)
         {
             return afterRead;
@@ -167,6 +176,11 @@ public sealed partial class FinanceOpeningBalanceService(
         if (heldByOpenItems)
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("targetId", OpeningOpenItemsExist));
+        }
+
+        if (heldByBatch)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("targetId", OpeningBalanceInBatch));
         }
 
         var now = timeProvider.GetUtcNow();
@@ -981,6 +995,17 @@ public sealed partial class FinanceOpeningBalanceService(
         else if (request.PartyId is not null || request.Direction is not null)
         {
             return Refused(context, CommandOutcome.ValidationFailed, Issue("targetKind", "opening_target_kind_invalid"));
+        }
+
+        // YOL-D268: "12.500" is refused, never read; the command takes the canonical text, so a comma is refused too.
+        if (DecimalEntryText.IsAmbiguous(request.Amount))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("amount", AmountAmbiguous));
+        }
+
+        if (DecimalEntryText.HasDecimalComma(request.Amount))
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("amount", AmountDecimalComma));
         }
 
         return FinancePartyCreditLimitService.IsExactAmount(request.Amount)

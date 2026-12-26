@@ -24,6 +24,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { MANUFACTURING_CAPABILITY } from './capabilities'
 import { manufacturingRoutes } from './manufacturingRoutes'
 import { clearPendingFacts } from './pendingFactStore'
+import { clearPendingOutputBatches } from './pendingOutputBatchStore'
 import { clearPendingCorrections } from './pendingCorrectionStore'
 import { clearPendingPlanLifecycles } from './planCommandApi'
 import { clearPendingScrapPrices } from './scrapPriceApi'
@@ -444,6 +445,7 @@ export function installFetch(options: HarnessOptions = {}): RecordedRequest[] {
   // Module state that deliberately outlives unmounts: never inherited across cases.
   clearPendingFacts()
   clearPendingCorrections()
+  clearPendingOutputBatches()
   clearPendingPlanLifecycles()
   clearPendingScrapPrices()
   // The tab's sessionStorage (pending create/revise slots) starts empty in every case.

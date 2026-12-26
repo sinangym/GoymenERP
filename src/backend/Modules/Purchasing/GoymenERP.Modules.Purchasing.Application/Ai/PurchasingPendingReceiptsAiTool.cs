@@ -21,7 +21,7 @@ namespace GoymenERP.Modules.Purchasing.Application.Ai;
 /// </para>
 /// </summary>
 public sealed class PurchasingPendingReceiptsAiTool(IPurchaseOpenLineReadPortV1 lines, IErpAuthorityRevalidationService authority,
-    TimeProvider timeProvider) : IAiOwnerReadToolV1
+    TimeProvider timeProvider, IPurchasingRecordGateV1? records = null) : IAiOwnerReadToolV1
 {
     public const string ToolId = "purchasing.pending-receipts.v1";
     public const string ToolVersion = "1";
@@ -77,13 +77,20 @@ public sealed class PurchasingPendingReceiptsAiTool(IPurchaseOpenLineReadPortV1 
         }
 
         var read = new List<PurchaseOpenLineReferenceV1>();
+        var scanned = 0;
         var complete = true;
         try
         {
+            // ROL-D60: the port answers the whole company; a line is told only when its order is the person's, totals included.
+            var visibility = records is null ? RecordVisibilityV1.All : await records.MeasureAsync(context.CompanyId, context.ActorId, cancellationToken);
             string? cursor = null;
             do
             {
                 var page = await lines.ListOpenApprovedLinesAsync(PageSize, cursor, cancellationToken);
+                var orders = page.Items.Select(line => line.OrderId).Distinct().ToArray();
+                var visible = records is null ? orders.ToHashSet()
+                    : await records.VisibleAsync(visibility, PurchasingRecordKindV1.Order, context.CompanyId, orders, cancellationToken);
+                scanned += page.Items.Count;
                 foreach (var line in page.Items)
                 {
                     if (line.CompanyId != context.CompanyId)
@@ -91,17 +98,21 @@ public sealed class PurchasingPendingReceiptsAiTool(IPurchaseOpenLineReadPortV1 
                         return new AiReadResultV1(AiToolOutcomeV1.Unavailable);
                     }
 
-                    read.Add(line);
+                    if (visible.Contains(line.OrderId)) read.Add(line);
                 }
 
                 cursor = page.NextCursor;
-                if (cursor is not null && read.Count >= ScanLimit)
+                if (cursor is not null && scanned >= ScanLimit)
                 {
                     complete = false;
                     break;
                 }
             }
             while (cursor is not null);
+            if (records is not null && await records.MeasureAsync(context.CompanyId, context.ActorId, cancellationToken) != visibility)
+            {
+                return new AiReadResultV1(AiToolOutcomeV1.Unavailable);
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

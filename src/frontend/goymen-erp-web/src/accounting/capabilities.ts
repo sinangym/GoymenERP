@@ -72,6 +72,24 @@ export const ACCOUNTING_CAPABILITY = {
   journalReversalPropose: 'accounting.journal-reversals.propose',
   /** ACC-V1 — approve ANOTHER person's pending reversal proposal (maker ≠ checker). */
   journalReversalApprove: 'accounting.journal-reversals.approve',
+  /** S9a — the Finance rejections Accounting received (menu route; permission `accounting.journals.read`). */
+  financeRejectionsList: 'accounting.finance-rejections.list',
+  /**
+   * S9a — the reversal proposal CONTROL of the Finance rejection list (not a route; permission
+   * `accounting.journals.read` + `accounting.journal.reverse.propose`).
+   */
+  financeRejectionsProposeReversal: 'accounting.finance-rejections.propose-reversal',
+  /**
+   * S26b — the General Manager's reversal approvals: a MENU route, not an Onaylarım item (permission
+   * `accounting.journal.gm-approve`; the approve/reject buttons have no control of their own).
+   */
+  journalReversalGeneralManager: 'accounting.journal-reversals.general-manager',
+  /** İP-08 / M2 Mutabakat — the ledger ↔ sub-ledger difference report and its control accounts (staged). */
+  reconciliation: 'accounting.subledger-reconciliation',
+  /** İP-08 / M2 — prepare and request control-account rows (a control of the route, not a route). */
+  reconciliationManage: 'accounting.subledger-reconciliation.manage',
+  /** İP-08 / M2 — approve ANOTHER person's control-account request (maker ≠ checker; a control). */
+  reconciliationApprove: 'accounting.subledger-reconciliation.approve',
 } as const
 
 export type AccountingCapabilityId = (typeof ACCOUNTING_CAPABILITY)[keyof typeof ACCOUNTING_CAPABILITY]
@@ -114,6 +132,9 @@ export const ACCOUNTING_ROUTE = {
   trialBalance: '/muhasebe/mizan',
   accountPlan: '/muhasebe/hesap-plani',
   journalReversalApprove: '/muhasebe/ters-kayit-onay/:proposalId',
+  financeRejectionsList: '/muhasebe/finans-retleri',
+  journalReversalGeneralManager: '/muhasebe/genel-mudur-ters-kayit-onaylari',
+  reconciliation: '/muhasebe/mutabakat',
 } as const
 
 export const invoiceLineCogsPath = (invoiceId: string, invoiceLineId: string, mode: 'prepare' | 'approve' = 'prepare') =>
@@ -132,3 +153,10 @@ export const periodJournalsPath = (periodId: string) =>
 
 export const journalReversalApprovalPath = (proposalId: string) =>
   `/muhasebe/ters-kayit-onay/${encodeURIComponent(proposalId)}`
+
+/** S9a "Ters fiş bekleyen Finans retleri": the provider's own menu route (`accounting.finance-rejections.list`). */
+export const FINANCE_REJECTIONS_PATH = ACCOUNTING_ROUTE.financeRejectionsList
+
+/** The Finance rejection list scrolled to one row (the row's anchor on that page). */
+export const financeRejectionRowPath = (eventId: string) =>
+  `${ACCOUNTING_ROUTE.financeRejectionsList}#finance-rejection-${encodeURIComponent(eventId.toLowerCase())}`

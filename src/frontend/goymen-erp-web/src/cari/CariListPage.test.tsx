@@ -551,6 +551,20 @@ describe('C-01 filter contract (Codex/ChatGPT #147 P1-4)', () => {
     )
   })
 
+  it('AG-046: asks for the own accounts only when chosen, names no user, and the chip removes it', async () => {
+    const { calls } = installFetch()
+    renderAt('/cari')
+    await screen.findByRole('row', { name: /C-0001/ })
+    expect(calls.some((c) => c.url.includes('responsibleToMe'))).toBe(false)
+
+    await userEvent.selectOptions(screen.getByLabelText('Sorumlu temsilci'), 'me')
+    await waitFor(() => expect(calls.some((c) => c.url.includes('responsibleToMe=true'))).toBe(true))
+    expect(calls.some((c) => c.url.includes('responsibleUserId'))).toBe(false)
+
+    await userEvent.click(await screen.findByRole('button', { name: /Kendi carilerim/ }))
+    await waitFor(() => expect((screen.getByLabelText('Sorumlu temsilci') as HTMLSelectElement).value).toBe('all'))
+  })
+
   it('offers roleMatch only with 2+ roles, and sends the chosen mode', async () => {
     const { calls } = installFetch()
     renderAt('/cari')
@@ -2145,7 +2159,7 @@ describe('CARI-DS-01 GOY-DS-001 layout (DataTable, Field, Button, phone cards)',
 
     create[0].focus()
     const order: string[] = []
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
       await userEvent.tab()
       order.push((document.activeElement as HTMLElement).id)
     }
@@ -2154,6 +2168,7 @@ describe('CARI-DS-01 GOY-DS-001 layout (DataTable, Field, Button, phone cards)',
       'cari-list-kind',
       'cari-list-party-state',
       'cari-list-account-state',
+      'cari-list-responsible',
       'cari-list-page-size',
     ])
   })

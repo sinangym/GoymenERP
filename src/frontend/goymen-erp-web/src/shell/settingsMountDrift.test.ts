@@ -56,6 +56,24 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(SETTINGS_SCREENS).toContain(id)
     expect(matchRoutes(settingsRoutes, '/ayarlar/depo-transfer-tartisi')?.at(-1)?.route.path).toBe('ayarlar/depo-transfer-tartisi')
   })
+  it('mounts the overdelivery thresholds once under Settings authority', () => {
+    const id = CAPABILITY.settingsGoodsReceiptOverdelivery
+    expect(id).toBe(SETTINGS_CAPABILITY.goodsReceiptOverdelivery)
+    expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
+    expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
+    expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
+    expect(SETTINGS_SCREENS).toContain(id)
+    expect(matchRoutes(settingsRoutes, '/ayarlar/fazla-teslim-esikleri')?.at(-1)?.route.path).toBe('ayarlar/fazla-teslim-esikleri')
+  })
+  it('mounts the weighing-difference rate once under Settings authority', () => {
+    const id = CAPABILITY.settingsWeighingDifference
+    expect(id).toBe(SETTINGS_CAPABILITY.weighingDifference)
+    expect(CAPABILITY_ROUTE[id]).toBe(SETTINGS_ROUTE[id])
+    expect(CAPABILITY_NAV_LABEL[id]).toBe(SETTINGS_NAV_LABEL[id])
+    expect(NAV_CAPABILITIES.filter(item => item === id)).toHaveLength(1)
+    expect(SETTINGS_SCREENS).toContain(id)
+    expect(matchRoutes(settingsRoutes, '/ayarlar/satis-kantar-farki-orani')?.at(-1)?.route.path).toBe('ayarlar/satis-kantar-farki-orani')
+  })
   it('mounts the company invoice variance policy once under Settings authority', () => {
     const id = CAPABILITY.settingsPurchaseInvoiceVariance
     expect(id).toBe(SETTINGS_CAPABILITY.purchaseInvoiceVariance)
@@ -185,7 +203,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
       settingsEntries.indexOf(CAPABILITY.identityAssignmentsList),
     )
     // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
-    expect(settingsEntries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+    expect(settingsEntries.slice(-6)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'inventory.opening-cost-files.preview',
       'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.loginRateLimit).toBe('settings.login-rate-limit.manage')
     expect(SETTINGS_CAPABILITY.unitConversionPolicy).toBe('settings.unit-conversion-policies.manage')
@@ -203,7 +221,7 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(entries.indexOf(shellId)).toBe(entries.indexOf('organization.work-centers.list') + 1)
     expect(entries.indexOf(shellId)).toBeLessThan(entries.indexOf(CAPABILITY.identityAssignmentsList))
     // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
-    expect(entries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+    expect(entries.slice(-6)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'inventory.opening-cost-files.preview',
       'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.workCenterCapacity).toBe('settings.work-center-capacities.manage')
   })
@@ -228,9 +246,47 @@ describe('shell ↔ Settings discount limit screen contract (SAT-D61…D70)', ()
     expect(categoryOf(CAPABILITY.settingsPurchasingReferenceLists)).toEqual(['purchasing-warehouse'])
     expect(categoryOf(CAPABILITY.settingsProductionReferenceLists)).toEqual(['manufacturing'])
     // Menü dilimi 6b: the opening balances close the "İlk kurulum ve veri aktarımı" section.
-    expect(entries.slice(-5)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve',
+    expect(entries.slice(-6)).toEqual(['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'inventory.opening-cost-files.preview',
       'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'])
     expect(SETTINGS_CAPABILITY.purchasingReferenceLists).toBe('settings.reference-lists.manage')
     expect(SETTINGS_CAPABILITY.productionReferenceLists).toBe('settings.production-reference-lists.manage')
+  })
+
+  it('mirrors the İP-15 cost center id, route and label, one entry in the Ayarlar Finans category', () => {
+    expect(CAPABILITY.settingsCostCenters).toBe(SETTINGS_CAPABILITY.costCenters)
+    expect(SETTINGS_CAPABILITY.costCenters).toBe('settings.cost-centers.manage')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsCostCenters]).toBe('/ayarlar/masraf-merkezleri')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsCostCenters]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.costCenters])
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsCostCenters]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.costCenters])
+    expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsCostCenters)).toHaveLength(1)
+    expect(SETTINGS_SCREENS.filter((item) => item === CAPABILITY.settingsCostCenters)).toHaveLength(1)
+    const categories = SETTINGS_CATEGORIES.filter((category) =>
+      category.entries.some((entry) => entry === CAPABILITY.settingsCostCenters)).map((category) => category.id)
+    expect(categories).toEqual(['finance'])
+  })
+
+  it('mirrors the İP-15 employee advance policy id, route and label, one entry in the Ayarlar Finans category', () => {
+    expect(CAPABILITY.settingsEmployeeAdvancePolicy).toBe(SETTINGS_CAPABILITY.employeeAdvancePolicy)
+    expect(SETTINGS_CAPABILITY.employeeAdvancePolicy).toBe('settings.employee-advance-policy.manage')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsEmployeeAdvancePolicy]).toBe('/ayarlar/calisan-avansi')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsEmployeeAdvancePolicy]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.employeeAdvancePolicy])
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsEmployeeAdvancePolicy]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.employeeAdvancePolicy])
+    expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsEmployeeAdvancePolicy)).toHaveLength(1)
+    const categories = SETTINGS_CATEGORIES.filter((category) =>
+      category.entries.some((entry) => entry === CAPABILITY.settingsEmployeeAdvancePolicy)).map((category) => category.id)
+    expect(categories).toEqual(['finance'])
+  })
+
+  it('mirrors the İP-15 fixed asset class list id, route and label, one entry in the Ayarlar Finans category', () => {
+    expect(CAPABILITY.settingsFixedAssetClasses).toBe(SETTINGS_CAPABILITY.fixedAssetClasses)
+    expect(SETTINGS_CAPABILITY.fixedAssetClasses).toBe('settings.fixed-asset-classes.manage')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsFixedAssetClasses]).toBe('/ayarlar/demirbas-siniflari')
+    expect(CAPABILITY_ROUTE[CAPABILITY.settingsFixedAssetClasses]).toBe(SETTINGS_ROUTE[SETTINGS_CAPABILITY.fixedAssetClasses])
+    expect(CAPABILITY_NAV_LABEL[CAPABILITY.settingsFixedAssetClasses]).toBe(SETTINGS_NAV_LABEL[SETTINGS_CAPABILITY.fixedAssetClasses])
+    expect(NAV_CAPABILITIES.filter((item) => item === CAPABILITY.settingsFixedAssetClasses)).toHaveLength(1)
+    expect(SETTINGS_SCREENS.filter((item) => item === CAPABILITY.settingsFixedAssetClasses)).toHaveLength(1)
+    const categories = SETTINGS_CATEGORIES.filter((category) =>
+      category.entries.some((entry) => entry === CAPABILITY.settingsFixedAssetClasses)).map((category) => category.id)
+    expect(categories).toEqual(['finance'])
   })
 })

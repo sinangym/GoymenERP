@@ -9,7 +9,9 @@ public sealed partial class PurchaseInvoiceImportAdmission
 {
     public async Task<PurchaseInvoiceImportReferencesV1> ReferencesAsync(Guid importId, PurchaseInvoiceImportPreviewRequestV1 source, CancellationToken token = default)
     {
-        var scope = await RequireAsync(token); var preview = await MappingSourceAsync(scope, importId, source, token);
+        var scope = await RequireAsync(token);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.InvoiceImport, scope.Company, scope.Actor, importId, token);
+        var preview = await MappingSourceAsync(scope, importId, source, token);
         var date = preview.Invoice!.InvoiceDate;
         if (unitCatalog is null || moneyCatalog is null) throw Unavailable();
         var identities = await GuardAsync(scope, () => unitCatalog.ListAsync(token), token);
@@ -73,6 +75,7 @@ public sealed partial class PurchaseInvoiceImportAdmission
     public async Task<PurchaseInvoiceImportSupplierV1> SupplierAsync(Guid importId, PurchaseInvoiceImportSupplierRequestV1 request, CancellationToken token = default)
     {
         var scope = await RequireAsync(token);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.InvoiceImport, scope.Company, scope.Actor, importId, token);
         if (request is null || request.SupplierPartyId == Guid.Empty || request.CompanyAccountId == Guid.Empty) throw Invalid();
         await MappingSourceAsync(scope, importId, request.Source, token);
         var answer = await GuardAsync(scope, () => parties.GetAuthorizedAsync(request.SupplierPartyId, request.CompanyAccountId, token), token);
@@ -80,7 +83,8 @@ public sealed partial class PurchaseInvoiceImportAdmission
         if (answer.Outcome == PurchasingPartyAccountOutcomeV1.Unavailable) throw Unavailable();
         if (answer.Outcome != PurchasingPartyAccountOutcomeV1.Found || answer.Account is not { } account
             || account.CompanyId != scope.Company || account.PartyId != request.SupplierPartyId || account.CompanyAccountId != request.CompanyAccountId
-            || !account.PartyIsActive || !account.AccountIsActive || !account.AccountHasSupplierRole) throw Invalid();
+            || !account.AccountHasSupplierRole) throw Invalid();
+        await RequireOpenSupplierAsync(scope, account, token);
         if (!Identity(account.PartyVersion, 32) || !Identity(account.AccountVersion, 32)) throw Unavailable();
         return new(scope.Company, importId, account.PartyId, account.CompanyAccountId, account.PartyVersion, account.AccountVersion);
     }
@@ -88,6 +92,7 @@ public sealed partial class PurchaseInvoiceImportAdmission
     public async Task<PurchaseInvoiceImportProductsV1> ProductsAsync(Guid importId, PurchaseInvoiceImportProductsRequestV1 request, CancellationToken token = default)
     {
         var scope = await RequireAsync(token);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.InvoiceImport, scope.Company, scope.Actor, importId, token);
         if (request is null || request.Q is { Length: > 200 }) throw Invalid();
         var preview = await MappingSourceAsync(scope, importId, request.Source, token);
         var port = productSearch ?? throw Unavailable();

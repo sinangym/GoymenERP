@@ -12,6 +12,7 @@ import { useCommandAttempt } from './useCommandAttempt'
 import { fetchFinanceOpeningPeriod, recordFinanceOpeningPeriod } from './financeOpeningPeriodApi'
 import type { FinanceOpeningPeriod, RecordFinanceOpeningPeriodBody } from './financeOpeningPeriodContract'
 import { FINANCE_OPENING_PERIOD_TEXT as T } from './financeOpeningPeriodText'
+import { FinanceOpeningLateTransferSection } from './FinanceOpeningLateTransferSection'
 import styles from './settings.module.css'
 const stateLabel = (state: 0 | 1 | 2) => state === 0 ? T.unrecorded : state === 1 ? T.open : T.closed
 
@@ -31,7 +32,8 @@ function Screen({ namespace }: { readonly namespace: string | null }) {
   if (!single) return <Frame title={T.title} intro={T.intro}><StateBlock state={{ kind: 'no-authorized-company' }} subject={T.subject} /></Frame>
   if (!ready) return <Frame title={T.title} intro={T.intro}><StateBlock state={{ kind: 'not-found' }} subject={T.subject} /></Frame>
   return <Frame title={T.title} intro={T.intro}>{state.kind === 'ready' ? <Period data={state.data} changed={() => void query.refetch()} />
-    : <StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />}</Frame>
+    : <StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />}
+    <FinanceOpeningLateTransferSection companyId={company ?? ''} namespace={namespace} routeEntryGeneration={shell.routeEntryGeneration} /></Frame>
 }
 function Period({ data, changed }: { readonly data: FinanceOpeningPeriod; readonly changed: () => void }) {
   const [editing, setEditing] = useState(false)

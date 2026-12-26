@@ -29,6 +29,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Initial_shipment_cost_is_received_once_and_posts_the_exact_line_trace_before_a_later_classification_correction()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new CostReader(run.Source.Facts);
         Guid id;
@@ -62,6 +64,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_classification_changed_before_the_first_cost_journal_closes_the_older_preparation_stale_without_a_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var reader = new CostReader(run.Source.Facts);
         await using var scope = run.Open(); var store = Costs(scope, reader);
         await store.AcceptAsync(reader.Envelope);
@@ -111,6 +115,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Revoked_authority_after_posting_work_rolls_back_the_journal_cost_version_and_audit_together()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var reader = new CostReader(run.Source.Facts);
         await using var scope = run.Open(); var store = Costs(scope, reader); await store.AcceptAsync(reader.Envelope);
         var received = Assert.Single(await store.ListAsync(AccountingInventoryCostKindV1.SalesInvoicedShipment));
@@ -127,6 +133,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cancellation_reversal_targets_the_latest_real_line_correction_instead_of_reversing_the_original_component_twice()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var reader = new CostReader(run.Source.Facts);
         await using var scope = run.Open(); var store = Costs(scope, reader); await store.AcceptAsync(reader.Envelope);
         var received = Assert.Single(await store.ListAsync(AccountingInventoryCostKindV1.SalesInvoicedShipment));
@@ -160,10 +168,12 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
 
     private static PrepareAccountingInventoryCostV1 CostPreparation(Guid period) => new(1, period, new(2026, 11, 17), new(2026, 11, 17), Counter, "SENTETIK actual source cost proposal");
     private static AccountingInventoryCostStoreV1 Costs(Scope scope, IAccountingInventoryCostSourceReaderV1 reader,
-        ISettingsPrerequisiteProvider? profiles = null, IPurchaseFirstCostLineageReaderV1? lineage = null) => new(scope.Db, scope.Posting, reader,
+        ISettingsPrerequisiteProvider? profiles = null, IPurchaseFirstCostLineageReaderV1? lineage = null,
+        IAccountingProductAccountReaderV1? productAccounts = null) => new(scope.Db, scope.Posting, reader,
         new CogsMapping(), new Plan(), new CostCurrencies(), new(profiles ?? new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)),
         scope.CompanyContext, scope.Audit, scope.AuditWriter, TimeProvider.System, purchaseLineage: lineage,
-        postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext));
+        postedPurchasing: new PurchasePostedCostAttributionStoreV1(scope.Db, scope.CompanyContext), voucherOwners: new SyntheticVoucherOwner(),
+        productAccounts: productAccounts ?? new CounterProductAccounts());
     private sealed class CostCurrencies : ISettingsMoneyCandidateReader
     {
         public Task<IReadOnlyList<MoneyCurrencyCandidateV1>> GetMoneyCurrencyCandidatesAsync(CancellationToken cancellationToken = default) =>

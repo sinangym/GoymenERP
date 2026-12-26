@@ -45,7 +45,17 @@ public sealed class ProductTheoreticalKilogramsPerUnitReadPort(IProductPurchaseU
             || card.CompanyId != companyId || card.ProductId != productId || card.Units is null)
             return Unavailable();
 
+        return Answer(card, companyId, productId, unitId) with { TracksPieces = card.TracksPieces };
+    }
+
+    private static ProductTheoreticalKilogramsPerUnitAnswerV1 Answer(ProductPurchaseUnitConversionSourceV1 card, Guid companyId,
+        Guid productId, Guid unitId)
+    {
         var matches = card.Units.Where(unit => unit is not null && unit.UnitId == unitId).ToArray();
+        if (matches.Length == 0 && card.OffCardPiece is { KgPerUnit: > 0m } piece && piece.UnitId == unitId)
+            return Evidence(card, piece, companyId, productId, unitId) is { } offCard
+                ? ProductTheoreticalKilogramsPerUnitAnswerV1.Found(piece.KgPerUnit.Value, offCard) with { UnitOnCard = false }
+                : Unavailable();
         if (matches.Length == 0)
             return ProductTheoreticalKilogramsPerUnitAnswerV1.Without(ProductTheoreticalKilogramsPerUnitOutcomeV1.NoSource,
                 ProductTheoreticalKilogramsPerUnitCodesV1.UnitNotOnCard);

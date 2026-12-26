@@ -98,6 +98,18 @@ public sealed record InventoryLabelTracePartyV1(
     string LegalName,
     string? TradeName);
 
+/// <summary>
+/// A sales invoice that charges what one shipment line of the trace sent (Sales' own answer; no amount). It names the shipment and the
+/// product, not the label: an invoice line charges the shipped quantity of a product, not single labels.
+/// </summary>
+public sealed record InventoryLabelTraceInvoiceV1(
+    Guid MovementId,
+    int LineNumber,
+    Guid InvoiceId,
+    string DocumentNo,
+    DateOnly BusinessDate,
+    bool IsFinal);
+
 public sealed record InventoryLabelTraceV1(
     Guid LabelId,
     string LabelCode,
@@ -109,7 +121,9 @@ public sealed record InventoryLabelTraceV1(
     string ProductionStatus,
     string PartyStatus,
     string PartyNameStatus,
-    bool WindowFull);
+    bool WindowFull,
+    IReadOnlyList<InventoryLabelTraceInvoiceV1> Invoices,
+    string InvoiceStatus);
 
 public sealed record InventoryLabelTraceSearchItemV1(
     Guid LabelId,
@@ -268,6 +282,34 @@ public interface IInventoryLabelTracePartySourceV1
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>One shipped product of a shipment (<see cref="InventoryLabelTraceStepsV1.DefiniteShipmentSourceKind"/>'s source id).</summary>
+public sealed record InventoryLabelTraceShippedProductV1(Guid ShipmentId, Guid ProductId);
+
+/// <summary>An invoice that holds a share of the shipped product now. A final invoice can only be cancelled officially.</summary>
+public sealed record InventoryLabelTraceInvoiceMatchV1(
+    Guid ShipmentId,
+    Guid ProductId,
+    Guid InvoiceId,
+    string DocumentNo,
+    DateOnly BusinessDate,
+    bool IsFinal);
+
+public sealed record InventoryLabelTraceInvoiceAnswerV1(
+    bool Answered,
+    IReadOnlyList<InventoryLabelTraceInvoiceMatchV1> Items);
+
+/// <summary>
+/// The invoices of shipped products of <c>companyId</c>, answered by Sales: its invoice line carries the shipment. Rejected and cancelled
+/// invoices hold no share and are not answered; a shipped product without an item is not invoiced yet. Carries no authority and no amount.
+/// </summary>
+public interface IInventoryLabelTraceInvoiceSourceV1
+{
+    Task<InventoryLabelTraceInvoiceAnswerV1> ReadInvoicesAsync(
+        Guid companyId,
+        IReadOnlyList<InventoryLabelTraceShippedProductV1> shipped,
+        CancellationToken cancellationToken = default);
+}
+
 public sealed record InventoryLabelTraceSupplierMatchV1(Guid LabelId, string LabelCode, string? SupplierLabelNumber);
 
 public sealed record InventoryLabelTraceSupplierSearchAnswerV1(
@@ -301,6 +343,16 @@ public sealed class InventoryNotAnsweredLabelTracePartySourceV1 : IInventoryLabe
         InventoryLabelTracePartyRequestV1 request,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new InventoryLabelTracePartyAnswerV1(false, []));
+}
+
+/// <summary>Default until the host wires Sales: the trace answers without invoices and says so.</summary>
+public sealed class InventoryNotAnsweredLabelTraceInvoiceSourceV1 : IInventoryLabelTraceInvoiceSourceV1
+{
+    public Task<InventoryLabelTraceInvoiceAnswerV1> ReadInvoicesAsync(
+        Guid companyId,
+        IReadOnlyList<InventoryLabelTraceShippedProductV1> shipped,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new InventoryLabelTraceInvoiceAnswerV1(false, []));
 }
 
 /// <summary>Default until the host wires the receipt owner: the search answers own codes only and says so.</summary>

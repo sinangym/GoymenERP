@@ -41,11 +41,11 @@ internal sealed partial class AccountingNormalJournalDraftWorkInboxSourceV1 : IW
     internal static WorkInboxItemV1? DecisionItem(NormalJournalDraftDecisionDetailV1 detail)
     {
         var view = detail.Draft;
-        if (detail.IsCreditSource is not { } credit || view.Version <= 0 || view.Status is not ("Draft" or "Approved")) return null;
+        if (detail.IsCreditSource is not { } credit || view.Version <= 0 || view.Status is not ("Draft" or "Approved" or "AwaitingGeneralManager")) return null;
         // This is the existing pending caption/rule/reference projection, also used for a terminal decision's context.
         // Actual terminal fields remain in the separately bound native view; no database row is altered.
         return Item(new NormalJournalDraftRow { Id = view.DraftId, CompanyId = view.CompanyId, PreparedByUserId = view.PreparedByUserId,
-            PreparedAtUtc = view.PreparedAtUtc, SourceId = view.SourceId, CurrencyId = view.CurrencyId }, credit);
+            PreparedAtUtc = view.PreparedAtUtc, SourceId = view.SourceId, CurrencyId = view.CurrencyId }, credit, detail.TransferRecordedBy);
     }
 }
 

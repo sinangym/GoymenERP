@@ -41,7 +41,8 @@ public sealed record SalesQuoteLineInput(
     Guid? PriceUnitId = null,
     string? DiscountPercent = null,
     DateOnly? RequestedDeliveryDate = null,
-    string? Note = null);
+    string? Note = null,
+    string? CertificateRequest = null);
 
 /// <summary>One line of the quote's current revision.</summary>
 public sealed class SalesQuoteLine
@@ -59,6 +60,7 @@ public sealed class SalesQuoteLine
         DiscountPercent = input.DiscountPercent;
         RequestedDeliveryDate = input.RequestedDeliveryDate;
         Note = input.Note;
+        CertificateRequest = SalesOrderDraft.RequireCertificateRequest(input.CertificateRequest, input.LineId);
     }
 
     public Guid Id { get; }
@@ -82,6 +84,9 @@ public sealed class SalesQuoteLine
     public DateOnly? RequestedDeliveryDate { get; }
 
     public string? Note { get; }
+
+    /// <summary>SAT-D556: the certificate the quoted line asks for; the order line takes it at the conversion.</summary>
+    public string CertificateRequest { get; }
 }
 
 /// <summary>
@@ -212,8 +217,51 @@ public sealed class SalesQuote
     /// <summary>The lines of the current revision, in order.</summary>
     public IReadOnlyList<SalesQuoteLine> Lines => lines.AsReadOnly();
 
+    /// <summary>
+    /// SAT-D558: the kilogram unit's identity (the Settings unit contract), given by the application and the store as on the
+    /// order (<see cref="SalesOrderDraft.UseKilogramUnit"/>). Not persisted; <see cref="Guid.Empty"/> keeps a kg price on a piece line refused.
+    /// </summary>
+    public Guid KilogramUnitId { get; private set; }
+
+    /// <summary>Gives the kilogram identity once; the same identity again is a no-op, another one is an invariant error.</summary>
+    public void UseKilogramUnit(Guid kilogramUnitId)
+    {
+        if (kilogramUnitId == Guid.Empty || KilogramUnitId != Guid.Empty && KilogramUnitId != kilogramUnitId)
+        {
+            throw new InvalidOperationException("Kilogram birimi kimliği geçersiz ya da değiştirilemez.");
+        }
+
+        KilogramUnitId = kilogramUnitId;
+    }
+
+    /// <summary>
+    /// SAT-D558: a piece-quoted line priced per kilogram — the order's own rule (<see cref="SalesKilogramPricedPiece.Is"/>, the same
+    /// code). Its weight is only an estimate until the goods are weighed; the quote never states an exact kilogram.
+    /// </summary>
+    public bool IsKilogramPricedPiece(SalesQuoteLine line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        return SalesKilogramPricedPiece.Is(new CommercialDraftFields(line.UnitPrice, line.PriceUnitId, line.DiscountPercent), line.OrderUnit,
+            KilogramUnitId);
+    }
+
     public static SalesQuote Create(Guid id, Guid companyId, string documentNo, SalesQuoteHeader header, MoneyProfileSnapshot money,
-        IReadOnlyList<Guid> requests, SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs, string createdBy, DateTimeOffset now)
+        IReadOnlyList<Guid> requests, SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs, string createdBy, DateTimeOffset now,
+        Guid kilogramUnitId = default) =>
+        Build(id, companyId, documentNo, header, money, requests, terms, inputs, createdBy, now, requirePriceUnit: true, kilogramUnitId);
+
+    /// <summary>
+    /// The store's rebuild of a STORED quote: <see cref="Create"/>'s rules except the SAT-D541 price-unit guard, a command rule
+    /// — a quote stored before the guard still loads; its conversion is refused with the reason (re-enter the price).
+    /// </summary>
+    public static SalesQuote Rebuild(Guid id, Guid companyId, string documentNo, SalesQuoteHeader header, MoneyProfileSnapshot money,
+        IReadOnlyList<Guid> requests, SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs, string createdBy, DateTimeOffset now,
+        Guid kilogramUnitId = default) =>
+        Build(id, companyId, documentNo, header, money, requests, terms, inputs, createdBy, now, requirePriceUnit: false, kilogramUnitId);
+
+    private static SalesQuote Build(Guid id, Guid companyId, string documentNo, SalesQuoteHeader header, MoneyProfileSnapshot money,
+        IReadOnlyList<Guid> requests, SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs, string createdBy, DateTimeOffset now,
+        bool requirePriceUnit, Guid kilogramUnitId)
     {
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(money);
@@ -228,8 +276,9 @@ public sealed class SalesQuote
         }
 
         var quote = new SalesQuote(id, companyId, documentNo, header, money, createdBy, now);
+        if (kilogramUnitId != Guid.Empty) quote.UseKilogramUnit(kilogramUnitId);
         quote.requestIds.AddRange(requests.Order());
-        quote.Apply(terms, inputs);
+        quote.Apply(terms, inputs, requirePriceUnit ? [] : null);
         quote.revisions.Add(new SalesQuoteRevisionRecord(0, quote.Terms.ValidUntil, quote.CreatedBy, quote.CreatedAtUtc));
         return quote;
     }
@@ -248,7 +297,9 @@ public sealed class SalesQuote
         var revisedTerms = Terms;
         try
         {
-            Apply(terms, inputs);
+            // inceleme: only a line whose price or price unit changes meets the guard; an unchanged stored line does not lock
+            // the revision of the others.
+            Apply(terms, inputs, revised);
         }
         catch
         {
@@ -440,7 +491,9 @@ public sealed class SalesQuote
             && (loss.Reason is null || loss.Reason.Length is > 0 and <= MaximumReasonLength),
     };
 
-    private void Apply(SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs)
+    /// <param name="priced">The lines whose unchanged price needs no SAT-D541 guard (the revision's current lines); empty guards every
+    /// priced line (a new quote); null guards none (the store's rebuild).</param>
+    private void Apply(SalesQuoteTerms terms, IReadOnlyList<SalesQuoteLineInput> inputs, IReadOnlyList<SalesQuoteLine>? priced)
     {
         ArgumentNullException.ThrowIfNull(terms);
         ArgumentNullException.ThrowIfNull(inputs);
@@ -477,7 +530,8 @@ public sealed class SalesQuote
             SalesOrderDraft.RequireLineSnapshots(CompanyId, Header.BusinessDate, input.Product, input.OrderUnit);
             var quantity = SalesOrderDraft.RequireQuantity(input.Quantity, input.OrderUnit);
             SalesOrderDraft.RequireQuantityText(input.QuantityText, input.Quantity);
-            RequireCommercial(input);
+            RequireCommercial(input, priced is not null && !priced.Any(line => line.Id == input.LineId
+                && line.UnitPrice == input.UnitPrice && line.PriceUnitId == input.PriceUnitId && line.OrderUnit.UnitId == input.OrderUnit.UnitId));
             built.Add(new SalesQuoteLine(built.Count + 1, input, quantity));
         }
 
@@ -493,7 +547,7 @@ public sealed class SalesQuote
     /// taken as the shared TEK-01 <see cref="GoymenERP.BuildingBlocks.Monetary.Money"/> through TEK-03's
     /// <see cref="SalesLineMoney"/> (never rounded). Only the lossless-text check before it is the quote's own wire guard.
     /// </summary>
-    private void RequireCommercial(SalesQuoteLineInput input)
+    private void RequireCommercial(SalesQuoteLineInput input, bool requirePriceUnit)
     {
         if (input.UnitPrice is { } price && !SalesLinePriceCalculator.TryParseExact(price, out _))
         {
@@ -502,6 +556,12 @@ public sealed class SalesQuote
 
         var commercial = new CommercialDraftFields(input.UnitPrice, input.PriceUnitId, input.DiscountPercent);
         SalesOrderDraft.RequireLineCommercialFields(commercial, input.Product, Money.Scale, input.LineId);
+        // SAT-D541: the order's price-unit guard, so a quote never carries a price the order (and its amount) cannot use. SAT-D558: the
+        // same exception as the order — a piece line priced per kilogram — once the kilogram identity is known.
+        if (requirePriceUnit && !SalesKilogramPricedPiece.Is(commercial, input.OrderUnit, KilogramUnitId))
+        {
+            SalesOrderDraft.RequireLinePriceUnitIsOrderUnit(commercial, input.OrderUnit, input.LineId);
+        }
         if (input.DiscountPercent is { } discount && !SalesLinePriceCalculator.TryParseExact(discount, out _))
         {
             throw new SalesRuleException(SalesRuleCodes.DiscountOutOfRange, "İskonto yüzdesi 0 ile 100 arasında olmalıdır.", input.LineId);

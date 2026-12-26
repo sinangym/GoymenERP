@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LOGISTICS_CAPABILITY } from './capabilities'
-import { OPERATIONS_WORK_TEXT } from './logisticsText'
+import { NOTHING_YET_TEXT, OPERATIONS_WORK_TEXT } from './logisticsText'
 import { FORBIDDEN_MONEY_WORDS, installFetch, json, purchaseRow, renderLogisticsApp, salesRow } from './testHarness'
 
 const SALES_DETAIL = 'sales.drafts.detail'
@@ -61,6 +61,18 @@ describe('AT-025 Operasyon işleri', () => {
       '/api/v1/logistics/operations-work/sales?pageSize=50',
       '/api/v1/logistics/operations-work/purchase?pageSize=50',
     ])
+  })
+
+  it.each([['satis', 'Sales'], ['satinalma', 'Purchase']])('AG-006: an empty %s page with a cursor is not "no record" and goes on', async (path, section) => {
+    const row = section === 'Sales' ? salesRow() : purchaseRow()
+    const answer = (url: string) => json(url.includes('cursor=') ? { section, items: [row], nextCursor: null } : { section, items: [], nextCursor: 'c2' })
+    installFetch({ capabilities: BOTH, onSalesWork: answer, onPurchaseWork: answer })
+    renderLogisticsApp(`/lojistik/operasyon-isleri/${path}`)
+    expect(await screen.findByText(NOTHING_YET_TEXT)).toBeTruthy()
+    expect(screen.queryByText(/Kayıt yok/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: OPERATIONS_WORK_TEXT.loadMore }))
+    await screen.findByTestId(section === 'Sales' ? `operations-sales-row-${SALES_LINE}` : `operations-purchase-row-${PURCHASE_LINE}`)
+    expect(screen.queryByText(NOTHING_YET_TEXT)).toBeNull()
   })
 
   it('back from the owner screen keeps the section and the search, and the reopened list shows the same row', async () => {

@@ -15,6 +15,7 @@ public sealed partial class LogisticsSubcontractDeliveryHost : ILogisticsSubcont
         ArgumentNullException.ThrowIfNull(request);
         var scope = await RequireAsync(LogisticsPermissionManifestV1.LoadsRecord, [ErpPermissions.InventoryPhysicalAllocationWrite], token);
         RequireOwnedContext();
+        await RequireInstructionAsync(scope, instructionId, token);
         if (instructionId == Guid.Empty || lineId == Guid.Empty || exceptionId == Guid.Empty || request.AllocationId == Guid.Empty
             || string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500) throw Error(400, Invalid);
         var amount = Quantity(request.QuantityKg); var expected = Version(request.ExpectedInstructionVersion);

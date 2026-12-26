@@ -113,7 +113,7 @@ public sealed partial class SalesDraftServiceTests
     }
 
     [Fact]
-    public void Discount_pending_list_excludes_all_listed_checkers_but_preserves_unlisted_self_approval()
+    public void SAT_D555_discount_pending_list_excludes_every_checker_listed_or_not()
     {
         var reference = SalesWorkInboxTestDoubles.Reference("100", null);
         var raw = new GoymenERP.Modules.Sales.Domain.Drafts.CommercialDraftFields("90", SalesWorkInboxTestDoubles.PriceUnit, null, reference);
@@ -122,12 +122,14 @@ public sealed partial class SalesDraftServiceTests
         var unlisted = SalesOrderDraft.WithDiscountLimitCheck(raw with { Reference = null }, SalesDiscountLimit.Undefined, "checker-C", SalesWorkInboxTestDoubles.T0.AddMinutes(-1));
         var draft = SalesWorkInboxTestDoubles.Draft(1, [SalesWorkInboxTestDoubles.Line(1, first), SalesWorkInboxTestDoubles.Line(2, second), SalesWorkInboxTestDoubles.Line(3, unlisted)]);
         var result = SalesDiscountExceptionWorkInboxSourceV1.Project(SalesWorkInboxTestDoubles.Company, [draft], 10, true);
-        var item = Assert.Single(result.Items); Assert.Equal("checker-A", item.PreparedBy); Assert.Equal("checker-B", Assert.Single(item.ExcludedDeciders!));
-        Assert.True(item.Excludes("checker-A")); Assert.True(item.Excludes("checker-B")); Assert.False(item.Excludes("checker-C"));
+        var item = Assert.Single(result.Items); Assert.Equal("checker-C", item.PreparedBy);
+        Assert.Equal(["checker-A", "checker-B"], item.ExcludedDeciders!.Order().ToArray());
+        Assert.True(item.Excludes("checker-A")); Assert.True(item.Excludes("checker-B")); Assert.True(item.Excludes("checker-C"));
+        Assert.False(item.Excludes("checker-D"));
         Assert.Equal(SalesWorkInboxTestDoubles.T0.AddMinutes(-1), item.WaitingSinceUtc); Assert.Equal(3, item.Rules.Count);
         var onlyUnlisted = draft with { Lines = [SalesWorkInboxTestDoubles.Line(1, unlisted)] };
         var own = Assert.Single(SalesDiscountExceptionWorkInboxSourceV1.Project(SalesWorkInboxTestDoubles.Company, [onlyUnlisted], 10, false).Items);
-        Assert.Null(own.PreparedBy); Assert.Null(own.ExcludedDeciders); Assert.False(own.Excludes("checker-C"));
+        Assert.Equal("checker-C", own.PreparedBy); Assert.True(own.Excludes("checker-C"));
     }
 
     [Fact]

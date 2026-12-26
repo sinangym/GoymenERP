@@ -23,14 +23,18 @@ public sealed partial class WorkDecisionHostV1
 
     private static bool ValidNormalJournalDraftProof(string kind, WorkApprovalDecisionSnapshotV1 snapshot)
     {
-        if (kind != NormalJournalDraft) return snapshot.NormalJournalDraftProof is null;
+        // WRK-03 slice 3: the General Manager kind carries the same scalar proof (ValidGeneralManagerJournalProof).
+        if (kind != NormalJournalDraft) return kind == NormalJournalDraftGeneralManager || snapshot.NormalJournalDraftProof is null;
         return snapshot.NormalJournalDraftProof is { } p && p.CompanyId == snapshot.CompanyId && p.DraftId == snapshot.Item.ItemId
             && p.DraftId != Guid.Empty && p.PreparedBy != Guid.Empty && snapshot.Item.PreparedBy == p.PreparedBy.ToString("D")
             && p.PreparedAtUtc.Offset == TimeSpan.Zero && p.PreparedAtUtc == snapshot.Item.WaitingSinceUtc
             && p.Version > 0 && snapshot.SourceVersion == p.Version.ToString(CultureInfo.InvariantCulture)
-            && (snapshot.Pending ? p.Status == "Draft" : p.Status == "Approved")
+            && (snapshot.Pending ? p.Status == "Draft" : p.Status is "Approved" or "AwaitingGeneralManager")
             && NormalJournalDigest(p.SourceFactsDigest) && NormalJournalDigest(p.PreviewDigest)
-            && snapshot.Item.Scope is null && snapshot.Item.ExcludedDeciders is not { Count: > 0 }
+            // FNS-D248: only the virman's Finance recorder may be named, once and never as the preparer.
+            && snapshot.Item.Scope is null && (snapshot.Item.ExcludedDeciders is not { Count: > 0 } excluded
+                || excluded is [var recorder] && Guid.TryParse(recorder, out var recorderId) && recorderId != Guid.Empty
+                    && recorderId != p.PreparedBy && recorder == recorderId.ToString("D"))
             && snapshot.Item.Rules.Count is 1 or 2 && snapshot.Item.Rules[0].RuleCode == "accounting.normal-journal-draft-approval-required"
             && (snapshot.Item.Rules.Count == 1 || snapshot.Item.Rules[1].RuleCode == "accounting.credit-journal-maker-checker")
             && snapshot.Item.Rules.All(x => x.Actual is null && x.Threshold is null && x.Deviation is null && x.Unit is null)
@@ -82,6 +86,8 @@ public sealed partial class WorkDecisionHostV1
                 answer.Code, answer.IsReplay, answer.OriginalCorrelationId);
         var p = snapshot.NormalJournalDraftProof!;
         var payload = NormalJournalDraftServiceV1.ApprovalPayloadHash(id, expected, period);
+        if (answer.Resource is { Status: "AwaitingGeneralManager" } waiting)
+            return NormalJournalDraftWaitingResult(id, request, key, snapshot, actor, expected, period, payload, answer, waiting);
         if (answer.Resource is not { } view || view.ApprovalReceipt is not { } receipt || receipt.IsCreditSource is null
             || answer.Code is not null || answer.Field is not null || answer.ExpectedVersion is not null || answer.CurrentVersion is not null
             || expected == long.MaxValue || view.Version != expected + 1 || view.Status != "Approved"
@@ -96,11 +102,42 @@ public sealed partial class WorkDecisionHostV1
             || receipt.SourceFactsDigest != p.SourceFactsDigest || string.IsNullOrWhiteSpace(receipt.OriginalCorrelationId)
             || receipt.OriginalResultDigest != NormalJournalDraftServiceV1.ApprovalOriginalResultDigest(answer)
             || !AccountingNormalJournalDraftDecisionBindingV1.MatchesDecisionItem(snapshot.Item,
-                new(view, receipt.SourceFactsDigest, NormalJournalDraftServiceV1.NormalPreviewDigest(view)) { IsCreditSource = receipt.IsCreditSource })
+                new(view, receipt.SourceFactsDigest, NormalJournalDraftServiceV1.NormalPreviewDigest(view)) { IsCreditSource = receipt.IsCreditSource, TransferRecordedBy = receipt.TransferRecordedBy })
             || (answer.IsReplay ? answer.OriginalCorrelationId != receipt.OriginalCorrelationId
                 : answer.OriginalCorrelationId is not null || receipt.OriginalCorrelationId != correlation.CorrelationId
                     || !snapshot.Pending || snapshot.SourceVersion != request.ExpectedVersion)
             || !snapshot.Pending && (p.Status != "Approved" || p.Version != view.Version)) throw new WorkDecisionException(503);
         return new(snapshot.CompanyId, NormalJournalDraft, id, "Approved", answer.IsReplay, receipt.OriginalCorrelationId);
+    }
+
+    /// <summary>
+    /// S26c (FNS-D136): the manager's approval was saved and the General Manager decides next (a manual draft or the virman
+    /// journal above the company limit, with no recorded limit, or not in TRY; any other draft posts in one step). No journal; the waiting receipt binds the recorded command to the waiting draft.
+    /// </summary>
+    private WorkDecisionResultV1 NormalJournalDraftWaitingResult(Guid id, WorkDecisionRequestV1 request, string key,
+        WorkApprovalDecisionSnapshotV1 snapshot, string actor, long expected, Guid period, string payload,
+        AccountingApiResult<NormalJournalDraftViewV1> answer, NormalJournalDraftViewV1 view)
+    {
+        var p = snapshot.NormalJournalDraftProof!;
+        if (view.WaitingReceipt is not { } receipt || receipt.IsCreditSource is null || view.ApprovalReceipt is not null
+            || answer.Code is not null || answer.Field is not null || answer.ExpectedVersion is not null || answer.CurrentVersion is not null
+            || expected == long.MaxValue || view.Version != expected + 1
+            || view.DraftId != id || view.CompanyId != snapshot.CompanyId || view.PeriodId is not null || view.PostedJournalId is not null
+            || view.ApprovedByUserId is not null || view.ApprovedAtUtc is not null
+            || view.PreparedByUserId != p.PreparedBy || view.PreparedAtUtc != p.PreparedAtUtc
+            || !Guid.TryParse(actor, out var manager) || manager == Guid.Empty || manager == p.PreparedBy
+            || receipt.CompanyId != snapshot.CompanyId || receipt.DraftId != id || receipt.CommandName != NormalJournalCommandNamesV1.ApproveDraft
+            || receipt.IdempotencyKeyHash != NormalJournalDraftServiceV1.ApprovalKeyHash(key) || receipt.PayloadHash != payload
+            || receipt.ActorId != manager || receipt.ExpectedVersion != expected || receipt.ResultVersion != expected + 1
+            || receipt.PeriodId != period || receipt.SourceFactsDigest != p.SourceFactsDigest
+            || string.IsNullOrWhiteSpace(receipt.OriginalCorrelationId)
+            || receipt.OriginalResultDigest != NormalJournalDraftServiceV1.ApprovalOriginalResultDigest(answer)
+            || !AccountingNormalJournalDraftDecisionBindingV1.MatchesDecisionItem(snapshot.Item,
+                new(view, receipt.SourceFactsDigest, NormalJournalDraftServiceV1.NormalPreviewDigest(view)) { IsCreditSource = receipt.IsCreditSource, TransferRecordedBy = receipt.TransferRecordedBy })
+            || (answer.IsReplay ? answer.OriginalCorrelationId != receipt.OriginalCorrelationId
+                : answer.OriginalCorrelationId is not null || receipt.OriginalCorrelationId != correlation.CorrelationId
+                    || !snapshot.Pending || snapshot.SourceVersion != request.ExpectedVersion)
+            || !snapshot.Pending && (p.Status != "AwaitingGeneralManager" || p.Version != view.Version)) throw new WorkDecisionException(503);
+        return new(snapshot.CompanyId, NormalJournalDraft, id, "AwaitingGeneralManager", answer.IsReplay, receipt.OriginalCorrelationId);
     }
 }

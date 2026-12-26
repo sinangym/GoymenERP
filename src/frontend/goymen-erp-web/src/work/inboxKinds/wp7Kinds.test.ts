@@ -10,6 +10,10 @@ const KINDS = [
   ['purchasing.incoming-invoice-variance.v1', 'purchasing'],
   ['purchasing.supplier-return-cost-exception.v1', 'purchasing'],
   ['purchasing.service-order.v1', 'purchasing'],
+  ['purchasing.order-line-stock.v1', 'purchasing'],
+  ['purchasing.order-line-department.v1', 'purchasing'],
+  ['purchasing.order-line-general-manager.v1', 'purchasing'],
+  ['purchasing.order-line-second-manager.v1', 'purchasing'],
   ['identity.access-grant-request.v1', 'identity'],
   ['settings.finance-approval-policy.v1', 'settings'],
   ['settings.cash-count-difference-policy.v1', 'settings'],
@@ -17,6 +21,8 @@ const KINDS = [
   ['settings.collateral-rate-policy.v1', 'settings'],
   ['settings.manufacturing-parameter-profile.v1', 'settings'],
   ['settings.manufacturing-tolerance-profile.v1', 'settings'],
+  ['settings.exchange-rate-approval.v1', 'settings'],
+  ['settings.exchange-rate-approver-missing.v1', 'settings'],
 ] as const
 
 // The owner rule codes the backend sources emit (PurchaseRequest/SupplierReturn/ServiceOrder, IdentityAccessGrantRequest,
@@ -24,9 +30,12 @@ const KINDS = [
 const RULES = [
   'purchasing.request-approval-required', 'purchasing.supplier-return-manual-cost', 'purchasing.supplier-return-quantity',
   'purchasing.service-order-approval-required', 'purchasing.service-order-price-revised',
+  'purchasing.order-line-stock', 'purchasing.order-line-department', 'purchasing.order-line-investment', 'purchasing.order-line-amount', 'purchasing.order-rejected-lines',
   'purchasing.service-order-own-material-subcontract', 'identity.access-grant-approval-required',
   'identity.access-grant-second-approval', 'identity.access-grant-time-boxed', 'settings.policy-draft-awaiting-publication',
   'settings.profile-approved-awaiting-publication', 'settings.policy-next-version',
+  'settings.exchange-rate-awaiting-approval', 'settings.exchange-rate-approval-duties-not-defined',
+  'settings.exchange-rate-no-independent-approver', 'settings.exchange-rate-approver-not-active',
 ]
 
 describe('WP7 inbox kinds', () => {

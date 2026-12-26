@@ -409,6 +409,13 @@ public sealed partial class LogisticsInstructionServiceTests
 
     private sealed class FakeShipmentStock : ILogisticsShipmentStockV1
     {
+        public List<Guid> Locked { get; } = [];
+        public Task LockSalesOrderLineAsync(Guid salesOrderLineId, CancellationToken cancellationToken = default)
+        {
+            Locked.Add(salesOrderLineId);
+            return Task.CompletedTask;
+        }
+
         public List<LogisticsShipmentStockRequestV1> Requests { get; } = [];
         public string? AllocationFault { get; set; }
         public bool ForceReplay { get; set; }

@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -549,8 +550,10 @@ public sealed partial class SalesDraftServiceTests
         public Task<SalesQuote?> FindQuoteAsync(Guid quoteId, CancellationToken cancellationToken = default) =>
             Task.FromResult(quotes.SingleOrDefault(quote => quote.Id == quoteId));
 
-        public Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new SalesQuotePage([.. quotes.Where(quote => state is null || quote.State == state).Take(pageSize)], null));
+        public Task<SalesQuotePage> ListQuotesAsync(int pageSize, string? cursor, SalesQuoteState? state, RecordVisibilityV1 visibility,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new SalesQuotePage([.. quotes.Where(quote => (state is null || quote.State == state) && visibility.Sees(quote.CreatedBy))
+                .Take(pageSize)], null));
 
         /// <summary>
         /// The real store's active links: a lost quote releases its requests, and (SAT-D72) so does a converted quote whose order

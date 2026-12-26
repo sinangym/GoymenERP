@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -52,7 +53,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             // refuses a create of 4 under the counter even with the order's current version and a cap a caller computed.
             var reloaded = await scope.Drafts.FindDraftAsync(order.Id);
             Assert.Null(reloaded!.ServiceLineInvoiceCap(line, 10m));
-            Assert.Empty((await scope.Drafts.ListServiceLineOrdersAsync(order.Header.CompanyAccountId, 100, null)).Items);
+            Assert.Empty((await scope.Drafts.ListServiceLineOrdersAsync(order.Header.CompanyAccountId, 100, null, RecordVisibilityV1.All)).Items);
             var refused = await Assert.ThrowsAsync<SalesRuleException>(() => scope.Invoices.StoreInvoiceAsync(run.Envelope("svc-closed-again"),
                 Hash('d'), number => ServiceInvoice(Guid.NewGuid(), number, run.Actor, order.Id, line, "4"),
                 [new SalesServiceLineInvoiceGuardV1(order.Id, cancelled.Version, line, 0m, 10m, 4m)]));
@@ -128,26 +129,26 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
         await using (var scope = run.Store(CompanyA))
         {
             // The 101 fully invoiced orders never reach the page: the newest open order comes first, then the older open one.
-            var page = await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null);
+            var page = await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null, RecordVisibilityV1.All);
             Assert.Equal([newest.Id, open.Id], page.Items.Select(item => item.Id));
             Assert.Null(page.NextCursor);
 
-            var first = await scope.Drafts.ListServiceLineOrdersAsync(account, 1, null);
+            var first = await scope.Drafts.ListServiceLineOrdersAsync(account, 1, null, RecordVisibilityV1.All);
             Assert.Equal(newest.Id, Assert.Single(first.Items).Id);
-            var next = await scope.Drafts.ListServiceLineOrdersAsync(account, 1, first.NextCursor);
+            var next = await scope.Drafts.ListServiceLineOrdersAsync(account, 1, first.NextCursor, RecordVisibilityV1.All);
             Assert.Equal(open.Id, Assert.Single(next.Items).Id);
             Assert.Null(next.NextCursor);
 
             // A cursor of another account's page is refused, never answered as this account's.
             var foreign = await Assert.ThrowsAsync<SalesDraftStoreException>(() =>
-                scope.Drafts.ListServiceLineOrdersAsync(Guid.NewGuid(), 1, first.NextCursor));
+                scope.Drafts.ListServiceLineOrdersAsync(Guid.NewGuid(), 1, first.NextCursor, RecordVisibilityV1.All));
             Assert.Equal(SalesDraftStoreCodes.InvalidCursor, foreign.Code);
         }
 
         // Another company sees none of this account's orders.
         await using (var scope = run.Store(CompanyB))
         {
-            Assert.Empty((await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null)).Items);
+            Assert.Empty((await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null, RecordVisibilityV1.All)).Items);
         }
     }
 
@@ -185,7 +186,7 @@ public sealed partial class SalesInvoiceSqlServerRelationalAcceptanceTests
             var archived = Assert.Single(reloaded.ArchivedRevisions);
             Assert.Equal((0, "10"), (archived.Revision, Assert.Single(archived.Lines, item => item.LineId == line).QuantityText));
             Assert.Equal(10m, reloaded.ServiceLineInvoiceCap(line, 10m));
-            Assert.Equal(order.Id, Assert.Single((await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null)).Items).Id);
+            Assert.Equal(order.Id, Assert.Single((await scope.Drafts.ListServiceLineOrdersAsync(account, 100, null, RecordVisibilityV1.All)).Items).Id);
         }
     }
 

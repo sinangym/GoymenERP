@@ -1,3 +1,4 @@
+import { COST_CLASS_UNAVAILABLE, costClassAbsentOrKnown, type ReceiptCostClass } from './receiptCostClass'
 import type { CommandOutcome } from '../settings/discountLimitApi'
 import type { ViewOutcome } from '../shell/uiState'
 import { replayHeadersAgree } from '../finance/wireShape'
@@ -18,6 +19,8 @@ export interface UnorderedPhysicalRequest {
   readonly measuredQuantityKg: string | null
   readonly baseQuantity?: string
   readonly pieceCount: number | null
+  /** URT-D128: the picked cost class; left out (never null) when not picked. */
+  readonly costClass?: ReceiptCostClass
 }
 export interface UnorderedPhysicalOptions {
   readonly occurrence: UnorderedAcceptanceRecord
@@ -49,11 +52,12 @@ function same(a: unknown, b: unknown): boolean {
 }
 const requestKeys = ['receiptId', 'expectedAcceptanceVersion', 'lotId', 'labelId', 'labelCode', 'heatNumber', 'coilNumber', 'locationId', 'movementId', 'measuredQuantityKg', 'pieceCount']
 export function isUnorderedPhysicalRequest(v: unknown): v is UnorderedPhysicalRequest {
-  return object(v) && exact(v, v.baseQuantity === undefined ? requestKeys : [...requestKeys, 'baseQuantity']) && ['receiptId', 'lotId', 'labelId', 'locationId', 'movementId'].every(k => unorderedGuid(v[k]))
+  return object(v) && exact(v, [...requestKeys, ...(v.baseQuantity === undefined ? [] : ['baseQuantity']), ...(v.costClass === undefined ? [] : ['costClass'])])
+    && costClassAbsentOrKnown(v) && ['receiptId', 'lotId', 'labelId', 'locationId', 'movementId'].every(k => unorderedGuid(v[k]))
     && typeof v.expectedAcceptanceVersion === 'string' && /^[1-9][0-9]{0,18}$/.test(v.expectedAcceptanceVersion) && BigInt(v.expectedAcceptanceVersion) <= 9223372036854775807n
     && text(v.labelCode) && v.labelCode.length <= 64
     && ['heatNumber', 'coilNumber'].every(k => v[k] === null || text(v[k]) && (v[k] as string).length <= 64)
-    && (v.baseQuantity !== undefined ? quantity(v.baseQuantity) && v.measuredQuantityKg === null && v.pieceCount === null
+    && (v.baseQuantity !== undefined ? quantity(v.baseQuantity) && v.measuredQuantityKg === null && v.pieceCount === null && v.costClass === undefined
       : quantity(v.measuredQuantityKg) && (v.pieceCount === null || typeof v.pieceCount === 'number' && Number.isInteger(v.pieceCount) && v.pieceCount > 0 && v.pieceCount <= 2147483647))
 }
 function path(record: UnorderedAcceptanceRecord) {
@@ -150,6 +154,9 @@ export async function recordUnorderedPhysicalReceipt(scope: UnorderedAcceptanceS
     }
     // A late response authority fence can follow a committed transaction. Keep the original key and body.
     if ([401, 403].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
+    // Refused after the replay read found nothing, so nothing was received under this key.
+    if (response.status === 422 && object(body) && body.code === COST_CLASS_UNAVAILABLE)
+      return { type: 'refused', status: 422, code: COST_CLASS_UNAVAILABLE, companyId: null, groupCode: null, replayed: false }
     // Replay lookup can fail without disproving an earlier committed attempt.
     if (unknownRetry && [409, 422].includes(response.status)) return { type: 'unknown', reason: 'unexpected' }
     // These native host refusals precede commit and leave no physical receipt. A known refusal

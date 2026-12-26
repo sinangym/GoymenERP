@@ -6,6 +6,7 @@ using GoymenERP.Api.AccountingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Posting;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
@@ -41,6 +42,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_line_without_a_posted_COGS_component_changes_classification_without_inventing_amounts_or_a_stock_movement()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var source = run.Source.Facts; var period = await run.Period();
         await using var scope = run.Open();
         var prepared = await scope.Store.PrepareAsync(source, Request(source, period), Maker, Fence, Metadata(Maker));
@@ -60,6 +63,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task An_exact_line_COGS_component_gets_two_balanced_corrections_with_the_same_amount_and_unchanged_original()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var source = run.Source.Facts; var period = await run.Period();
         var originalId = await run.PostComponent(source, period);
         await using var scope = run.Open();
@@ -93,6 +98,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Competing_prepared_choices_for_one_line_have_only_one_approved_version_and_other_lines_remain_independent()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var source = run.Source.Facts; var period = await run.Period();
         var first = Request(source, period); var second = first with { ProposalId = Guid.NewGuid(), Classification = InvoiceLineCogsClassificationV1.TradeGoods };
         await using (var scope = run.Open())
@@ -117,6 +124,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Source_change_closed_period_and_revoked_fresh_authority_leave_the_prepared_line_and_key_unchanged()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var source = run.Source.Facts; var period = await run.Period();
         await using var scope = run.Open();
         var prepared = await scope.Store.PrepareAsync(source, Request(source, period), Maker, Fence, Metadata(Maker));
@@ -144,7 +153,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         var fault = new FailOneProposalSave();
         await using var db = new AccountingDbContext(new DbContextOptionsBuilder<AccountingDbContext>()
             .UseSqlServer(run.Factory.DatabaseConnectionString).AddInterceptors(fault).Options, company);
-        var store = new InvoiceLineCogsCorrectionStoreV1(db, company, new Plan(), scope.Audit, scope.AuditWriter, TimeProvider.System);
+        var store = new InvoiceLineCogsCorrectionStoreV1(db, company, new Plan(), scope.Audit, scope.AuditWriter, TimeProvider.System, voucherOwners: new SyntheticVoucherOwner());
         var request = Request(source, period);
         var metadata = Metadata(Maker) with { Completion = value => new("accounting.invoice-line-cogs.prepare.v1", new string('A', 64),
             Maker.ToString("D"), new string('B', 64), JsonSerializer.Serialize(new AccountingApiResult<InvoiceLineCogsCorrectionViewV1>(
@@ -239,7 +248,12 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Actual_HTTP_commands_use_existing_reversal_authority_and_replay_before_a_changed_source_is_read()
     {
-        await using var run = await Run.Start(); var source = run.Source.Facts; var period = await run.Period();
+        // FNS-D265: over actual HTTP no General Manager decision exists (the test stand-in does not cross the server), so the
+        // authorized approval now gets the GM hold: 422 with the hold code, no revision and no recorded command attempt.
+        // YOL-D258: the owner of the voucher is asked first; the server refuses while the ERP does not own it.
+        var owners = new SyntheticVoucherOwner(); owners.Kinds[AccountingVoucherOwnerRulesV1.CostOfGoodsSold] = AccountingVoucherOwnerV1.Unknown;
+        await using var run = await Run.Start(services => { services.RemoveAll<IAccountingVoucherOwnerReadPortV1>(); services.AddSingleton<IAccountingVoucherOwnerReadPortV1>(owners); });
+        var source = run.Source.Facts; var period = await run.Period();
         await run.Grant(TestUsers.CompanyA, AccountingJournalReversalPermissionNamesV1.Propose);
         await run.Grant(TestUsers.CompanyAViewer, AccountingJournalReversalPermissionNamesV1.Approve);
         using var maker = run.Factory.CreateClientFor(TestUsers.CompanyA, Company);
@@ -255,10 +269,21 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         using (var invalid = await checker.SendAsync(Command(source, $"/proposals/{first.ProposalId:D}/approval", new ApproveInvoiceLineCogsCorrectionV1(0), "cogs-approve")))
             Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
         Assert.Equal(1, await run.Scalar("SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE 'accounting.invoice-line-cogs.%'"));
+        using (var notOwned = await checker.SendAsync(Command(source, $"/proposals/{first.ProposalId:D}/approval", new ApproveInvoiceLineCogsCorrectionV1(1), "cogs-approve")))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, notOwned.StatusCode);
+            using var problem = JsonDocument.Parse(await notOwned.Content.ReadAsStringAsync());
+            Assert.Equal(AccountingVoucherOwnerRulesV1.CostApprovalRefused, problem.RootElement.GetProperty("code").GetString());
+        }
+        Assert.Equal(1, await run.Scalar("SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE 'accounting.invoice-line-cogs.%'"));
+        owners.Kinds.Clear();
         using var approved = await checker.SendAsync(Command(source, $"/proposals/{first.ProposalId:D}/approval", new ApproveInvoiceLineCogsCorrectionV1(1), "cogs-approve"));
-        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
-        Assert.Equal(1, await run.Count("accounting.InvoiceLineCogsRevisions"));
-        Assert.Equal(2, await run.Scalar("SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE 'accounting.invoice-line-cogs.%'"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, approved.StatusCode);
+        using (var problem = JsonDocument.Parse(await approved.Content.ReadAsStringAsync()))
+            Assert.Equal(GoymenERP.Modules.Accounting.Domain.AccountingErrorCodes.CostCorrectionGeneralManagerPending, problem.RootElement.GetProperty("code").GetString());
+        Assert.False(approved.Headers.Contains("Idempotency-Replayed"));
+        Assert.Equal(0, await run.Count("accounting.InvoiceLineCogsRevisions")); Assert.Equal(0, await run.Count("accounting.Journals"));
+        Assert.Equal(1, await run.Scalar("SELECT COUNT(*) FROM accounting.Commands WHERE CommandName LIKE 'accounting.invoice-line-cogs.%'"));
         var calls = run.Source.Calls;
         using var forbidden = run.Factory.CreateClientFor(TestUsers.CompanyB, Company);
         using var response = await forbidden.GetAsync(Path(source));
@@ -312,7 +337,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     {
         public SqlServerRelationalApiFactory Factory => factory;
         public Source Source => source;
-        public static async Task<Run> Start()
+        public static async Task<Run> Start(Action<IServiceCollection>? configure = null)
         {
             var baseline = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
             var source = new Source(); var run = new Run(baseline, new(baseline, services =>
@@ -320,6 +345,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
                 services.RemoveAll<IAccountingFinalizedInvoiceLineSourceV1>(); services.AddSingleton<IAccountingFinalizedInvoiceLineSourceV1>(source);
                 services.RemoveAll<IAccountingInvoiceLineProductReferenceV1>(); services.AddSingleton<IAccountingInvoiceLineProductReferenceV1>(source);
                 services.RemoveAll<IActiveAccountPlanReaderV1>(); services.AddSingleton<IActiveAccountPlanReaderV1>(new Plan());
+                configure?.Invoke(services);
             }), source);
             try
             {
@@ -379,7 +405,7 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         public AccountingStore Posting => new(Db, company, scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(), TimeProvider.System,
             new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(Company)), normalApprovalAuditWriter: AuditWriter);
         public InvoiceLineCogsCorrectionStoreV1 Store => new(Db, company, new Plan(), scope.ServiceProvider.GetRequiredService<IAuditEventCollector>(),
-            scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System, approvalSafetyOwner: Posting);
+            scope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), TimeProvider.System, approvalSafetyOwner: Posting, voucherOwners: new SyntheticVoucherOwner());
         private static ICompanyContext Context(AsyncServiceScope scope, Guid companyId)
         { var context = scope.ServiceProvider.GetRequiredService<ICompanyContext>(); context.Set(companyId); return context; }
         public ValueTask DisposeAsync() => scope.DisposeAsync();

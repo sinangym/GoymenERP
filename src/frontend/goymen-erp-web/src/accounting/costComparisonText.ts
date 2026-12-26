@@ -1,0 +1,27 @@
+export const COST_COMPARISON_TEXT = {
+  title: 'Aylık maliyet karşılaştırması (ERP · Mikro)', subject: 'Maliyet karşılaştırması', from: 'İlk ay', to: 'Son ay', show: 'Karşılaştır', refresh: 'Yenile',
+  note: 'Bu ekran fiş üretmez, Mikro\'ya bir şey göndermez ve dönem kapanışını durdurmaz. Stok satırları son ayın bitişindeki bakiye, 620 ve 621 seçilen ayların toplamıdır.',
+  range: 'Son ay ilk aydan önce olamaz ve en çok 12 ay seçilir.', account: 'Hesap', erp: 'ERP (TL)', mikro: 'Mikro (TL)', difference: 'Fark (TL)', explained: 'Açıklanan (TL)',
+  unexplained: 'Açıklanmayan (TL)', state: 'Durum', notes: 'ERP notu', none: '-', notEntered: 'girilmedi',
+  accounts: { 150: '150 Üretim için alınan stok', 151: '151 Üretimde kalan', 152: '152 Kendi ürettiğimiz', 153: '153 Hazır alınan', 620: '620 Kendi ürettiğimizin maliyeti', 621: '621 Hazır alınanın maliyeti' } as Readonly<Record<string, string>>,
+  states: { 'source-missing': 'ERP kaynağı yok', 'not-entered': 'Mikro tutarı girilmedi', difference: 'Fark var', explained: 'Fark açıklandı', incomplete: 'ERP tutarı eksik',
+    'awaiting-control': 'Kontrol bekliyor', matched: 'Tuttu' } as Readonly<Record<string, string>>,
+  noteText: {
+    'labour-excluded': 'İşçilik ve genel gider dahil değil.', 'source-missing': 'Bu hesabın ERP kaynağı henüz bağlı değil.', 'unknown-cost': 'kaydın maliyeti bilinmiyor; tutara girmedi.',
+    'production-waiting': 'iş emrinde bekleyen kayıt var.', 'class-waiting': 'satırın 620 mi 621 mi olduğu belli değil; iki hesaba da girmedi.', 'invoice-cost-missing': 'satış faturasının maliyeti henüz gelmedi.',
+    'return-cost-missing': 'müşteri iadesinin maliyeti bu tutarda yok.', 'manufacturing-difference-apart': 'üretim maliyeti farkı ayrı duruyor; 620\'ye katılmadı.',
+    'stock-class-sales-apart': 'satılmış malın sınıfı düzeltildi; düzeltme tutarı bu iki hesaba da girmedi (stok virmanı listesinde).',
+    'purchase-cancellation-apart': 'iptal edilen alış faturasının satılmış maldaki maliyet farkı ayrı duruyor; 620 ve 621\'e katılmadı.',
+  } as Readonly<Record<string, string>>,
+  reasonKinds: { 'labour-overhead': 'İşçilik ve genel gider', timing: 'Zaman farkı', 'return-cost': 'İade maliyeti', 'late-price': 'Geç gelen fiyat', other: 'Diğer' } as Readonly<Record<string, string>>,
+  entry: 'Mikro tutarlarını gir', entryNote: 'Boş bırakılan hesap "girilmedi" sayılır, sıfır sayılmaz. Kaydettikten sonra başka bir kişi kontrol eder.', amount: (account: string) => `${account} Mikro tutarı`,
+  addReason: (account: string) => `${account} için açıklama ekle`, reasonKind: 'Neden', reasonAmount: 'Tutar (TL)', reasonText: 'Açıklama', removeReason: 'Açıklamayı sil',
+  invalidAmount: 'Tutarı 1234,56 biçiminde, binlik noktası koymadan yazın.', unsavedTitle: 'Kaydedilmemiş Mikro tutarları var', unsavedDetail: 'Sayfadan çıkarsanız yazdığınız tutarlar silinir.', stay: 'Sayfada kal', leave: 'Çık', invalidReason: 'Açıklama için tutar (sıfırdan farklı) ve metin gerekli.',
+  save: 'Kaydet', cancel: 'Vazgeç', enteredBy: 'Giren', controlledBy: 'Kontrol eden', controlNote: 'Kontrol notu (isteğe bağlı)', control: 'Kontrol edildi', own: 'Kendi girdiğiniz tutarları kontrol edemezsiniz; başka bir kişi kontrol etmeli.',
+  notOver: 'Bu ay henüz bitmedi; tutar ay bittikten sonra girilir.', done: 'Kaydedildi.', refused: 'İşlem yapılamadı', unknown: 'Yanıt gelmedi; kaydın yapılıp yapılmadığı belli değil.', retry: 'Aynı işlemi yeniden gönder',
+  codes: {
+    accounting_cost_comparison_self_control: 'Kendi girdiğiniz tutarları kontrol edemezsiniz.', accounting_cost_comparison_nothing_to_control: 'Kontrol bekleyen bir giriş yok.',
+    accounting_cost_comparison_figures_changed: 'ERP tutarları siz baktıktan sonra değişti. Yeni tutarlara bakıp yeniden deneyin.', accounting_version_conflict: 'Başka biri bu ayları değiştirdi. Güncel hali yüklendi.',
+    accounting_concurrent_change: 'Başka biri aynı anda kaydetti. Güncel hali yüklendi.',
+  } as Readonly<Record<string, string>>,
+} as const

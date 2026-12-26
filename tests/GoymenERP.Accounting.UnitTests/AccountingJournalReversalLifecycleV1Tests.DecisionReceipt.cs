@@ -124,7 +124,9 @@ public sealed partial class AccountingJournalReversalLifecycleV1Tests
         Assert.Equal(AccountingApiStatus.Ok, answer.Status); Assert.Equal(DecisionView(Pending()), answer.Resource!.Proposal);
         Assert.True(answer.Resource.CancellationSourceActorProofEstablished); Assert.Null(answer.Resource.CancellationSourceActorId);
         var json = JsonSerializer.SerializeToElement(answer.Resource, ReversalJson);
-        Assert.Equal(3, json.EnumerateObject().Count()); Assert.False(json.TryGetProperty("cancellationSourceActorProofEstablished", out _));
+        // S9p lockout: a proposal that is no Finance-rejection reversal is decidable, with no reason codes.
+        Assert.Equal(6, json.EnumerateObject().Count()); Assert.False(json.TryGetProperty("cancellationSourceActorProofEstablished", out _));
+        Assert.Equal((true, null, null), (answer.Resource.CanDecide, answer.Resource.CannotDecideReason, answer.Resource.LockoutReason));
         Assert.False(json.TryGetProperty("cancellationSourceActorId", out _));
         Assert.Equal(AccountingJournalReversalServiceV1.JournalReversalSourceFactsDigest(answer.Resource.Proposal), answer.Resource.SourceFactsDigest);
         Assert.Equal(0, port.Writes);

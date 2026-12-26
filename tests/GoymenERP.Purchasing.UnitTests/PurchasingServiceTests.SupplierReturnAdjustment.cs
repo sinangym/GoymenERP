@@ -222,6 +222,48 @@ public sealed partial class PurchasingServiceTests
         return (world, order.Detail.Order.Id, new ReturnStoreFake(order.Detail.Lines[0].LineId));
     }
 
+    /// <summary>ALS-D157: goods that go back before any invoice leave at the order's price; nobody enters a cost or approves an exception.</summary>
+    [Fact]
+    public async Task A_return_before_any_invoice_leaves_at_the_order_price_without_a_manual_cost_or_an_exception_approval()
+    {
+        var (world, order, returns) = await ReturnWorldAsync();
+        var exits = new ReturnExitHost();
+        var service = world.Service(returns: returns, returnExits: exits,
+            returnCosts: new ReturnCosts(_ => new(null, 40m)));
+        var request = ReturnRequest() with { ManualUnitCostTryPerKg = null, ExpectedPurchaseOrderVersion = null, UndoQuantity = null, ReplacementExpected = false };
+
+        var recorded = await service.CreateSupplierReturnAsync(order, request, Metadata("order-cost"));
+
+        Assert.Equal(("Recorded", "OrderUnitCost", "40"), (recorded.Return.Status, recorded.Return.CostBasis, recorded.Return.UnitCostTryPerKg));
+        Assert.Null(recorded.Return.DecidedBy);
+        Assert.Equal("40", Assert.Single(exits.Exits).UnitCostTryPerKg);
+        Assert.Equal(PurchaseSupplierReturnCostBasis.OrderUnitCost, returns.Stored!.Return.CostBasis);
+    }
+
+    [Fact]
+    public async Task A_manual_cost_is_refused_while_the_order_price_is_the_cost_and_two_costs_at_once_are_never_chosen_between()
+    {
+        var (world, order, returns) = await ReturnWorldAsync();
+        var exits = new ReturnExitHost();
+        var request = ReturnRequest() with { ExpectedPurchaseOrderVersion = null, UndoQuantity = null, ReplacementExpected = false };
+
+        var manual = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service(returns: returns, returnExits: exits,
+            returnCosts: new ReturnCosts(_ => new(null, 40m))).CreateSupplierReturnAsync(order, request, Metadata("order-cost-manual")));
+        var both = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service(returns: returns, returnExits: exits,
+            returnCosts: new ReturnCosts(_ => new(41m, 40m))).CreateSupplierReturnAsync(order, request with { ManualUnitCostTryPerKg = null },
+                Metadata("order-cost-both")));
+
+        Assert.Equal((409, PurchaseSupplierReturnCodesV1.OrderCostAvailable), (manual.Status, manual.Code));
+        Assert.Equal((503, PurchaseSupplierReturnCodesV1.InvoiceCostInvalid), (both.Status, both.Code));
+        Assert.Equal((0, 0), (returns.NewWrites, exits.Exits.Count));
+    }
+
+    private sealed class ReturnCosts(Func<Guid, PurchaseSupplierReturnInvoiceCostV1> answer) : IPurchaseSupplierReturnInvoiceCostReadPortV1
+    {
+        public Task<PurchaseSupplierReturnInvoiceCostV1> ReadAsync(Guid companyId, Guid goodsAcceptanceId, CancellationToken cancellationToken) =>
+            Task.FromResult(answer(goodsAcceptanceId));
+    }
+
     private sealed class FixedReturnCost : IPurchaseSupplierReturnInvoiceCostReadPortV1
     {
         public Task<PurchaseSupplierReturnInvoiceCostV1> ReadAsync(Guid companyId, Guid goodsAcceptanceId, CancellationToken cancellationToken) =>
@@ -280,6 +322,8 @@ public sealed partial class PurchasingServiceTests
         public Task<Guid?> FindAcceptanceSupplierAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(Suppliers.TryGetValue(id, out var supplier) ? supplier : null);
         public Dictionary<Guid, Guid> Orders { get; } = [];
+        public PurchaseSupplierReturnBilledPriceV1? BilledPrice { get; set; }
+        public Task<PurchaseSupplierReturnBilledPriceV1?> FindBilledPriceAsync(Guid id, CancellationToken cancellationToken = default) => Task.FromResult(BilledPrice);
         public Task<PurchaseSupplierReturnAcceptanceOwnerV1?> FindAcceptanceOwnerAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(Suppliers.TryGetValue(id, out var supplier)
                 ? new PurchaseSupplierReturnAcceptanceOwnerV1(Orders.TryGetValue(id, out var order) ? order : OtherOrder, lineId, supplier) : null);

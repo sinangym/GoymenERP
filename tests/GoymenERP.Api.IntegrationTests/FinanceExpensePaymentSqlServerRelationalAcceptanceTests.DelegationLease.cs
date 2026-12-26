@@ -103,7 +103,7 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
             var service=new ExpensePaymentService(Database,company,user,permissions,new SingleExpenseItemCatalog(),new SyntheticBalance(TreasuryBalanceOutcome.Sufficient),
                 new SyntheticSettings(CompanyA),new SyntheticOpenPeriod(),collector,new(FinanceMoneyOperations.ExpensePaymentV1),
                 new(new(FinancePermissionNames.ExpensePaymentDraftSave,[],"Web"),new(FinancePermissionNames.ExpensePaymentApprove,[],"Web"),new(FinancePermissionNames.ExpensePaymentRecord,[],"Web")),
-                TimeProvider.System,Writer,new SyntheticFinanceRecordNumbers(),new SyntheticFinanceBankEvidence()).WithApprovalSafety();
+                TimeProvider.System,Writer,new SyntheticFinanceRecordNumbers(),new SyntheticFinanceBankEvidence(), payeeParties: SyntheticExpensePayees.Instance, payeeEmployees: SyntheticExpensePayees.Instance).WithApprovalSafety();
             var source=new FinanceExpensePaymentWorkInboxSourceV1(Database,new(company,user,authority),service);
             var correlation=new CorrelationContext();correlation.Set(run.Correlation,null,"Web",null,null);
             Host=new(company,user,correlation,authority,[source],proof,execution,null!,null!,expensePayments:service,

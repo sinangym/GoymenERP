@@ -68,3 +68,22 @@
 .decisionReason textarea { box-sizing: border-box; width: 100%; border: 1px solid var(--goy-ds-color-border-control); border-radius: var(--goy-ds-radius-sm); background: var(--goy-ds-color-surface); padding: .5rem .65rem; font: inherit; }
 .decisionReason textarea:focus-visible { outline: 2px solid var(--goy-ds-color-accent); outline-offset: 2px; }
 .hint { margin: 0; color: var(--goy-ds-color-text-tertiary); font-size: .85rem; }
+
+/* ASSUMPTION-ALSD18-1: the explicit "Fiyatı sonra gireceğim" choice, its box and words on one line, wrapping on a phone. */
+.checkRow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--goy-ds-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The box keeps its own size next to its words (a general input width rule stretched it across the column). */
+.checkRow input {
+  width: auto;
+  flex: 0 0 auto;
+  margin: 0;
+}
+
+/* AG-010: secondary text in the request sourcing panel. */
+.muted { color: var(--goy-ds-color-text-secondary); }

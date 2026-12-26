@@ -55,10 +55,14 @@ internal static class FinanceDocumentNumbering
             var expected = purpose switch
             {
                 SettingsFinanceDocumentPurposeV1.ManualReceiptRecord or SettingsFinanceDocumentPurposeV1.CustomerInstrumentCollect
+                    or SettingsFinanceDocumentPurposeV1.EmployeeAdvanceBankRefundRecord
                     => SettingsDocumentSeriesV1.FinanceReceipt,
                 // FNS-D209: the cash receipt and cash payment series are separate from the bank ones.
-                SettingsFinanceDocumentPurposeV1.CashReceiptRecord => SettingsDocumentSeriesV1.FinanceCashReceipt,
-                SettingsFinanceDocumentPurposeV1.CashPaymentRecord => SettingsDocumentSeriesV1.FinanceCashVoucher,
+                SettingsFinanceDocumentPurposeV1.CashReceiptRecord or SettingsFinanceDocumentPurposeV1.EmployeeAdvanceCashRefundRecord
+                    => SettingsDocumentSeriesV1.FinanceCashReceipt,
+                SettingsFinanceDocumentPurposeV1.CashPaymentRecord or SettingsFinanceDocumentPurposeV1.EmployeeAdvanceCashPaymentRecord
+                    or SettingsFinanceDocumentPurposeV1.ExpenseClaimCashPaymentRecord
+                    => SettingsDocumentSeriesV1.FinanceCashVoucher,
                 _ => SettingsDocumentSeriesV1.FinanceVoucher,
             };
             if (result.CompanyId != context.CompanyId || result.Series != expected || result.DocumentId != sourceId

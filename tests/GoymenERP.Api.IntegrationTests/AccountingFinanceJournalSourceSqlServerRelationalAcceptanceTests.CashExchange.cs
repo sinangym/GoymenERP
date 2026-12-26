@@ -59,7 +59,9 @@ public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcc
         Assert.Collection(actual.ExactSourceLines!, x => Assert.Equal("3300", x.Amount), x => Assert.Equal("3100", x.Amount), x => Assert.Equal("200", x.Amount));
         var preparation = NormalJournalDraftSourcePreparationV1.TryCreate(source.CompanyId, value.Id, actual)!;
         var posting = new AccountingStore(scope.Db, scope.Company, scope.Audit, TimeProvider.System,
-            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)));
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)),
+            generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+            generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies());
         var periodId = Guid.NewGuid(); var checker = Guid.NewGuid();
         await posting.ProposePeriodAsync(periodId, new(2026, 11, 1), new(2026, 11, 30), user.Actor, ExchangeMetadata(user.Actor));
         await posting.ApprovePeriodAsync(periodId, 1, checker, ExchangeMetadata(checker));
@@ -81,6 +83,67 @@ public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcc
         // Owner facts remain original-currency amounts; neither the journal nor its approval creates another transfer.
         Assert.Equal("100", owner.Value.Transfer.Preparation.SourceMoney.Amount);
         Assert.Equal("3400", owner.Value.Transfer.Exchange!.SourceReferenceTl!.Amount);
+    }
+
+    [SqlServerFact]
+    public async Task Rejected_exchange_book_value_journal_never_drafted_is_still_drafted_and_posted_and_its_rejection_part_becomes_a_proposal()
+    {
+        // Q7: the exchange with an approved book value is rejected before the book value journal's
+        // draft exists. The provider compares only the recorded content, not the approval, so the draft is still prepared and
+        // posted, and the S9b book value part row then becomes the rejection-day reversal proposal (S9a: original, then reversal).
+        await using var run = await Run.Start(); var (source, value) = ExchangeSource();
+        await using (var accept = run.Open()) await accept.Store.AcceptAsync(ExchangeEnvelope(source, value), default);
+        await using var scope = run.Open(); var user = new ExchangeUser(); var owner = new ExchangeOwner(source, value);
+        var posting = new AccountingStore(scope.Db, scope.Company, scope.Audit, TimeProvider.System,
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)),
+            generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+            generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies());
+        var periodId = Guid.NewGuid(); var checker = Guid.NewGuid();
+        await posting.ProposePeriodAsync(periodId, new(2026, 11, 1), new(2026, 11, 30), user.Actor, ExchangeMetadata(user.Actor));
+        await posting.ApprovePeriodAsync(periodId, 1, checker, ExchangeMetadata(checker));
+
+        var day = new DateOnly(2026, 11, 17); var rejecter = Guid.NewGuid(); var eventId = Guid.NewGuid();
+        var rejection = new GoymenERP.Modules.Accounting.Application.Inbox.AccountingFinanceRejectionV1(source.CompanyId, eventId,
+            GoymenERP.Modules.Accounting.Application.Inbox.AccountingFinanceRejectionReversalInboxV1.CashExchangeKind, source.Id, rejecter,
+            Guid.Parse(source.RecordedBy), At.AddHours(2), day, "SENTETIK yanlis kur", "SENTETIK-q7", "SENTETIK-q7-cause", value.Id);
+        Assert.Equal(GoymenERP.Modules.Accounting.Application.Inbox.AccountingFinanceRejectionReversalStatusV1.NoOriginalJournal,
+            await posting.AcceptAsync(rejection));
+        var part = AccountingStore.BookValueRowId(eventId, value.Id);
+        Assert.Equal(1, await run.Scalar<int>(
+            $"SELECT COUNT(*) FROM accounting.FinanceRejectionReversals WHERE EventId='{part:D}' AND Status=1 AND ProposalId IS NULL"));
+
+        // Finance now shows the exchange as rejected; the recorded content is unchanged.
+        owner.Value = owner.Value with
+        {
+            Transfer = source with
+            {
+                Approval = new(CashTransferApprovalStatusV1.Rejected, rejecter.ToString("D"), At.AddHours(2), "SENTETIK yanlis kur", day),
+            },
+        };
+        var provider = ExchangeProvider(scope, user, owner, ExchangeBinding(source, value));
+        var actual = Assert.IsType<NormalJournalDraftServerSourceV1>(await provider.ResolveAsync(source.CompanyId, value.Id, default));
+        var lines = actual.ExactSourceLines!.Select(line => new ProposedLine(line.MappingKey,
+            actual.Rule.Mappings.Single(x => x.MappingKey == line.MappingKey && x.Side.ToString() == line.Side).Account,
+            Enum.Parse<PostingSide>(line.Side), decimal.Parse(line.Amount, System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+        var draftId = Guid.NewGuid();
+        var request = new PostingRequest("SENTETIK-exchange", draftId.ToString("D"), draftId,
+            new(source.CompanyId, value.Id, actual.Rule.PostingPurpose), actual.Rule.Version, actual.CurrencyId,
+            new(day, day, null, At), lines);
+        var draft = NormalJournalDraftV1.Prepare(JournalKind.Original, request, 1, user.Actor, actual.Rule.Mirror, actual.Rule).Draft!;
+        await posting.CreateNormalDraftAsync(draft, _ => Task.CompletedTask, ExchangeMetadata(user.Actor));
+        var posted = await posting.ApproveAndPostNormalDraftAsync(draftId, 1, periodId, checker, _ => Task.CompletedTask, ExchangeMetadata(checker));
+        Assert.Equal(NormalJournalDraftStatusV1.Approved, posted.Status);
+        var journal = posted.PostedJournalId!.Value;
+        Assert.Equal(3300m, await run.Scalar<decimal>($"SELECT SUM(Debit) FROM accounting.JournalLines WHERE JournalId='{journal:D}'"));
+
+        // The S9b part row is now the rejection-day proposal of that journal, prepared by the rejecter; the exchange row stays 6.
+        Assert.Equal(1, await run.Scalar<int>(
+            "SELECT COUNT(*) FROM accounting.FinanceRejectionReversals f JOIN accounting.JournalReversalProposals p ON p.CompanyId=f.CompanyId AND p.Id=f.ProposalId "
+            + $"WHERE f.EventId='{part:D}' AND f.Status=3 AND p.SourceJournalId='{journal:D}' AND p.Status=1 AND p.AccountingDate='2026-11-17' "
+            + $"AND p.ProposedByUserId='{rejecter:D}'"));
+        Assert.Equal(1, await run.Scalar<int>(
+            $"SELECT COUNT(*) FROM accounting.FinanceRejectionReversals WHERE EventId='{eventId:D}' AND Status=6 AND ProposalId IS NULL"));
+        Assert.Equal(1, await run.Count("accounting.Journals"));
     }
 
     [SqlServerFact]
@@ -152,7 +215,9 @@ public sealed partial class AccountingFinanceJournalSourceSqlServerRelationalAcc
         Assert.Collection(actual.ExactSourceLines!, x => Assert.Equal("3330", x.Amount),
             x => Assert.Equal("3100", x.Amount), x => Assert.Equal("230", x.Amount));
         var posting = new AccountingStore(scope.Db, scope.Company, scope.Audit, TimeProvider.System,
-            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)));
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(source.CompanyId)),
+            generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+            generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies());
         var periodId = Guid.NewGuid(); var checker = Guid.NewGuid();
         await posting.ProposePeriodAsync(periodId, new(2026, 11, 1), new(2026, 11, 30), user.Actor, ExchangeMetadata(user.Actor));
         await posting.ApprovePeriodAsync(periodId, 1, checker, ExchangeMetadata(checker));

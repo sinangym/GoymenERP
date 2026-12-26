@@ -93,7 +93,7 @@ test('C02-01 a creator reaches C-02 THROUGH THE LIST and the record is persisted
     const url = new URL(response.url())
     return response.request().method() === 'POST' && url.pathname === '/api/v1/counterparties'
   })
-  await page.getByRole('button', { name: SUBMIT_LABEL }).click()
+  await page.getByRole('button', { name: SUBMIT_LABEL, exact: true }).click()
 
   // Bind the journey to the command that completed. This actor can open detail, so the create page
   // navigates immediately and never renders its no-detail success panel.

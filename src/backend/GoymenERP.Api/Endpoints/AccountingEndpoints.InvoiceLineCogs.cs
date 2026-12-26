@@ -55,7 +55,9 @@ public static partial class AccountingEndpoints
             .RequireCompanyContext().RequireAuthorization(AccountingJournalReversalPermissionNamesV1.Approve)
             .WithName("ApproveAccountingInvoiceLineCogsCorrectionV1")
             .WithIdempotencyContract(200, 404, 409).Accepts<ApproveInvoiceLineCogsCorrectionV1>("application/json")
-            .Produces<InvoiceLineCogsCorrectionViewV1>());
+            .Produces<InvoiceLineCogsCorrectionViewV1>())
+            // FNS-D265 GM hold: the user-chosen COGS account waits for the General Manager step; no journal until it exists.
+            .ProducesErpUnprocessableEntity(GoymenERP.Modules.Accounting.Domain.AccountingErrorCodes.CostCorrectionGeneralManagerPending);
         return endpoints;
     }
 
@@ -66,7 +68,9 @@ public static partial class AccountingEndpoints
         .ProducesErpConflict(AccountingApiCodes.IdempotencyConflict, AccountingApiCodes.VersionConflict,
             AccountingStoreCodes.ConcurrentChange, InvoiceLineCogsCorrectionCodesV1.SourceChanged,
             InvoiceLineCogsCorrectionCodesV1.VersionConflict, InvoiceLineCogsCorrectionCodesV1.NotPrepared)
-        .ProducesErpUnprocessableEntity(InvoiceLineCogsCorrectionCodesV1.RequestInvalid,
+        .ProducesErpUnprocessableEntity(GoymenERP.Modules.Accounting.Application.Contracts.AccountingVoucherOwnerRulesV1.CostApprovalRefused,
+            InvoiceLineCogsCorrectionCodesV1.RequestInvalid,
             InvoiceLineCogsCorrectionCodesV1.OpenPeriodRequired, InvoiceLineCogsCorrectionCodesV1.AccountNotInActivePlan,
+            InvoiceLineCogsCorrectionCodesV1.AccountClosed, AccountingStoreCodes.TlEquivalentMissing,
             InvoiceLineCogsCorrectionCodesV1.PostingEvidenceInvalid);
 }

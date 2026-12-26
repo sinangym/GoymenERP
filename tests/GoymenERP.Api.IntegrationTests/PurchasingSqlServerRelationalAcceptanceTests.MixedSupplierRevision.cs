@@ -65,6 +65,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             var changed = await SetLinkedSupplierPrice(child, f, AdmissionEnvelope(run, "mixed-supplier-child-price"), 0m);
             Assert.Equal((4L, PurchaseServiceOrderStatus.Draft, run.Actor), (changed!.Order!.Version, changed.Order.Status, changed.Order.PreparedBy));
             Assert.Equal(0m, changed.Order.Lines[0].UnitPrice); Assert.Null(changed.Order.ApprovedBy);
+            // ALS-D165: the line keeps who entered its price.
+            Assert.Equal(run.Actor, (await child.Store.ReadAsync(f.Service.OrderId, default))!.Lines[0].PricedBy);
+            Assert.Equal([1L, 2L, 3L, 4L], (await child.Store.ReadVersionsAsync(f.Service.OrderId, default)).Select(version => version.Version));
         }
         await using (var price = run.Store(CompanyA))
             _ = await ((IPurchasingSupplierRevisionStoreV1)price.Store).SetRevisionPriceAsync(f.Parent.Order.Id, f.Parent.Order.Lines[0].Id, 5,

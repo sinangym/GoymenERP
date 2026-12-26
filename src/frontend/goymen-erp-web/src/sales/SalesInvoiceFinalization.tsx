@@ -1,4 +1,5 @@
 import { SalesOfficialInvoiceCancellationPanel } from './SalesOfficialInvoiceCancellationPage'
+import { financeReasonText } from './financeReasonText'
 import { InvoiceKilogramPrices } from './SalesKilogramPrices'
 import { InvoiceLinesTable, InvoiceTotals, InvoiceVatGroupsTable } from './SalesInvoiceContent'
 /**
@@ -354,7 +355,8 @@ function FinalizationFacts({ finalization }: { readonly finalization: InvoiceFin
           <dd>{finalization.lastAttemptAtUtc === null ? T.noAttempt : formatInstant(finalization.lastAttemptAtUtc)}</dd>
         </div>
         {finalization.lastOutcome === null ? null : (
-          <div><dt>{T.lastOutcome}</dt><dd data-testid="sales-invoice-last-outcome"><code>{finalization.lastOutcome}</code></dd></div>
+          <div><dt>{T.lastOutcome}</dt><dd data-testid="sales-invoice-last-outcome"><code>{finalization.lastOutcome}</code>
+            {financeReasonText(finalization.lastOutcomeParsed?.reason) === null ? null : <> {financeReasonText(finalization.lastOutcomeParsed?.reason)}</>}</dd></div>
         )}
         <div><dt>{T.accounting}</dt><dd data-testid="sales-invoice-accounting">{T.accountingNoSource}</dd></div>
       </dl>

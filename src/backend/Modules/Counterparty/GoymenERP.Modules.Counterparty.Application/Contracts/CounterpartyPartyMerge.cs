@@ -19,9 +19,9 @@ public static class CounterpartyPartyMergePermissionsV1
 /// level by the holder of <c>counterparty.parties.merge.approve</c> (plus <c>counterparty.parties.read</c>) in every
 /// company that holds an account for either party. The approval is recorded once (append-only), the duplicate becomes
 /// passive and points at the survivor for good, and every such company receives a
-/// <see cref="CounterpartyPartyMergedOutboxV1"/> event so each module moves its own references. There is no unmerge
-/// (#77): a wrong merge is corrected forward with a new card and reversed links. Company accounts, balances and
-/// documents are not moved or changed by this command.
+/// <see cref="CounterpartyPartyMergedOutboxV1"/> event. Existing documents stay on their own card and their party is never
+/// changed (KLN-D77); an open balance moves only with the separate transfer voucher (KLN-D72). There is no unmerge (#77): a
+/// wrong merge is corrected forward with a new card and reversed links. This command moves no company account, balance or document.
 /// </summary>
 public interface ICounterpartyPartyMergeService
 {

@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -326,6 +327,15 @@ public static class SalesInvoiceReasonCodesV1
 /// <summary>The invoice routes' problem codes beside the draft's (<see cref="SalesDraftProblemCodesV1"/>).</summary>
 public static class SalesInvoiceProblemCodesV1
 {
+    /// <summary>409 (not recorded): SAT-D540, a foreign customer's invoice waits for the invoice scenario field.</summary>
+    public const string ExportCustomerBlocked = "sales_invoice_export_customer_blocked";
+
+    /// <summary>409 (not recorded): the Cari card names no country, so it is not known whether the customer is foreign.</summary>
+    public const string CustomerCountryMissing = "sales_invoice_customer_country_missing";
+
+    /// <summary>409 (not recorded): the Cari owner did not answer the country question.</summary>
+    public const string CustomerCountryUnreadable = "sales_invoice_customer_country_unreadable";
+
     /// <summary>409: the shares cannot be invoiced together now; the field errors name every reason (<see cref="SalesInvoiceReasonCodesV1"/>).</summary>
     public const string InvoiceNotReady = "invoice_not_ready";
 
@@ -500,7 +510,13 @@ public sealed record SalesDraftInvoicesResponse(IReadOnlyList<SalesDraftInvoiceI
 
 public sealed record SalesOrderInvoicePage(IReadOnlyList<SalesInvoice> Items, bool HasMore);
 
-public sealed record SalesInvoiceListResponse(IReadOnlyList<SalesInvoiceSummaryView> Items, string? NextCursor);
+/// <summary>
+/// D list finding: <c>Parties</c> carries the Cari owner's presentation (code, legal name, trade name) of the page's parties it
+/// presents — a party it does not present (inactive or missing) is absent and its row shows the identity — or null when no name
+/// could be read for this caller. Never part of the page itself.
+/// </summary>
+public sealed record SalesInvoiceListResponse(IReadOnlyList<SalesInvoiceSummaryView> Items, string? NextCursor,
+    IReadOnlyList<SalesPartyDisplayV1>? Parties = null);
 
 public sealed record SalesInvoiceListQuery(int PageSize = SalesInvoiceApiV1.DefaultPageSize, string? Cursor = null);
 
@@ -659,7 +675,8 @@ public interface ISalesInvoiceStore
 
     Task<SalesInvoice?> FindInvoiceAsync(Guid invoiceId, CancellationToken cancellationToken = default);
 
-    Task<SalesInvoicePage> ListInvoicesAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default);
+    /// <summary>One page, newest first; only invoices <paramref name="visibility"/> covers (AG-006), narrowed before the page is cut.</summary>
+    Task<SalesInvoicePage> ListInvoicesAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// API-09: the company's invoices with at least one line of <paramref name="salesOrderId"/> (released lines count: the invoice
@@ -683,7 +700,7 @@ public interface ISalesInvoiceStore
     /// <paramref name="toUtcExclusive"/>), oldest finalisation first (then id), at most <paramref name="limit"/>, with lines, match
     /// and finalisation, and whether more exist.
     /// </summary>
-    Task<SalesInvoiceExportBatch> ListFinalizedInvoicesAsync(DateTimeOffset fromUtc, DateTimeOffset toUtcExclusive, int limit,
+    Task<SalesInvoiceExportBatch> ListFinalizedInvoicesAsync(DateTimeOffset fromUtc, DateTimeOffset toUtcExclusive, int limit, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default);
 
     /// <summary>API-34: the document numbers of this company's sales orders among <paramref name="orderIds"/> (another company's are absent).</summary>
@@ -784,7 +801,26 @@ public sealed record SalesFinanceInstalmentV1(Guid OpenItemId, Guid InstallmentI
 public sealed record SalesFinanceAdmissionRequestV1(Guid CompanyId, string ActorId, string CorrelationId, string? CausationId,
     string IdempotencyKey, Guid AdmissionId, Guid InvoiceId, string InvoiceVersion, Guid PartyId, Guid CompanyAccountId, Guid CurrencyId,
     string? ExchangeRate, IReadOnlyList<SalesFinanceInstalmentV1> Instalments, string? OfficialInvoiceNo = null, string? Ettn = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? EconomicDate = null,
+    // ALS-D99(3): the invoice closes documents opened before; never part of the V1 content, never taken from a client.
+    [property: JsonIgnore] bool ClosesEarlierDocument = false,
+    // The official invoice's own date, sent whenever the invoice is matched; EconomicDate keeps its source-proof condition.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateOnly? DocumentDate = null);
+
+/// <summary>
+/// ALS-D99(3): no new order is opened for a passive account (the create and header-revision account checks refuse it), so an
+/// invoice whose EVERY line continues a sales order line closes a document that was open before. One unbound line, or no line, is
+/// not proven and stays false.
+/// </summary>
+public static class SalesEarlierDocumentProofV1
+{
+    public static bool Closes(IEnumerable<Guid> lineSalesOrderIds)
+    {
+        ArgumentNullException.ThrowIfNull(lineSalesOrderIds);
+        var ids = lineSalesOrderIds.ToArray();
+        return ids.Length > 0 && ids.All(id => id != Guid.Empty);
+    }
+}
 
 /// <summary>What Finance answered. Only <see cref="Admitted"/> moves Sales' ledger to admitted; every other answer leaves it waiting.</summary>
 public enum SalesFinanceAdmissionOutcomeV1

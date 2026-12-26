@@ -119,6 +119,7 @@ public sealed partial class SalesOrderDraft
             }
 
             var revised = RequireRevisedRemainder(line, value, quantityText, loaded);
+            RequireWithinExceptionScope(line, revised.Value);
             requested = revised.Value;
             requestedText = quantityText;
         }
@@ -192,6 +193,7 @@ public sealed partial class SalesOrderDraft
         else
         {
             result = RequireRevisedRemainder(line, pending.Request.RequestedQuantity!.Value, pending.Request.RequestedQuantityText!, loaded);
+            RequireWithinExceptionScope(line, result.Value); // a change recorded before the rule is refused here
             resultText = pending.Request.RequestedQuantityText!;
         }
 

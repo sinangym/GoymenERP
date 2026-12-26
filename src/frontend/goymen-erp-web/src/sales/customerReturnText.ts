@@ -2,7 +2,7 @@
  * UI-70b S-10 "Müşteri iade faturaları" — every user-facing sentence of the customer return screens (Turkish, one place).
  * The screens say what the server recorded; none of these texts states a business rule the server did not decide.
  */
-import type { CustomerReturnState } from './customerReturnContract'
+import { CUSTOMER_RETURN_PAGE_SIZE, type CustomerReturnState } from './customerReturnContract'
 import { poolProblemText } from './poolText'
 import type { StatusTone } from '../ui/StatusIndicator'
 
@@ -13,6 +13,7 @@ export const CUSTOMER_RETURN_STATE_TEXT: Readonly<Record<CustomerReturnState, st
   Finalized: 'Kesinleşti',
   Rejected: 'Reddedildi',
   Cancelled: 'İptal edildi',
+  FinanceRefusedClosed: 'Finans reddetti, kapatıldı',
 }
 
 export const CUSTOMER_RETURN_TONE: Readonly<Record<CustomerReturnState, StatusTone>> = {
@@ -22,6 +23,7 @@ export const CUSTOMER_RETURN_TONE: Readonly<Record<CustomerReturnState, StatusTo
   Finalized: 'success',
   Rejected: 'danger',
   Cancelled: 'neutral',
+  FinanceRefusedClosed: 'danger',
 }
 
 /** The query member (Turkish, user-visible in the address) that narrows the list to one original invoice. */
@@ -57,6 +59,10 @@ export const CUSTOMER_RETURN_TEXT = {
     abandon: 'Bu işlemi bırak',
   },
   list: {
+    /** The export refusal: one file is one server page; the user narrows the list to one invoice. */
+    exportTooLarge:
+      `İade listesi tek dosyada en çok ${CUSTOMER_RETURN_PAGE_SIZE.toLocaleString('tr-TR')} iade verir; bu listede daha fazlası var. ` +
+      'Satış faturaları listesinden bir faturanın iadelerini açıp (faturaya göre süzülmüş liste) yeniden aktarın.',
     heading: 'Müşteri iade faturaları',
     caption: 'Seçili şirkette kaydedilen müşteri iade faturaları',
     intro: 'Müşterinin düzenleyip gönderdiği iade faturaları burada kaydedilir; sistem iade faturası düzenlemez.',
@@ -182,6 +188,11 @@ export const CUSTOMER_RETURN_TEXT = {
         'Kısmi iade: tutarın hangi taksitlerden düşeceğini siz seçersiniz. Vadesi en yakın taksit önerildi; değiştirebilirsiniz. Toplamı finans doğrular.',
       wholeHint: 'İade açık tutarın tamamını kapatıyor; taksit seçimi gerekmez.',
       amountInvalid: 'Taksit tutarları sayı olmalı (ondalık ayırıcı virgül ya da nokta); en az bir taksite tutar girin.',
+      /** KT-16 v2: Finance refused the installment read; it decides, and records its refusal, only at the finalization. */
+      refused:
+        'Finans bu iadenin taksitlerini reddetti (örneğin asıl fatura iptal edilmiş olabilir). "Kesinleştir"e basınca kararı Finans ' +
+        'verir ve ret sürerse kaydeder; iade kesinleşmez. Ret kalıcıysa iadeyi, yetkili başka bir kişi aşağıdaki "Finans reddiyle ' +
+        'kapat" ile kapatır.',
       versionChanged: 'İade bu arada değişti; taksitler yeniden okunuyor.',
     },
   },
@@ -189,6 +200,8 @@ export const CUSTOMER_RETURN_TEXT = {
 
 /** The S-10 codes (`SalesCustomerReturnProblemCodesV1` / `SalesRuleCodes.CustomerReturn*`). */
 export const CUSTOMER_RETURN_PROBLEM_CODE = {
+  acceptedExceeded: 'sales_customer_return_accepted_quantity_exceeded',
+  acceptedUnreadable: 'sales_customer_return_accepted_quantity_unreadable',
   amountOutOfRange: 'sales_customer_return_amount_out_of_range',
   amountsChanged: 'sales_customer_return_amounts_changed',
   documentDuplicate: 'sales_customer_return_document_duplicate',
@@ -205,11 +218,16 @@ export const CUSTOMER_RETURN_PROBLEM_CODE = {
   selfApproval: 'sales_customer_return_self_approval',
   shipmentNotOnInvoice: 'sales_customer_return_shipment_not_on_invoice',
   unshippedBalanceExceeded: 'sales_customer_return_unshipped_balance_exceeded',
+  weighingMissing: 'sales_customer_return_weighing_missing',
 } as const
 
 type CustomerReturnProblemCode = (typeof CUSTOMER_RETURN_PROBLEM_CODE)[keyof typeof CUSTOMER_RETURN_PROBLEM_CODE]
 
 const PROBLEM_TEXT: Readonly<Record<CustomerReturnProblemCode, string>> = {
+  [CUSTOMER_RETURN_PROBLEM_CODE.acceptedExceeded]:
+    'İade miktarı, deponun kesin kabul ettiği ve başka iadede kullanılmamış miktarı aşıyor. Belge onaylanmadı; depo kararını bekleyin ya da miktarı düzeltin.',
+  [CUSTOMER_RETURN_PROBLEM_CODE.acceptedUnreadable]:
+    'Deponun kabul ettiği miktar şu anda okunamadı; belge onaylanmadı. Daha sonra yeniden deneyin.',
   [CUSTOMER_RETURN_PROBLEM_CODE.amountOutOfRange]: 'İade tutarı izin verilen aralığın dışında kaldı.',
   [CUSTOMER_RETURN_PROBLEM_CODE.amountsChanged]:
     'Bu faturaya bu arada başka bir iade kesinleşti; tutarlar değişti. İadeyi yeniden okuyup kontrol edin.',
@@ -229,6 +247,8 @@ const PROBLEM_TEXT: Readonly<Record<CustomerReturnProblemCode, string>> = {
   [CUSTOMER_RETURN_PROBLEM_CODE.shipmentNotOnInvoice]: 'Seçilen sevkiyat bu faturaya ait değil ya da satırları bu sevkiyattan değil.',
   [CUSTOMER_RETURN_PROBLEM_CODE.unshippedBalanceExceeded]:
     'Sevkiyata bağlanmayan iade, faturalanmış ama sevk edilmemiş bakiyeyi aşıyor. Sevkiyatı seçerek kaydedin.',
+  [CUSTOMER_RETURN_PROBLEM_CODE.weighingMissing]:
+    'Bu satır kg fiyatıyla faturalandı; iadesi, iade edilen malın depoda tartılan kilosu okunana kadar bekler. İade kaydedilmedi.',
 }
 
 /** The reason text of an S-10 code only; null for any other code. */
@@ -240,3 +260,40 @@ export function customerReturnOwnProblemText(code: string | null): string | null
 export function customerReturnProblemText(code: string | null): string | null {
   return customerReturnOwnProblemText(code) ?? poolProblemText(code, true)
 }
+
+/** KT-16 / YOL-D153: "Finans reddiyle kapat" on the return detail (`SalesCustomerReturnFinanceClosure`). */
+export const CUSTOMER_RETURN_FINANCE_CLOSURE_TEXT = {
+  heading: 'Finans reddiyle kapat',
+  description:
+    'Finans bu iadeyi kalıcı olarak reddettiyse iade burada kapatılır. Kayıt silinmez; "Finans reddetti, kapatıldı" olarak kalır. ' +
+    'Fatura iade hakkı ve müşteri bakiyesi değişmez. Kapatmayı iadeyi hazırlayan, onaya gönderen ve onaylayan dışında biri yapar.',
+  reasonLabel: 'Gerekçe (zorunlu)',
+  reasonRequired: 'Gerekçe yazın; gerekçesiz kapatma gönderilmez.',
+  submit: 'Finans reddiyle kapat',
+  submitting: 'Kapatma gönderiliyor…',
+  completed: 'İade Finans reddiyle kapatıldı.',
+  replayed: 'Bu kapatma daha önce kaydedilmişti; güncel durum gösteriliyor.',
+  unknown: 'Kapatmanın sonucu alınamadı; kaydedilmiş olabilir. Aynı işlemi tekrar göndermek ikinci bir kapatma oluşturmaz.',
+  retry: 'Aynı kapatmayı tekrar dene',
+  failed: 'İade kapatılmadı.',
+  notPermanent: 'Finans\'ın bu iade için kalıcı reddi yok (geçici ret, kabul ya da başka sürüm); iade kapatılmadı.',
+  unavailable: 'Finans ret kaydı şu an okunamıyor; kapatma kullanılamaz.',
+  selfApproval: 'İadeyi hazırlayan, onaya gönderen ya da onaylayan kapatamaz; başkası karar verir.',
+  finance: 'Finans durumu',
+  physical: 'Mal fiziksel olarak geldi mi',
+  reading: {
+    RefusedPermanent: 'Kalıcı ret',
+    RefusedTemporary: 'Geçici ret (kapatılamaz)',
+    RefusedOtherVersion: 'Başka sürümün reddi (kapatılamaz)',
+    Accepted: 'Finans kabul etti (kapatılamaz)',
+    None: 'Finans kaydı yok (kapatılamaz)',
+    Unavailable: 'Okunamıyor',
+  },
+  receipt: { Received: 'Geldi', NotReceived: 'Gelmedi', Unknown: 'Bilinmiyor' },
+  recordHeading: 'Finans reddetti, kapatıldı',
+  closedBy: 'Kapatan',
+  closedAt: 'Kapatma zamanı',
+  reason: 'Gerekçe',
+  refusalCode: 'Finans ret kodu',
+  subject: 'Finans ret bilgisi',
+} as const

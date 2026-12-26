@@ -23,8 +23,9 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
     ICompanyContext company, IAuditEventCollector audit, IAuditTransactionWriterV1 auditWriter, TimeProvider clock,
     IPostedManufacturingShipmentCostReaderV1? postedManufacturing = null,
     IPurchaseFirstCostLineageReaderV1? purchaseLineage = null,
-    IPostedPurchaseShipmentCostReaderV1? postedPurchasing = null)
-    : IAccountingInventoryCostStoreV1
+    IPostedPurchaseShipmentCostReaderV1? postedPurchasing = null, IAccountingVoucherOwnerReadPortV1? voucherOwners = null,
+    IAccountingProductAccountReaderV1? productAccounts = null)
+    : IAccountingInventoryCostStoreV1, IAccountingWaitingInventoryCostStoreV1
 {
     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
@@ -40,7 +41,7 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
             return Task.FromResult(true);
         }, cancellationToken);
 
-    public async Task AcceptAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken = default)
+    private async Task AcceptSourceAsync(WorkInboxEventV1 envelope, CancellationToken cancellationToken)
     {
         var captured = Company();
         AccountingInventoryCostSourceValidationV1.RequireEnvelope(envelope, captured);
@@ -127,6 +128,18 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
         var views = new List<AccountingInventoryCostProposalV1>();
         foreach (var row in rows.GroupBy(x => x.Id).Select(x => x.MaxBy(y => y.Version)!))
             views.Add(await CurrentState(await ReadStored(row, cancellationToken), cancellationToken));
+        var holds = new Dictionary<DateOnly, string?>();
+        for (var i = 0; i < views.Count; i++)
+        {
+            if (views[i].Status is not ("AwaitingPreparation" or "Prepared" or "Stale")) continue;
+            var date = views[i].Preparation?.AccountingDate ?? views[i].InvoiceDate;
+            if (!holds.TryGetValue(date, out var hold))
+                holds[date] = hold = await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, captured, AccountingVoucherOwnerRulesV1.CostOfGoodsSold, date, cancellationToken);
+            if (hold is not null)
+                views[i] = views[i] with { MikroOwned = hold == AccountingSourceDocumentAdmissionReasonsV1.VoucherOwnerMikro ? true : null,
+                    OwnerUnknown = hold == AccountingSourceDocumentAdmissionReasonsV1.VoucherOwnerMikro ? null : true };
+        }
+
         RequireCompany(captured);
         return views.OrderBy(x => x.SourceOccurredAtUtc).ThenBy(x => x.InvoiceId).ThenBy(x => x.Component.ComponentKey, StringComparer.Ordinal).ToArray();
     }
@@ -155,10 +168,14 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
                 || request.Reason.Length > 1000) throw Refuse("inventory_cost_request_invalid");
             await Period(request.PeriodId, request.AccountingDate, cancellationToken);
             var classification = await Classification(view, request.AccountingDate, cancellationToken);
+            var stock = await StockAccount(view, classification, request.AccountingDate, cancellationToken);
+            if (stock.AccountId != request.CounterAccountId) throw Refuse("inventory_cost_stock_account_mismatch");
             var plan = await Plan(cancellationToken);
             var counter = plan.Package.Mirror.Lookup(new AccountRef(Company(), request.CounterAccountId));
             if (counter is null || plan.Package.Mirror.Lookup(new AccountRef(Company(), classification.AccountId)) is null
-                || request.CounterAccountId == classification.AccountId) throw Refuse("inventory_cost_account_invalid");
+                || request.CounterAccountId == classification.AccountId
+                || (await AccountingPostingAccountMappingStoreV1.ClosedAccountsAsync(db, [request.CounterAccountId, classification.AccountId], cancellationToken)).Count > 0)
+                throw Refuse("inventory_cost_account_invalid");
             var currency = await TlCurrency(cancellationToken);
             var moneyProfile = await amounts.ReadProfileAsync(Company(), currency, request.AccountingDate, cancellationToken);
             RequireCompany(view.CompanyId);
@@ -169,7 +186,7 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
                 currency, amount.ToString("0.############################", CultureInfo.InvariantCulture),
                 moneyProfile.Profile.ProfileId, moneyProfile.Profile.Version, moneyProfile.Scale, classification,
                 new InvoiceLineCogsAccountV1(counter.Account.AccountId, counter.Code, counter.Name), plan.PackageId, plan.Version, plan.CatalogVersion,
-                plan.AccountPlanSourceVersion, plan.AccountsSourceSha256, actorId, clock.GetUtcNow(), request.Reason, rounding);
+                plan.AccountPlanSourceVersion, plan.AccountsSourceSha256, actorId, clock.GetUtcNow(), request.Reason, rounding, stock.Rule);
             var result = view with { Version = checked(view.Version + 1), Status = "Prepared", Preparation = preparation,
                 ProposalId = view.Status == "Stale" ? Guid.NewGuid() : view.ProposalId,
                 StaleClosure = null,
@@ -188,11 +205,18 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
             var view = await ApprovalRead(() => Load(proposalId, kind, expectedVersion, cancellationToken), cancellationToken);
             var prepared = view.Preparation;
             if (view.Status != "Prepared" || prepared is null || prepared.PreparedBy == actorId) throw Refuse("inventory_cost_approval_refused");
+            // YOL-D258 owner gate
+            if (await ApprovalRead(() => AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, Company(), AccountingVoucherOwnerRulesV1.CostOfGoodsSold,
+                    prepared.AccountingDate, cancellationToken), cancellationToken) is not null) throw Refuse(AccountingVoucherOwnerRulesV1.CostApprovalRefused);
             await Period(prepared.PeriodId, prepared.AccountingDate, cancellationToken);
             await ApprovalReadFence(cancellationToken);
             var classification = await ApprovalRead(() => Classification(view, prepared.AccountingDate, cancellationToken), cancellationToken);
             var plan = await ApprovalRead(() => Plan(cancellationToken), cancellationToken);
             var moneyProfile = await ApprovalRead(() => amounts.ReadProfileAsync(Company(), prepared.CurrencyId, prepared.AccountingDate, cancellationToken), cancellationToken);
+            var stock = await ApprovalRead(() => StockAccount(view, classification, prepared.AccountingDate, cancellationToken), cancellationToken);
+            // An account verified since the preparation is the same account; another account, rule or version is a new preparation.
+            if (stock.AccountId != prepared.CounterAccount.AccountId || stock.Rule with { AccountVerified = false } != (prepared.StockAccount is { } used ? used with { AccountVerified = false } : null))
+                return CloseStale(view, metadata);
             if (classification != prepared.Classification || plan.PackageId != prepared.AccountPlanPackageId
                 || plan.Version != prepared.AccountPlanPackageVersion || plan.CatalogVersion != prepared.AccountPlanCatalogVersion
                 || plan.AccountPlanSourceVersion != prepared.AccountPlanSourceVersion || plan.AccountsSourceSha256 != prepared.AccountPlanSha256
@@ -213,11 +237,15 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
                 || !AccountingInventoryCostAmountsV1.TryExactDecimal(view.Component.SignedTlAmount, 28, out signed)
                 || signed.ToString("0.############################", CultureInfo.InvariantCulture) != prepared.SignedAmount)
                 throw Refuse("inventory_cost_source_conflict"); // An old exact preparation retains its original semantics.
+            // FNS-D265 GM hold: an ordinary voucher whose accounts both come from approved rules needs only its second person.
+            if (!prepared.AccountsComeFromApprovedRules()) HoldForGeneralManager();
             await freshFence(cancellationToken);
             if (IsOwnedApproval) cancellationToken.ThrowIfCancellationRequested();
             if (signed == 0)
             {
                 if (prepared.Rounding is null) throw Refuse("inventory_cost_source_conflict");
+                if (AccountingInventoryCostRoundingV1Rules.ZerosHideMoney(await StoredSource(view.EventId, cancellationToken), prepared.CurrencyId, prepared.MoneyScale))
+                    throw Refuse("inventory_cost_zero_total_not_zero");
                 var zeroResult = view with { Version = checked(view.Version + 1), Status = "RoundedNoCost", ApprovedBy = actorId,
                     ApprovedAtUtc = clock.GetUtcNow() };
                 Add(zeroResult);
@@ -237,6 +265,9 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
                 prepared.CurrencyId, new PostingDates(prepared.TransactionDate, prepared.AccountingDate, null, clock.GetUtcNow()),
                 [new ProposedLine("cogs", new AccountRef(Company(), classification.AccountId), cogsSide, Math.Abs(signed)),
                  new ProposedLine("selected-counter", new AccountRef(Company(), prepared.CounterAccount.AccountId), counterSide, Math.Abs(signed))]);
+            // KIM-D153: closed since the preparation; the person sees the account, not a technical failure.
+            if ((await ApprovalRead(() => AccountingPostingAccountMappingStoreV1.ClosedAccountsAsync(db, [classification.AccountId, prepared.CounterAccount.AccountId],
+                cancellationToken), cancellationToken)).Count > 0) throw Refuse("inventory_cost_account_invalid");
             var posted = await posting.ReceiveAsync(request, prepared.PeriodId,
                 metadata with { Completion = null, FreshAuthorityFence = freshFence }, cancellationToken);
             await ApprovalReadFence(cancellationToken);
@@ -261,6 +292,9 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
         var row = await ApprovalRead(() => db.InventoryCostProposals.AsNoTracking().Where(x => x.Id == id).OrderByDescending(x => x.Version).FirstAsync(token), token);
         if (version < 1 || row.Version != version) throw new AccountingVersionConflictException(version, row.Version);
         if (cancellation is not null) throw Refuse("inventory_cost_source_cancelled");
+        // SAT-D544: Inventory took this difference back; the serializable read keeps the reversal out until this decision ends.
+        if (await ApprovalRead(() => db.PurchaseCostReversals.AsNoTracking().AnyAsync(x => x.ReversedDifferenceEventId == first.EventId, token), token))
+            throw Refuse("inventory_cost_source_cancelled");
         return await ApprovalRead(() => ReadStored(row, token), token);
     }
 
@@ -325,4 +359,7 @@ public sealed partial class AccountingInventoryCostStoreV1(AccountingDbContext d
     private static string Encode<T>(T value) => JsonSerializer.Serialize(value, Json);
     private static T Decode<T>(string value) => JsonSerializer.Deserialize<T>(value, Json) ?? throw Refuse("inventory_cost_source_unavailable");
     private static AccountingStoreException Refuse(string code) => new AccountingStoreException(code, "SMM kaynak önerisi işlemi tamamlanamadı.");
+
+    /// <summary>FNS-D265 (temporary): an account a person chose needs the General Manager; no journal until that step exists.</summary>
+    private static void HoldForGeneralManager() => AccountingCostCorrectionGeneralManagerHoldV1.RefuseUntilGeneralManagerStep();
 }

@@ -30,3 +30,13 @@ export function sourceVoucherReversalHuman(company:string,approved=true):Mutable
    decidedAtUtc:approved?'2026-11-28T10:00:00Z':null,decisionReason:null,version:2147483647}}
  return human
 }
+
+/** KLN-D124/KLN-D129: an employee advance voucher; no party, its employee named "Personel <kısa ref>" (SENTETIK). */
+export const sourceVoucherEmployee='ac570000-0000-4000-8000-0000000000e1'
+export function sourceVoucherEmployeeFixture(company:string){
+ const fixture=sourceVoucherFixture(company),human=fixture.sourceVoucher
+ human.voucher={...human.voucher,documentKind:'employee-advance',partyId:null,employeeId:sourceVoucherEmployee,officialInvoiceNo:null}
+ const caption='Personel '+sourceVoucherEmployee.slice(0,8),invoice=human.voucher.invoiceId
+ return {...fixture,documentLabel:caption,references:[{role:'invoice',label:invoice.slice(0,8),recordId:invoice,link:null},fixture.references[1],
+  {role:'employee',label:caption,recordId:sourceVoucherEmployee,link:null},fixture.references[3]],sourceVoucher:human}
+}

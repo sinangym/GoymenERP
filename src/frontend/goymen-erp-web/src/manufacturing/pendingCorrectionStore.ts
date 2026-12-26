@@ -10,6 +10,7 @@
  */
 import type { FactUnknown } from './commandApi'
 import type { OutputCorrectionSnapshot } from './contract'
+import { createPendingAttemptStore } from './pendingAttemptStore'
 
 export interface PendingCorrection {
   readonly snapshot: OutputCorrectionSnapshot
@@ -17,24 +18,10 @@ export interface PendingCorrection {
   readonly unknown: FactUnknown
 }
 
-const store = new Map<string, PendingCorrection>()
+const store = createPendingAttemptStore<PendingCorrection>()
 
-export function recallPendingCorrection(key: string | null): PendingCorrection | null {
-  return key === null ? null : (store.get(key) ?? null)
-}
-
-/** Reserved BEFORE the request leaves, so an unmount mid-flight cannot lose it. */
-export function reservePendingCorrection(key: string | null, pending: PendingCorrection): void {
-  if (key !== null) store.set(key, pending)
-}
-
-/** Releases exactly this snapshot, never whatever newer one holds the slot. */
-export function releasePendingCorrection(key: string | null, idempotencyKey: string): void {
-  if (key === null) return
-  if (store.get(key)?.snapshot.idempotencyKey === idempotencyKey) store.delete(key)
-}
-
+export const recallPendingCorrection = store.recall
+export const reservePendingCorrection = store.reserve
+export const releasePendingCorrection = store.release
 /** Test isolation only. */
-export function clearPendingCorrections(): void {
-  store.clear()
-}
+export const clearPendingCorrections = store.clear

@@ -36,6 +36,8 @@ export const PURCHASING_CAPABILITY = {
    */
   orderLineScheduleWrite: 'purchasing.orders.line-schedule.write',
   orderSupplierRevise: 'purchasing.orders.supplier-revise',
+  /** AG-177 (ALS-D116): the separate overdelivery decision, a child control of the order detail; never the kg variance approval. */
+  goodsReceiptOverdeliveryDecide: 'purchasing.goods-receipts.approve-overdelivery',
 } as const
 
 export type PurchasingCapabilityId =
@@ -80,4 +82,8 @@ export function purchaseOrderDetailPath(orderId: string): string {
 
 export function purchaseRequestDetailPath(requestId: string): string {
   return `/satinalma/talepler/${encodeURIComponent(requestId)}`
+}
+
+export function purchaseServiceOrderDetailPath(serviceOrderId: string): string {
+  return `/satinalma/hizmet-siparisleri/${encodeURIComponent(serviceOrderId)}`
 }

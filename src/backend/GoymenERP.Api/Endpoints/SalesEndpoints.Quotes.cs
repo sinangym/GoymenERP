@@ -52,6 +52,7 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        quotes.MapSalesQuoteListExport();
         quotes.MapGet("/", async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,

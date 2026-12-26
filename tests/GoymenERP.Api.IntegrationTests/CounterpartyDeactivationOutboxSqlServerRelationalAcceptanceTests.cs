@@ -217,6 +217,7 @@ public sealed class CounterpartyDeactivationOutboxSqlServerRelationalAcceptanceT
             Assert.Equal(HttpStatusCode.NoContent, deactivated.StatusCode);
         }
 
+        await CounterpartyDraftFixture.LeaveDraftAsync(run.Factory.DatabaseConnectionString);
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
         Assert.Equal(51441, refused.Number);
         var migratorRefused = await Assert.ThrowsAnyAsync<SqlException>(() =>

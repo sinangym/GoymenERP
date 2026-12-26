@@ -10,8 +10,10 @@
  */
 
 import type { FactFailure, FactUnknown } from './commandApi'
-import type { FactKind, OrderStatus, OutputClass, RemnantClassification, StockShortfallView } from './contract'
+import type { FactKind, OrderStatus, OutputAccountClass, OutputClass, RemnantClassification, StockShortfallView } from './contract'
 import { OUTPUT_PIECE_RULE_TEXT } from './outputPieceText'
+import { OUTPUT_WIDTH_RULE_TEXT } from './outputWidthText'
+import { SALES_CANCELLATION_UNDECIDED_TEXT } from './salesCancellationText'
 
 export const OUTPUT_CLASS_LABEL: Record<OutputClass, string> = {
   GoodProduct: 'İyi ürün',
@@ -22,6 +24,11 @@ export const OUTPUT_CLASS_LABEL: Record<OutputClass, string> = {
 }
 
 /** URT-S16 (BS-14): the label classifications a usable remnant may take. */
+export const OUTPUT_ACCOUNT_CLASS_LABEL: Record<OutputAccountClass, string> = {
+  SemiFinished: 'Yarı mamul (151)',
+  FinishedProduced: 'Mamul (152)',
+}
+
 export const REMNANT_CLASSIFICATION_LABEL: Record<RemnantClassification, string> = {
   Standard: 'Standart',
   SecondQuality: 'İkinci kalite',
@@ -130,16 +137,23 @@ export const OUTPUT_INVENTORY_TEXT = {
   remnantClassificationHelp:
     'Geri kazanılabilir artık, seçilen sınıfla etiketlenir ve ayrıca "geri kazanılabilir artık" üretim durumunu taşır. ' +
     'Varsayılan ikinci kalitedir.',
+  accountClass: 'Muhasebe sınıfı (opsiyonel)',
+  accountClassFromCard: 'Ürün kartına göre',
+  accountClassHelp:
+    'Kart tek bir kullanım söylüyorsa sınıfı o verir. Söylemiyorsa ve siz de seçmezseniz mal yine stoğa girer, sınıfı belirsiz kalır ' +
+    've yalnız muhasebe fişi bekler. Sınıfı sonradan başka bir kişi verebilir.',
   productSearch: 'Ürün ara',
   product: 'Ürün',
   effectiveOnRequired: 'Önce geçerli çıktı zamanını girin.',
   moreMatches: 'Daha fazla eşleşme var; aramayı daraltın.',
   locationSearch: 'Lokasyon ara',
   location: 'Lokasyon',
-  labelCode: 'Yeni etiket kodu (opsiyonel)',
+  // URT-D62/D98: no output label number format can be entered in Ayarlar yet, so a blank code is refused. When the format is
+  // published these two lines change together: the code then comes only from the format.
+  labelCode: 'Yeni etiket kodu (zorunlu)',
   labelCodeHelp:
-    "Boş bırakılırsa çıktı etiketinin numarası Ayarlar'daki çıktı etiket biçiminden verilir. Girdi rulosunun " +
-    'numarası çıktı etiketine yazılmaz; girdi yalnız soy bağı olarak kalır.',
+    'Şu an sistem çıktı etiketine numara üretmiyor; şirkette kullanılmayan bir kod yazın. Girdi rulosunun numarasını ' +
+    'çıktı etiketine yazmayın; girdi yalnız soy bağı olarak kalır.',
   heatNumber: 'Döküm no (opsiyonel)',
   coilNumber: 'Rulo no (opsiyonel)',
   documents: 'Belge referansları (satır başına)',
@@ -357,6 +371,9 @@ export const REPLAYED_DETAIL =
 
 const RULE_TEXT: Record<string, string> = {
   manufacturing_order_closed: CLOSED_ORDER_TEXT,
+  manufacturing_output_label_code_required:
+    'Çıktı kaydedilmedi: etiket kodu zorunlu. Şu an sistem numara üretmiyor; şirkette kullanılmayan bir etiket kodu yazın.',
+  manufacturing_plan_sales_cancellation_undecided: SALES_CANCELLATION_UNDECIDED_TEXT,
   manufacturing_output_label_code_conflict:
     'Bu çıktı etiket kodu şirkette zaten kullanılıyor; kod kendiliğinden değiştirilmez. Başka bir etiket kodu girin.',
   manufacturing_unexplained_difference:
@@ -404,6 +421,7 @@ const RULE_TEXT: Record<string, string> = {
     'kütleyi geçemez.',
   // AK-7 (URT-D112): the piece side of an output declaration and its correction.
   ...OUTPUT_PIECE_RULE_TEXT,
+  ...OUTPUT_WIDTH_RULE_TEXT,
   // F-009 D3/D6 (API-25): the physical reason Inventory gave, under its label fence, for not taking the mass back.
   manufacturing_output_correction_exceeds_produced:
     'Düzeltme, bu çıktı etiketine üretimden giren kütleyi aşıyor; etiketteki üretim kaydından fazlası geri alınamaz.',
@@ -432,8 +450,10 @@ const RULE_TEXT: Record<string, string> = {
   settings_unit_profile_not_found: 'Şirketin onaylı bir kg profili yok.',
   inventory_manufacturing_parent_label_not_releasable: 'Ana rulo üretime verilebilir durumda değil.',
   inventory_manufacturing_parent_label_context_conflict:
-    'Ana rulo bu şirketin kendi malı ve kendi gözetiminde değil.',
-  inventory_manufacturing_physical_stock_insufficient: 'Ana ruloda istenen kütle kadar serbest fiziksel stok yok.',
+    'Ana rulo bu şirketin kendi deposunda değil ya da sahibi planda yazan sahip değil. Dış depodaki veya fasoncudaki mal önce depo transferiyle geri alınır.',
+  inventory_manufacturing_allocation_owner_mismatch:
+    'Bu rulonun sahibi, emirdeki diğer ruloların sahibinden farklı. Farklı sahiplerin ruloları aynı üretim emrine alınamaz; bu rulo için ayrı emir açın.',
+  inventory_manufacturing_physical_stock_insufficient: 'Ana ruloda istenen kadar serbest stok yok. Kütle yetiyorsa satışa ayrılan adet, geriye kalacak adetten fazladır.',
   inventory_manufacturing_parent_input_not_issued: 'Bu ana rulo için önce bir girdi çıkışı kaydedilmelidir.',
   inventory_manufacturing_input_return_exceeds_issued: 'İade, bu rulodan net çıkan kütleyi aşamaz.',
 }

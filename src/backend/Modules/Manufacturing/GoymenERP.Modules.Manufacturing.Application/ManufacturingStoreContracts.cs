@@ -111,6 +111,9 @@ public static class ManufacturingStoreCodes
     /// <summary>The recognized output's real transfer must be undone by its own owner flow before reopening.</summary>
     public const string CostTransferReversalRequired = "manufacturing_cost_transfer_reversal_required";
 
+    /// <summary>Another order still holds goods of this one with its cost; they go back to the stock before reopening.</summary>
+    public const string CostConsumptionReversalRequired = "manufacturing_cost_consumption_reversal_required";
+
     /// <summary>MFG-PLAN-EDIT: the longest revision reason (trimmed) the stored column keeps; a longer one is refused.</summary>
     public const int PlanRevisionReasonMaximumLength = 256;
 
@@ -251,7 +254,7 @@ public sealed record ManufacturingPlanSummary(
     Guid PlanId, Guid CompanyId, Guid WorkCenterId, ManufacturingProcess Process, PlanStatus Status, long Version,
     int PlannedRollCount, Kilograms PlannedInputMass, TargetBasis? TargetBasis, Kilograms? TargetMass,
     DateTimeOffset CreatedAtUtc, Guid? ApprovedByUserId, DateTimeOffset? ApprovedAtUtc,
-    DateTimeOffset? CancelledAtUtc = null);
+    DateTimeOffset? CancelledAtUtc = null, bool IsEdgeTrim = false);
 
 /// <summary>
 /// One page of the company's plans, newest first (createdAtUtc desc, id desc), as the order list pages:
@@ -368,7 +371,7 @@ public interface IManufacturingPlanLifecycleStore
 public sealed record ManufacturingOrderSummary(
     Guid OrderId, Guid CompanyId, Guid PlanId, Guid WorkCenterId, ManufacturingProcess Process, OrderStatus Status,
     long Version, int PlannedRollCount, Kilograms PlannedInputMass, TargetBasis? TargetBasis, Kilograms? TargetMass,
-    DateTimeOffset CreatedAtUtc, Guid? ClosedByUserId, DateTimeOffset? ClosedAtUtc);
+    DateTimeOffset CreatedAtUtc, Guid? ClosedByUserId, DateTimeOffset? ClosedAtUtc, bool IsEdgeTrim = false);
 
 /// <summary>
 /// One page of the company's orders, newest first (createdAtUtc desc, id desc), as Sales' draft list

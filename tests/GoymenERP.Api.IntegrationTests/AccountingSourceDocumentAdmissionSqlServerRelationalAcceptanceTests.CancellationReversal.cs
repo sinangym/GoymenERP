@@ -124,11 +124,17 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         var (period, _) = await store.ProposePeriodAsync(id, new(2026, 12, 1), new(2026, 12, 31), VoucherChecker, VoucherMetadata(VoucherChecker));
         await store.ApprovePeriodAsync(id, period.Version, ReversalChecker, VoucherMetadata(ReversalChecker)); return id;
     }
-    private static AccountingStore ReversalPosting(IServiceProvider provider)
+    /// <summary>
+    /// The reversal store of the scope. S26b: the General Manager rule reads a synthetic limit (default far above any test
+    /// journal, so non-GM flows post on one approval) and the voucher TRY candidate.
+    /// </summary>
+    private static AccountingStore ReversalPosting(IServiceProvider provider,
+        GoymenERP.Modules.Settings.Application.Contracts.V1.ISettingsAccountingJournalGmApprovalLimitProviderV1? limits = null)
     {
         var company = provider.GetRequiredService<ICompanyContext>(); company.Set(CompanyA);
         return new(provider.GetRequiredService<AccountingDbContext>(), company, provider.GetRequiredService<IAuditEventCollector>(), TimeProvider.System,
-            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)));
+            new AccountingAmountScaleVerifier(new AccountingSqlServerRelationalAcceptanceTests.SyntheticMoneyProfiles(CompanyA)),
+            generalManagerLimits: limits ?? new SyntheticGmLimit(9_999_999_999m), generalManagerCurrencies: new VoucherCurrencies());
     }
     private static async Task<AccountingSourceVoucherViewV1> ProposeSourceReversal(Run run, Guid id,
         ProposeAccountingSourceVoucherReversalV1 request, Func<CancellationToken, Task> fence)

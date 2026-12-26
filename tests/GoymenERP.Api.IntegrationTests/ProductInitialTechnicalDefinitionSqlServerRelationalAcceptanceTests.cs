@@ -58,9 +58,9 @@ public sealed class ProductInitialTechnicalDefinitionSqlServerRelationalAcceptan
         var definition = await new SqlProductFamilyDefinitionSource(
             read.ServiceProvider.GetRequiredService<ProductDbContext>()).GetAsync(default);
         ProductFamilyDefinitionRulesV2.RequireWellFormed(definition);
-        Assert.Equal(6, definition.Families.Count);
-        Assert.Equal(3, definition.Templates.Count);
-        Assert.Equal(8, definition.Entries.Count);
+        var released = ProductReleasedTechnicalDefinitionV1.Definition();
+        Assert.Equal((released.Families.Count + 1, released.Templates.Count + 1, released.Entries.Count + 3),
+            (definition.Families.Count, definition.Templates.Count, definition.Entries.Count));
         Assert.Equal(4, definition.Families.Count(row => row.SourceRef == ProductInitialTechnicalDefinitionV1.SourceRef));
         Assert.Equal(ProductInitialTechnicalDefinitionV1.CutSheetPlateSourceRef,
             definition.Families.Single(row =>
@@ -111,6 +111,53 @@ public sealed class ProductInitialTechnicalDefinitionSqlServerRelationalAcceptan
         await using var replayed = run.Factory.Services.CreateAsyncScope();
         AssertExactGenuine(await new SqlProductFamilyDefinitionSource(
             replayed.ServiceProvider.GetRequiredService<ProductDbContext>()).GetAsync(default));
+    }
+
+    [SqlServerFact]
+    public async Task Long_and_cold_flat_release_refuses_cards_it_would_orphan_in_both_directions_then_replays_exactly()
+    {
+        await using var run = await Run.StartAsync();
+        const string previous = ReleaseOpeningProductCodeGroups.MigrationId;
+        string Card(Guid family, Guid template, string grade) => $$$"""
+            INSERT INTO [product].[Products]
+                ([Id], [Code], [Name], [GroupId], [ClassId], [FamilyId],
+                 [PurchasableValue], [PurchasableProvenance], [SellableValue], [SellableProvenance],
+                 [ProductionInputValue], [ProductionInputProvenance], [ProductionOutputValue], [ProductionOutputProvenance],
+                 [Lifecycle], [Version], [CreatedAtUtc], [UpdatedAtUtc], [ReferencesJson])
+            SELECT '{{{ProductId:D}}}', 'SAC-99999', N'SENTETIK release guard Product', [Id], NULL, '{{{family:D}}}',
+                 NULL, 0, NULL, 0, NULL, 0, NULL, 0, 0, 1, '2026-12-22T11:00:00+00:00', '2026-12-22T11:00:00+00:00',
+                 N'{"templateId":"{{{template:D}}}","templateVersion":"1","attributes":{"steel-grade":"{{{grade}}}"}}'
+            FROM [product].[CodeGroups] WHERE [Prefix] = 'SAC';
+            """;
+        async Task RefusesAsync(string? target, string insert, string message)
+        {
+            await ExecuteAsync(run.Factory.DatabaseConnectionString, insert);
+            var refusal = await Assert.ThrowsAsync<SqlException>(() => MigrateAsync(run.Factory, target));
+            Assert.Equal(52629, refusal.Number);
+            Assert.Contains(message, refusal.Message, StringComparison.Ordinal);
+            await ExecuteAsync(run.Factory.DatabaseConnectionString, $"DELETE FROM [product].[Products] WHERE [Id] = '{ProductId:D}';");
+        }
+
+        var tube = ProductReleasedTechnicalDefinitionV1.Definition().Templates.Single(row => row.FamilyIds.Contains(ProductLongProductDefinitionV1.RoundTubeFamilyId));
+        await RefusesAsync(previous, Card(ProductLongProductDefinitionV1.RoundTubeFamilyId, tube.Id, "S235JRH"), "Product cards reference");
+        await RefusesAsync(previous, Card(ProductInitialTechnicalDefinitionV1.HotRolledCoilFamilyId, ProductInitialTechnicalDefinitionV1.TemplateId, "S275JR"), "Product cards reference");
+        await ExecuteAsync(run.Factory.DatabaseConnectionString, "UPDATE [product].[DictionaryEntries] SET [DisplayName] = N'başka' WHERE [Code] = N'DC01';");
+        Assert.Contains("partial or changed", (await Assert.ThrowsAsync<SqlException>(() => MigrateAsync(run.Factory, previous))).Message, StringComparison.Ordinal);
+        await ExecuteAsync(run.Factory.DatabaseConnectionString, "UPDATE [product].[DictionaryEntries] SET [DisplayName] = N'DC01' WHERE [Code] = N'DC01';");
+
+        // A card of an existing hot family in an earlier grade does not stop the way back, and keeps its template both ways.
+        await ExecuteAsync(run.Factory.DatabaseConnectionString,
+            Card(ProductInitialTechnicalDefinitionV1.HotRolledCoilFamilyId, ProductInitialTechnicalDefinitionV1.TemplateId, "S235JR"));
+        await MigrateAsync(run.Factory, previous);
+        await using (var before = run.Factory.Services.CreateAsyncScope())
+            AssertExact(ProductInitialTechnicalDefinitionV1.Definition(), await new SqlProductFamilyDefinitionSource(
+                before.ServiceProvider.GetRequiredService<ProductDbContext>()).GetAsync(default));
+        await ExecuteAsync(run.Factory.DatabaseConnectionString, $"DELETE FROM [product].[Products] WHERE [Id] = '{ProductId:D}';");
+        await RefusesAsync(null, Card(ProductInitialTechnicalDefinitionV1.ColdRolledCoilFamilyId, ProductInitialTechnicalDefinitionV1.TemplateId, "S235JR"), "would lose its template");
+
+        await MigrateAsync(run.Factory);
+        await using var replayed = run.Factory.Services.CreateAsyncScope();
+        AssertExactGenuine(await new SqlProductFamilyDefinitionSource(replayed.ServiceProvider.GetRequiredService<ProductDbContext>()).GetAsync(default));
     }
 
     [SqlServerFact]
@@ -237,8 +284,7 @@ public sealed class ProductInitialTechnicalDefinitionSqlServerRelationalAcceptan
 
     private static void AssertExactGenuine(ProductFamilyDefinitionV2 actual)
     {
-        var expected = ProductInitialTechnicalDefinitionV1.Definition();
-        AssertExact(expected, actual);
+        AssertExact(ProductReleasedTechnicalDefinitionV1.Definition(), actual);
     }
 
     private static void AssertExactInitialRelease(ProductFamilyDefinitionV2 actual)

@@ -17,6 +17,7 @@ import {
   type StockCountRequest,
   type StockCountView,
 } from './stockCountContract'
+import { pendingStockCommandKey, recallPendingStockCommand, releasePendingStockCommand, reservePendingStockCommand } from './pendingStockCommandStore'
 import { recallRecordedByViewer, recordedByViewerKey, rememberRecordedByViewer } from './recordedByViewerStore'
 import styles from './inventory.module.css'
 
@@ -36,11 +37,11 @@ type Pending =
 type Attempt =
   | { readonly phase: 'idle' }
   | { readonly phase: 'submitting'; readonly pending: Pending }
-  | { readonly phase: 'unknown'; readonly pending: Pending }
+  | { readonly phase: 'unknown'; readonly pending: Pending; readonly cause: string | null }
   | { readonly phase: 'failed'; readonly message: string }
   | { readonly phase: 'done'; readonly message: string }
 
-const UNKNOWN_TEXT = 'Sayım işleminin sonucu belirsiz. Bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
+const UNKNOWN_TEXT = 'Sayım işleminin sonucu belirsiz; kaydı açıp kontrol edin. Tekrar göndermek için bu ekrandaki “Yeniden gönder” düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece işlem iki kez kaydedilmez.'
 const ABANDON_NOTE = 'Bırakırsanız sayımlar yeniden okunur. Önceki gönderim kaydedildiyse listede görünür; aynı sayım veya karar ikinci kez stoğa işlenmez.'
 
 function newId(): string { return globalThis.crypto.randomUUID() }
@@ -77,7 +78,11 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
   readonly onChanged: () => void
 }) {
   const boundary = useAuthBoundary()
-  const [attempt, setAttempt] = useState<Attempt>({ phase: 'idle' })
+  const pendingKey = pendingStockCommandKey('stock-count', actorId, companyId, label.labelId)
+  const [attempt, setAttempt] = useState<Attempt>(() => {
+    const pending = recallPendingStockCommand<Pending>(pendingKey, 'countId')
+    return pending === null ? { phase: 'idle' } : { phase: 'unknown', pending, cause: null }
+  })
   const [countedKg, setCountedKg] = useState('')
   const [countedPieces, setCountedPieces] = useState('')
   const [reason, setReason] = useState('')
@@ -104,10 +109,12 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
     },
   })
 
-  const send = useCallback(async (pending: Pending) => {
+  /** `resend`: the outcome of this key is already unknown, so an answer about the session or the permission says nothing about what was saved. */
+  const send = useCallback(async (pending: Pending, resend = false) => {
     if (inFlight.current) return
     inFlight.current = true
     const current = ++generation.current
+    reservePendingStockCommand(pendingKey, pending)
     setAttempt({ phase: 'submitting', pending })
     // The id is the viewer's own from the moment it is sent: even an unknown outcome may have recorded it.
     if (pending.kind === 'record') remember(pending.payload.countId)
@@ -116,17 +123,23 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
     const outcome = pending.kind === 'record'
       ? await recordStockCount(pending.payload, context)
       : await decideStockCount(pending.countId, pending.payload, context)
+    const kept = outcome.type === 'unknown' || resend && outcome.type === 'failed' && (outcome.status === 401 || outcome.status === 403)
+    if (!kept) releasePendingStockCommand(pendingKey)
     if (current !== generation.current) return
     inFlight.current = false
     if (outcome.type === 'unknown') {
-      setAttempt({ phase: 'unknown', pending })
+      setAttempt({ phase: 'unknown', pending, cause: outcome.code === undefined ? null : stockCountRefusalText(503, outcome.code) })
       return
     }
     if (outcome.type === 'failed') {
       if (outcome.status === 401 || outcome.status === 403) boundary.report(outcome.status, security)
+      if (kept) {
+        setAttempt({ phase: 'unknown', pending, cause: stockCountRefusalText(outcome.status, outcome.code) })
+        return
+      }
       // The server says the viewer recorded it: stop offering a decision the next click would meet again.
       if (pending.kind === 'decide' && outcome.status === 409 && outcome.code === 'inventory_stock_count_self_approval') remember(pending.countId)
-      setAttempt({ phase: 'failed', message: stockCountRefusalText(outcome.status, outcome.code) })
+      setAttempt({ phase: 'failed', message: outcome.detail ?? stockCountRefusalText(outcome.status, outcome.code) })
       void counts.refetch()
       return
     }
@@ -137,11 +150,12 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
     }
     void counts.refetch()
     onChanged()
-  }, [boundary, companyId, counts, onChanged, remember])
+  }, [boundary, companyId, counts, onChanged, pendingKey, remember])
 
   function abandon() {
     generation.current += 1
     inFlight.current = false
+    releasePendingStockCommand(pendingKey)
     setAttempt({ phase: 'idle' })
     void counts.refetch()
     onChanged()
@@ -208,9 +222,10 @@ export function StockCountPanel({ label, companyId, namespace, routeEntry, actor
     {attempt.phase === 'unknown'
       ? <div className={styles.warningCard}>
         <p role="alert">{UNKNOWN_TEXT}</p>
+        {attempt.cause === null ? null : <p>{attempt.cause}</p>}
         <p>{ABANDON_NOTE}</p>
         <div className={styles.actions}>
-          <button type="button" onClick={() => void send(attempt.pending)}>Yeniden gönder</button>
+          <button type="button" onClick={() => void send(attempt.pending, true)}>Yeniden gönder</button>
           <button type="button" onClick={abandon}>Denemeyi bırak</button>
         </div>
       </div>

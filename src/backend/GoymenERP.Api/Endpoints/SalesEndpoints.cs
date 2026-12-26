@@ -307,6 +307,9 @@ public static partial class SalesEndpoints
         MapCustomerReturnEndpoints(endpoints);
         // S-11 (SAT-D28, NS-13, SAT-D346): the sales contract — create, list, read, discount approval and rejection.
         MapContractEndpoints(endpoints);
+        MapContractCommitmentEndpoints(endpoints);
+        MapShipmentRequestEndpoints(endpoints);
+        MapRevisionWithdrawalEndpoint(endpoints);
         // API-37 (plan §3.3, Kontrol Merkezi): the read-only sales follow-up list.
         MapControlCenterEndpoints(endpoints);
         // API-41 / API-42 (plan §3.4, UI-80): the read-only Sales reports.
@@ -413,6 +416,7 @@ public static partial class SalesEndpoints
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
 
+        drafts.MapSalesOrderListExport();
         drafts.MapGet("/", async (
             [FromQuery] int? pageSize,
             [FromQuery] string? cursor,
@@ -486,6 +490,7 @@ public static partial class SalesEndpoints
         MapDeliveryScheduleCommand(drafts);
         MapDeliverySchedules(drafts);
         MapDeliveryProgress(drafts);
+        MapShipmentStatus(drafts);
         MapLoadingProgress(drafts);
         MapCustomerReturns(drafts);
         MapStatus(drafts);
@@ -505,11 +510,12 @@ public static partial class SalesEndpoints
         MapSourcePlan(drafts);
         MapForceClosure(drafts);
         MapUserClosureEndpoints(drafts);
+        MapCashConversionEndpoints(drafts);
         MapRemainderChanges(drafts);
         MapRemainderChangeCommand(drafts);
         MapRemainderDecisionCommand(drafts, "approval", "ApproveSalesOrderDraftRemainderChangeV1", allowReason: false,
             (service, id, changeNo, body, metadata, cancellationToken) =>
-                service.ApproveRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken));
+                service.ApproveRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken), releasesFutureDemand: true);
         MapRemainderDecisionCommand(drafts, "rejection", "RejectSalesOrderDraftRemainderChangeV1", allowReason: true,
             (service, id, changeNo, body, metadata, cancellationToken) =>
                 service.RejectRemainderChangeAsync(id, changeNo, body, metadata, cancellationToken));
@@ -614,9 +620,9 @@ public static partial class SalesEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
+            // S15 (SAT-D314): an allocation no longer refuses the request; sales_remainder_blocked is not answered any more.
             .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
-                SalesDraftProblemCodesV1.RemainderBlocked, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                SalesDraftProblemCodesV1.ConcurrentChange)
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed")
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -624,7 +630,7 @@ public static partial class SalesEndpoints
 
     private static void MapRemainderDecisionCommand(RouteGroupBuilder drafts, string segment, string name, bool allowReason,
         Func<ISalesDraftService, Guid, int, SalesDraftRemainderDecisionRequest, SalesCommandMetadata, CancellationToken,
-            Task<SalesOrderDraftResponse>> command)
+            Task<SalesOrderDraftResponse>> command, bool releasesFutureDemand = false)
     {
         drafts.MapPost($"/{{id:guid}}/remainder-changes/{{changeNo:int:min(1)}}/{segment}", async (
             Guid id,
@@ -660,17 +666,22 @@ public static partial class SalesEndpoints
                 metadata => command(service, id, changeNo, body, metadata, cancellationToken), idempotencyKey);
         })
             .WithName(name)
-            .WithIdempotencyContract(SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict)
+            .WithIdempotencyContract([SalesDraftApiV1.StateCommandStatus, StatusCodes.Status409Conflict,
+                // S15 delta inceleme: the owner's release_selection_invalid is the key's recorded 422, replayed under the same key.
+                .. releasesFutureDemand ? new[] { StatusCodes.Status422UnprocessableEntity } : []])
             .Accepts<SalesDraftRemainderDecisionRequest>("application/json")
             .Produces<SalesOrderDraftResponse>(SalesDraftApiV1.StateCommandStatus)
             .ProducesErpBadRequest("validation_failed", SalesDraftProblemCodesV1.CommandMetadataInvalid)
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
-            .ProducesErpConflict(SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
-                SalesDraftProblemCodesV1.RemainderBlocked, SalesDraftProblemCodesV1.SameKeyPayloadMismatch,
-                SalesDraftProblemCodesV1.ConcurrentChange)
-            .ProducesErpUnprocessableEntity("validation_failed", SalesDraftProblemCodesV1.ApprovalReasonTooLong)
+            // S15 (AG-058-41): an approval releases the future supply in its own transaction, so the owner's codes survive it
+            // (the accepted revision's same participant); a rejection releases nothing. sales_remainder_blocked is gone (SAT-D314).
+            .ProducesErpConflict([SalesDraftProblemCodesV1.VersionConflict, SalesDraftProblemCodesV1.StateConflict,
+                SalesDraftProblemCodesV1.SameKeyPayloadMismatch, SalesDraftProblemCodesV1.ConcurrentChange,
+                .. releasesFutureDemand ? FutureDemandConflictCodes : []])
+            .ProducesErpUnprocessableEntity(["validation_failed", SalesDraftProblemCodesV1.ApprovalReasonTooLong,
+                .. releasesFutureDemand ? FutureDemandUnprocessableCodes : []])
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
     }
@@ -1054,6 +1065,37 @@ public static partial class SalesEndpoints
         })
             .WithName("GetSalesOrderDraftDeliveryProgressV1")
             .Produces<SalesOrderDraftDeliveryProgressResponse>()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+    }
+
+    /// <summary>
+    /// H-8 / YOL-D143: per line the API-41 open remainder and the allocation owner's active allocation
+    /// kilograms — the Sevkiyat raporu's own two figures for this order — under the draft read (the delivery progress's name and
+    /// fence); another company's draft is 404. Read-only.
+    /// </summary>
+    private static void MapShipmentStatus(RouteGroupBuilder drafts)
+    {
+        drafts.MapGet("/{id:guid}/shipment-status", async (
+            Guid id,
+            HttpContext httpContext,
+            [FromServices] ISalesDraftService service,
+            ICorrelationContext correlation,
+            CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response);
+            try
+            {
+                return Results.Json(await service.GetDraftShipmentStatusAsync(id, cancellationToken), SalesDraftJson.Options);
+            }
+            catch (SalesDraftServiceException exception)
+            {
+                return DraftProblem(exception, correlation);
+            }
+        })
+            .WithName("GetSalesOrderDraftShipmentStatusV1")
+            .Produces<SalesOrderDraftShipmentStatusResponse>()
             .ProducesErpCodeLessNotFound()
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();

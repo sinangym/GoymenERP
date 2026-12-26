@@ -25,7 +25,9 @@ namespace GoymenERP.Modules.Sales.Application;
 /// (9): when <see cref="ISalesOrderFutureAllocationReleaseParticipantV1"/> is composed, the order's ACTIVE FUTURE supply
 /// allocations do not block — the preview shows them per line and the approved cancellation releases them through the owner's
 /// release port inside its own SQL transaction (the cancellation and the release commit together or not at all). Without the
-/// participant they block as before.</item>
+/// participant they block as before. URT-D113 is the second: when
+/// <see cref="ISalesOrderCancellationProductionDecisionParticipantV1"/> is composed, linked production is shown but does not block;
+/// the cancellation opens the planner's decision for it in the same transaction and stops no production. Linked purchasing blocks.</item>
 /// <item><b>The preview is the command's precondition:</b> the command carries the preview's token; the impact is read again
 /// inside the single save's last step and must still be exactly that preview, else 409 (the user reads it again).</item>
 /// <item><b>Ordering</b> (the delivery schedule's): fence → version shape → the key's replay (§4/§7; a replay asks no owner) →
@@ -58,7 +60,7 @@ public sealed partial class SalesDraftService
         SalesOrderDraft? draft;
         try
         {
-            draft = await GuardedAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            draft = await GuardedAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -71,11 +73,14 @@ public sealed partial class SalesDraftService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        return (await ReadImpactAsync(scope, permission, draft, cancellationToken, FutureSupplyBlocks)).Response;
+        return (await ReadImpactAsync(scope, permission, draft, cancellationToken, FutureSupplyBlocks, LinkedProductionBlocks)).Response;
     }
 
     /// <summary>X1: future supply allocations block the cancellation only while no release participant is composed.</summary>
     private bool FutureSupplyBlocks => futureAllocationRelease is null;
+
+    /// <summary>URT-D113: linked production blocks the cancellation only while nobody can open the planner's decision for it.</summary>
+    private bool LinkedProductionBlocks => productionDecisions is null;
 
     public async Task<SalesOrderDraftResponse> CancelDraftAsync(Guid draftId, SalesDraftCancelRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default)
@@ -94,6 +99,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.CancelV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -111,6 +117,7 @@ public sealed partial class SalesDraftService
 
         SalesDraftStateResult? result;
         IReadOnlyList<ServiceLineInvoicedQuantity>? invoicedServiceLines = null;
+        var shareRelease = OrderEndShareRelease(() => scope, permission, envelope, SalesOrderEndKind.Cancelled);
         try
         {
             result = await store.CancelDraftAsync(envelope, requestHash, commandName, draftId,
@@ -129,7 +136,8 @@ public sealed partial class SalesDraftService
                         throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.CancellationImpactUnavailable);
                     }
 
-                    var impact = await ReadImpactAsync(scope, permission, draft, writeCancellationToken, FutureSupplyBlocks);
+                    var impact = await ReadImpactAsync(scope, permission, draft, writeCancellationToken, FutureSupplyBlocks,
+                        LinkedProductionBlocks);
                     if (impact.Unreadable)
                     {
                         throw new SalesDraftServiceException(503, SalesDraftProblemCodesV1.CancellationImpactUnavailable);
@@ -149,35 +157,50 @@ public sealed partial class SalesDraftService
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                     return impact.Snapshot;
                 },
-                futureAllocationRelease is null
+                futureAllocationRelease is null && shareRelease is null && productionDecisions is null
                     ? null
                     : async (draft, transaction, writeCancellationToken) =>
                     {
-                        // X1 / KLN-D28 (9): every future supply allocation of the order's lines (passive lines too, SAT-D167) is
-                        // released by its owner inside this transaction, under this command's envelope (actor, permission,
-                        // correlation, causation, Idempotency-Key) — the cancellation commits only together with the release.
-                        await futureAllocationRelease.ReleaseForCancelledOrderAsync(transaction,
-                            new SalesOrderFutureAllocationReleaseRequestV1(draft.Id, [.. draft.AllLines.Select(line => line.Id).Order()],
-                                SalesOrderFutureAllocationReleaseTextsV1.CancelledOrder, envelope),
-                            writeCancellationToken);
-                        // The owner's release is the slow step; the authority is fenced again before the single save.
-                        scope = await RequireStillAsync(scope, permission, writeCancellationToken);
+                        Guid[] lineIds = [.. draft.AllLines.Select(line => line.Id).Order()];
+                        if (futureAllocationRelease is not null)
+                        {
+                            // X1 / KLN-D28 (9): every future supply allocation of the order's lines (passive lines too, SAT-D167) is
+                            // released by its owner inside this transaction, under this command's envelope (actor, permission,
+                            // correlation, causation, Idempotency-Key) — the cancellation commits only together with the release.
+                            await futureAllocationRelease.ReleaseForCancelledOrderAsync(transaction,
+                                new SalesOrderFutureAllocationReleaseRequestV1(draft.Id, lineIds,
+                                    SalesOrderFutureAllocationReleaseTextsV1.CancelledOrder, envelope),
+                                writeCancellationToken);
+                            // The owner's release is the slow step; the authority is fenced again before the single save.
+                            scope = await RequireStillAsync(scope, permission, writeCancellationToken);
+                        }
+
+                        if (productionDecisions is not null)
+                        {
+                            // URT-D113: asked for every cancellation, not only when the preview saw production: a plan linked since
+                            // then is found under the owner's own lock.
+                            await productionDecisions.OpenDecisionsForCancelledOrderAsync(transaction,
+                                new SalesOrderCancellationProductionDecisionRequestV1(draft.Id, draft.DocumentNo, lineIds, envelope),
+                                writeCancellationToken);
+                            scope = await RequireStillAsync(scope, permission, writeCancellationToken);
+                        }
+
+                        if (shareRelease is not null)
+                        {
+                            // A11: the bound bağlantı shares go back with the cancellation (nothing kept), after the supply release.
+                            await shareRelease(draft, writeCancellationToken);
+                        }
                     },
                 cancellationToken);
         }
-        catch (SalesFutureAllocationReleaseException exception) when (exception.Terminal)
-        {
-            // The owner's version, state or selection conflict: the key's terminal answer (recorded, replayed without asking
-            // the owner again); the owner's code is carried unchanged. Nothing was cancelled (the transaction rolled back).
-            throw await TerminalAsync(scope, permission, envelope, requestHash, new SalesDraftTerminalRefusal(
-                exception.Status is 409 or 422 ? exception.Status : 409, exception.Code,
-                [new(FutureSupplyAllocationsField, exception.Code)]), cancellationToken, commandName, draftId);
-        }
         catch (SalesFutureAllocationReleaseException exception)
         {
-            // A busy line, the owner's concurrent change or an unreadable owner: not recorded — the retry asks again.
-            throw new SalesDraftServiceException(exception.Status is 409 or 503 ? exception.Status : 503, exception.Code,
-                [new(FutureSupplyAllocationsField, exception.Code)]);
+            throw await OwnerRefusedAsync(exception.Status, exception.Code, exception.Terminal, FutureSupplyAllocationsField);
+        }
+        catch (SalesCancellationProductionDecisionException exception)
+        {
+            throw await OwnerRefusedAsync(exception.Status, exception.Code, exception.Terminal,
+                SalesCancellationImpactSourcesV1.LinkedProduction);
         }
         catch (SalesVersionConflictException exception)
         {
@@ -234,6 +257,14 @@ public sealed partial class SalesDraftService
 
         return Response(scope, result.Draft, result.Outcome == SalesDraftWriteOutcome.Replayed, result.OriginalCorrelationId,
             await DiscloseAsync(scope, cancellationToken));
+
+        // Nothing was cancelled (the transaction rolled back); the owner's code is carried unchanged. Its version, state or selection
+        // conflict is the key's terminal answer (recorded, replayed without asking again); a busy line, a concurrent change or an
+        // unreadable owner is not recorded — the retry asks again.
+        async Task<SalesDraftServiceException> OwnerRefusedAsync(int status, string code, bool terminal, string field) => terminal
+            ? await TerminalAsync(scope, permission, envelope, requestHash, new SalesDraftTerminalRefusal(status is 409 or 422 ? status : 409,
+                code, [new(field, code)]), cancellationToken, commandName, draftId)
+            : new SalesDraftServiceException(status is 409 or 503 ? status : 503, code, [new(field, code)]);
     }
 
     /// <summary>AT-007: the recorded cancellation (or null) under the draft read; another company's draft is 404.</summary>
@@ -249,7 +280,7 @@ public sealed partial class SalesDraftService
         SalesOrderDraft? draft;
         try
         {
-            draft = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            draft = await GuardedAsync(scope, bindings.ReadPermission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -286,7 +317,12 @@ public sealed partial class SalesDraftService
     private sealed record LineAllocation(int Count, decimal RemainingKg);
 
     /// <summary>Per line: the loading owner's instruction-line count and totals in the line's order unit.</summary>
-    private sealed record LineLoading(int Count, decimal Instructed, decimal Loaded, decimal Shipped, decimal Delivered);
+    private sealed record LineLoading(int Count, decimal Instructed, decimal Loaded, decimal Shipped, decimal Delivered,
+        IReadOnlyDictionary<Guid, decimal>? ShippedByRequest = null)
+    {
+        /// <summary>S29 recorded link: the line's shipped total with the part linked to each shipment request.</summary>
+        public GoymenERP.Modules.Sales.Domain.ShipmentRequests.SalesLineShipped Linked => new(Shipped, ShippedByRequest);
+    }
 
     /// <summary>
     /// B2c-3: what active invoices hold of each service line of <paramref name="draft"/> (zero quantities left out), read from this
@@ -325,9 +361,10 @@ public sealed partial class SalesDraftService
     /// Unreadable — its numbers are null, never zero; a lost authority is the caller's 403 (it propagates).
     /// <paramref name="futureSupplyBlocks"/> (X1): false only for the cancellation with a composed release participant — its
     /// future supply allocations are shown per line but are released, not blocking; every other caller keeps them blocking.
+    /// <paramref name="linkedProductionBlocks"/> (URT-D113): false only for the cancellation with a composed decision participant.
     /// </summary>
     private async Task<Impact> ReadImpactAsync(Scope scope, string? permission, SalesOrderDraft draft, CancellationToken cancellationToken,
-        bool futureSupplyBlocks = true)
+        bool futureSupplyBlocks = true, bool linkedProductionBlocks = true)
     {
         var physicalByLine = await ReadAllocationsAsync(scope, permission, draft, cancellationToken);
         // F-017 STOK §5.1 b (STK-S16): the preview also shows the line's ACTIVE FUTURE SUPPLY allocations, read through the
@@ -384,7 +421,9 @@ public sealed partial class SalesDraftService
                 allocationsByLine is null ? null : futureByLine!.GetValueOrDefault(line.Id));
         }).ToArray();
 
-        var blockers = sources.Where(source => source.Status == SalesCancellationImpactStatusesV1.Present).Select(source => source.Source).ToArray();
+        var blockers = sources.Where(source => source.Status == SalesCancellationImpactStatusesV1.Present
+                && (linkedProductionBlocks || source.Source != SalesCancellationImpactSourcesV1.LinkedProduction))
+            .Select(source => source.Source).ToArray();
         var unreadable = sources.Any(source => source.Status == SalesCancellationImpactStatusesV1.Unreadable);
         var cancellable = draft.State == SalesDraftState.Draft && draft.ApprovalState == InternalApprovalState.Approved
             && blockers.Length == 0 && !unreadable;
@@ -724,10 +763,30 @@ public sealed partial class SalesDraftService
                 return null;
             }
 
+            // S29 recorded link: each linked part is non-negative, names a request, and the parts never exceed the shipped total.
+            if (entry.ShippedByRequest is { } parts && (parts.Any(part => part is null || part.RequestId == Guid.Empty
+                    || part.ShippedQuantity < 0m || !FitsScale(part.ShippedQuantity, line.Quantity.Unit))
+                || parts.Sum(part => part.ShippedQuantity) > entry.Shipped))
+            {
+                return null;
+            }
+
+            var byRequest = new Dictionary<Guid, decimal>();
+            foreach (var part in (result.TryGetValue(line.Id, out var before) ? before.ShippedByRequest : null)
+                ?? new Dictionary<Guid, decimal>())
+            {
+                byRequest[part.Key] = part.Value;
+            }
+
+            foreach (var part in entry.ShippedByRequest ?? [])
+            {
+                byRequest[part.RequestId] = byRequest.GetValueOrDefault(part.RequestId) + part.ShippedQuantity;
+            }
+
             result[line.Id] = result.TryGetValue(line.Id, out var sum)
                 ? new LineLoading(checked(sum.Count + entry.InstructionLineCount), sum.Instructed + entry.Instructed, sum.Loaded + entry.Loaded,
-                    sum.Shipped + entry.Shipped, sum.Delivered + entry.Delivered)
-                : new LineLoading(entry.InstructionLineCount, entry.Instructed, entry.Loaded, entry.Shipped, entry.Delivered);
+                    sum.Shipped + entry.Shipped, sum.Delivered + entry.Delivered, byRequest)
+                : new LineLoading(entry.InstructionLineCount, entry.Instructed, entry.Loaded, entry.Shipped, entry.Delivered, byRequest);
         }
 
         // The Logistics producer caps the aggregate instructed quantity through the Sales-owned approved-order limit.

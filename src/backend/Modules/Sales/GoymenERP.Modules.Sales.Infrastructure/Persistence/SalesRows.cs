@@ -84,6 +84,9 @@ internal sealed class DraftRow : ISalesTenantRow
     /// <summary>SAT-D175 (EK25): the "fason" flag of an incoming subcontract service order; written once at create, never changed.</summary>
     public bool IsSubcontractService { get; set; }
 
+    /// <summary>YOL-D259: the old system's order number this order carries over (null on a normal order).</summary>
+    public string? LegacyOrderNo { get; set; }
+
     public string MoneyOperation { get; set; } = string.Empty;
     public Guid MoneyProfileId { get; set; }
     public string MoneyProfileVersion { get; set; } = string.Empty;
@@ -176,6 +179,8 @@ internal sealed class DraftLineRow : ISalesTenantRow
     /// with that reinstatement (RemovedInRevision R → null, ReinstatedInRevision → R).
     /// </summary>
     public int? ReinstatedInRevision { get; set; }
+    /// <summary>SAT-D556: the line's certificate request (one of the four shared codes; older rows read "NotSpecified").</summary>
+    public string CertificateRequest { get; set; } = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified;
 }
 
 /// <summary>One requested delivery slice of a line. Append-only.</summary>
@@ -287,6 +292,8 @@ internal sealed class DraftRevisionLineRow : ISalesTenantRow
 
     /// <summary>MOD-03 → Sales: the line's tax snapshot as it was approved (JSON); null = none.</summary>
     public string? TaxJson { get; set; }
+    /// <summary>SAT-D556: the line's certificate request (one of the four shared codes; older rows read "NotSpecified").</summary>
+    public string CertificateRequest { get; set; } = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified;
 }
 
 /// <summary>
@@ -530,6 +537,39 @@ internal sealed class DraftForceClosureRow : ISalesTenantRow
     public string ImpactToken { get; set; } = string.Empty;
     public string ImpactJson { get; set; } = string.Empty;
     public string LinesJson { get; set; } = string.Empty;
+    public string CorrelationId { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// SAT-D538 (Soru 12): the recorded conversion of an approved credit order to cash (append-only, at most one per draft, never
+/// undone): the revision converted, who, when, the required reason and the draft version it produced. Never modified, never
+/// deleted (the migration's trigger refuses it); the draft's other rows stay as they were.
+/// </summary>
+/// <summary>
+/// YOL-D259 (A8): one old order line's claim by one ERP order line. At most ONE active claim per (company, old order no, old line
+/// no) — the filtered unique index is the race-free rule; the order's cancellation sets <see cref="IsActive"/> to false, the
+/// only change the trigger allows (append-only otherwise).
+/// </summary>
+internal sealed class DraftLegacyLineClaimRow : ISalesTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public Guid DraftId { get; set; }
+    public Guid LineId { get; set; }
+    public string LegacyOrderNo { get; set; } = string.Empty;
+    public string LegacyLineNo { get; set; } = string.Empty;
+    public bool IsActive { get; set; }
+    public DateTimeOffset ClaimedAtUtc { get; set; }
+}
+
+internal sealed class DraftCashConversionRow : ISalesTenantRow
+{
+    public Guid CompanyId { get; set; }
+    public Guid DraftId { get; set; }
+    public int Revision { get; set; }
+    public string ConvertedBy { get; set; } = string.Empty;
+    public DateTimeOffset ConvertedAtUtc { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public long DraftVersion { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
 }
 

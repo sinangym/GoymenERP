@@ -24,13 +24,14 @@ internal static class FinanceCustomerReturnInstallmentCalculator
 {
     /// <summary>The split the acceptance writes.</summary>
     internal static FinanceCustomerReturnPlan Plan(IReadOnlyList<FinanceOpenItemRow> items, string amountText,
-        IReadOnlyList<FinanceInvoiceAcceptanceAllocationV2>? allocations)
+        IReadOnlyList<FinanceInvoiceAcceptanceAllocationV2>? allocations,
+        int direction = FinanceOpenItemDirectionCodes.Receivable)
     {
         if (!FinanceExactDecimalText.TryParsePositive(amountText, out var amount))
         {
             return FinanceCustomerReturnPlan.Refused(new ValidationIssue("amount", AmountInvalidCode));
         }
-        if (Read(items) is not { } stored)
+        if (Read(items, direction) is not { } stored)
         {
             return FinanceCustomerReturnPlan.Refused(
                 new ValidationIssue("originalInvoiceId", FinanceInvoiceAcceptanceService.StoredStateNotUnderstoodCode));
@@ -68,13 +69,14 @@ internal static class FinanceCustomerReturnInstallmentCalculator
     }
 
     /// <summary>The screen's prefill: every outstanding installment, nearest due first, with the calculator's part.</summary>
-    internal static FinanceCustomerReturnPrefill Prefill(IReadOnlyList<FinanceOpenItemRow> items, string amountText)
+    internal static FinanceCustomerReturnPrefill Prefill(IReadOnlyList<FinanceOpenItemRow> items, string amountText,
+        int direction = FinanceOpenItemDirectionCodes.Receivable)
     {
         if (!FinanceExactDecimalText.TryParsePositive(amountText, out var amount))
         {
             return FinanceCustomerReturnPrefill.Refused(new ValidationIssue("amount", AmountInvalidCode));
         }
-        if (Read(items) is not { } stored || NearestDue(stored.Outstanding, amount) is not { } lines)
+        if (Read(items, direction) is not { } stored || NearestDue(stored.Outstanding, amount) is not { } lines)
         {
             return FinanceCustomerReturnPrefill.Refused(
                 new ValidationIssue("originalInvoiceId", FinanceInvoiceAcceptanceService.StoredStateNotUnderstoodCode));
@@ -176,14 +178,16 @@ internal static class FinanceCustomerReturnInstallmentCalculator
             ? new FinanceExactDecimalText(part.Unscaled / BigInteger.Pow(10, part.Scale - scale), scale)
             : new FinanceExactDecimalText(part.Unscaled * BigInteger.Pow(10, scale - part.Scale), scale);
 
-    private static FinanceCustomerReturnStored? Read(IReadOnlyList<FinanceOpenItemRow> items)
+    /// <summary>AG-080: <paramref name="direction"/> is the side the return's invoice stands on — receivables for a customer
+    /// return, payables for a supplier return; an item on the other side is not understood.</summary>
+    private static FinanceCustomerReturnStored? Read(IReadOnlyList<FinanceOpenItemRow> items, int direction)
     {
         var total = default(FinanceExactDecimalText);
         var outstandingTotal = default(FinanceExactDecimalText);
         var outstanding = new List<(FinanceOpenItemRow Item, FinanceExactDecimalText Original, FinanceExactDecimalText Outstanding)>();
         foreach (var item in items)
         {
-            if (item.Direction != FinanceOpenItemDirectionCodes.Receivable
+            if (item.Direction != direction
                 || item.Status is not (FinanceOpenItemStatuses.Open or FinanceOpenItemStatuses.Closed)
                 || !FinanceExactDecimalText.TryParsePositive(item.OriginalAmountText, out var original)
                 || !FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var left)

@@ -23,6 +23,12 @@ public enum NormalJournalDraftStatusV1
 {
     Draft = 1,
     Approved = 2,
+
+    /// <summary>S26c (FNS-D136): the General Manager rejected the draft; no journal, the reason stays on its step row.</summary>
+    Rejected = 3,
+
+    /// <summary>S26c (FNS-D136): the Accounting Manager approved; the General Manager is required; nothing is posted.</summary>
+    AwaitingGeneralManager = 4,
 }
 
 /// <summary>A durable draft snapshot. It is not a posted journal; PostedJournalId exists only after approval.</summary>
@@ -43,10 +49,15 @@ public sealed record NormalJournalDraftRecordV1(
     DateTimeOffset AccountPlanApprovedAtUtc,
     Guid PostingRuleApprovedByUserId,
     DateTimeOffset PostingRuleApprovedAtUtc,
-    PostingRequest Request) : INormalJournalDraftApprovalSnapshotV1;
+    PostingRequest Request,
+    NormalJournalSupportingDocumentV1? SupportingDocument = null,
+    string? Reason = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<AccountingForeignAmountV1?>? Foreign = null) : INormalJournalDraftApprovalSnapshotV1;
 
 public sealed record NormalJournalDraftLineViewV1(
-    int LineNumber, string MappingKey, string Side, Guid AccountId, string Amount);
+    int LineNumber, string MappingKey, string Side, Guid AccountId, string Amount,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingForeignAmountViewV1? Foreign = null);
 
 public sealed record NormalJournalDraftViewV1(
     Guid DraftId,
@@ -71,9 +82,26 @@ public sealed record NormalJournalDraftViewV1(
     IReadOnlyList<NormalJournalDraftLineViewV1> Lines)
 {
     [JsonIgnore] public NormalJournalDraftApprovalReceiptV1? ApprovalReceipt { get; init; }
+
+    /// <summary>S26c: set instead of <see cref="ApprovalReceipt"/> when the manager's approval stored AwaitingGeneralManager.</summary>
+    [JsonIgnore] public NormalJournalDraftWaitingReceiptV1? WaitingReceipt { get; init; }
+
+    /// <summary>
+    /// FNS-D264 A4: the draft's supporting document (the approver sees it before approving; the Onaylarım preview digest binds
+    /// it). Omitted from the wire when the draft has none, so the earlier shape and its digests stay as they were.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public NormalJournalSupportingDocumentV1? SupportingDocument { get; init; }
+
+    /// <summary>
+    /// FNS-D264 C: the preparer's reason (Turkish: gerekçe), shown to the manager and the General Manager. Omitted from the
+    /// wire when the draft has none, so the earlier shape and its digests stay as they were.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Reason { get; init; }
 }
 
-public sealed record NormalJournalPreparedCreateLineV2(Guid AccountId, PostingSide Side, decimal Amount);
+public sealed record NormalJournalPreparedCreateLineV2(Guid AccountId, PostingSide Side, decimal Amount, AccountingForeignAmountV1? Foreign = null);
 
 public sealed record NormalJournalPreparedCreateCommandV2(
     Guid DraftId,
@@ -82,13 +110,17 @@ public sealed record NormalJournalPreparedCreateCommandV2(
     DateOnly AccountingDate,
     DateOnly? ValueDate,
     string ExpectedPreparationVersion,
-    IReadOnlyList<NormalJournalPreparedCreateLineV2> Lines);
+    IReadOnlyList<NormalJournalPreparedCreateLineV2> Lines,
+    NormalJournalSupportingDocumentV1? SupportingDocument = null,
+    string? Reason = null);
 
 public static class NormalJournalCommandNamesV1
 {
     public const string CreateDraft = "accounting.normal-journal-draft.create.v1";
     public const string CreatePreparedDraft = "accounting.normal-journal-draft.create.v2";
     public const string ApproveDraft = "accounting.normal-journal-draft.approve.v1";
+    public const string GeneralManagerApproveDraft = "accounting.normal-journal-draft.general-manager-approve.v1";
+    public const string GeneralManagerRejectDraft = "accounting.normal-journal-draft.general-manager-reject.v1";
 }
 
 public static class NormalJournalDraftPreparationCodesV1
@@ -107,6 +139,34 @@ public static class NormalJournalDraftStoreCodesV1
 
     /// <summary>ROL-D14: the preparer of a normal journal draft may not approve it (403).</summary>
     public const string SelfApproval = "accounting_normal_journal_draft_self_approval";
+
+    /// <summary>S26c: the Accounting Manager already approved; only the General Manager decides now (409).</summary>
+    public const string AwaitingGeneralManager = "accounting_normal_journal_draft_awaiting_general_manager";
+
+    /// <summary>S26c: a General Manager decision on a draft that does not wait for one (409).</summary>
+    public const string NotAwaitingGeneralManager = "accounting_normal_journal_draft_not_awaiting_general_manager";
+
+    /// <summary>
+    /// FNS-D264 C: the draft needs a reason (no supporting document, or the General Manager step) and has none: a 400 on
+    /// <see cref="NormalJournalDraftReasonRulesV1.Field"/>, at create or, when the need is known only then, at the manager's approval.
+    /// </summary>
+    public const string ReasonRequired = NormalJournalDraftReasonRulesV1.Code;
+
+    /// <summary>S26c: Settings unreadable, no single TRY candidate or inconsistent step facts (503, fail-closed).</summary>
+    public const string GeneralManagerRuleUnavailable = "accounting_normal_journal_draft_gm_rule_unavailable";
+
+    /// <summary>S26c: the General Manager is the preparer or the Accounting Manager who approved first (403).</summary>
+    public const string GeneralManagerMakerChecker = "accounting_normal_journal_draft_maker_checker_required";
+}
+
+/// <summary>
+/// S26c: the General Manager the FNS-D136 maker/checker rule excludes from a normal draft's decision; <see cref="ExcludedAs"/>
+/// is the fixed <c>excluded_actor:&lt;qualifier&gt;</c> code (<see cref="AccountingJournalReversalDecisionEligibilityV1"/>).
+/// </summary>
+public sealed class NormalJournalDraftExcludedActorException(string excludedAs)
+    : Exception("Taslağı hazırlayan veya ilk onaylayan kişi Genel Müdür onayını veremez.")
+{
+    public string ExcludedAs { get; } = excludedAs;
 }
 
 public interface IAccountingNormalJournalDraftStore
@@ -185,7 +245,11 @@ public sealed partial class NormalJournalDraftServiceV1(
     IErpAuthorityRevalidationService authority,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
-    ICorrelationContext correlation) : INormalJournalDraftLifecycleV1
+    ICorrelationContext correlation,
+    INormalJournalDraftSourceHoldPortV1 sources,
+    IAccountingOpeningJournalGateV1? openingGate = null,
+    IAccountingOpeningStockFencePortV1? openingStockFence = null,
+    IAccountingOpeningReleaseLockV1? openingRelease = null) : INormalJournalDraftLifecycleV1
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -288,7 +352,10 @@ public sealed partial class NormalJournalDraftServiceV1(
             AccountingApiStatus.Invalid, null, false, AccountingApiCodes.RequestInvalid, "idempotencyKey"));
         if (!HasContext() || ActorGuid() is not { } capturedActor) return Task.FromResult(Denied());
         var capturedCompany = companyContext.CompanyId;
-        return drafts.RunNormalApprovalAsync(async replayOnly =>
+        // Q-19 v2.4: an opening approval holds Inventory's stock fence from its re-read until its own transaction has
+        // committed or rolled back (RunNormalApprovalAsync returns only after that); it is released here, never earlier.
+        var stockFence = new ApprovalHold();
+        return stockFence.WhileHeldAsync(drafts.RunNormalApprovalAsync(async replayOnly =>
         {
             var answer = await RunAsync(
             permissions.ApprovePermission,
@@ -306,6 +373,22 @@ public sealed partial class NormalJournalDraftServiceV1(
                 {
                     return new AccountingApiResult<NormalJournalDraftViewV1>(eligible.Status, null, false,
                         eligible.Code, eligible.Field, eligible.ExpectedVersion, eligible.CurrentVersion);
+                }
+
+                if (NormalJournalDraftApprovalSourceV1.Applies(snapshot!))
+                {
+                    var refusal = await SourceRefusalAsync(snapshot!, stockFence, cancellationToken);
+                    await FenceAsync(permissions.ApprovePermission, actor, cancellationToken, capturedCompany);
+                    if (refusal is not null)
+                    {
+                        return refusal;
+                    }
+                }
+
+                if (await OpeningRefusalAsync(snapshot!, permissions.ApprovePermission, actor, capturedCompany, stockFence, cancellationToken)
+                    is { } closed)
+                {
+                    return closed;
                 }
 
                 NormalJournalDraftRecordV1 record;
@@ -337,7 +420,7 @@ public sealed partial class NormalJournalDraftServiceV1(
             cancellationToken, capturedCompany, replayOnly);
             return await AttachNormalApprovalReceiptAsync(answer, draftId, expectedVersion, periodId, idempotencyKey, capturedCompany, capturedActor, cancellationToken);
         },
-            token => FenceAsync(permissions.ApprovePermission, capturedActor, token, capturedCompany), cancellationToken);
+            token => FenceAsync(permissions.ApprovePermission, capturedActor, token, capturedCompany), cancellationToken));
     }
 
     public async Task<AccountingApiResult<NormalJournalDraftViewV1>> ReadAsync(
@@ -456,8 +539,17 @@ public sealed partial class NormalJournalDraftServiceV1(
         {
             result = new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false, exception.Code);
         }
-        catch (AccountingStoreException exception) when (exception.Code == AccountingStoreCodes.ConcurrentChange)
+        catch (NormalJournalDraftExcludedActorException exception)
         {
+            // S26c/S9p lockout: an excluded General Manager gets a coded 422 whose field names the excluded role.
+            result = new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false,
+                NormalJournalDraftStoreCodesV1.GeneralManagerMakerChecker, exception.ExcludedAs);
+        }
+        catch (AccountingStoreException exception) when (exception.Code is AccountingStoreCodes.ConcurrentChange
+            or AccountingOpeningJournalCodesV1.AlreadyPosted)
+        {
+            // Q-19: losing UX_Journals_Opening to a racing opening approval is a lost race like any unique loss; the loser's
+            // replay-only pass answers this key's winner, else the typed 409 already_posted.
             if (approvalCompany is not null) throw new NormalJournalApprovalRaceException(exception.Code, exception);
             return await commands.FindCommandAsync(commandName, keyHash, cancellationToken) is { } winner
                 ? Answer<T>(winner, actorId, requestHash)
@@ -480,15 +572,29 @@ public sealed partial class NormalJournalDraftServiceV1(
         {
             result = exception.Code switch
             {
+                // FNS-D264 C: a required reason is missing (at create, or at the manager's approval for the General Manager step).
+                NormalJournalDraftStoreCodesV1.ReasonRequired => new AccountingApiResult<T>(AccountingApiStatus.Invalid, null, false,
+                    NormalJournalDraftStoreCodesV1.ReasonRequired, NormalJournalDraftReasonRulesV1.Field),
                 NormalJournalDraftStoreCodesV1.NotFound or AccountingStoreCodes.PeriodNotFound =>
                     new AccountingApiResult<T>(AccountingApiStatus.NotFound, null, false, null),
                 AccountingStoreCodes.CompanyContextMismatch or NormalJournalDraftStoreCodesV1.CreditSelfApproval
                     or NormalJournalDraftStoreCodesV1.SelfApproval => Denied<T>(),
                 NormalJournalDraftStoreCodesV1.ContentConflict or NormalJournalDraftStoreCodesV1.NotPending
-                    or NormalJournalDraftStoreCodesV1.PostingConflict =>
+                    or NormalJournalDraftStoreCodesV1.PostingConflict or NormalJournalDraftStoreCodesV1.AwaitingGeneralManager
+                    or NormalJournalDraftStoreCodesV1.NotAwaitingGeneralManager =>
                     new AccountingApiResult<T>(AccountingApiStatus.Conflict, null, false, exception.Code),
+                // S26c: the FNS-D136 rule could not be answered; fail-closed, never recorded as the key's answer.
+                // The same for a General Manager decision whose opening gate waited too long on another session's lock.
+                NormalJournalDraftStoreCodesV1.GeneralManagerRuleUnavailable or AccountingStoreCodes.ProviderUnavailable =>
+                    new AccountingApiResult<T>(AccountingApiStatus.Unavailable, null, false, null),
                 _ => new AccountingApiResult<T>(AccountingApiStatus.Unprocessable, null, false, exception.Code),
             };
+        }
+        catch (AccountingAmountScaleException)
+        {
+            // FNS-D259: the journal currency has no approved money profile (a foreign draft) or its amounts do not fit it. Nothing was
+            // saved; fail-closed like an unanswerable General Manager rule, never recorded as the key's answer (was an unhandled 500).
+            result = new AccountingApiResult<T>(AccountingApiStatus.Unavailable, null, false, null);
         }
         catch (ArgumentException exception)
         {
@@ -637,7 +743,40 @@ public sealed partial class NormalJournalDraftServiceV1(
         },
     };
 
-    private static object Canonical(NormalJournalPreparedCreateCommandV2 command) => new
+    // FNS-D264 A4: a draft without a supporting document keeps the earlier canonical form, so its stored keys still replay.
+    // FNS-D264 C: a reason joins the canonical form only when present, so earlier keys keep their hash.
+    // A foreign part joins it the same way: only when a line has one.
+    private static object Canonical(NormalJournalPreparedCreateCommandV2 command) => command.Lines.Any(line => line.Foreign is not null)
+        ? new { command = CanonicalInTl(command), foreign = command.Lines.Select(line => CanonicalForeign(line.Foreign)).ToArray() }
+        : CanonicalInTl(command);
+
+    private static object? CanonicalForeign(AccountingForeignAmountV1? part) => part is null ? null : new
+    {
+        part.CurrencyId,
+        amount = Text(part.Amount),
+        rate = Text(part.Rate),
+        rateDate = Date(part.RateDate),
+        part.RateType,
+        part.RateSource,
+    };
+
+    private static object CanonicalInTl(NormalJournalPreparedCreateCommandV2 command) => command.Reason is { } reason
+        ? new { command = CanonicalWithoutReason(command), reason }
+        : CanonicalWithoutReason(command);
+
+    private static object CanonicalWithoutReason(NormalJournalPreparedCreateCommandV2 command) => command.SupportingDocument is { } support
+        ? new { command = CanonicalWithoutSupport(command), supportingDocument = CanonicalSupport(support) }
+        : CanonicalWithoutSupport(command);
+
+    private static object CanonicalSupport(NormalJournalSupportingDocumentV1 support) => new
+    {
+        documentType = support.DocumentType,
+        documentNumber = support.DocumentNumber,
+        documentDate = support.DocumentDate is { } date ? Date(date) : null,
+        attachmentId = support.AttachmentId,
+    };
+
+    private static object CanonicalWithoutSupport(NormalJournalPreparedCreateCommandV2 command) => new
     {
         command.DraftId,
         command.SourceId,
@@ -671,6 +810,8 @@ public sealed partial class NormalJournalDraftServiceV1(
             || draft.Request.Dates.TransactionDate != command.TransactionDate
             || draft.Request.Dates.AccountingDate != command.AccountingDate
             || draft.Request.Dates.ValueDate != command.ValueDate
+            || draft.SupportingDocument != command.SupportingDocument
+            || !string.Equals(draft.Reason, command.Reason, StringComparison.Ordinal)
             || draft.Request.Lines.Count != command.Lines.Count)
         {
             return false;
@@ -679,7 +820,8 @@ public sealed partial class NormalJournalDraftServiceV1(
         return draft.Request.Lines.Zip(command.Lines).All(pair =>
             pair.First.Account == new AccountRef(draft.CompanyId, pair.Second.AccountId)
             && pair.First.Side == pair.Second.Side
-            && pair.First.Amount == pair.Second.Amount);
+            && pair.First.Amount == pair.Second.Amount)
+            && (draft.Foreign ?? new AccountingForeignAmountV1?[command.Lines.Count]).SequenceEqual(command.Lines.Select(line => line.Foreign));
     }
 
     private static NormalJournalDraftViewV1 View(NormalJournalDraftRecordV1 record) => new(
@@ -707,7 +849,15 @@ public sealed partial class NormalJournalDraftServiceV1(
             line.MappingKey,
             line.Side.ToString(),
             line.Account!.Value.AccountId,
-            Text(line.Amount!.Value)))]);
+            Text(line.Amount!.Value),
+            record.Foreign?[index] is { } part
+                ? new AccountingForeignAmountViewV1(part.CurrencyId, Text(part.Amount), Text(part.Rate), part.RateDate, part.RateType,
+                    part.RateSource)
+                : null))])
+    {
+        SupportingDocument = record.SupportingDocument,
+        Reason = record.Reason,
+    };
 
     /// <summary>A recorded command answers this attempt only for the same actor and the same canonical request.</summary>
     private static bool Binds(AccountingCommandRecord prior, string actorId, string requestHash) =>

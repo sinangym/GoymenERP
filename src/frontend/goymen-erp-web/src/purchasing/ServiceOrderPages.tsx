@@ -24,6 +24,7 @@ import { ADDITIONAL_COST_TEXT } from './additionalCostText'
 import { SERVICE_ORDER_CAPABILITY as C, SERVICE_ORDER_PATH, serviceOrderPath, serviceGuid, type ServiceOrder, type ServiceCreate,
   type ServiceMaterial, type ServiceOutput, type ServiceOrderReceipt } from './serviceOrderContract'
 import { SERVICE_ORDER_TEXT as T } from './serviceOrderText'
+import { DOCUMENT_NUMBER_FORMAT_MISSING } from './purchasingText'
 import styles from './IncomingInvoicePages.module.css'
 
 function useScope() {
@@ -173,7 +174,7 @@ function ServiceDetail({ scope, id }: { readonly scope: Scope; readonly id: stri
       {hasCapability(shell, ADDITIONAL_COST_CAPABILITY.read) && <Link to={additionalCostPath('ServiceOrder', value.orderId)}>{ADDITIONAL_COST_TEXT.title}</Link>}
       {value.kind === 'OwnMaterialSubcontract' && <p>{T.physical}</p>}
       <table><caption>{T.service}</caption><thead><tr><th scope="col">{T.serviceType}</th><th scope="col">{T.quantity}</th><th scope="col">{T.accepted}</th><th scope="col">{T.amount}</th><th scope="col">{T.tax}</th></tr></thead>
-        <tbody>{value.lines.map(line => <tr key={line.lineId}><th scope="row">{line.serviceName}</th><td>{line.quantity} {line.unitCode}</td><td>{line.acceptedQuantity}</td>
+        <tbody>{value.lines.map(line => <tr key={line.lineId}><th scope="row">{line.serviceName}</th><td>{line.quantity} {line.unitCode}</td><td>{line.acceptedQuantity}{line.closedQuantity === undefined ? null : <> · {T.closed}: {line.closedQuantity}</>}</td>
           <td>{value.priceDisclosure === 'Withheld' ? T.withheld : line.amount === null ? T.noPrice : `${line.amount} ${value.currencyCode}`}</td>
           <td>{line.tax === undefined ? T.taxInInvoice : <>{T.vat}: {line.tax.vatPercent ?? line.tax.exemptionCode} · {T.withholding}: {line.tax.withholdingPercent ?? T.noWithholding} {line.tax.withholdingCode}</>}</td></tr>)}</tbody></table>
       {value.status === 'Draft' && hasCapability(shell, C.approve) && <ServiceAction scope={scope} order={value} kind="approve" changed={changed} />}
@@ -253,6 +254,6 @@ function AttemptState({ attempt }: { readonly attempt: { readonly sending: boole
   if (attempt.sending) return <p role="status">{T.busy}</p>
   // The held attempt, not the last answer, offers the retry: a remount or a new order version keeps the same key reachable.
   if (attempt.snapshot !== null) return <div role="alert"><p>{T.unknown}</p><Button type="button" onClick={attempt.retry}>{T.retry}</Button></div>
-  if (attempt.outcome?.type === 'failed') return <div role="alert">{attempt.outcome.code === 'purchasing_service_order_same_actor' ? T.sameActor : attempt.outcome.status === 409 ? T.conflict : T.refused}</div>
+  if (attempt.outcome?.type === 'failed') return <div role="alert">{attempt.outcome.code === 'purchasing_service_order_same_actor' ? T.sameActor : attempt.outcome.code === DOCUMENT_NUMBER_FORMAT_MISSING.code ? DOCUMENT_NUMBER_FORMAT_MISSING.text : attempt.outcome.status === 409 ? T.conflict : T.refused}</div>
   return attempt.outcome?.type === 'applied' ? <p role="status">{T.saved}</p> : null
 }

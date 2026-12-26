@@ -44,6 +44,7 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
         var lineIds = new HashSet<Guid>(); var lineNumbers = new HashSet<int>(); var acceptanceIds = new HashSet<Guid>();
         var net = ExactCostRatio.Of(0m); var tlNet = ExactCostRatio.Of(0m);
         var results = new List<InventoryPurchaseInvoiceCostReceiptV1>();
+        var services = new List<InventoryPurchaseInvoiceSubcontractServiceV1>();
         foreach (var line in source.Lines)
         {
             if (line is null || line.LineId == Guid.Empty || !lineIds.Add(line.LineId) || line.LineNo < 1
@@ -57,6 +58,12 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
             if (line.LinePurpose is "service" or "expense")
             {
                 if (line.GoodsCostSource is not null) throw Invalid("purchase_invoice_cost_non_goods_source");
+                if (line.SubcontractTaxSources is { Count: > 0 } orders)
+                {
+                    if (orders.Any(order => order is null || order.OrderId == Guid.Empty)) throw Invalid("purchase_invoice_cost_line_invalid");
+                    services.Add(new(line.LineId, line.LineNo, isTl ? line.Net.Value : line.FunctionalNet!.Value,
+                        [.. orders.Select(order => order.OrderId).Distinct().Order()]));
+                }
                 continue;
             }
             var goods = line.GoodsCostSource;
@@ -94,7 +101,8 @@ public static partial class InventoryPurchaseInvoiceCostSourceReaderV1
             || tlNet.CompareTo(ExactCostRatio.Of(isTl ? source.Net.Value : source.FunctionalNet!.Value)) != 0)
             throw Invalid("purchase_invoice_cost_line_total_mismatch");
         return new(source.CompanyId, source.InvoiceId, source.Version, source.AdmissionId, source.InvoiceDate,
-            source.FinalizedBy!, doc, results.OrderBy(x => x.InvoiceLineNo).ThenBy(x => x.AcceptanceId).ToArray());
+            source.FinalizedBy!, doc, results.OrderBy(x => x.InvoiceLineNo).ThenBy(x => x.AcceptanceId).ToArray(),
+            SubcontractServices: services.Count == 0 ? null : services);
     }
 
     private static InventoryPurchaseInvoiceCostProjectionV1 ReadWholeUnordered(InventoryPurchaseInvoiceCostSourceV1 source, bool isTl)

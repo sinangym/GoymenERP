@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using GoymenERP.Modules.Inventory.Application;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.Modules.Inventory.Domain.Costing;
 using GoymenERP.Modules.Inventory.Domain.Quantities;
 using Microsoft.EntityFrameworkCore;
@@ -44,7 +45,8 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
         SubmitInventoryOpeningCostV1 request,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? newWorkGate = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
@@ -56,14 +58,25 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
         var (unitCost, reason) = ParseOpeningCost(request);
         var companyId = companyContext.CompanyId;
         var keyHash = GenealogyHash(metadata.IdempotencyKey.Trim());
-        var payloadHash = GenealogyPayloadHash(new
-        {
-            request.OpeningCostId,
-            request.LocationId,
-            request.ProductId,
-            unitCostPerKg = OpeningCostText(unitCost),
-            reason,
-        });
+        var payloadHash = request.CostClass is null
+            ? GenealogyPayloadHash(new
+            {
+                request.OpeningCostId,
+                request.LocationId,
+                request.ProductId,
+                unitCostPerKg = OpeningCostText(unitCost),
+                reason,
+            })
+            : GenealogyPayloadHash(new
+            {
+                request.OpeningCostId,
+                request.LocationId,
+                request.ProductId,
+                unitCostPerKg = OpeningCostText(unitCost),
+                reason,
+                request.CostClass,
+            });
+        var costClass = InventoryCostClasses.Of(request.CostClass);
         if (await FindOpeningCostKeyReplayAsync(SubmitOpeningCostCommand, keyHash, payloadHash, metadata.ActorId,
                 freshAuthorityFence, cancellationToken) is { } replay)
         {
@@ -76,11 +89,16 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
             return identityReplay;
         }
 
-        await RequireOpeningCostPositionAsync(companyId, request.LocationId, request.ProductId, freshAuthorityFence,
+        if (newWorkGate is not null)
+        {
+            await newWorkGate(cancellationToken);
+        }
+
+        await RequireOpeningCostPositionAsync(companyId, request.LocationId, request.ProductId, costClass, freshAuthorityFence,
             cancellationToken);
 
         var pending = await dbContext.OpeningCosts.AsNoTracking()
-            .Where(row => row.LocationId == request.LocationId && row.ProductId == request.ProductId)
+            .Where(row => row.LocationId == request.LocationId && row.ProductId == request.ProductId && row.CostClass == costClass)
             .Where(row => !dbContext.OpeningCostDecisions.Any(decision => decision.OpeningCostId == row.Id))
             .AnyAsync(cancellationToken);
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
@@ -100,6 +118,7 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
                     CompanyId = companyId,
                     LocationId = request.LocationId,
                     ProductId = request.ProductId,
+                    CostClass = costClass,
                     UnitCostPerKg = unitCost,
                     Reason = reason,
                     PayloadHash = payloadHash,
@@ -155,7 +174,8 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
         DecideInventoryOpeningCostV1 request,
         InventoryCommandMetadata metadata,
         Func<CancellationToken, Task> freshAuthorityFence,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<CancellationToken, Task>? newWorkGate = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(freshAuthorityFence);
@@ -189,6 +209,11 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
             return decisionReplay;
         }
 
+        if (newWorkGate is not null)
+        {
+            await newWorkGate(cancellationToken);
+        }
+
         var submission = await dbContext.OpeningCosts.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == openingCostId, cancellationToken);
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
@@ -212,12 +237,12 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
                 if (decisionCode == DecisionApproved)
                 {
                     var stockOnHandKg = await RequireOpeningCostPositionAsync(companyId, submission.LocationId,
-                        submission.ProductId, freshAuthorityFence, cancellationToken);
+                        submission.ProductId, submission.CostClass, freshAuthorityFence, cancellationToken);
                     var ledger = new InventoryAverageCostLedgerWriter(dbContext, companyContext, timeProvider);
                     try
                     {
                         _ = await ledger.StageOpeningCostAsync(submission.LocationId, submission.ProductId,
-                            stockOnHandKg, submission.UnitCostPerKg, cancellationToken);
+                            stockOnHandKg, submission.UnitCostPerKg, submission.CostClass, cancellationToken);
                     }
                     catch (InvalidOperationException exception)
                     {
@@ -306,19 +331,21 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
         Guid companyId,
         Guid locationId,
         Guid productId,
+        int costClass,
         Func<CancellationToken, Task> freshAuthorityFence,
         CancellationToken cancellationToken)
     {
         var tracked = await dbContext.AverageCostLedger.AsNoTracking()
-            .AnyAsync(row => row.CompanyId == companyId && row.LocationId == locationId && row.ProductId == productId,
-                cancellationToken);
+            .AnyAsync(row => row.CompanyId == companyId && row.LocationId == locationId && row.ProductId == productId
+                && row.CostClass == costClass, cancellationToken);
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
         if (tracked)
         {
             throw OpeningCostError(409, InventoryOpeningCostCodesV1.LedgerAlreadyTracked);
         }
 
-        var stockOnHandKg = await InventoryAverageCostLedgerRows.CostedStock(dbContext, companyId, productId)
+        var stockOnHandKg = await InventoryAverageCostLedgerRows.CostedStock(dbContext, companyId, productId,
+                costClass)
             .Where(balance => balance.LocationId == locationId)
             .SumAsync(balance => (decimal?)balance.QuantityKg, cancellationToken) ?? 0m;
         await RequireFreshAuthorityAsync(freshAuthorityFence, cancellationToken);
@@ -330,10 +357,22 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
         return stockOnHandKg;
     }
 
-    private static (decimal UnitCost, string Reason) ParseOpeningCost(SubmitInventoryOpeningCostV1 request)
+    internal static (decimal UnitCost, string Reason) ParseOpeningCost(SubmitInventoryOpeningCostV1 request)
     {
+        // YOL-D268: "12.500" is refused, never read; the command takes the canonical text, so a comma is refused too.
+        if (DecimalEntryText.IsAmbiguous(request.UnitCostPerKg))
+        {
+            throw OpeningCostError(400, InventoryOpeningCostCodesV1.CostAmbiguous);
+        }
+
+        if (DecimalEntryText.HasDecimalComma(request.UnitCostPerKg))
+        {
+            throw OpeningCostError(400, InventoryOpeningCostCodesV1.CostDecimalComma);
+        }
+
         if (request.OpeningCostId == Guid.Empty || request.LocationId == Guid.Empty || request.ProductId == Guid.Empty
             || !TryOpeningCost(request.UnitCostPerKg, out var unitCost)
+            || request.CostClass is not null && InventoryCostClasses.Of(request.CostClass) == InventoryCostClasses.NotChosen
             || string.IsNullOrWhiteSpace(request.Reason)
             || request.Reason.Trim().Length > OpeningCostMaximumReasonLength)
         {
@@ -503,7 +542,8 @@ public sealed partial class InventoryStore : IInventoryOpeningCostWriterV1
                     status,
                     decision.DecidedAtUtc,
                     decision.Reason,
-                    decision.CostedStockKg is { } costed ? Kilograms.Of(costed).ToString() : null));
+                    decision.CostedStockKg is { } costed ? Kilograms.Of(costed).ToString() : null),
+            InventoryCostClasses.NameOf(row.CostClass));
     }
 
     private static void RequireOpeningCostMetadata(InventoryCommandMetadata metadata)

@@ -26,6 +26,9 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
             null, request.Price, lineId, cancellationToken);
     }
 
+    private static PurchasingServiceException ReceiptPending(PurchasingRuleException exception) =>
+        new(409, exception.Code, [new("order", exception.Code)], detail: exception.Message);
+
     private async Task<PurchaseOrderResponse> SupplierRevisionCommandAsync(Guid orderId, string command, string version, string hash,
         PurchasingCommandMetadata metadata, RevisePurchaseOrderSupplierRequest? revision, PurchaseOrderLinePriceRequest? price,
         Guid lineId, CancellationToken token)
@@ -33,6 +36,7 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
         ArgumentNullException.ThrowIfNull(metadata);
         var permission = bindings.RevisePermission;
         var scope = await RequireAsync(permission, token);
+        await RequireVisibleOrderAsync(scope, permission, orderId, token);
         _ = await DiscloseAsync(scope, token);
         var expected = ParseVersion(version);
         var envelope = Envelope(scope, metadata, permission!);
@@ -91,6 +95,8 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
         }
         catch (PurchaseFutureAllocationLinkException exception) { throw LinkRefusal(exception); }
         catch (PurchasingVersionConflictException) { return await Refusal(PurchasingProblemCodesV1.VersionConflict); }
+        // The receipt's decision clears it: not kept under the key, and the text says which receipt.
+        catch (PurchasingRuleException exception) when (exception.Code == PurchaseOrder.SupplierRevisionReceiptPending) { throw ReceiptPending(exception); }
         catch (PurchasingRuleException exception) when (exception.Code is PurchaseOrder.SupplierRevisionBlocked or PurchaseOrder.SupplierRevisionNoChange
             or PurchaseOrder.SupplierRevisionNotDraft or PurchaseOrder.SupplierRevisionPriceRequired)
         { return await Refusal(exception.Code); }
@@ -126,6 +132,7 @@ public sealed partial class PurchasingService : IPurchasingSupplierRevisionServi
     public async Task<PurchaseSupplierRevisionHistoryView> GetSupplierRevisionsAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(bindings.ReadPermission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, bindings.ReadPermission, orderId, cancellationToken);
         var stored = await GuardedAsync(scope, bindings.ReadPermission, () => store.FindOrderAsync(orderId, cancellationToken), cancellationToken)
             ?? throw new PurchasingServiceException(404, "not_found");
         return new(scope.CompanyId, stored.Order.Id, stored.Order.Version.ToString(CultureInfo.InvariantCulture), stored.Order.SupplierRevision,

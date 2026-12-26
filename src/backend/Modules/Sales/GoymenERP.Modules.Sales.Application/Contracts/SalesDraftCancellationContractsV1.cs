@@ -76,7 +76,10 @@ public sealed record SalesOrderLoadingReadAnswerV1(
 /// </summary>
 public sealed record SalesOrderLineLoadingV1(Guid OrderLineId, Guid UnitId, int InstructionLineCount, decimal Instructed,
     decimal Loaded, decimal Shipped, decimal Delivered,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? ApprovedPlanExcess = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] decimal? ApprovedPlanExcess = null,
+    // S29 recorded link: the part of Shipped linked to each Sales shipment request (null = the owner does not name links).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<SalesShipmentRequestShippedV1>? ShippedByRequest = null);
 
 /// <summary>The six DEC-SAL-005 impact categories, one stable name each (the wire's <c>source</c>).</summary>
 public static class SalesCancellationImpactSourcesV1

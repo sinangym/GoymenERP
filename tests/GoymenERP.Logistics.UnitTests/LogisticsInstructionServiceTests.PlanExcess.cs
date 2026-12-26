@@ -45,15 +45,25 @@ public sealed partial class LogisticsInstructionServiceTests
         Assert.Equal(status, refusal.Status);
         if (!loseActor) Assert.Equal(LogisticsProblemCodesV1.SameKeyPayloadMismatch, refusal.Code);
     }
+    // The exception ledger is the real store's (SQL tests); here the capacity is on the instruction and the write delegates.
+    private sealed partial class FakeStore : ILogisticsPlanExcessMutationStoreV1
+    {
+        public Task<LogisticsStoreResult?> MutateWithPlanExcessAsync(LogisticsWriteEnvelope envelope, string hash, string command,
+            Guid instructionId, Action<GoymenERP.Modules.Logistics.Domain.Loading.LoadingInstruction, DateTimeOffset> mutate,
+            LogisticsMutationAudit audit, LogisticsOrderLineAggregateLoadLimit? loadLimit, LogisticsShipmentRiskGateFactsV1? risk,
+            IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> selections, CancellationToken token) =>
+            MutateInstructionAsync(envelope, hash, command, instructionId, mutate, audit, token)!;
+    }
     private sealed partial class FakeStore : ILogisticsPlanExcessStoreV1
     {
+        public IReadOnlyList<LogisticsPlanExcessViewV1> PlanExcessItems { get; set; } = [];
         public Action? AfterPlanApproval { get; set; }
         public bool PlanRacePayloadMismatch { get; set; }
         public LogisticsPlanExcessResultV1? PlanReplayAnswer;
         public Action? BeforePlanReplay;
         public int PlanApprovalWrites;
         private int planReplayCalls;
-        public Task<LogisticsPlanExcessPageV1> ListPlanExcessAsync(Guid? instructionId, string? cursor, CancellationToken token) => Task.FromResult(new LogisticsPlanExcessPageV1([], null));
+        public Task<LogisticsPlanExcessPageV1> ListPlanExcessAsync(Guid? instructionId, string? cursor, CancellationToken token) => Task.FromResult(new LogisticsPlanExcessPageV1(PlanExcessItems, null));
         public Task<LogisticsPlanExcessResultV1?> FindPlanExcessReplayAsync(LogisticsWriteEnvelope envelope, string hash, string command, CancellationToken token)
         {
             BeforePlanReplay?.Invoke();

@@ -46,6 +46,17 @@ public interface IPurchasingService
     Task<PurchaseOrderResponse> RejectOrderAsync(Guid orderId, RejectPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default);
 
+    /// <summary>AG-031 (ALS-D141): the preparer says what a service or expense line buys; a goods line is always stock.</summary>
+    Task<PurchaseOrderResponse> ClassifyOrderLineAsync(Guid orderId, Guid lineId, ClassifyPurchaseOrderLineRequest request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>AG-031 (ALS-D140): one approval step of one line by its own approver; the last decision approves or returns the order.</summary>
+    Task<PurchaseOrderResponse> DecideOrderLineAsync(Guid orderId, Guid lineId, DecidePurchaseOrderLineRequest request, PurchasingCommandMetadata metadata,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>AG-031: whether the order's lines are decided one by one, what each line waits for and its recorded decisions.</summary>
+    Task<PurchaseOrderLineApprovalsView> GetOrderLineApprovalsAsync(Guid orderId, CancellationToken cancellationToken = default);
+
     /// <summary>KLN-D130: the preparer clears the rejection mark of an unchanged Draft under the order create permission.</summary>
     Task<PurchaseOrderResponse> ResubmitOrderAsync(Guid orderId, ResubmitPurchaseOrderRequest request, PurchasingCommandMetadata metadata,
         CancellationToken cancellationToken = default);

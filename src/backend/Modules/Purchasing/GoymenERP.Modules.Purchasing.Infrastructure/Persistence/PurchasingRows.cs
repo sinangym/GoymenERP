@@ -1,3 +1,5 @@
+using GoymenERP.BuildingBlocks.Certificates;
+
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
 internal interface IPurchasingTenantRow
@@ -65,6 +67,9 @@ internal sealed class PurchaseRequestLineRow : IPurchasingTenantRow
     public int? SourceKind { get; set; }
     public Guid? SourceDocumentId { get; set; }
     public Guid? SourceDocumentLineId { get; set; }
+
+    /// <summary>ALS-D169: the material certificate the line asks for; written once with the line.</summary>
+    public string CertificateRequest { get; set; } = MaterialCertificateRequestsV1.NotSpecified;
 }
 
 /// <summary>
@@ -121,6 +126,9 @@ internal sealed class PurchaseOrderRow : IPurchasingTenantRow
 
     /// <summary>KLN-D130: the append-only rejection/resubmission history the rebuild replays (a JSON array); null for an order never rejected.</summary>
     public string? ApprovalReturnHistoryJson { get; set; }
+
+    /// <summary>ALS-D9: the append-only approved revisions the rebuild replays (a JSON array); null for an order never revised.</summary>
+    public string? RevisionHistoryJson { get; set; }
 }
 
 /// <summary>
@@ -163,6 +171,9 @@ internal sealed class PurchaseOrderLineRow : IPurchasingTenantRow
     public decimal Closed { get; set; }
     public decimal DefinitiveReturned { get; set; }
     public bool ReceiptClosureRevived { get; set; }
+
+    /// <summary>AG-177 (ALS-D114): the accepted quantity above the commitment that the overdelivery rule let through; zero otherwise.</summary>
+    public decimal AcceptedExcess { get; set; }
     public decimal? UnitPrice { get; set; }
     public Guid? PriceUnitId { get; set; }
     public decimal? DiscountPercent { get; set; }
@@ -176,6 +187,10 @@ internal sealed class PurchaseOrderLineRow : IPurchasingTenantRow
     /// </summary>
     public decimal? TheoreticalKilogramsPerUnit { get; set; }
     public string? TheoreticalKilogramsSourceVersion { get; set; }
+
+    /// <summary>ALS-D169: the material certificate the line asks the supplier for; written once with the line.</summary>
+    public string CertificateRequest { get; set; } = MaterialCertificateRequestsV1.NotSpecified;
+    public bool CertificateFromRequest { get; set; }
 }
 
 /// <summary>ADR-011 attempt record (the Sales shape): the key hash, the content hash, the actor, the outcome and the result (a request, an order or a refusal).</summary>

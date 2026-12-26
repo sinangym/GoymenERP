@@ -31,6 +31,15 @@ public sealed record ProductPurchaseUnitConversionSourceV1(Guid CompanyId, Guid 
     ProductWeightTableOrientationConflictV1? OrientationConflict = null)
 {
     public int ContractVersion => ProductPurchaseUnitConversionContractV1.Version;
+
+    /// <summary>
+    /// AG-020: the standard piece unit with its coefficient when the card does not name it but its dimensions and kg/m table give
+    /// one, by the same calculator. It is never one of <see cref="Units"/>; null when there is no approved figure.
+    /// </summary>
+    public ProductPurchaseConversionUnitV1? OffCardPiece { get; init; }
+
+    /// <summary>AG-020: the card's family is counted in pieces too (<see cref="ProductDimensionSectionKindsV1.TracksPieces"/>).</summary>
+    public bool TracksPieces { get; init; }
 }
 
 public sealed record ProductPurchaseUnitConversionReadV1(ProductPurchaseUnitConversionOutcomeV1 Outcome,

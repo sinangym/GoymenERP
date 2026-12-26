@@ -86,8 +86,40 @@ public sealed class InventoryLabelPdfHttpAcceptanceTests(GoymenErpApiFactory fac
         Assert.Empty(vault.Requests);
     }
 
+    /// <summary>
+    /// URT-D38 (AG-042): a customer's label asks for its owner once and is printed; when the owner may not be read or has no
+    /// name, no label leaves as if it were the company's. A company label asks nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(InventoryStockOwnerDisplayBatchOutcomeV1.Found, "SENTETIK Müşteri", 200)]
+    [InlineData(InventoryStockOwnerDisplayBatchOutcomeV1.Found, " ", 503)]
+    [InlineData(InventoryStockOwnerDisplayBatchOutcomeV1.Denied, null, 403)]
+    [InlineData(InventoryStockOwnerDisplayBatchOutcomeV1.Unavailable, null, 503)]
+    public async Task A_customer_owned_label_is_printed_only_with_its_owner(
+        InventoryStockOwnerDisplayBatchOutcomeV1 outcome, string? legalName, int status)
+    {
+        var vault = new PdfVault(GeneratedDocumentStoreOutcomeV1.Stored);
+        var owners = new Owners(outcome, legalName);
+        using var host = Host(new LabelDetails("SENTETIK-001", Owner), vault, owners: owners);
+        using var client = Client(host);
+        using var request = Request();
+        using var response = await client.SendAsync(request);
+        Assert.Equal(status, (int)response.StatusCode);
+        Assert.Equal([Owner], Assert.Single(owners.Requests).PartyIds);
+        Assert.Equal(status == 200 ? 1 : 0, vault.Requests.Count);
+
+        using var companyHost = Host(new LabelDetails("SENTETIK-001"), vault, owners: owners);
+        using var companyClient = Client(companyHost);
+        using var companyRequest = Request();
+        using var companyResponse = await companyClient.SendAsync(companyRequest);
+        Assert.Equal(HttpStatusCode.OK, companyResponse.StatusCode);
+        Assert.Single(owners.Requests);
+    }
+
+    private static readonly Guid Owner = Guid.Parse("8a170000-0000-4000-8000-000000000005");
+
     private WebApplicationFactory<Program> Host(IInventoryLabelDetailsV1 labels, IGeneratedDocumentStorePortV1 vault,
-        IErpAuthorizationService? authority = null) =>
+        IErpAuthorizationService? authority = null, IInventoryStockOwnerDisplaySourceV1? owners = null) =>
         factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             // Synthetic endpoint authority only; these registered permissions are not seeded grants.
@@ -97,6 +129,11 @@ public sealed class InventoryLabelPdfHttpAcceptanceTests(GoymenErpApiFactory fac
             services.AddSingleton<IDocumentPublishedTemplateReadPortV1, TechnicalDocumentTemplateSourceForTests>();
             services.RemoveAll<IInventoryLabelDetailsV1>(); services.AddSingleton(labels);
             services.RemoveAll<IGeneratedDocumentStorePortV1>(); services.AddSingleton(vault);
+            if (owners is not null)
+            {
+                services.RemoveAll<IInventoryStockOwnerDisplaySourceV1>();
+                services.AddSingleton(owners);
+            }
         }));
 
     private static HttpClient Client(WebApplicationFactory<Program> host)
@@ -115,7 +152,7 @@ public sealed class InventoryLabelPdfHttpAcceptanceTests(GoymenErpApiFactory fac
         return request;
     }
 
-    private sealed class LabelDetails(string code) : IInventoryLabelDetailsV1
+    private sealed class LabelDetails(string code, Guid? customerOwner = null) : IInventoryLabelDetailsV1
     {
         public List<Guid> Requests { get; } = [];
         public Task<InventoryLabelDetailV1> GetAsync(Guid labelId, CancellationToken cancellationToken = default)
@@ -124,8 +161,21 @@ public sealed class InventoryLabelPdfHttpAcceptanceTests(GoymenErpApiFactory fac
             var lot = Guid.Parse("8a170000-0000-4000-8000-000000000003");
             return Task.FromResult(new InventoryLabelDetailV1("1", new(Label, TestCompanyIds.CompanyA, code,
                 Guid.Parse("8a170000-0000-4000-8000-000000000004"), lot, "SENTETIK-İĞÜŞÖÇ", null, null,
-                "Complete", [], [], [], new(lot, null, null)), new(Label, "0", "0", "0", []),
+                "Complete", [], [], [], new(lot, null, null)), new(Label, "0", "0", "0",
+                    customerOwner is { } owner ? [new("Counterparty", owner, "Company", TestCompanyIds.CompanyA, lot, lot, "Free", "0")] : []),
                 new(Label, code, [], false), new(Label, [], false)));
+        }
+    }
+
+    private sealed class Owners(InventoryStockOwnerDisplayBatchOutcomeV1 outcome, string? legalName) : IInventoryStockOwnerDisplaySourceV1
+    {
+        public List<InventoryStockOwnerDisplayBatchRequestV1> Requests { get; } = [];
+        public Task<InventoryStockOwnerDisplayBatchAnswerV1> GetAuthorizedBatchAsync(InventoryStockOwnerDisplayBatchRequestV1 request,
+            CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(new InventoryStockOwnerDisplayBatchAnswerV1(outcome,
+                legalName is null ? [] : [new(Owner, "SENTETIK-M1", legalName, null)]));
         }
     }
 

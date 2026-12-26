@@ -136,7 +136,7 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
                 new("\\b(?:db\\s*\\.\\s*BankTransactionClaims|dbContext\\s*\\.\\s*(?:ExactCostPools|PhysicalBalances))(?<api>\\s*\\.\\s*Local)\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesContractService.DiscountDecisionRead.cs"] = new("0c9d5bd63eda355fd16b55a25b0de86b563cfaa184d7e307f44137610c2f115c",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesContractService.DiscountDecisionRead.cs"] = new("c7fcbc7a4a1e2e7205603ac04c21237c9c7f4ddadc89343c0841d883c1eb816f",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
@@ -147,44 +147,44 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
             // B2c-2b: a service (HZM) line is not a discount-exception line (af2b89ba -> 7013a82b); DbException count unchanged.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("7013a82bfe9e902212669367967832631e4029c411b747788847e2e9d566762a",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountDecisionRead.cs"] = new("64ff12c43df43a51b7785af53ce2d8b1c23c8cf3a28ec3109022f5eace00003e",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountOriginalVersion.cs"] = new("edef039291d6cd74f5cbc95a7a9136a5bc49c593e5a2d43ce41eb864a5e72b82",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.DiscountOriginalVersion.cs"] = new("d1bd3b965096f4dd69ffef06fe0ba150176a4b15c5ce804c856a11687efd2207",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.OverDeliveryRequestDecisionRead.cs"] = new("799140ccad5e30d3be3d34891f4ff5d84f2c8dc40a9272411c73da9794ea257f",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.OverDeliveryRequestDecisionRead.cs"] = new("22a92b270148d08ead60750a83dea6a69a70630040647899b715ed2cb7c80b6c",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
             // B2c-2b: a service (HZM) line is not a below-floor line (ff77af82 -> 63723f9e); DbException count unchanged.
             // #1293 B P1-1: the floor read validates a service line with the shared rule (63723f9e -> 97c23ac7); DbException count unchanged.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("97c23ac7a170e478d3b58d71e2c073f33f5f79b2f9f02d4fca14de0a8e2685af",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorDecisionRead.cs"] = new("68df4a890797fb773e19349eda649febf004a9fcb9c6317edda42ce4d2f268a0",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 2),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorOriginalVersion.cs"] = new("2bf4d53365d468a44c7b039cd59e4b978968a366cf22b8551d04cc1ca34bb271",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.PriceFloorOriginalVersion.cs"] = new("4eec157f72c2561d1833fb2fc2be048c5f0cb60829ee7899604d169069642a23",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.RemainderDecisionRead.cs"] = new("67ade952de0c83ac2af87892e27fa046adce0989763f955a2f2c6d9f5ae07e5e",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesDraftService.RemainderDecisionRead.cs"] = new("4f814199fe7019304751f8ef5654a4612507c2b54b19b5140345ac92e4304cf6",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 3),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesRiskExceptionService.DecisionRead.cs"] = new("5a8ff207eaa4e3c0cd4d50b4b5e3f13639d3728a632565f833abf062affd635c",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Application/SalesRiskExceptionService.DecisionRead.cs"] = new("d1ec77f579af1d352b24963c7f520ca74ee11f4775de2791aadc4e35cd7713dc",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),
             // System.Data.Common.DbException appears solely as a native catch/filter type; no connection or command admission.
-            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesRemainderChangeWorkInboxSourceV1.cs"] = new("71212c4e397bd8bc2f2897ea09a610b421052a5e4f3833ce8de58db994621f3c",
+            ["src/backend/Modules/Sales/GoymenERP.Modules.Sales.Infrastructure/WorkInbox/SalesRemainderChangeWorkInboxSourceV1.cs"] = new("6368c8804be12f94f4c6e0474032d95dfb0d810c6556304dbd160a18da26baea",
             [
                 new("(?<api>System\\s*\\.\\s*Data\\s*\\.\\s*Common)\\s*\\.\\s*DbException\\b", 1),
             ]),

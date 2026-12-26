@@ -6,7 +6,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 /// P2-e (YOL-D51, YOL-D52, DEC-MIG-001): one open receivables or payables file submitted as a hash-bound batch and decided by
 /// a separate approver. Status 1 = submitted, 2 = approved (its open items recorded under the admission receipt
 /// <see cref="ReceiptId"/>), 3 = rejected. Template kind 1 = receivables, 2 = payables. Append-only apart from the single
-/// decision and the application outcome; nothing is deleted.
+/// decision and the application outcome; nothing is deleted. Status 4 (YOL-D264) = a late batch approved while
+/// the opening journal's period is not open: decided with its reason, no receipt and no open item, its lines held.
 /// </summary>
 internal sealed class FinanceOpenItemOpeningBatchRow : IFinanceTenantRow
 {
@@ -84,6 +85,43 @@ internal sealed class FinanceOpenItemOpeningBatchLineRow : IFinanceTenantRow
 
     /// <summary>Set by a rejection or a YOL-D55 exclusion: the line no longer holds its source record or document.</summary>
     public bool Released { get; set; }
+
+    /// <summary>
+    /// YOL-D264 item 2: on a late line that brings only the missing part of a document already in the opening, the opening
+    /// line it completes (its batch and line number; the completed document's identity). Null on every other line. A live
+    /// completion is held once per completed line (<c>UX_OpenItemOpeningBatchLines_Completion</c>, completion sequence 1).
+    /// </summary>
+    public Guid? CompletesBatchId { get; set; }
+
+    /// <inheritdoc cref="CompletesBatchId"/>
+    public int? CompletesLineNumber { get; set; }
+
+    /// <summary>
+    /// kural: a completion line's explicit declaration — the amount PAID before the cutoff (exact text, "0" allowed) and its
+    /// evidence text. Present on every completion line and on no other (<c>CK_OpenItemOpeningBatchLines_Late</c>). The amount to
+    /// add is the line's own open amount; it never exceeds document − paid − the completed line's opening open amount.
+    /// </summary>
+    public string? PaidBeforeCutoffText { get; set; }
+
+    /// <inheritdoc cref="PaidBeforeCutoffText"/>
+    public string? PaidEvidence { get; set; }
+
+    /// <summary>
+    /// kural, FNS-D310: the approved late-day decision this line was recorded with: who approved it, when and why. Copied
+    /// once when the line is recorded; the three are present together or not at all.
+    /// </summary>
+    public string? LateAcceptedBy { get; set; }
+
+    /// <inheritdoc cref="LateAcceptedBy"/>
+    public DateTimeOffset? LateAcceptedAtUtc { get; set; }
+
+    /// <inheritdoc cref="LateAcceptedBy"/>
+    public string? LateAcceptanceReason { get; set; }
+
+    /// <summary>Why, by whom and when an exclusion took the line out; null on a rejection, a reversal or a line excluded before.</summary>
+    public string? ExcludedReason { get; set; }
+    public string? ExcludedBy { get; set; }
+    public DateTimeOffset? ExcludedAtUtc { get; set; }
 }
 
 /// <summary>One accepted batch command attempt (ADR-011); only the key's SHA-256 is kept. Append-only.</summary>
@@ -103,13 +141,30 @@ internal sealed class FinanceOpenItemOpeningBatchCommandRow : IFinanceTenantRow
 public sealed partial class FinanceDbContext
 {
     internal const string OpenItemOpeningBatchStateCheck =
-        "[Version] >= 1 AND [Status] IN (1, 2, 3) AND [TemplateKind] IN (1, 2) AND [LineCount] > 0 AND [WarningCount] >= 0 "
+        "[Version] >= 1 AND [Status] IN (1, 2, 3, 4) AND [TemplateKind] IN (1, 2) AND [LineCount] > 0 AND [WarningCount] >= 0 "
         + "AND (([Status] = 1 AND [DecidedBy] IS NULL AND [DecidedAtUtc] IS NULL AND [DecisionReason] IS NULL AND [ReceiptId] IS NULL) "
         + "OR ([Status] = 2 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy] "
         + "AND [ReceiptId] IS NOT NULL) "
         + "OR ([Status] = 3 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy] "
-        + "AND [ReceiptId] IS NULL)) "
+        + "AND [ReceiptId] IS NULL) "
+        // kural, YOL-D264 item 4: a late batch waiting for a period decision is decided with its reason, without a receipt.
+        + "OR ([Status] = 4 AND [DecidedBy] IS NOT NULL AND [DecidedAtUtc] IS NOT NULL AND [DecidedBy] <> [SubmittedBy] "
+        + "AND [DecisionReason] IS NOT NULL AND LEN(LTRIM(RTRIM([DecisionReason]))) > 0 AND [ReceiptId] IS NULL)) "
         + "AND ([ApplyFailureCode] IS NULL OR [Status] = 2)";
+
+    /// <summary>
+    /// YOL-D264 items 2 and 3: a completion names another batch's line (both columns or neither); a late acceptance carries
+    /// who, when and a reason (all three or none).
+    /// </summary>
+    internal const string OpenItemOpeningLineLateCheck =
+        "(([CompletesBatchId] IS NULL AND [CompletesLineNumber] IS NULL AND [PaidBeforeCutoffText] IS NULL AND [PaidEvidence] IS NULL) "
+        + "OR ([CompletesBatchId] IS NOT NULL AND [CompletesLineNumber] IS NOT NULL AND [CompletesBatchId] <> [BatchId] "
+        // kural: a completion line carries its paid-before-cutoff declaration and its evidence, both filled.
+        + "AND [PaidBeforeCutoffText] IS NOT NULL AND LEN([PaidBeforeCutoffText]) > 0 AND [PaidBeforeCutoffText] NOT LIKE '%[^0-9.]%' "
+        + "AND [PaidEvidence] IS NOT NULL AND LEN(LTRIM(RTRIM([PaidEvidence]))) > 0)) "
+        + "AND (([LateAcceptedBy] IS NULL AND [LateAcceptedAtUtc] IS NULL AND [LateAcceptanceReason] IS NULL) "
+        + "OR ([LateAcceptedBy] IS NOT NULL AND [LateAcceptedAtUtc] IS NOT NULL AND [LateAcceptanceReason] IS NOT NULL "
+        + "AND LEN(LTRIM(RTRIM([LateAcceptedBy]))) > 0 AND LEN(LTRIM(RTRIM([LateAcceptanceReason]))) > 0))";
 
     internal const string OpenItemOpeningLineCheck =
         "[LineNumber] > 1 AND [PartyId] <> '00000000-0000-0000-0000-000000000000' "
@@ -169,6 +224,8 @@ public sealed partial class FinanceDbContext
         {
             table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Facts", OpenItemOpeningLineCheck);
             table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Exchange", OpenItemOpeningLineExchangeCheck);
+            table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Late", OpenItemOpeningLineLateCheck);
+            table.HasCheckConstraint("CK_OpenItemOpeningBatchLines_Exclusion", OpeningLineExclusionCheck);
         });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
         line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation(IdentityCollation).IsRequired();
@@ -189,12 +246,27 @@ public sealed partial class FinanceDbContext
         line.Property(x => x.FunctionalAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
         line.Property(x => x.MikroFunctionalAmountText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
         line.Property(x => x.Warnings).HasMaxLength(200).IsUnicode(false).IsRequired();
+        line.Property(x => x.LateAcceptedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        line.Property(x => x.LateAcceptanceReason).HasMaxLength(1000);
+        line.Property(x => x.PaidBeforeCutoffText).HasMaxLength(64).IsUnicode(false).UseCollation(IdentityCollation);
+        line.Property(x => x.PaidEvidence).HasMaxLength(500);
+        line.Property(x => x.ExcludedReason).HasMaxLength(1000);
+        line.Property(x => x.ExcludedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         // DEC-MIG-001: a source record enters a company once; a Cari's document of one item kind likewise. A rejected
-        // batch's (or an excluded line's) released lines hold neither, so a corrected file can carry them again.
-        line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")
+        // batch's (or an excluded line's) released lines hold neither, so a corrected file can carry them again. YOL-D264 item
+        // 2: a late completion line holds the document through the line it completes (once, below), not a second time here.
+        line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique()
+            .HasFilter("[Released] = 0 AND [CompletesBatchId] IS NULL")
             .HasDatabaseName("UX_OpenItemOpeningBatchLines_ActiveSource");
         line.HasIndex(x => new { x.CompanyId, x.CompanyAccountId, x.OpenItemSourceKind, x.DocumentNumber }).IsUnique()
-            .HasFilter("[Released] = 0").HasDatabaseName("UX_OpenItemOpeningBatchLines_ActiveDocument");
+            .HasFilter("[Released] = 0 AND [CompletesBatchId] IS NULL").HasDatabaseName("UX_OpenItemOpeningBatchLines_ActiveDocument");
+        // YOL-D264 item 2: the missing part of a document is brought once (completion sequence 1 per completed line).
+        line.HasIndex(x => new { x.CompanyId, x.CompletesBatchId, x.CompletesLineNumber }).IsUnique()
+            .HasFilter("[CompletesBatchId] IS NOT NULL AND [Released] = 0")
+            .HasDatabaseName("UX_OpenItemOpeningBatchLines_Completion");
+        line.HasOne<FinanceOpenItemOpeningBatchLineRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.CompletesBatchId, x.CompletesLineNumber })
+            .HasPrincipalKey(x => new { x.CompanyId, x.BatchId, x.LineNumber }).OnDelete(DeleteBehavior.Restrict);
         line.HasIndex(x => new { x.CompanyId, x.OpenItemId }).IsUnique();
         // P2-e3: an instrument is linked to at most one live line.
         line.HasIndex(x => new { x.CompanyId, x.LinkedInstrumentId }).IsUnique()

@@ -26,7 +26,8 @@ public sealed class FinanceOpenItemSourceAdmissionService(
     IAuditEventCollector auditEvents,
     FinanceAuditEnvelope envelope,
     TimeProvider timeProvider,
-    IFinanceSalesInvoiceIdentityReadPortV1? salesIdentities = null) : IFinanceOpenItemSourceAdmissionService
+    IFinanceSalesInvoiceIdentityReadPortV1? salesIdentities = null,
+    IFinanceOpeningCutoffDateReadPortV1? openingCutoff = null) : IFinanceOpenItemSourceAdmissionService
 {
     internal const string CommandName = "finance.open-item-source.admit.v1";
     private const int IdentityMaximumLength = 128;
@@ -138,14 +139,22 @@ public sealed class FinanceOpenItemSourceAdmissionService(
 
         var now = timeProvider.GetUtcNow();
         var sourceDifferences = new List<FinanceOfficialInvoiceSourceComparison.Difference>();
+        SourceFile? file = null;
         if (!reused)
         {
-            if (await ClaimOfficialIdentitiesAsync(context, batch, now, sourceDifferences, cancellationToken)
+            (file, var fileRefusal) = await ReadFileAsync(context, batch, cancellationToken);
+            fileRefusal ??= file is null ? null : await OpeningRefusalAsync(context, batch, file, cancellationToken);
+            if (fileRefusal is not null)
+            {
+                return fileRefusal;
+            }
+            if (await ClaimOfficialIdentitiesAsync(context, batch, file?.Documents, now, sourceDifferences, cancellationToken)
                 is { } claimRefusal)
             {
                 dbContext.ChangeTracker.Clear();
                 return claimRefusal;
             }
+            var invoiceDates = file?.Documents?.ToDictionary(document => document.SourceDocumentId, document => document.InvoiceDate);
             foreach (var row in batch.Rows)
             {
                 dbContext.OpenItems.Add(new FinanceOpenItemRow
@@ -168,6 +177,8 @@ public sealed class FinanceOpenItemSourceAdmissionService(
                     CurrencyId = row.CurrencyId,
                     OriginalAmountText = row.Amount,
                     OutstandingAmountText = row.Amount,
+                    // YOL-D259: the file's invoice date; a source without a file has none and FinanceOpeningCutoffGuard refuses it.
+                    EconomicDate = invoiceDates?.GetValueOrDefault(row.SourceDocumentId),
                     DueOn = row.DueOn,
                     Status = FinanceOpenItemStatuses.Open,
                     Version = 1,
@@ -203,14 +214,96 @@ public sealed class FinanceOpenItemSourceAdmissionService(
         {
             AuditSourceDifference(context, metadata, difference);
         }
-        return await SaveAsync(context, metadata, source, payloadHash, result, cancellationToken);
+        return await SaveAsync(context, metadata, source, payloadHash, batch, file, result, cancellationToken);
     }
+
+    /// <summary>The uploaded file behind an approved batch; <see cref="Documents"/> is null when its template (v1) has none.</summary>
+    private sealed record SourceFile(IReadOnlyList<FinanceOfficialSalesInvoiceImportDocumentV2>? Documents);
+
+    /// <summary>The batch's stored file, or neither when the source is not a file; a refusal when its documents cannot be read back.</summary>
+    private async Task<(SourceFile? File, FinanceOpenItemAdmissionResult? Refusal)> ReadFileAsync(FinanceContext context,
+        ApprovedFinanceOpenItemSourceBatch batch, CancellationToken cancellationToken)
+    {
+        var upload = await dbContext.OfficialInvoiceImportBatches.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == batch.BatchId, cancellationToken);
+        if (await FenceAsync(context, batch.BatchId, cancellationToken) is { } fenced) return (null, fenced);
+        if (upload is null) return (null, null);
+        if (!FinanceOfficialSalesInvoiceImportTemplateV3.HasDocumentColumns(upload.TemplateVersion))
+            return (new(null), null);
+        return FinanceOfficialInvoiceIdentityClaimPolicy.ReadDocuments(context, upload, batch) is { } documents
+            ? (new(documents), null)
+            : (null, Refused(context, CommandOutcome.Unavailable,
+                new ValidationIssue("source", FinanceOfficialSalesInvoiceImportCodesV2.DocumentsUnavailable)));
+    }
+
+    /// <summary>
+    /// YOL-D259 / FNS-D293 for the file route, the same rule as <see cref="FinanceInvoiceOpenItemAdmissionService"/>: an invoice
+    /// whose number is that of a live opening receivable line (company-wide, whatever the two dates are) or whose date is on or
+    /// before the opening cut-off is refused, and with it the whole file (it is admitted all or nothing, as before). One issue
+    /// per document, on its first row. The opening line itself is not returned: this result goes out over HTTP as it is, and the
+    /// line's amounts have their own read permission; the refused row's number finds it. A v1 or v2 file has no invoice date
+    /// and is refused as a whole. Called once before the save and again under the documents' locks; nothing is recorded, so
+    /// each attempt is judged again.
+    /// </summary>
+    private async Task<FinanceOpenItemAdmissionResult?> OpeningRefusalAsync(FinanceContext context,
+        ApprovedFinanceOpenItemSourceBatch batch, SourceFile file, CancellationToken cancellationToken)
+    {
+        FinanceOpeningCutoffDateAnswerV1? answer;
+        try
+        {
+            answer = openingCutoff is null ? UnavailableFinanceOpeningCutoffDateReadPort.Unavailable
+                : await openingCutoff.ReadAsync(context.CompanyId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            answer = null;
+        }
+        if (await FenceAsync(context, batch.BatchId, cancellationToken) is { } fenced) return fenced;
+        if (answer is { Status: FinanceOpeningCutoffDateStatusV1.NotConfigured })
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("source", FinanceInvoiceOpenItemAdmissionService.OpeningCutoffNotConfiguredCode));
+        if (answer is not { Status: FinanceOpeningCutoffDateStatusV1.Found, CutoffDate: { } cutoff })
+            return Refused(context, CommandOutcome.Unavailable,
+                new ValidationIssue("source", FinanceInvoiceOpenItemAdmissionService.OpeningCutoffUnavailableCode));
+        if (file.Documents is not { } documents || documents.Any(document => document.InvoiceDate is null))
+            return Refused(context, CommandOutcome.ValidationFailed,
+                new ValidationIssue("source", FinanceOfficialSalesInvoiceImportCodesV2.InvoiceDateMissingUseV3));
+
+        var opening = (await dbContext.OpenItemOpeningBatchLines.AsNoTracking()
+                .Where(line => line.CompanyId == context.CompanyId && !line.Released
+                    && line.OpenItemSourceKind == FinanceOpenItemSourceKinds.OpeningReceivableInvoice)
+                .Select(line => new { line.PartyId, line.DocumentNumber })
+                .ToListAsync(cancellationToken))
+            .Select(line => FinanceInvoiceDocumentIdentity.Of(context.CompanyId, receivable: true, line.PartyId, line.DocumentNumber))
+            .OfType<FinanceInvoiceDocumentIdentity>().ToHashSet();
+        if (await FenceAsync(context, batch.BatchId, cancellationToken) is { } afterLines) return afterLines;
+
+        var firstRows = new Dictionary<Guid, int>();
+        for (var index = 0; index < batch.Rows.Count; index++) firstRows.TryAdd(batch.Rows[index].SourceDocumentId, index);
+        var issues = new List<ValidationIssue>();
+        foreach (var document in documents)
+        {
+            var field = $"rows[{firstRows[document.SourceDocumentId]}]";
+            if (Identity(context, document) is { } identity && opening.Contains(identity))
+            {
+                issues.Add(new ValidationIssue(field + ".officialNo", FinanceInvoiceOpenItemAdmissionService.InOpeningCode));
+            }
+            else if (document.InvoiceDate <= cutoff)
+            {
+                issues.Add(new ValidationIssue(field + ".invoiceDate", FinanceInvoiceOpenItemAdmissionService.BeforeOpeningCutoffCode));
+            }
+        }
+        return issues.Count == 0 ? null : Refused(context, CommandOutcome.ValidationFailed, [.. issues]);
+    }
+
+    private static FinanceInvoiceDocumentIdentity? Identity(FinanceContext context, FinanceOfficialSalesInvoiceImportDocumentV2 document) =>
+        FinanceInvoiceDocumentIdentity.Of(context.CompanyId, receivable: true, partyId: context.CompanyId, document.OfficialNo);
 
     /// <summary>
     /// FIN-S5 / FNS-D19 (D5): a v2 file's documents claim their official number and ETTN. The claim is refused while
     /// the current holder (another acceptance) still has a not-cancelled open item, whatever its remaining balance
     /// (D5's safe reading of "open"; the narrower reading is a Sinan decision). Installments of the same document
-    /// share one claim. A v1 file or a non-file source carries no official identity and claims nothing.
+    /// share one claim. A non-file source (<paramref name="documents"/> null) carries no official identity and claims nothing.
     /// Native Sales admissions claim through the same policy and Finance admission-receipt holder (FNS-D28).
     /// FNS-D76 / KLN-D104: an approved manual (D1) record with the same official number or ETTN wins over the import;
     /// the admission is not refused for it, but every field on which the two disagree is collected into
@@ -219,26 +312,14 @@ public sealed class FinanceOpenItemSourceAdmissionService(
     private async Task<FinanceOpenItemAdmissionResult?> ClaimOfficialIdentitiesAsync(
         FinanceContext context,
         ApprovedFinanceOpenItemSourceBatch batch,
+        IReadOnlyList<FinanceOfficialSalesInvoiceImportDocumentV2>? documents,
         DateTimeOffset now,
         List<FinanceOfficialInvoiceSourceComparison.Difference> sourceDifferences,
         CancellationToken cancellationToken)
     {
-        var upload = await dbContext.OfficialInvoiceImportBatches.AsNoTracking()
-            .SingleOrDefaultAsync(row => row.Id == batch.BatchId, cancellationToken);
-        if (await FenceAsync(context, batch.BatchId, cancellationToken) is { } uploadFence)
-        {
-            return uploadFence;
-        }
-        if (upload is null || !FinanceOfficialSalesInvoiceImportTemplateV3.HasDocumentColumns(upload.TemplateVersion))
-        {
-            return null;
-        }
-
-        var documents = FinanceOfficialInvoiceIdentityClaimPolicy.ReadDocuments(context, upload, batch);
         if (documents is null)
         {
-            return Refused(context, CommandOutcome.Unavailable,
-                new ValidationIssue("source", FinanceOfficialSalesInvoiceImportCodesV2.DocumentsUnavailable));
+            return null;
         }
 
         if (await RefuseUnclaimedNativeIdentityAsync(context, batch, documents, cancellationToken) is { } legacyRefusal)
@@ -426,9 +507,28 @@ public sealed class FinanceOpenItemSourceAdmissionService(
         CommandMetadata metadata,
         FinanceOpenItemSourceReference source,
         string payloadHash,
+        ApprovedFinanceOpenItemSourceBatch batch,
+        SourceFile? file,
         FinanceOpenItemAdmissionResult result,
         CancellationToken cancellationToken)
     {
+        // The save's own transaction starts here: its first step is the opening cut-off lock (FinanceOpeningCutoffGuard).
+        await using var transaction = await FinanceOpeningCutoffSave.BeginAsync(dbContext, cancellationToken);
+        // FNS-D293: any of the file's documents may be on its way in as an opening line, and the cut-off may have moved. Under
+        // the documents' locks both are read again; whoever commits first is seen by the other.
+        if (file is { Documents: { } documents })
+        {
+            var refusal = await FinanceInvoiceDocumentLock.AcquireAsync(dbContext,
+                    documents.Select(document => Identity(context, document)).OfType<FinanceInvoiceDocumentIdentity>(), cancellationToken)
+                ? await OpeningRefusalAsync(context, batch, file, cancellationToken)
+                : Refused(context, CommandOutcome.Unavailable,
+                    new ValidationIssue("source", FinanceInvoiceOpenItemAdmissionService.DocumentLockUnavailableCode));
+            if (refusal is not null)
+            {
+                dbContext.ChangeTracker.Clear();
+                return refusal;
+            }
+        }
         if (await FenceAsync(context, source.BatchId, cancellationToken) is { } fenced)
         {
             dbContext.ChangeTracker.Clear();
@@ -437,12 +537,15 @@ public sealed class FinanceOpenItemSourceAdmissionService(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return result;
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
             || exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
             dbContext.ChangeTracker.Clear();
+            // The winner is read outside the failed transaction, whose locks end first.
+            if (transaction is not null) await transaction.DisposeAsync();
             return await PriorAsync(context, metadata, source, payloadHash, cancellationToken)
                 ?? Refused(context, CommandOutcome.VersionConflict,
                     new ValidationIssue("request", "concurrent_change"));

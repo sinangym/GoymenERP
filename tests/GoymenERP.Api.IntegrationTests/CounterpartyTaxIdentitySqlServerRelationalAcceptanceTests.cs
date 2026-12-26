@@ -519,6 +519,7 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
         await using var test = new TaxTest(safeDiagnosticOutput: output.WriteLine);
         using var maker = test.Client();
         var party = await CreateAsync(maker, "Geri alma");
+        await CounterpartyDraftFixture.LeaveDraftAsync(test.Factory.DatabaseConnectionString);
         await using var scope = test.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CounterpartyDbContext>();
         var migrator = db.GetService<IMigrator>();
@@ -646,6 +647,9 @@ public sealed partial class CounterpartyTaxIdentitySqlServerRelationalAcceptance
                     administrator.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Update);
                     administrator.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);
                     administrator.Permissions.Add(CounterpartyIntegrationCodePermissionsV1.Update);
+                    // KIM-D63: synthetic isolated fixture only (activation + the address step); no production grant.
+                    administrator.Permissions.Add(ErpPermissions.CounterpartyPartiesActivate);
+                    administrator.Permissions.Add(ErpPermissions.CounterpartyPartiesUpdateBasic);
                     var operatorRole = options.Roles.Single(role => role.Code == "ORGANIZATION_OPERATOR");
                     operatorRole.Permissions.Add(ErpPermissions.CounterpartyPartiesRead);
                     operatorRole.Permissions.Add(CounterpartyTaxIdentityPermissionsV1.Approve);

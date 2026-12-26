@@ -133,6 +133,82 @@ public sealed partial class ProductPriceListSqlServerRelationalAcceptanceTests
         }
     }
 
+    /// <summary>
+    /// AG-020: a bar, an angle and a rebar card is saved without a table row (no weight), takes its weight from its own row once the
+    /// company imports one, and an unequal angle finds it in either direction; two different weights of its directions are a conflict.
+    /// The database refuses a row of a foreign shape and the rollback refuses (52668) while such a row exists.
+    /// </summary>
+    [SqlServerFact]
+    public async Task Bar_angle_and_rebar_cards_take_their_weight_only_from_their_own_table_rows_and_the_rollback_keeps_them()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<SqlOperation>(new AddBarAngleRebarWeightRows().DownOperations[0]).Sql;
+        var vault = new SwitchableVault { Outcome = ProductProfileWeightFileStoreOutcomeV1.Stored };
+        const string rows = "FlatBar;40;;;5;1.57\nSquareBar;20;;;;3.14\nEqualAngle;50;;;5;3.77\nUnequalAngle;50;100;;6;6.85\nRebar;;;12;;0.888\n";
+        (string Kind, decimal? Thickness, decimal? Width, decimal? Height, decimal? Diameter, decimal Weight)[] cards =
+        [
+            ("FlatBar", 5m, 40m, null, null, 1.57m), ("NarrowFlatBar", 5m, 40m, null, null, 1.57m), ("SquareBar", null, 20m, null, null, 3.14m),
+            ("EqualAngle", 5m, 50m, null, null, 3.77m), ("UnequalAngle", 6m, 100m, 50m, null, 6.85m), ("Rebar", null, null, null, 12m, 0.888m),
+        ];
+        var version = 0;
+        async Task ImportAsync(string expected, string file)
+        {
+            await using var scope = run.Request();
+            var imported = await WeightService(scope, run, vault).ImportAsync(
+                ImportRequest(expected, ProductProfileWeightFileFormatV1.Header + "\n" + file), WeightMetadata(run, "bars-import-" + expected));
+            Assert.Equal(204, imported.Answer.StatusCode);
+        }
+
+        async Task<ProductDimensionResultV1> SetAsync((string Kind, decimal? Thickness, decimal? Width, decimal? Height, decimal? Diameter, decimal Weight) card)
+        {
+            await using var scope = run.Request();
+            var saved = await DimensionService(scope, run).SetAsync(ProductId, new SetProductDimensionRequestV1(
+                version.ToString(System.Globalization.CultureInfo.InvariantCulture), card.Kind, card.Thickness, card.Width, null, card.Height,
+                card.Diameter, null, "SENTETIK gerekçe"), DimensionMetadata(run, $"bars-{version}-{card.Kind}"));
+            version += saved.Answer.StatusCode == 204 ? 1 : 0;
+            return saved;
+        }
+
+        async Task<decimal?> WeightAsync()
+        {
+            await using var scope = run.Request();
+            return (await DimensionService(scope, run).GetAsync(ProductId)).KgPerMetre;
+        }
+
+        foreach (var card in cards)
+        {
+            Assert.Equal(204, (await SetAsync(card)).Answer.StatusCode);
+            Assert.Null(await WeightAsync());
+        }
+
+        await using (var scope = run.Request()) await scope.Context.Database.ExecuteSqlRawAsync(guard);
+        await ImportAsync("0", rows);
+        foreach (var card in cards)
+        {
+            Assert.Equal(204, (await SetAsync(card)).Answer.StatusCode);
+            Assert.Equal(card.Weight, await WeightAsync());
+        }
+
+        Assert.Equal(204, (await SetAsync(cards[0] with { Thickness = 6m })).Answer.StatusCode);
+        Assert.Null(await WeightAsync());
+
+        await using (var scope = run.Request())
+        {
+            Assert.Equal(52668, (await Assert.ThrowsAsync<SqlException>(() => scope.Context.Database.ExecuteSqlRawAsync(guard))).Number);
+            foreach (var foreign in new[] { "'SquareBar', 20, NULL, NULL, 20", "'Rebar', 12, NULL, NULL, NULL", "'EqualAngle', 50, NULL, NULL, NULL",
+                "'FlatBar', NULL, NULL, NULL, 5", "'UnequalAngle', 50, 50, NULL, 5", "'RoundBar', NULL, NULL, 12, NULL" })
+            {
+                var insert = "INSERT INTO product.ProductProfileWeightLines (CompanyId, ImportVersion, [LineNo], SectionKind, WidthMm, HeightMm, OuterDiameterMm, "
+                    + "WallThicknessMm, KgPerMetre) SELECT CompanyId, Version, 99, " + foreign + ", 1 FROM product.ProductProfileWeightImports";
+                Assert.Equal(CheckConstraintViolation, (await Assert.ThrowsAsync<SqlException>(() => scope.Context.Database.ExecuteSqlRawAsync(insert))).Number);
+            }
+        }
+
+        await ImportAsync("1", rows + "UnequalAngle;100;50;;6;6.90\n");
+        var conflict = await SetAsync(cards[4]);
+        Assert.Equal((409, ProductDimensionProblemCodesV1.WeightSourceConflict), (conflict.Answer.StatusCode, conflict.Answer.Code));
+    }
+
     private static SetProductDimensionRequestV1 Structural(string expectedVersion, string series, string size) =>
         new(expectedVersion, ProductDimensionSectionKindsV1.StructuralProfile, null, null, null, null, null, null, "SENTETIK gerekçe",
             series, size);

@@ -208,7 +208,7 @@ public sealed class ManufacturingCostDifferenceWorkDecisionHostTests
             Company.Set(ManufacturingCostDifferenceWorkDecisionHostTests.Company); correlation.Set(Correlation, null, "Web", null, null);
             Port.Source = NewSource(version); authority = new(Authority, execution); Owner = new(Port, Port, authority, Company, User, correlation);
             db = new(new DbContextOptionsBuilder<AccountingDbContext>().UseInMemoryDatabase("cost-work-" + Guid.NewGuid()).Options, Company);
-            Source = new(new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(Company, User, authority), Owner));
+            Source = new(new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, new(Company, User, authority), Owner, voucherOwners: new SyntheticVoucherOwner()));
             Host = new(Company, User, correlation, authority, [Source], Delegations, execution, null!, null!, manufacturingCostDifferences: inject ? Owner : null,
                 delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         }

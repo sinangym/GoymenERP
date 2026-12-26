@@ -13,7 +13,16 @@ public sealed partial class PurchaseIncomingInvoiceWorkspace
         PurchaseIncomingInvoiceSnapshot invoice, PurchaseInvoiceLine line, int page, CancellationToken token)
     {
         if (line.ProductId != Guid.Empty || line.ItemType != "Service" || line.LinePurpose != "service") throw Unavailable();
-        var query = from fact in context.ServiceAcceptances.AsNoTracking()
+        var visibility = await VisibilityAsync(scope, token);
+        var facts = context.ServiceAcceptances.AsNoTracking();
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility))
+        {
+            var visible = (await GuardReadAsync(scope, () => new PurchasingDocumentVisibilityStoreV1(context)
+                .ServiceOrdersAsync(null, visibility, token), token)).ToArray();
+            facts = facts.Where(fact => visible.Contains(fact.OrderId));
+        }
+
+        var query = from fact in facts
                     join order in context.ServiceOrders.AsNoTracking() on new { fact.CompanyId, fact.OrderId } equals new { order.CompanyId, order.OrderId }
                     join revision in context.ServiceOrderRevisions.AsNoTracking()
                         on new { order.CompanyId, order.OrderId, order.Version } equals new { revision.CompanyId, revision.OrderId, revision.Version }
@@ -47,6 +56,7 @@ public sealed partial class PurchaseIncomingInvoiceWorkspace
             if (ServiceCandidate(order, row.fact, row.Available, invoice, line) is { } candidate) candidates.Add(candidate);
         }
         await FenceAsync(scope, token);
+        await StillSeesAsync(scope, visibility, token);
         // The page boundary is the query's (rows, not offered candidates), so a skipped source never hides the next page.
         return new(invoice.Id, line.Id, invoice.Version.ToString(CultureInfo.InvariantCulture), page,
             rows.Length > PageSize, candidates.Take(PageSize).ToArray());

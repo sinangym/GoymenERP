@@ -45,9 +45,11 @@ public sealed class SalesShipmentRiskGateReadPort(ISalesShipmentRiskGateSource s
         var consistent = decision.Result switch
         {
             SalesShipmentRiskResultV1.Within => decision.HoldReason is null,
-            SalesShipmentRiskResultV1.Over => decision.HoldReason == SalesShipmentRiskHoldReasonV1.OverLimit,
+            SalesShipmentRiskResultV1.Over => decision.HoldReason
+                is SalesShipmentRiskHoldReasonV1.OverLimit or SalesShipmentRiskHoldReasonV1.CashGateRequired,
             SalesShipmentRiskResultV1.Unavailable => decision.HoldReason
-                is SalesShipmentRiskHoldReasonV1.CreditLimitNotSet or SalesShipmentRiskHoldReasonV1.SourceUnavailable,
+                is SalesShipmentRiskHoldReasonV1.CreditLimitNotSet or SalesShipmentRiskHoldReasonV1.SourceUnavailable
+                or SalesShipmentRiskHoldReasonV1.CashGateRequired,
             _ => false,
         };
         var (result, holdReason) = consistent

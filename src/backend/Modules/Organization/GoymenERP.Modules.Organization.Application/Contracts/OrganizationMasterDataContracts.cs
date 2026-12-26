@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using GoymenERP.Modules.Organization.Domain.Locations;
 using GoymenERP.Modules.Organization.Domain.Sites;
 using GoymenERP.Modules.Organization.Domain.WorkCenters;
 
@@ -57,6 +58,8 @@ public static class OrganizationProblemCodesV1
     public const string CodeInUse = "organization_code_in_use";
 
     public const string LocationOperatorIneligible = "organization_location_operator_ineligible";
+
+    public const string LocationExternalKindNotApplicable = "organization_location_external_kind_not_applicable";
 
     public const string LocationOperatorDependencyUnavailable = "organization_location_operator_dependency_unavailable";
 
@@ -190,6 +193,18 @@ public interface IOrganizationMasterDataService
         CommandMetadata metadata,
         CancellationToken cancellationToken);
 
+    /// <summary>Chooses what an external warehouse is for; every change is kept with its old and new kind.</summary>
+    Task<CommandExecutionResult> SetLocationExternalKindAsync(
+        Guid id,
+        SetLocationExternalKind command,
+        CommandMetadata metadata,
+        CancellationToken cancellationToken);
+
+    /// <summary>The newest changes first; null when the caller cannot read the location.</summary>
+    Task<IReadOnlyList<LocationExternalKindChangeView>?> ReadLocationExternalKindChangesAsync(
+        Guid id,
+        CancellationToken cancellationToken);
+
     Task<CommandExecutionResult> CreateWorkCenterAsync(
         CreateWorkCenter command,
         CommandMetadata metadata,
@@ -217,6 +232,13 @@ public static class OrganizationMasterDataRules
 
     /// <summary>The work-centre kind tokens exactly as the work-centre read publishes them (<c>WorkCenterKind.ToString()</c>).</summary>
     public static readonly IReadOnlyList<string> WorkCenterKinds = Enum.GetNames<WorkCenterKind>();
+
+    public const int ExternalKindChangesLimit = 50;
+
+    public static readonly IReadOnlyList<string> ExternalWarehouseKinds = Enum.GetNames<ExternalWarehouseKind>();
+
+    public static bool IsExternalWarehouseKind(string? kind) =>
+        kind is not null && ExternalWarehouseKinds.Contains(kind, StringComparer.Ordinal);
 
     public static bool IsValidCode(string? code) => IsText(code, CodeMaximumLength);
 

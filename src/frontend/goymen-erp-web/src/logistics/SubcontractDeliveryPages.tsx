@@ -23,6 +23,7 @@ import { formatInstant } from './format'
 import { PlanExcessPreparationPanel } from './PlanExcessPreparationPanel'
 import { PlanExcessUseEditor, planExcessUsePayload } from './PlanExcessUseEditor'
 import { PLAN_EXCESS_CAPABILITY, fetchPlanExcess, type PlanExcessUse } from './planExcessApi'
+import { NOTHING_YET_TEXT } from './logisticsText'
 import { PLAN_EXCESS_TEXT } from './planExcessText'
 
 const statusText = { Draft: T.draft, Issued: T.issued, Cancelled: T.cancelled }
@@ -98,7 +99,7 @@ function List({ company, binding, shell }: { readonly company: string; readonly 
   return <><h2>{T.list}</h2>{hasCapability(shell, CAP.create) ? <Link to={`${ROUTE}/yeni`}>{T.create}</Link> : null}
     <Button type="button" onClick={() => void query.refetch()}>{T.refresh}</Button>
     {view === null || query.isFetching ? <Remote value={query.data} fetching={query.isFetching} retry={() => void query.refetch()} /> : <>
-      {view.items.length === 0 ? <p role="status">{T.empty}</p> : <ul>{view.items.map(item => <li key={item.instructionId}>
+      {view.items.length === 0 ? <p role="status">{view.nextCursor === null ? T.empty : NOTHING_YET_TEXT}</p> : <ul>{view.items.map(item => <li key={item.instructionId}>
         {hasCapability(shell, CAP.detail) ? <Link to={`${ROUTE}/${item.instructionId}`}>{item.labelCodes.join(', ')} · {formatInstant(item.createdAtUtc)}</Link>
           : `${item.labelCodes.join(', ')} · ${formatInstant(item.createdAtUtc)}`} · {statusText[item.status]}</li>)}</ul>}
       <Button type="button" disabled={cursor === null} onClick={() => setCursor(null)}>{T.previous}</Button><Button type="button" disabled={view.nextCursor === null} onClick={() => setCursor(view.nextCursor)}>{T.next}</Button>
@@ -134,7 +135,7 @@ function Create({ company, binding, shell }: { readonly company: string; readonl
   return <><h2>{T.create}</h2>{commands.notice}{created === null ? null : <p>{hasCapability(shell, CAP.detail) ? <Link to={`${ROUTE}/${created.instructionId}`}>{T.detail}</Link> : T.saved}</p>}
     {error === null ? null : <p role="alert">{error}</p>}<Button type="button" disabled={commands.frozen} onClick={() => { void choices.refetch(); if (selected !== null) void outputs.refetch() }}>{T.refresh}</Button>
     {lines === null || choices.isFetching ? <Remote value={choices.data} fetching={choices.isFetching} retry={() => void choices.refetch()} /> : <>
-      {lines.items.length === 0 ? <p role="status">{T.empty}</p> : <Field label={T.salesLine}>{control => <select {...control} disabled={locked} value={line} onChange={event => { setLine(event.currentTarget.value); setOutput(''); setPage(0); setKg('') }}>
+      {lines.items.length === 0 ? <p role="status">{lines.nextCursor === null ? T.empty : NOTHING_YET_TEXT}</p> : <Field label={T.salesLine}>{control => <select {...control} disabled={locked} value={line} onChange={event => { setLine(event.currentTarget.value); setOutput(''); setPage(0); setKg('') }}>
         <option value="">{T.choose}</option>{lines.items.map(item => <option key={item.salesOrderLineId} value={item.salesOrderLineId}>{item.documentNo} · {item.serviceCode} · {item.serviceName}</option>)}</select>}</Field>}
       <Button type="button" disabled={locked || cursor === null} onClick={() => { setCursor(null); setLine(''); setOutput('') }}>{T.previous}</Button>
       <Button type="button" disabled={locked || lines.nextCursor === null} onClick={() => { setCursor(lines.nextCursor); setLine(''); setOutput('') }}>{T.next}</Button>
@@ -161,6 +162,7 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
   const commands = useCommands(binding, shell, () => { setError(null); setKg(''); setFirst(''); setSecond(''); setReason(''); void query.refetch() })
   const [loadUses, setLoadUses] = useState<readonly PlanExcessUse[]>([])
   const [shipUses, setShipUses] = useState<Readonly<Record<string, readonly PlanExcessUse[]>>>({})
+  const [pieces, setPieces] = useState<Readonly<Record<string, string>>>({})
   const [extraUses, setExtraUses] = useState<Readonly<Record<string, readonly SubcontractAdditionalAllocationUse[]>>>({})
   const query = useQuery({ queryKey: [binding, shell.routeEntryGeneration, 'subcontract-detail', id], retry: false, queryFn: async ({ signal }) => {
     const fence = boundary.capture(); const result = await fetchSubcontractInstruction(company, id, signal); if (result.type === 'http') boundary.report(result.status, fence); return result
@@ -178,11 +180,14 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
     const date = occurred === '' ? null : new Date(occurred); if (date === null || !Number.isFinite(date.getTime())) { setError(T.invalid); return }
     const loaded = view.lines.filter(item => item.loadedKg !== '0' && item.shippedKg === '0')
     if (loaded.length === 0 || loaded.some(item => item.labelVersion === null || item.allocationVersion === null)) { setError(T.sourceMissing); return }
+    const piecesOf = (lineId: string) => Number((pieces[lineId] ?? '').trim())
+    if (loaded.some(item => item.labelPieces !== undefined && !(/^[1-9]\d*$/.test((pieces[item.lineId] ?? '').trim()) && piecesOf(item.lineId) <= item.labelPieces))) { setError(T.piecesRequired); return }
     if (loaded.some(item => planExcessUsePayload(shipUses[item.lineId] ?? []) === null)) { setError(PLAN_EXCESS_TEXT.invalidUse); return }
     if (loaded.some(item => additionalAllocationPayload(extraUses[item.lineId] ?? [], item) === null)) { setError(PLAN_EXCESS_TEXT.invalidUse); return }
     send(`${PATH}/${id}/ship`, 'subcontract', { expectedVersion: view.version, occurredAtUtc: date.toISOString(), lines: loaded.map(item => ({ lineId: item.lineId,
       shipmentId: crypto.randomUUID(), movementId: crypto.randomUUID(), expectedAllocationVersion: item.allocationVersion, expectedLabelVersion: item.labelVersion,
       salesOrderId: item.source.salesOrderId, salesOrderLineId: item.source.salesOrderLineId, manufacturingOrderId: item.source.manufacturingOrderId, outputFactId: item.source.outputFactId, labelId: item.source.labelId,
+      ...(item.labelPieces === undefined ? {} : { pieceCount: piecesOf(item.lineId) }),
       ...planExcessUsePayload(shipUses[item.lineId] ?? []), ...additionalAllocationPayload(extraUses[item.lineId] ?? [], item) })) })
   }
   return <>{commands.notice}{error === null ? null : <p role="alert">{error}</p>}<Button type="button" disabled={commands.frozen} onClick={() => void query.refetch()}>{T.refresh}</Button>
@@ -213,6 +218,8 @@ function Detail({ company, binding, shell, id }: { readonly company: string; rea
       {view.status === 'Issued' && view.weighing !== null && view.lines.every(item => item.shippedKg === '0') && hasCapability(shell, CAP.ship) ? <fieldset disabled={frozen}>
         <legend>{T.ship}</legend>{view.lines.filter(item => item.loadedKg !== '0').map(item => <div key={item.lineId}><PlanExcessUseEditor instructionId={id} lineId={item.lineId} purpose="ship" value={shipUses[item.lineId] ?? []}
           onChange={value => setShipUses(previous => ({ ...previous, [item.lineId]: value }))} disabled={frozen} />
+          {item.labelPieces === undefined ? null : <Field label={T.shipPieces(item.source.labelCode, item.labelPieces)}>{control => <input {...control} inputMode="numeric" value={pieces[item.lineId] ?? ''}
+            onChange={event => { const value = event.currentTarget.value; setPieces(previous => ({ ...previous, [item.lineId]: value })) }} />}</Field>}
           <AdditionalAllocationEditor line={item} value={extraUses[item.lineId] ?? []} onChange={value => setExtraUses(previous => ({ ...previous, [item.lineId]: value }))} disabled={frozen} /></div>)}
         <Field label={T.occurred}>{control => <input {...control} type="datetime-local" step="1" value={occurred} onChange={event => setOccurred(event.currentTarget.value)} />}</Field><Button type="button" onClick={ship}>{T.ship}</Button></fieldset> : null}
       {view.corrections.length === 0 ? null : <><h2>{T.history}</h2><ul>{view.corrections.map(item => <li key={item.correctionId}>{T.original}: {item.previousNetKg} · {T.corrected}: {item.netKg} · {item.reason} · {item.correctedAtUtc}</li>)}</ul></>}
@@ -266,7 +273,7 @@ function ExtraReservation(props: Parameters<typeof ExtraReservationPanel>[0]) {
     })
   }
   return <section aria-label={`${PLAN_EXCESS_TEXT.reserve} ${props.line.source.labelCode}`}><h3>{PLAN_EXCESS_TEXT.reserve} · {props.line.source.labelCode}</h3><p>{PLAN_EXCESS_TEXT.reserveNote}</p>
-    {page === null || query.isFetching ? <Remote value={query.data} fetching={query.isFetching} retry={() => void query.refetch()} /> : choices.length === 0 ? <p>{PLAN_EXCESS_TEXT.noApproved}</p> : null}
+    {page === null || query.isFetching ? <Remote value={query.data} fetching={query.isFetching} retry={() => void query.refetch()} /> : choices.length === 0 ? <p>{page.nextCursor === null ? PLAN_EXCESS_TEXT.noApproved : NOTHING_YET_TEXT}</p> : null}
     <form onSubmit={submit} noValidate><fieldset disabled={props.frozen || query.isFetching}><legend>{PLAN_EXCESS_TEXT.reserve}</legend>
       <Field label={PLAN_EXCESS_TEXT.exception}>{control => <select {...control} value={exceptionId} onChange={event => setExceptionId(event.target.value)}><option value="">{PLAN_EXCESS_TEXT.choose}</option>{choices.map(item => <option key={item.exceptionId} value={item.exceptionId}>{item.exceptionId} · {item.quantity}</option>)}</select>}</Field>
       <Field label={PLAN_EXCESS_TEXT.reservationQuantity} error={error ? PLAN_EXCESS_TEXT.invalid : undefined}>{control => <input {...control} inputMode="decimal" value={quantity} onChange={event => setQuantity(event.target.value)} />}</Field>

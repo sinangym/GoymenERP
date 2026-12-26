@@ -14,6 +14,12 @@ internal interface IFinanceTenantRow
 /// </summary>
 internal sealed class ReceiptDraftRow : IFinanceNumberedSource
 {
+    /// <summary>
+    /// FNS-D150/D166: the part of this money in the advance account (customer 340 / supplier 159) at the end of its recording
+    /// save, frozen once; "0" none; null unknown (not recorded yet, an unspecified purpose, or recorded before this field).
+    /// </summary>
+    public string? AdvanceAmountText { get; set; }
+
     public string? DocumentNumber { get; set; }
     public string? DocumentNumberFormatVersion { get; set; }
     public Guid Id { get; set; }
@@ -64,6 +70,23 @@ internal sealed class ReceiptDraftRow : IFinanceNumberedSource
     public int? ApprovalStatus { get; set; }
     public string? ApprovedBy { get; set; }
     public DateTimeOffset? ApprovedAtUtc { get; set; }
+
+    /// <summary>
+    /// FNS-D263: the <c>ManualReceiptPurposeV1</c> the preparer chose; null when nobody said. A supplier advance refund names
+    /// the advance payment it pays back, and <see cref="AdvanceAmountText"/> is then the part of the money that is that refund.
+    /// </summary>
+    public int? Purpose { get; set; }
+    public Guid? RefundsAdvanceId { get; set; }
+
+    /// <summary>
+    /// FNS-D312: the supplier return (<c>FinanceCustomerReturnCreditRow</c>) a supplier return refund pays;
+    /// <see cref="AdvanceAmountText"/> is then the part of the money that pays it, and no advance.
+    /// </summary>
+    public Guid? RefundsReturnId { get; set; }
+
+    /// <summary>FNS-D263 (a): who chose the purpose, and the open advances' total they confirmed for a customer receipt.</summary>
+    public string? PurposeChosenBy { get; set; }
+    public string? ConfirmedOpenAdvanceText { get; set; }
 }
 
 /// <summary>FNS-D206: the stored treasury kind of a receipt, a payment and their money events (default Bank).</summary>
@@ -156,6 +179,12 @@ internal static class MoneyEventKinds
 /// <summary>R47 manual outgoing bank payment, from preparation through a separately confirmed record.</summary>
 internal sealed class ManualBankPaymentRow : IFinanceNumberedSource
 {
+    /// <summary>
+    /// FNS-D150/D166: the part of this money in the advance account (customer 340 / supplier 159) at the end of its recording
+    /// save, frozen once; "0" none; null unknown (not recorded yet, an unspecified purpose, or recorded before this field).
+    /// </summary>
+    public string? AdvanceAmountText { get; set; }
+
     public string? DocumentNumber { get; set; }
     public string? DocumentNumberFormatVersion { get; set; }
     public Guid Id { get; set; }
@@ -188,6 +217,14 @@ internal sealed class ManualBankPaymentRow : IFinanceNumberedSource
 
     /// <summary>FNS-D206: <see cref="TreasuryKinds"/>; a cash payment (tediye) pays from an approved cash account.</summary>
     public int TreasuryKind { get; set; }
+
+    /// <summary>Refund cancel/reject slice: who cancelled (the preparer) or rejected (another person) the request; null otherwise.</summary>
+    public string? ClosedBy { get; set; }
+
+    public DateTimeOffset? ClosedAtUtc { get; set; }
+
+    /// <summary>Required for a reject and for cancelling an Approved request; optional for cancelling a Draft.</summary>
+    public string? ClosedReason { get; set; }
 }
 
 internal static class ManualBankPaymentStatuses
@@ -195,6 +232,8 @@ internal static class ManualBankPaymentStatuses
     public const int Draft = 0;
     public const int Approved = 1;
     public const int Recorded = 2;
+    public const int Cancelled = 3;
+    public const int Rejected = 4;
 }
 
 /// <summary>Exactly one append-only outgoing money event for a recorded R47 payment.</summary>
@@ -542,6 +581,14 @@ internal sealed class CustomerInstrumentRow : IFinanceTenantRow
 /// </summary>
 internal sealed class CustomerInstrumentMovementRow : IFinanceTenantRow
 {
+    /// <summary>FNS-D166: <see cref="GoymenERP.Modules.Finance.Contracts.FinanceOutgoingPurposeV1"/> as an int; null before it.</summary>
+    public int? Purpose { get; set; }
+    /// <summary>
+    /// FNS-D150/D166: the part of this money in the advance account (customer 340 / supplier 159) at the end of its recording
+    /// save, frozen once; "0" none; null unknown (not recorded yet, an unspecified purpose, or recorded before this field).
+    /// </summary>
+    public string? AdvanceAmountText { get; set; }
+
     public Guid Id { get; set; }
     public Guid CompanyId { get; set; }
     public Guid InstrumentId { get; set; }
@@ -562,6 +609,17 @@ internal sealed class CustomerInstrumentMovementRow : IFinanceTenantRow
     public string RecordedBy { get; set; } = string.Empty;
     public DateTimeOffset RecordedAtUtc { get; set; }
     public string CorrelationId { get; set; } = string.Empty;
+
+    /// <summary>
+    /// FNS-D276: the document that verifies the endorsee's collection, only on a settlement step (Endorsed →
+    /// EndorsementSettled) and complete or absent; absent on an earlier (not verified) settlement and on every other step.
+    /// <see cref="EvidenceReferenceKey"/> is the normalized kind + reference the company-wide reuse index holds.
+    /// </summary>
+    public int? EvidenceKind { get; set; }
+    public string? EvidenceReference { get; set; }
+    public string? EvidenceReferenceKey { get; set; }
+    public DateOnly? EvidenceDocumentOn { get; set; }
+    public string? EvidenceDescription { get; set; }
 }
 
 /// <summary>
@@ -591,6 +649,14 @@ internal sealed class OpeningBalanceRow : IFinanceTenantRow
     public string? RejectionReason { get; set; }
     public long Version { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    /// <summary>
+    /// Q-04 B: the cash/bank opening batch (<see cref="FinanceTreasuryOpeningBatchRow"/>) whose approved line recorded this
+    /// opening, and that line's source record id (DEC-MIG-001). Both NULL for an opening entered on the single-amount path.
+    /// </summary>
+    public Guid? SourceBatchId { get; set; }
+
+    public string? SourceId { get; set; }
 }
 
 /// <summary>

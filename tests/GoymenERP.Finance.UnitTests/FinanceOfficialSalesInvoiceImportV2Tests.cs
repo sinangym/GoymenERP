@@ -193,6 +193,14 @@ public sealed class FinanceOfficialSalesInvoiceImportV2Tests
     {
         var officialNo = FinanceOfficialInvoiceImportParserV1.Parse(Context(), new(Batch, "official-v2", Csv(
             Row(1, DocumentA, "SNT1", EttnA), Row(2, DocumentB, "SNT1", EttnB))));
+        // FNS-D293: spaces, dashes and letter case do not make another number; a leading zero does.
+        var spelling = FinanceOfficialInvoiceImportParserV1.Parse(Context(), new(Batch, "official-v2", Csv(
+            Row(1, DocumentA, "SNT-1", EttnA), Row(2, DocumentB, "snt 1", EttnB))));
+        var zero = FinanceOfficialInvoiceImportParserV1.Parse(Context(), new(Batch, "official-v2", Csv(
+            Row(1, DocumentA, "SNT1", EttnA), Row(2, DocumentB, "SNT01", EttnB))));
+        Assert.Contains(spelling.Preview.Issues, issue => issue.RowNumber == 3 && issue.Field == "officialNo"
+            && issue.Code == FinanceOfficialSalesInvoiceImportCodesV2.OfficialNoDuplicateInFile);
+        Assert.True(zero.Preview.IsValid);
         var ettn = FinanceOfficialInvoiceImportParserV1.Parse(Context(), new(Batch, "official-v2", Csv(
             Row(1, DocumentA, "SNT1", EttnA), Row(2, DocumentB, "SNT2", EttnA))));
 

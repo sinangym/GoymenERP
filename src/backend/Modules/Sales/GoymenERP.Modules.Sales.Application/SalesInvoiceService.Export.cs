@@ -27,9 +27,12 @@ public sealed partial class SalesInvoiceService
         var fromUtc = StartOfDayUtc(query.From);
         var toUtcExclusive = StartOfDayUtc(query.To.AddDays(1));
 
+        var visibility = await RecordVisibilityAsync(scope, cancellationToken);
         var batch = await StoreAsync(scope,
-            () => invoices.ListFinalizedInvoicesAsync(fromUtc, toUtcExclusive, SalesInvoiceApiV1.MaximumExportInvoices, cancellationToken),
+            () => invoices.ListFinalizedInvoicesAsync(fromUtc, toUtcExclusive, SalesInvoiceApiV1.MaximumExportInvoices, visibility,
+                cancellationToken),
             cancellationToken, ExportPermission);
+        await RequireSameVisibilityAsync(scope, visibility, cancellationToken);
         if (batch.HasMore)
         {
             throw new SalesDraftServiceException(422, SalesInvoiceProblemCodesV1.ExportTooLarge, [new("to", "range_too_large")]);

@@ -49,6 +49,9 @@ public sealed class InventoryReadPermissionRegistrationTests
         ErpPermissions.InventoryOpeningStockApprove,
         // AI-D45: the stock cost disclosure name ("maliyet görme izni"); registered only, no shipped actor holds it.
         ErpPermissions.InventoryAverageCostRead,
+        // URT-D38 / AG-042: the customer goods receipt's record and undo names; registered only, no shipped actor holds either.
+        ErpPermissions.InventoryCustomerGoodsReceiptRecord,
+        ErpPermissions.InventoryCustomerGoodsReceiptReverse,
     };
 
     [Fact]
@@ -68,6 +71,8 @@ public sealed class InventoryReadPermissionRegistrationTests
         Assert.Equal("inventory.opening-cost.approve", ErpPermissions.InventoryOpeningCostApprove);
         Assert.Equal("inventory.opening-stock.approve", ErpPermissions.InventoryOpeningStockApprove);
         Assert.Equal("inventory.average-cost.read", ErpPermissions.InventoryAverageCostRead);
+        Assert.Equal("inventory.customer-goods-receipt.record", ErpPermissions.InventoryCustomerGoodsReceiptRecord);
+        Assert.Equal("inventory.customer-goods-receipt.reverse", ErpPermissions.InventoryCustomerGoodsReceiptReverse);
     }
 
     [Theory]

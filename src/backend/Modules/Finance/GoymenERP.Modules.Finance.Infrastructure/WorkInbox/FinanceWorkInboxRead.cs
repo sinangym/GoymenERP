@@ -90,4 +90,43 @@ internal static class FinanceWorkInboxRead
         && item.Rules.All(rule => WorkInboxRulesV1.IsValidRule(item.Module, rule))
         && item.References.Count <= WorkInboxRulesV1.MaxReferencesPerItem
         && item.References.All(WorkInboxRulesV1.IsValidReference);
+
+    /// <summary>
+    /// WRK-03 (YOL-D17, YOL-D28, YOL-D33, YOL-D34): a source's follow-up list — the screen list's own read and item builder
+    /// under the server-resolved company only (no user), through <see cref="WorkInboxFollowUpKitV1"/>: same company before and
+    /// after the read, a row of another company or one Finance cannot read as its own makes the page unavailable, and the kit
+    /// keeps only notification-safe rules and labels.
+    /// </summary>
+    public static Task<WorkInboxSourceResultV1> FollowUpListAsync<TRow, TLookup>(
+        FinanceWorkInboxFence fence,
+        Guid companyId,
+        int maxCount,
+        Func<Guid, int, CancellationToken, Task<(List<TRow> Rows, TLookup Lookup)>> read,
+        Func<TRow, TLookup, WorkInboxItemV1?> item,
+        Func<TRow, Guid> rowCompany,
+        CancellationToken cancellationToken) =>
+        WorkInboxFollowUpKitV1.ListAsync(companyId, maxCount, fence.SameCompany,
+            token => read(companyId, maxCount, token),
+            snapshot => WorkInboxFollowUpKitV1.Page(snapshot.Rows, maxCount, companyId, rowCompany,
+                row => item(row, snapshot.Lookup) is { } mapped && Valid(mapped) ? mapped : null),
+            cancellationToken);
+
+    /// <summary>
+    /// WRK-03: one record's decision for the follow-up, from its own stored status and decision columns only. Pending without
+    /// a decider or time; approved or rejected (or <paramref name="decision"/> given) with both; anything else breaks the
+    /// owner's invariants (null: Unavailable).
+    /// </summary>
+    public static WorkInboxDecisionFactV1? StatusFact(Guid companyId, Guid itemId, DateTimeOffset waitingSinceUtc,
+        bool pending, string? decision, string? decidedBy, DateTimeOffset? decidedAtUtc)
+    {
+        if (companyId == Guid.Empty || itemId == Guid.Empty || waitingSinceUtc == default) return null;
+        var since = waitingSinceUtc.ToUniversalTime();
+        if (pending)
+            return decision is null && decidedBy is null && decidedAtUtc is null
+                ? WorkInboxDecisionFactV1.Pending(companyId, itemId, since)
+                : null;
+        return decision is not null && !string.IsNullOrWhiteSpace(decidedBy) && decidedAtUtc is { } at
+            ? WorkInboxDecisionFactV1.Decided(companyId, itemId, since, at.ToUniversalTime(), decision)
+            : null;
+    }
 }

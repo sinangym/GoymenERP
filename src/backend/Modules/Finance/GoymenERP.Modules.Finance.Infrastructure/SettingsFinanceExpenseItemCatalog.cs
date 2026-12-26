@@ -37,11 +37,16 @@ public sealed class SettingsFinanceExpenseItemCatalog(ICompanyContext company, I
         var entries = answer?.Entries?.ToArray();
         if (answer is null || answer.CompanyId != context.CompanyId || answer.Kind != SettingsReferenceListKindV1.ExpenseType
             || !answer.Enabled || entries is null || entries.Any(x => x is null || x.Id == Guid.Empty || x.Version <= 0
-                || !ReferenceListRulesV1.IsCode(x.Code) || !ReferenceListRulesV1.IsStoredName(x.Name))
+                || !ReferenceListRulesV1.IsCode(x.Code) || !ReferenceListRulesV1.IsStoredName(x.Name)
+                || (x.Purpose is not null && !SettingsReferenceListPurposesV1.IsKnown(x.Purpose)))
+            || entries.Count(x => x.Purpose == SettingsReferenceListPurposesV1.CardStatementPayment) > 1
             || entries.Select(x => x.Id).Distinct().Count() != entries.Length
             || entries.Select(x => x.Code).Distinct(StringComparer.Ordinal).Count() != entries.Length)
             return new(ReadOutcome.Unavailable, null);
-        var items = entries.Where(x => x.Active).Select(x => new ExpenseItemView(x.Id, x.Code) { DisplayName = x.Name }).ToArray();
+        var items = entries.Where(x => x.Active).Select(x => new ExpenseItemView(x.Id, x.Code)
+        {
+            DisplayName = x.Name, IsCardStatementPayment = x.Purpose == SettingsReferenceListPurposesV1.CardStatementPayment,
+        }).ToArray();
         token.ThrowIfCancellationRequested();
         return Same() ? new(ReadOutcome.Found, new(context.CompanyId, Array.AsReadOnly(items))) : new(ReadOutcome.Denied, null);
 

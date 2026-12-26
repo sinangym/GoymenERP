@@ -14,6 +14,7 @@ export const SUPPLIER_REVISION_TEXT = {
   stale: 'Sipariş değişti. Güncel kaydı yükleyip işlemi yeniden hazırlayın.', reload: 'Güncel siparişi yükle',
   denied: 'Bu işlem için yetkiniz yok.', missing: 'Sipariş veya satır bulunamadı.',
   blocked: 'Mal kabulü, fatura veya eksik onay kanıtı nedeniyle cari değiştirilemiyor.',
+  receiptPending: 'Bu siparişte onay bekleyen mal kabul var. Cari değiştirmeden önce mal kabulü onaylayın ya da reddedin.',
   failed: 'İşlem kaydedilmedi. Alanları ve siparişin güncel durumunu kontrol edin.',
   loadingSuppliers: 'Cariler yükleniyor…', noSuppliers: 'Uygun cari bulunamadı.',
   supplierSource: 'Cari kaynağı şu anda okunamıyor.', noCurrency: 'Fiyat girmek için siparişte kayıtlı para birimi bulunmalıdır.',

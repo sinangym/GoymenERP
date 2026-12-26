@@ -25,11 +25,14 @@ public sealed class SettingsReferenceListPersistenceModelTests
 
         Assert.Equal(("settings", "ReferenceListEntries"), (entry.GetSchema(), entry.GetTableName()));
         Assert.Equal(["CompanyId", "EntryId"], entry.FindPrimaryKey()!.Properties.Select(property => property.Name));
-        var unique = Assert.Single(entry.GetIndexes(), index => index.IsUnique);
-        Assert.Equal(["CompanyId", "Kind", "Code"], unique.Properties.Select(property => property.Name));
+        // FNS-D201 KK-1a2: beside the code, a purpose is unique per company and kind (one marked statement payment type).
+        var unique = entry.GetIndexes().Where(index => index.IsUnique).Select(index => index.Properties.Select(property => property.Name).ToArray())
+            .OrderBy(names => string.Join(",", names), StringComparer.Ordinal).ToArray();
+        Assert.Equal([["CompanyId", "Kind", "Code"], ["CompanyId", "Kind", "Purpose"]], unique);
         var checks = Checks(entry);
-        Assert.Equal(4, checks.Count);
+        Assert.Equal(5, checks.Count); // FNS-D201 KK-1a2 adds the Purpose check.
         Assert.Equal(SettingsDbContext.ReferenceListKindCheck, checks["CK_SettingsReferenceListEntries_Kind"]);
+        Assert.Equal(SettingsDbContext.ReferenceListPurposeCheck, checks["CK_SettingsReferenceListEntries_Purpose"]);
         Assert.Equal(SettingsDbContext.ReferenceListCodeCheck, checks["CK_SettingsReferenceListEntries_Code"]);
         Assert.Contains("[CompanyId] <>", checks["CK_SettingsReferenceListEntries_Identity"], StringComparison.Ordinal);
         Assert.Single(entry.GetDeclaredQueryFilters());
@@ -108,6 +111,23 @@ public sealed class SettingsReferenceListPersistenceModelTests
         Assert.Contains("[settings].[ReferenceListEntries]", guard.Sql, StringComparison.Ordinal);
         Assert.Contains("[settings].[ReferenceListEntryVersions]", guard.Sql, StringComparison.Ordinal);
         Assert.Equal(2, migration.DownOperations.OfType<DropTableOperation>().Count());
+    }
+
+    [Fact]
+    public void The_fixed_asset_class_migration_only_widens_the_kind_check_and_its_Down_refuses_first_with_52611()
+    {
+        var migration = new AddFixedAssetClassReferenceList();
+
+        Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);
+        var added = Assert.Single(migration.UpOperations.OfType<AddCheckConstraintOperation>());
+        Assert.Equal(SettingsDbContext.ReferenceListKindCheck, added.Sql);
+        Assert.Contains("'FixedAssetClass'", added.Sql, StringComparison.Ordinal);
+        var guard = Assert.IsType<SqlOperation>(migration.DownOperations[0]);
+        Assert.Single(migration.DownOperations.OfType<SqlOperation>());
+        Assert.Contains("THROW 52611", guard.Sql, StringComparison.Ordinal);
+        Assert.Contains("[Kind] = 'FixedAssetClass'", guard.Sql, StringComparison.Ordinal);
+        var restored = Assert.Single(migration.DownOperations.OfType<AddCheckConstraintOperation>());
+        Assert.DoesNotContain("FixedAssetClass", restored.Sql, StringComparison.Ordinal);
     }
 
     private static IEntityType Entity<T>(SettingsDbContext context) =>

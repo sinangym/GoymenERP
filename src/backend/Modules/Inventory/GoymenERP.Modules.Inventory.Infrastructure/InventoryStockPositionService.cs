@@ -3,6 +3,7 @@ using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain;
+using GoymenERP.Modules.Inventory.Domain.Allocations;
 using GoymenERP.Modules.Inventory.Domain.Balances;
 using GoymenERP.Modules.Inventory.Domain.Labels;
 using GoymenERP.Modules.Inventory.Domain.Lots;
@@ -18,14 +19,34 @@ internal sealed record InventoryActiveAllocationRecord(
     Guid CustodianId,
     Guid LocationId,
     string Block,
-    decimal RemainingKg);
+    decimal RemainingKg,
+    Guid AllocationId = default,
+    string? DemandKind = null,
+    Guid? DemandId = null,
+    Guid? DemandLineId = null,
+    int? RemainingPieces = null);
 
 internal sealed record InventoryStockPositionRecord(
     long Version,
     MaterialLabel Label,
     MaterialLot Lot,
     IReadOnlyList<StockBalance> Balances,
-    IReadOnlyList<InventoryActiveAllocationRecord> ActiveAllocations);
+    IReadOnlyList<InventoryActiveAllocationRecord> ActiveAllocations,
+    IReadOnlyList<int?>? BalancePieceCounts = null);
+
+/// <summary>
+/// YOL-D144 (KLN-D119): the piece side of one stock position, from the recorded piece counts only. <c>NotTracked</c>: no
+/// balance of the label records pieces (a kg-only label). <c>Tracked</c>: every balance records pieces and every active
+/// allocation holds pieces, so all four counts are known. <c>Incomplete</c>: the label tracks pieces only on some balances
+/// (all counts unknown) or an active allocation holds no piece count (physical and blocked known, allocated and available
+/// unknown). Nothing is converted from kilograms and nothing is guessed.
+/// </summary>
+internal sealed record InventoryStockPositionPieces(
+    string State,
+    int? PhysicalPieces,
+    int? BlockedPieces,
+    int? AllocatedPieces,
+    int? AvailablePieces);
 
 internal sealed record InventoryStockPositionWindow(
     IReadOnlyList<InventoryStockPositionRecord> Records,
@@ -335,6 +356,56 @@ internal sealed class InventoryStockPositionService(
             Kilograms.Of(blocked).ToString(),
             Kilograms.Of(allocated).ToString(),
             Kilograms.Of(free - allocated).ToString());
+    }
+
+    /// <summary>
+    /// YOL-D144: the piece counts of the position <see cref="View"/> reports, from the same captured record. The free pieces
+    /// no active allocation holds are the allocation create's own rule (<see cref="StockAllocation.UnreservedPieces"/>,
+    /// KLN-D119); physical = free + blocked as for kilograms. A record without captured piece counts, or with a negative or
+    /// misaligned count, is a broken capture (503), never a kg-only label.
+    /// </summary>
+    internal static InventoryStockPositionPieces Pieces(InventoryStockPositionRecord record)
+    {
+        if (record.BalancePieceCounts is not { } counts || counts.Count != record.Balances.Count
+            || counts.Any(count => count < 0))
+        {
+            throw Error(503, InventoryStockPositionCodesV1.Unavailable);
+        }
+
+        var stocked = record.Balances.Select((balance, index) => (balance, pieces: counts[index]))
+            .Where(item => item.balance.Quantity.Value != 0m).ToArray();
+        if (stocked.All(item => item.pieces is null))
+        {
+            return new(InventoryReadyStockPieceStatesV1.NotTracked, null, null, null, null);
+        }
+
+        if (stocked.Any(item => item.pieces is null))
+        {
+            return new(InventoryReadyStockPieceStatesV1.Incomplete, null, null, null, null);
+        }
+
+        var free = PieceCount.Zero;
+        var blocked = PieceCount.Zero;
+        foreach (var (balance, pieces) in stocked)
+        {
+            if (balance.Position.Block == BlockState.Free) free += PieceCount.Of(pieces!.Value);
+            else blocked += PieceCount.Of(pieces!.Value);
+        }
+
+        var physical = (free + blocked).Value;
+        if (record.ActiveAllocations.Any(allocation => allocation.RemainingPieces is null))
+        {
+            return new(InventoryReadyStockPieceStatesV1.Incomplete, physical, blocked.Value, null, null);
+        }
+
+        var allocated = PieceCount.Zero;
+        foreach (var allocation in record.ActiveAllocations)
+        {
+            allocated += PieceCount.Of(allocation.RemainingPieces!.Value);
+        }
+
+        return new(InventoryReadyStockPieceStatesV1.Tracked, physical, blocked.Value, allocated.Value,
+            StockAllocation.UnreservedPieces(free, allocated).Value);
     }
 
     private async Task<T> FencedAsync<T>(Func<Task<T>> read, Scope scope, CancellationToken cancellationToken)

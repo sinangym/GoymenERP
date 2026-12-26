@@ -19,6 +19,8 @@ export interface CostDifference {
   readonly debitAccountId: string | null; readonly creditAccountId: string | null
   readonly preparedBy: string | null; readonly approvedBy: string | null; readonly journalId: string | null
   readonly reason: string | null
+  /** List only: Mikro makes the official voucher of this difference, or nobody has recorded who does. */
+  readonly mikroOwned?: true; readonly ownerUnknown?: true
   readonly accountPlan: { readonly packageId: string; readonly packageVersion: number; readonly catalogVersion: number | null
     readonly sourceVersion: string; readonly sha256: string
     readonly debit: { readonly accountId: string; readonly code: string; readonly name: string }
@@ -52,7 +54,7 @@ const LIST_KEYS = ['companyId', 'items'] as const
 const VIEW_KEYS = ['proposalId', 'companyId', 'manufacturingOrderId', 'generationId', 'generationVersion', 'status', 'version',
   'signedTlDifference', 'outputs', 'sourceOccurredAtUtc', 'periodId', 'accountingDate', 'transactionDate', 'debitAccountId',
   'creditAccountId', 'preparedBy', 'approvedBy', 'journalId', 'reason'] as const
-const VIEW_OPTIONAL_KEYS = ['accountPlan'] as const
+const VIEW_OPTIONAL_KEYS = ['accountPlan', 'mikroOwned', 'ownerUnknown'] as const
 const OUTPUT_KEYS = ['outputId', 'receiptMovementId', 'labelId', 'netQuantityKg', 'remainingQuantityKg', 'consumedQuantityKg',
   'tlUnitCostPerKg', 'remainingTlValue', 'consumedTlDifference', 'usdUnitCostPerKg', 'originalTlAmount'] as const
 const PLAN_KEYS = ['packageId', 'packageVersion', 'catalogVersion', 'sourceVersion', 'sha256', 'debit', 'credit'] as const
@@ -74,6 +76,8 @@ export function decodeCostDifference(body: unknown, company: string): CostDiffer
     || body.reason !== null && (typeof body.reason !== 'string' || body.reason.trim() === '')) return null
   if (new Set(body.outputs.map(output => output.outputId.toLowerCase())).size !== body.outputs.length) return null
   const prepared = body.status === 'Prepared' || body.status === 'Posted'
+  const marks = (['mikroOwned', 'ownerUnknown'] as const).filter(key => key in body)
+  if (marks.length > 0 && (marks.length > 1 || body[marks[0]] !== true || !['AwaitingPreparation', 'Prepared'].includes(body.status as string))) return null
   const plan = body.accountPlan
   if (prepared && (!rec(plan) || !exactKeys(plan, PLAN_KEYS) || !guid(plan.packageId) || !Number.isSafeInteger(plan.packageVersion)
     || (plan.packageVersion as number) < 1 || plan.catalogVersion !== null && (!Number.isSafeInteger(plan.catalogVersion) || (plan.catalogVersion as number) < 1)
@@ -107,9 +111,10 @@ export async function fetchCostDifferences(company: string, signal?: AbortSignal
 }
 
 const definitiveCodes = new Set(['idempotency_conflict', 'accounting_version_conflict', 'accounting_concurrent_change',
-  'cost_difference_source_changed', 'cost_difference_source_conflict', 'cost_difference_posting_conflict',
+  'accounting_cost_voucher_owner_not_erp', 'cost_difference_source_changed', 'cost_difference_source_conflict', 'cost_difference_posting_conflict',
   'cost_difference_not_preparable', 'cost_difference_preparation_invalid', 'cost_difference_open_period_required',
-  'cost_difference_account_plan_missing', 'cost_difference_account_not_in_plan', 'cost_difference_amount_unaccepted', 'cost_difference_posting_refused'])
+  'cost_difference_account_plan_missing', 'cost_difference_account_not_in_plan', 'cost_difference_account_closed', 'cost_difference_amount_unaccepted', 'cost_difference_posting_refused',
+  'accounting_cost_correction_general_manager_pending'])
 
 export async function sendCostDifference(company: string, attempt: CostAttempt): Promise<CostCommandOutcome> {
   try {

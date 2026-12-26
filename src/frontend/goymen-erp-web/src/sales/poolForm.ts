@@ -14,6 +14,8 @@
  *    judges a discount range or a price scale and its answer is shown on the field it names.
  */
 
+import type { CertificateRequest } from '../ui/certificateRequest'
+import { decimalInputText } from '../ui/decimalInput'
 import { LIMITS } from './contract'
 import type { OrderDraftOptions } from './orderDraftForm'
 import type { DueTerms } from './headerRevision'
@@ -60,6 +62,8 @@ export interface PoolLineValues {
   readonly discountText: string
   readonly requestedDeliveryDate: string
   readonly note: string
+  /** SAT-D556 (quote lines): which certificate the line asks for; "NotSpecified" until chosen. */
+  readonly certificateRequest: CertificateRequest
 }
 
 export interface PoolFormValues {
@@ -93,6 +97,7 @@ export type PoolLineField =
   | 'discount'
   | 'requestedDeliveryDate'
   | 'note'
+  | 'certificateRequest'
 
 export const poolLineFieldId = (lineId: string, field: PoolLineField) => `lines.${lineId}.${field}`
 /** A line-level error (a rule on the whole row). */
@@ -119,6 +124,7 @@ export function emptyPoolLine(lineId: string): PoolLineValues {
     discountText: '',
     requestedDeliveryDate: '',
     note: '',
+    certificateRequest: 'NotSpecified',
   }
 }
 
@@ -166,7 +172,7 @@ export function lineFromRequest(lineId: string, line: SalesRequestLine): PoolLin
     units: [{ unitId: line.orderUnitId, code: line.orderUnitCode }],
     fixedProduct: true,
     orderUnitId: line.orderUnitId,
-    quantityText: line.quantity,
+    quantityText: decimalInputText(line.quantity),
     requestedDeliveryDate: line.requestedDeliveryDate ?? '',
     note: line.note ?? '',
   }
@@ -193,13 +199,15 @@ export function lineFromQuote(line: SalesQuoteLine, unitCodes: ReadonlyMap<strin
     priceWithheld: line.priceDisclosure === 'Withheld',
     storedPriceUnit,
     orderUnitId: line.orderUnitId,
-    quantityText: line.quantity,
-    unitPriceText: line.unitPrice ?? '',
+    quantityText: decimalInputText(line.quantity),
+    unitPriceText: line.unitPrice === null || line.unitPrice === undefined ? '' : decimalInputText(line.unitPrice),
     // The stored price unit is offered back even when it is not the order unit (it is the stored choice).
     priceUnitId: line.priceUnitId ?? '',
-    discountText: line.discountPercent ?? '',
+    discountText: line.discountPercent === null || line.discountPercent === undefined ? '' : decimalInputText(line.discountPercent),
     requestedDeliveryDate: line.requestedDeliveryDate ?? '',
     note: line.note ?? '',
+    // SAT-D556: a revision replaces every line, so the stored choice travels back unchanged unless the person changes it.
+    certificateRequest: line.certificateRequest,
   }
 }
 
@@ -364,6 +372,8 @@ function validateQuoteLines(lines: readonly PoolLineValues[], errors: Record<str
       discountPercent,
       requestedDeliveryDate: core.requestedDeliveryDate,
       note: core.note,
+      // SAT-D556: sent only when chosen (omitted = "Belirtilmedi"; an older request keeps its identity).
+      ...(line.certificateRequest === 'NotSpecified' ? {} : { certificateRequest: line.certificateRequest }),
     })
   })
   return Object.keys(errors).length > 0 ? null : bodies
@@ -454,7 +464,7 @@ export function poolFieldForServerPath(path: string, sentLines: readonly { reado
   if (path === 'note') return POOL_FIELD.note
   if (path === 'lines') return POOL_FIELD.lines
   if (path === 'requestIds' || /^requestIds\[\d+\]$/.test(path)) return POOL_FIELD.requests
-  const match = /^lines\[(\d+)\](?:\.(productId|expectedProductVersion|orderUnitId|quantity|unitPrice|priceUnitId|discountPercent|requestedDeliveryDate|note))?$/.exec(path)
+  const match = /^lines\[(\d+)\](?:\.(productId|expectedProductVersion|orderUnitId|quantity|unitPrice|priceUnitId|discountPercent|requestedDeliveryDate|note|certificateRequest))?$/.exec(path)
   if (match === null) return null
   const line = sentLines[Number(match[1])]
   if (line === undefined) return null

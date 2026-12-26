@@ -10,6 +10,7 @@ import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type ViewOutcome } from '../shell/uiState'
 import { Button } from '../ui/Button'
+import { OfficialCancellationDeclarationPanel } from './OfficialCancellationDeclarationPanel'
 import styles from './SalesPages.module.css'
 
 /** Standalone purpose route: needs finalize only; no price or general invoice-read grant is added. */
@@ -70,13 +71,13 @@ export function SalesOfficialInvoiceCancellationPanel({kind,invoiceId,companyId,
   if(state!=='Finalized'&&state!=='OfficiallyCancelled'&&recorded===null)return null
   function send(payload:OfficialCancellationCommand){if(attempt.frozen)return;if(attempt.state.phase==='completed'||attempt.state.phase==='failed')attempt.reset();setSpecific('');attempt.submit(payload.action==='record'?officialCancellationPath(kind,invoiceId):`/sales/official-cancellations/${payload.cancellationId}/finance-retry`,payload)}
   return <section className={styles.section} data-testid="sales-official-cancellation"><h3>{T.heading}</h3><p>{T.description}</p>
-    {recorded!==null?<><p role="status">{T.recorded}</p><p>{T.economicDate}: {recorded.economicDate??T.economicDateUnknown}</p><p role="status">{recorded.financeStatus==='Cancelled'?T.cancelled:recorded.financeStatus==='AllocationConfirmationRequired'?T.confirmation:T.pending}</p>
+    {recorded!==null?<><p role="status">{T.recorded}</p><p>{T.economicDate}: {recorded.economicDate??T.economicDateUnknown}</p><p role="status">{recorded.financeStatus==='Cancelled'?T.cancelled:recorded.financeStatus==='AllocationConfirmationRequired'?T.confirmation:recorded.financeReason==='official_invoice_date_unavailable'?T.invoiceDateUnavailable:recorded.financeReason==='finance_cancellation_cash_use_exceeds'?T.cashUseExceeds:T.pending}</p>
       {recorded.financeStatus==='Cancelled'?null:<fieldset disabled={attempt.frozen}>{(recorded.financeStatus==='AllocationConfirmationRequired'||held?.action==='finance-retry'&&held.releaseActiveAllocations)?<label><input type="checkbox" checked={shownRelease} onChange={event=>setRelease(event.target.checked)} />{T.release}</label>:null}
         <Button type="button" disabled={recorded.financeStatus==='AllocationConfirmationRequired'&&!release} onClick={()=>send({action:'finance-retry',cancellationId:recorded.cancellationId,expectedDeliveryVersion:recorded.deliveryVersion,releaseActiveAllocations:release})}>{T.retryFinance}</Button></fieldset>}
     </>:state==='OfficiallyCancelled'?<StateBlock state={classifyOutcome(read)} subject={T.subject} onRetry={()=>{setRead({type:'loading'});setRefresh(x=>x+1)}} />
-      :<fieldset disabled={attempt.frozen}><label htmlFor={`${prefix}-reason`}>{T.reason}</label><textarea id={`${prefix}-reason`} value={shownReason} maxLength={1000} onChange={event=>setReason(event.target.value)} />
+      :<><OfficialCancellationDeclarationPanel kind={kind} invoiceId={invoiceId} companyId={companyId} /><fieldset disabled={attempt.frozen}><label htmlFor={`${prefix}-reason`}>{T.reason}</label><textarea id={`${prefix}-reason`} value={shownReason} maxLength={1000} onChange={event=>setReason(event.target.value)} />
         <label htmlFor={`${prefix}-economic-date`}>{T.economicDate}</label><input id={`${prefix}-economic-date`} type="date" value={shownEconomicDate} onChange={event=>setEconomicDate(event.target.value)} /><p>{T.economicDateHint}</p>
-        <Button type="button" disabled={!reason.trim()||!validEconomicDate} onClick={()=>send({action:'record',kind,invoiceId,expectedVersion:version,reason:reason.trim(),...(economicDate===''?{}:{economicDate})})}>{T.record}</Button></fieldset>}
+        <Button type="button" disabled={!reason.trim()||!validEconomicDate} onClick={()=>send({action:'record',kind,invoiceId,expectedVersion:version,reason:reason.trim(),...(economicDate===''?{}:{economicDate})})}>{T.record}</Button></fieldset></>}
     {specific===''?null:<p role="alert">{specific}</p>}{notice===null?null:<p role={notice.role}>{notice.message}</p>}
     {notice?.offerRetry?<><Button type="button" onClick={attempt.retry}>{T.retrySame}</Button><Button type="button" onClick={attempt.leave}>{T.leave}</Button></>:null}
   </section>

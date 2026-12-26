@@ -26,8 +26,9 @@ public sealed class ProductShellCapabilitySqlServerRelationalAcceptanceTests
 
     private static readonly string[] ProductCapabilities =
     [
-        "product.items.activate", "product.items.create", "product.items.deactivate", "product.items.detail",
-        "product.items.edit", "product.items.list", "product.items.reactivate", "product.items.set-cogs-classification",
+        "product.items.activate", "product.items.create", "product.items.deactivate", "product.items.decide-purpose-profile",
+        "product.items.detail", "product.items.edit", "product.items.list", "product.items.propose-purpose-profile",
+        "product.items.reactivate", "product.items.set-cogs-classification",
     ];
 
     [SqlServerFact]
@@ -78,8 +79,9 @@ public sealed class ProductShellCapabilitySqlServerRelationalAcceptanceTests
             // Only the approval control goes: the deactivation / reactivation grants are their own.
             Assert.Equal(
                 [
-                    "product.items.create", "product.items.deactivate", "product.items.detail", "product.items.edit",
-                    "product.items.list", "product.items.reactivate", "product.items.set-cogs-classification",
+                    "product.items.create", "product.items.deactivate", "product.items.decide-purpose-profile", "product.items.detail",
+                    "product.items.edit", "product.items.list", "product.items.propose-purpose-profile", "product.items.reactivate",
+                    "product.items.set-cogs-classification",
                 ],
                 ProductOnly(await ReadAsync(administrator)));
 

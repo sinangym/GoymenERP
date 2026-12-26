@@ -93,6 +93,7 @@ public sealed class SalesDraftPermissionAndShellRegistrationTests
     // Each its own name, company-wide and not Critical, registered without any grant (the reason is on ErpPermissions.SalesQuotesWrite).
     [InlineData(SalesPermissionManifestV1.QuotesWrite, ErpPermissions.SalesQuotesWrite)]
     [InlineData(SalesPermissionManifestV1.QuotesRead, ErpPermissions.SalesQuotesRead)]
+    [InlineData(SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove, ErpPermissions.SalesContractsCommitmentIncreaseApprove)]
     public void The_owner_name_is_the_registered_central_name(string ownerName, string centralName)
     {
         Assert.Equal(ownerName, centralName);
@@ -174,7 +175,8 @@ public sealed class SalesDraftPermissionAndShellRegistrationTests
         // Sales 1.27 (API-33 / API-36): the four invoice controls of the S-09 list (write, approve, match, finalize).
         // Sales 1.38 (27-30 Nov): the twelve paired Work decision routes (request, quote conversion, order draft, price floor,
         // discount, over-delivery, risk, remainder, contract discount, customer return, invoice and subcontract invoice).
-        Assert.Equal(55, sales.Length);
+        // Sales 1.39 (AG-079 / AG-108 / AG-109): the S-11 contract screen, its three controls and the S-04 shipment request control.
+        Assert.Equal(60, sales.Length);
         Assert.Equal(12, sales.Count(item => item.Declaration.CapabilityId.EndsWith(".work-decision", StringComparison.Ordinal)));
         Assert.Equal(SalesShellCapabilityProvider.CustomerReturnDetailCapabilityId,
             Assert.Single(sales, item => item.Declaration.CapabilityId == SalesShellCapabilityProvider.CustomerReturnApproveCapabilityId)

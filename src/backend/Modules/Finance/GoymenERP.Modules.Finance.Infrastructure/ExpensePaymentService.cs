@@ -51,8 +51,19 @@ public sealed partial class ExpensePaymentService(
     TimeProvider timeProvider,
     IAuditTransactionWriterV1? auditOwner = null,
     IFinanceDocumentNumberReservationV1? documentNumbers = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IExpensePaymentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    IFinancePartyAccountPort? payeeParties = null,
+    IFinanceExpenseClaimEmployeePortV1? payeeEmployees = null) : IExpensePaymentService
 {
+    /// <summary>FNS-D249 (2a): a draft saved, or a record-first payment recorded, without its payee.</summary>
+    public const string PayeeRequiredCode = "expense_payment_payee_required";
+
+    /// <summary>FNS-D249 (2a): the payee's shape is wrong, or its employee / party account is not an active one of the company.</summary>
+    public const string PayeeInvalidCode = "expense_payment_payee_invalid";
+
+    /// <summary>FNS-D249 (2a): the owner of the payee (Organization or the party accounts) cannot answer now (fail closed).</summary>
+    public const string PayeeUnavailableCode = "expense_payment_payee_unavailable";
+
     public const string DraftCommand = "finance.expense-payment.draft.save";
     public const string ApproveCommand = "finance.expense-payment.approve";
     public const string RecordCommand = "finance.expense-payment.record";
@@ -100,6 +111,8 @@ public sealed partial class ExpensePaymentService(
             return Refused(context, cashDate.Outcome, cashDate.Issue);
         if (await RequireExpenseItemAsync(context, action, request.PaymentId, preparation.ExpenseItemId, cancellationToken) is { } unknown)
             return unknown;
+        if (await PayeeRefusalAsync(context, preparation.Payee, cancellationToken) is { } payeeRefusal) return payeeRefusal;
+        if (await FenceAsync(context, action, request.PaymentId, cancellationToken) is { } afterPayee) return afterPayee;
 
         ExpensePaymentRow? row = null;
         if (request.PaymentId is { } paymentId)
@@ -293,6 +306,10 @@ public sealed partial class ExpensePaymentService(
         var recordIssues = ExpensePaymentValidator.ValidateRecord(ToStatus(row.Status), request, recordFirst);
         if (recordIssues.Count > 0) return Refused(context, CommandOutcome.ValidationFailed, [.. recordIssues]);
 
+        // FNS-D249 (2a): a record-first payment moves money only with its payee (a rejection makes the amount theirs); a draft
+        // saved before FNS-D249 is saved again with its payee first.
+        if (recordFirst && row.PayeeKind is null)
+            return Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeRequiredCode));
         var preparation = Preparation(row);
         if (await RequireExpenseItemAsync(context, action, row.Id, preparation.ExpenseItemId, cancellationToken) is { } unknown)
             return unknown;
@@ -342,9 +359,8 @@ public sealed partial class ExpensePaymentService(
                 async () => await FenceAsync(context, action, row.Id, cancellationToken) is null, cancellationToken);
             if (await FenceAsync(context, action, row.Id, cancellationToken) is { } afterBankProof) return afterBankProof;
             if (claim != FinanceBankClaimOutcomeV1.Staged)
-                return Refused(context, claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                    Issue("treasuryAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                        ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                return Refused(context, FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                    Issue("treasuryAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
         }
         var before = AuditJson(row);
         var numbering = await FinanceDocumentNumbering.ReserveAsync(dbContext, documentNumbers, context, metadata,
@@ -843,12 +859,86 @@ public sealed partial class ExpensePaymentService(
         row.ValueOn = preparation.ValueOn;
         row.Reference = preparation.Reference;
         row.Description = preparation.Description;
+        row.PayeeKind = preparation.Payee?.Kind switch
+        {
+            ExpensePaymentPayeeKindV1.Employee => ExpensePaymentPayeeKinds.Employee,
+            ExpensePaymentPayeeKindV1.Party => ExpensePaymentPayeeKinds.Party,
+            _ => null,
+        };
+        row.PayeeEmployeeId = preparation.Payee?.EmployeeId;
+        row.PayeePartyId = preparation.Payee?.PartyId;
+        row.PayeePartyAccountId = preparation.Payee?.PartyAccountId;
     }
 
     private static ExpensePaymentPreparation Preparation(ExpensePaymentRow row) => new ExpensePaymentPreparation(
         ToSourceKind(row.SourceKind), row.TreasuryAccountId, row.ExpenseItemId,
         new MoneyText(row.AmountText, row.CurrencyId), new ProfileReference(row.ProfileId, row.ProfileVersion),
-        row.OccurredOn, row.ValueOn, row.Reference, row.Description);
+        row.OccurredOn, row.ValueOn, row.Reference, row.Description, PayeeOf(row));
+
+    /// <summary>FNS-D249 (2a): the stored payee, or null for a payment saved before FNS-D249.</summary>
+    internal static ExpensePaymentPayeeV1? PayeeOf(ExpensePaymentRow row) => row.PayeeKind switch
+    {
+        null => null,
+        ExpensePaymentPayeeKinds.Employee => new(ExpensePaymentPayeeKindV1.Employee, row.PayeeEmployeeId, null, null),
+        ExpensePaymentPayeeKinds.Party => new(ExpensePaymentPayeeKindV1.Party, null, row.PayeePartyId, row.PayeePartyAccountId),
+        _ => throw new InvalidOperationException("Masraf ödemesi alıcı türü tanınmıyor."),
+    };
+
+    /// <summary>
+    /// FNS-D249 (2a): the payee is mandatory and names exactly one active employee, or one active party account of the company
+    /// that this actor may use. The owners answer; nothing is guessed (an owner that cannot answer refuses, unavailable).
+    /// </summary>
+    private async Task<ExpensePaymentCommandResult?> PayeeRefusalAsync(FinanceContext context, ExpensePaymentPayeeV1? payee,
+        CancellationToken cancellationToken)
+    {
+        if (payee is null) return Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeRequiredCode));
+        switch (payee.Kind)
+        {
+            case ExpensePaymentPayeeKindV1.Employee
+                when payee.EmployeeId is { } employeeId && employeeId != Guid.Empty && payee.PartyId is null && payee.PartyAccountId is null:
+            {
+                if (payeeEmployees is null) return Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode));
+                FinanceExpenseClaimEmployeeAnswerV1 answer;
+                try { answer = await payeeEmployees.GetAsync(context.CompanyId, employeeId, cancellationToken); }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode));
+                }
+
+                return answer.Outcome switch
+                {
+                    FinanceExpenseClaimEmployeeOutcomeV1.Found when answer.Employee is { Active: true } employee && employee.Id == employeeId => null,
+                    FinanceExpenseClaimEmployeeOutcomeV1.NotFound or FinanceExpenseClaimEmployeeOutcomeV1.Inactive
+                        or FinanceExpenseClaimEmployeeOutcomeV1.Found =>
+                        Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeInvalidCode)),
+                    _ => Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode)),
+                };
+            }
+            case ExpensePaymentPayeeKindV1.Party
+                when payee.EmployeeId is null && payee.PartyId is { } partyId && partyId != Guid.Empty
+                    && payee.PartyAccountId is { } accountId && accountId != Guid.Empty:
+            {
+                if (payeeParties is null) return Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode));
+                ReadResult<PartyAccountEligibility> party;
+                try { party = await payeeParties.GetAuthorizedAsync(context, partyId, accountId, cancellationToken); }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    return Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode));
+                }
+
+                return party.Outcome switch
+                {
+                    ReadOutcome.Found when party.Resource is { IsActive: true } account && account.PartyId == partyId
+                        && account.CompanyAccountId == accountId && account.CompanyId == context.CompanyId => null,
+                    ReadOutcome.Unavailable => Refused(context, CommandOutcome.Unavailable, Issue("payee", PayeeUnavailableCode)),
+                    ReadOutcome.Denied => Refused(context, CommandOutcome.Denied, Issue("payee", PayeeInvalidCode)),
+                    _ => Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeInvalidCode)),
+                };
+            }
+            default:
+                return Refused(context, CommandOutcome.ValidationFailed, Issue("payee", PayeeInvalidCode));
+        }
+    }
 
     private static ExpensePaymentView View(ExpensePaymentRow row) => View(row, rejection: null);
 
@@ -870,9 +960,15 @@ public sealed partial class ExpensePaymentService(
         ExpensePaymentRecordApprovals.Pending => new(ExpensePaymentRecordApprovalStatusV1.Pending, null, null, null, null),
         ExpensePaymentRecordApprovals.Approved => new(ExpensePaymentRecordApprovalStatusV1.Approved, row.ApprovedBy,
             row.ApprovedAtUtc, null, null),
-        ExpensePaymentRecordApprovals.Rejected when rejection is not null && rejection.PaymentId == row.Id =>
+        ExpensePaymentRecordApprovals.Rejected when rejection is not null && rejection.PaymentId == row.Id
+            && rejection.Disposition == ExpensePaymentRejectionDispositions.Reversal =>
             new(ExpensePaymentRecordApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason,
                 rejection.OccurredOn),
+        // FNS-D249: no reversal; the amount became the payee's receivable on the rejection day.
+        ExpensePaymentRecordApprovals.Rejected when rejection is not null && rejection.PaymentId == row.Id
+            && rejection.Disposition == ExpensePaymentRejectionDispositions.Receivable =>
+            new(ExpensePaymentRecordApprovalStatusV1.Rejected, rejection.RejectedBy, rejection.RejectedAtUtc, rejection.Reason,
+                null, rejection.OccurredOn),
         _ => throw new InvalidOperationException("Masraf odemesi kayit sonrasi onay durumu okunamadi."),
     };
 
@@ -924,6 +1020,7 @@ public sealed partial class ExpensePaymentService(
         row.RecordedBy,
         row.PaymentConfirmed,
         recordApproval = row.RecordApproval,
+        payee = PayeeOf(row),
     }, new JsonSerializerOptions(JsonSerializerDefaults.Web));
 }
 

@@ -66,6 +66,42 @@ public sealed class InventoryOpeningHostPortTests
         Assert.Equal([new ProductStockSelectionV1(Product, "4", CountedOn)], eligibility.Selections);
     }
 
+    /// <summary>AG-020: the family of the card's dimension row decides; no row is "not counted", an unreadable one is 503.</summary>
+    [Theory]
+    [InlineData("RoundTube", true)]
+    [InlineData("WeldedMesh", true)]
+    [InlineData("Sheet", false)]
+    [InlineData(null, false)]
+    public async Task An_eligible_product_tells_whether_its_family_is_counted_in_pieces(string? sectionKind, bool tracks)
+    {
+        var port = new ProductInventoryStockPort(Eligible(), new Dimensions(sectionKind is null
+            ? ProductDimensionReadV1.Without(ProductDimensionOutcomeV1.NoSource)
+            : new(ProductDimensionOutcomeV1.Found, sectionKind, null, null, null, null, null, null, null, 1)));
+
+        Assert.Equal(tracks, (await port.EvaluateAsync(Product, "4", CountedOn, default)).TracksPieces);
+    }
+
+    [Theory]
+    [InlineData(ProductDimensionOutcomeV1.Unavailable, 503, "inventory_product_eligibility_unavailable")]
+    [InlineData(ProductDimensionOutcomeV1.NotFound, 503, "inventory_product_eligibility_unavailable")]
+    [InlineData(ProductDimensionOutcomeV1.Denied, 403, "forbidden")]
+    public async Task An_unreadable_dimension_row_is_never_an_uncounted_product(ProductDimensionOutcomeV1 outcome, int status, string code)
+    {
+        var port = new ProductInventoryStockPort(Eligible(), new Dimensions(ProductDimensionReadV1.Without(outcome)));
+
+        var refused = await Assert.ThrowsAsync<InventoryOpeningServiceException>(() => port.EvaluateAsync(Product, "4", CountedOn, default));
+
+        Assert.Equal((status, code), (refused.Status, refused.Code));
+    }
+
+    private static Eligibility Eligible() => new(new ProductStockEligibilityV1(new ProductStockSnapshotV1(Product, "4", "SYN-P", "SENTETIK",
+        new ProductSalesUnitProfileV1(Company, Guid.NewGuid(), Guid.NewGuid(), "1"), CountedOn), []));
+
+    private sealed class Dimensions(ProductDimensionReadV1 answer) : IProductDimensionReaderV1
+    {
+        public Task<ProductDimensionReadV1> GetAsync(Guid productId, CancellationToken cancellationToken = default) => Task.FromResult(answer);
+    }
+
     [Fact]
     public async Task A_refused_product_returns_its_errors_with_only_the_version_field_renamed()
     {

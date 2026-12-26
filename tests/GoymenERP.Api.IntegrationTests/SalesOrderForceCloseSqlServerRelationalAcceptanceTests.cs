@@ -40,7 +40,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// migration refuses to roll back over a recorded closure. Orders are stored through the real Sales store from ISOLATED
 /// SYNTHETIC owner snapshots (the AT-024 precedent); every grant is a fresh synthetic role. SENTETIK / NOT_ENV.
 /// </summary>
-public sealed class SalesOrderForceCloseSqlServerRelationalAcceptanceTests
+public sealed partial class SalesOrderForceCloseSqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
@@ -499,7 +499,8 @@ public sealed class SalesOrderForceCloseSqlServerRelationalAcceptanceTests
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
                 .AddInterceptors(new GoymenERP.Modules.Audit.Infrastructure.Persistence.AuditSaveChangesInterceptor(collector, companyContext)).Options,
                 companyContext);
-            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System));
+            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System,
+                salesLineLocks: new GoymenERP.Api.Endpoints.SalesOrderLineSerializationLockHostBinder(companyContext)));
         }
 
         public LogisticsScope LogisticsStore(Guid company)

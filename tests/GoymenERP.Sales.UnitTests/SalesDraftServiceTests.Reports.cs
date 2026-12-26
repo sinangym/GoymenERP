@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Drafts;
@@ -14,6 +15,10 @@ namespace GoymenERP.Sales.UnitTests;
 public sealed partial class SalesDraftServiceTests
 {
     private const string ReportPermission = SalesPermissionManifestV1.ReportsRead;
+
+    /// <summary>AG-006: what an actor who sees every record is measured to, before and after the "all" name is catalogued.</summary>
+    private static RecordVisibilityV1 EverySalesRecord =>
+        ErpPermissions.IsKnown(SalesDraftServiceBindings.ProposedRecordsAllRead) ? RecordVisibilityV1.All : RecordVisibilityV1.NotActivated;
 
     [Fact]
     public async Task Reports_open_orders_measure_the_accepted_quantity_minus_shipped_per_group_leave_closed_lines_out_and_write_nothing()
@@ -52,7 +57,7 @@ public sealed partial class SalesDraftServiceTests
         Assert.Empty(group.Unmeasured);
 
         // The store is asked for the filter's group keys and that group's orders; the owner once (one batch); the tolerance once.
-        Assert.Equal([new SalesOpenOrderReportFilter(Day, Day.AddDays(30), Account)], world.Reports.GroupCalls.Select(call => call.Filter));
+        Assert.Equal([new SalesOpenOrderReportFilter(Day, Day.AddDays(30), Account, EverySalesRecord)], world.Reports.GroupCalls.Select(call => call.Filter));
         Assert.Single(world.Reports.OrderCalls);
         Assert.Equal([draft.Id], deliveries.Asked);
         Assert.Equal([Day], policies.Asked);
@@ -520,7 +525,7 @@ public sealed partial class SalesDraftServiceTests
         // The loss DAY range is the Europe/Istanbul day turned into the store's UTC instants [start, next start).
         var filter = Assert.Single(world.Reports.LostQuoteCalls).Filter;
         Assert.Equal(new SalesLostQuoteReportFilter(new DateTimeOffset(2026, 9, 17, 21, 0, 0, TimeSpan.Zero),
-            new DateTimeOffset(2026, 9, 18, 21, 0, 0, TimeSpan.Zero), Account, OtherReason), filter);
+            new DateTimeOffset(2026, 9, 18, 21, 0, 0, TimeSpan.Zero), Account, OtherReason, EverySalesRecord), filter);
         // The report read before, after the store and after the Cari owner; the price read is ASKED last.
         Assert.Equal([ReportPermission, ReportPermission, ReportPermission, PriceReadPermission], world.Authority.Measured);
 

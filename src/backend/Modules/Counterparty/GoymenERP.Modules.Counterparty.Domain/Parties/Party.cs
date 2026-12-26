@@ -81,6 +81,29 @@ public sealed class Party
     public bool IsActive { get; private set; } = true;
 
     /// <summary>
+    /// KIM-D63 / YOL-D178: a draft cari (opened with missing information, e.g. by a purchaser) may be used on an order but
+    /// not on an official document or a payment until it is complete and activated. Stored caris before 52799 are not drafts.
+    /// </summary>
+    public bool IsDraft { get; private set; }
+
+    /// <summary>Creates the party as a draft (KIM-D63). Only a new party may start as a draft.</summary>
+    internal void MarkAsNewDraft()
+    {
+        if (Version != 1 || IsDraft) throw new InvalidOperationException("Yalnız yeni bir cari taslak olarak açılabilir.");
+        IsDraft = true;
+    }
+
+    /// <summary>KIM-D63: the draft becomes a regular cari. False when it is not a draft (no change, no version).</summary>
+    internal bool ActivateDraft(DateTimeOffset utcNow)
+    {
+        if (!IsDraft) return false;
+        if (MergedIntoPartyId is not null) throw new InvalidOperationException("Birleştirilmiş cari aktive edilemez.");
+        IsDraft = false;
+        Touch(utcNow);
+        return true;
+    }
+
+    /// <summary>
     /// F-027 / EK-18 #76: the surviving party this duplicate was merged into, or null while it was never merged. Set once
     /// and never cleared: there is no unmerge (#77); a wrong merge is corrected by opening a new card and reversing the
     /// moved links with a reason chain, never by editing or deleting this value.

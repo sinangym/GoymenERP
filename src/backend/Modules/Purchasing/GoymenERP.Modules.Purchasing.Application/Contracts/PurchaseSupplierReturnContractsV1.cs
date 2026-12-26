@@ -101,6 +101,12 @@ public static class PurchaseSupplierReturnCodesV1
     /// </summary>
     public const string PieceCountRequired = "purchasing_supplier_return_piece_count_required";
 
+    /// <summary>
+    /// KIM-D128 422: the receipt's own label of a kilogram line was received with pieces; this return path cannot carry them yet, so
+    /// nothing leaves the stock (the pieces would otherwise stay behind on the label).
+    /// </summary>
+    public const string KilogramLinePiecesUnsupported = "purchasing_supplier_return_kilogram_line_pieces_unsupported";
+
     /// <summary>The return flow is not wired (no store, no transaction host); 503, nothing recorded.</summary>
     public const string Unavailable = "purchasing_supplier_return_unavailable";
 
@@ -109,6 +115,9 @@ public static class PurchaseSupplierReturnCodesV1
 
     /// <summary>SAT-D392: the invoice unit cost is readable, so a manual cost (the exception path) is not accepted.</summary>
     public const string InvoiceCostAvailable = "purchasing_supplier_return_invoice_cost_available";
+
+    /// <summary>ALS-D157: no invoice bills the receipt yet and the order's price is the cost, so a manual cost is not accepted.</summary>
+    public const string OrderCostAvailable = "purchasing_supplier_return_order_cost_available";
 
     /// <summary>The invoice cost reader answered an unusable value (non-positive or too precise); 503, fail-closed.</summary>
     public const string InvoiceCostInvalid = "purchasing_supplier_return_invoice_cost_invalid";
@@ -186,15 +195,20 @@ public static class PurchaseSupplierReturnCodesV1
 /// SAT-D392: the unit cost (TL per stock kg) of the invoice that bills one goods acceptance. Null means it cannot be read
 /// (no invoice recorded, or not a kg-billed line); it is never zero.
 /// </summary>
-public sealed record PurchaseSupplierReturnInvoiceCostV1(decimal? UnitCostTryPerKg)
+/// <param name="UnitCostTryPerKg">The invoice's unit cost.</param>
+/// <param name="OrderUnitCostTryPerKg">
+/// ALS-D157: the order's net price per stock kilogram, only when NO invoice is bound to the acceptance. An invoice that is bound but
+/// cannot be read never answers it.
+/// </param>
+public sealed record PurchaseSupplierReturnInvoiceCostV1(decimal? UnitCostTryPerKg, decimal? OrderUnitCostTryPerKg = null)
 {
     public static PurchaseSupplierReturnInvoiceCostV1 Unavailable { get; } = new((decimal?)null);
 }
 
 /// <summary>
-/// SAT-D392: reads the invoice unit cost of a goods acceptance. Purchasing records no supplier invoice yet, so until the slice that
-/// records one registers a reader every return answers <see cref="PurchaseSupplierReturnInvoiceCostV1.Unavailable"/> and takes
-/// the SAT-D393 exception path. No order price, receipt-day rate or average cost stands in for the invoice.
+/// SAT-D392: reads the invoice unit cost of a goods acceptance. ALS-D157: while no invoice is bound to it, the order's price is the
+/// temporary cost. Otherwise <see cref="PurchaseSupplierReturnInvoiceCostV1.Unavailable"/> takes the SAT-D393 exception path; no
+/// receipt-day rate or average cost stands in for the invoice.
 /// </summary>
 public interface IPurchaseSupplierReturnInvoiceCostReadPortV1
 {
@@ -303,6 +317,13 @@ public interface IPurchaseSupplierReturnStore
     /// </summary>
     Task<PurchaseSupplierReturnAcceptanceOwnerV1?> FindAcceptanceOwnerAsync(Guid goodsAcceptanceId, CancellationToken cancellationToken = default) =>
         Task.FromResult<PurchaseSupplierReturnAcceptanceOwnerV1?>(null);
+
+    /// <summary>
+    /// SAT-D536: the TL net price at which finalised purchase invoices billed the whole acceptance, or null when it is not certain
+    /// (nothing billed, only a part, an unfinished invoice, or several prices). Null is never a price: the order's price then applies.
+    /// </summary>
+    Task<PurchaseSupplierReturnBilledPriceV1?> FindBilledPriceAsync(Guid goodsAcceptanceId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<PurchaseSupplierReturnBilledPriceV1?>(null);
 
     Task<StoredPurchaseSupplierReturn> SaveNewAsync(PurchaseSupplierReturnDraft draft, PurchasingWriteEnvelope envelope, string requestHash,
         string commandName, CancellationToken cancellationToken = default);

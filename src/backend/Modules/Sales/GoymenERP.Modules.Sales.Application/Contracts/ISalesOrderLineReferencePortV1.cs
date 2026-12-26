@@ -87,7 +87,10 @@ public sealed record SalesApprovedLineReferenceV1(
     string RemainderState = SalesRemainderChangeNamesV1.Open,
     string RevisionBasis = SalesOrderLineRevisionBasisV1.CurrentRevision,
     string? PendingApprovalState = null,
-    string? ShippingCapQuantityText = null);
+    string? ShippingCapQuantityText = null,
+    // SAT-D556 (contract delta, additive): the certificate the line asks for on the revision this answer stands on
+    // (MaterialCertificateRequestsV1); the dispatch preparation shows it read-only. It never blocks a shipment.
+    string CertificateRequest = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified);
 
 /// <summary>
 /// SAT-D103 (EK13, contract delta): which commercial revision a line answer stands for. The Sales owner always sets it. It is
@@ -182,4 +185,7 @@ public sealed record SalesOrderLineReferenceV1(
     SalesOrderLineLoadingLimitV1? LoadingLimit = null,
     string RevisionBasis = SalesOrderLineRevisionBasisV1.CurrentRevision,
     string? PendingApprovalState = null,
-    string? ShippingCapQuantityText = null);
+    string? ShippingCapQuantityText = null,
+    // SAT-D556 (contract delta, additive): the certificate the line asks for on the revision this answer stands on
+    // (MaterialCertificateRequestsV1); the dispatch preparation shows it read-only. It never blocks a shipment.
+    string CertificateRequest = GoymenERP.BuildingBlocks.Certificates.MaterialCertificateRequestsV1.NotSpecified);

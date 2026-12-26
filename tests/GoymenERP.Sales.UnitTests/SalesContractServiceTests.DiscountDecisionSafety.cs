@@ -211,7 +211,7 @@ public sealed partial class SalesContractServiceTests
         public Task RecordContractRefusalAsync(SalesDraftWriteEnvelope e, string h, string c, Guid id, SalesDraftTerminalRefusal r, CancellationToken t = default) => inner.RecordContractRefusalAsync(e,h,c,id,r,t);
         public Task<SalesContractStoreResult?> DecideContractAsync(SalesDraftWriteEnvelope e, string h, string c, Guid id, Action<SalesContract,DateTimeOffset> mutate, SalesDraftStateAudit a, CancellationToken t = default) => inner.DecideContractAsync(e,h,c,id,mutate,a,t);
         public Task<SalesContract?> FindContractAsync(Guid id, CancellationToken t = default) => inner.FindContractAsync(id,t);
-        public Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, CancellationToken t = default) => inner.ListContractsAsync(limit,t);
+        public Task<IReadOnlyList<SalesContract>> ListContractsAsync(int limit, GoymenERP.BuildingBlocks.Security.RecordVisibilityV1 visibility, CancellationToken t = default) => inner.ListContractsAsync(limit, visibility, t);
     }
 
 }

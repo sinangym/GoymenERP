@@ -144,6 +144,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     internal DbSet<CashTransferCommandRow> CashTransferCommands => Set<CashTransferCommandRow>();
 
+    /// <summary>FNS-D208/D213: the one decision on a recorded virman (approval, or the rejection that is its reversal).</summary>
+    internal DbSet<CashTransferDecisionRow> CashTransferDecisions => Set<CashTransferDecisionRow>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -162,6 +165,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureOpenItems(modelBuilder);
         ConfigureInvoiceCancellations(modelBuilder);
         ConfigureCustomerReturnCredits(modelBuilder);
+        ConfigureCustomerReturnRefusals(modelBuilder);
         ConfigureSourceAllocationStates(modelBuilder);
         ConfigureAllocations(modelBuilder);
         ConfigureReversalProposals(modelBuilder);
@@ -171,21 +175,28 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCustomerInstruments(modelBuilder);
         ConfigureCustomerInstrumentMovements(modelBuilder);
         ConfigureCustomerInstrumentAllocations(modelBuilder);
+        ConfigureCustomerInstrumentSettlementReviews(modelBuilder);
         ConfigureGivenInstruments(modelBuilder);
+        ConfigureSupplierAdvances(modelBuilder);
         ConfigurePaymentAllocations(modelBuilder);
         ConfigurePaymentAllocationStates(modelBuilder);
         ConfigurePaymentReversalProposals(modelBuilder);
         ConfigureOutgoingMoneyEventReversals(modelBuilder);
         ConfigureCashAccounts(modelBuilder);
         ConfigurePartyCreditLimits(modelBuilder);
+        ConfigurePartyWorkingTerms(modelBuilder);
         ConfigureCreditLimitOpeningBatches(modelBuilder);
         ConfigureOpenItemOpeningBatches(modelBuilder);
+        ConfigureTreasuryOpeningBatches(modelBuilder);
         ConfigureInstrumentOpeningBatches(modelBuilder);
+        ConfigureOpeningLateLedger(modelBuilder);
         ConfigurePartyCollaterals(modelBuilder);
         ConfigureOpeningBalances(modelBuilder);
         ConfigureOfficialSalesInvoices(modelBuilder);
         ConfigureExpensePayments(modelBuilder);
         ConfigureExpensePaymentRejections(modelBuilder);
+        ConfigureExpenseClaims(modelBuilder);
+        ConfigureEmployeeAdvances(modelBuilder);
         ConfigureCashTransfers(modelBuilder);
         ConfigureCashExchangeBookValues(modelBuilder);
         ConfigureRealizedExchangeDifferences(modelBuilder);
@@ -194,10 +205,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         ConfigureCreditLimits(modelBuilder);
         ConfigurePartyBalanceTransfers(modelBuilder);
         ConfigurePartyOffsets(modelBuilder);
+        ConfigureDbs(modelBuilder);
+        ConfigureCompanyCards(modelBuilder);
         ConfigurePeriodCarry(modelBuilder);
         ConfigureBankStatements(modelBuilder);
         ConfigureDocumentNumbers(modelBuilder);
         ConfigureBankTransactionClaims(modelBuilder);
+        ConfigureBankConfirmations(modelBuilder);
         modelBuilder.ConfigureAuditEvent(excludeFromMigrations: true);
         modelBuilder.Entity<AuditEvent>()
             .HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -234,7 +248,18 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // release, an offset or its reversal), its linked opening instrument settles or re-opens in the same save.
         await FinanceDishonouredInstrumentLink.SyncAsync(this, auditEvents, cancellationToken);
         ApplyWriteGuards();
-        return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        // YOL-D259: a save with dated rows and no transaction of its caller runs in its own short one, so the opening cut-off
+        // lock is its first step whichever command writes them (no command has to remember it).
+        await using var transaction = FinanceOpeningCutoffSave.WritesDatedRows(this)
+            ? await FinanceOpeningCutoffSave.BeginAsync(this, cancellationToken)
+            : null;
+        if (transaction is null) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        // As SaveChanges' own transaction does, the changes are accepted only once the commit succeeded: after a failed commit
+        // nothing is stored and nothing is tracked as stored.
+        var written = await base.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
+        return written;
     }
 
     private void ConfigureReceiptDrafts(ModelBuilder modelBuilder)
@@ -260,12 +285,17 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             // the second person, who is not its recorder.
             table.HasCheckConstraint("CK_ReceiptDrafts_TreasuryKind", ReceiptTreasuryKindCheck);
             table.HasCheckConstraint("CK_ReceiptDrafts_Approval", ReceiptApprovalCheck);
+            // FNS-D263: only a supplier advance refund names an advance, and it always does.
+            table.HasCheckConstraint("CK_ReceiptDrafts_Purpose", ReceiptPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Version).IsConcurrencyToken();
         // No local digit limit: the shared ExactPositiveDecimalV1 contract sets none (Finance examples README).
+        entity.Property(x => x.PurposeChosenBy).HasMaxLength(128);
+        entity.Property(x => x.ConfirmedOpenAdvanceText).HasColumnType("varchar(max)").IsUnicode(false);
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileVersion).HasMaxLength(20).IsUnicode(false).IsRequired();
@@ -281,6 +311,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.PosBankNetAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.HasIndex(x => new { x.CompanyId, x.UpdatedAtUtc, x.Id });
+        // FNS-D263: an advance's marked refunds are read by the advance.
+        entity.HasIndex(x => new { x.CompanyId, x.RefundsAdvanceId }, "IX_ReceiptDrafts_RefundsAdvance")
+            .HasFilter("[RefundsAdvanceId] IS NOT NULL");
+        entity.HasOne<ManualBankPaymentRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.RefundsAdvanceId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        // FNS-D312: a supplier return's payments are read by the return.
+        entity.HasIndex(x => new { x.CompanyId, x.RefundsReturnId }, "IX_ReceiptDrafts_RefundsReturn")
+            .HasFilter("[RefundsReturnId] IS NOT NULL");
+        entity.HasOne<FinanceCustomerReturnCreditRow>().WithMany().HasForeignKey(x => new { x.CompanyId, x.RefundsReturnId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         // FNS-D207: Onaylarim lists the recorded cash receipts that wait for the second person.
         entity.HasIndex(x => new { x.CompanyId, x.ApprovalStatus, x.RecordedAtUtc, x.Id }, "IX_ReceiptDrafts_PendingCashApproval")
             .HasFilter("[ApprovalStatus] = 1");
@@ -403,6 +443,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([TreasuryKind] = 1 AND [Stage] = 1 AND [ApprovalStatus] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 "
         + "AND [ApprovedAtUtc] IS NOT NULL AND [RecordedBy] IS NOT NULL "
         + "AND [ApprovedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2)";
+
+    /// <summary>
+    /// FNS-D263: no purpose and no advance; a customer receipt without an advance; or a supplier advance refund that names one
+    /// and is no POS collection. FNS-D312: a supplier return refund names its return, and nothing else does. Written without an UNKNOWN result, which a check constraint would let through.
+    /// </summary>
+    internal const string ReceiptPurposeCheck =
+        "([Purpose] IS NULL AND [RefundsAdvanceId] IS NULL AND [RefundsReturnId] IS NULL AND [PurposeChosenBy] IS NULL AND [ConfirmedOpenAdvanceText] IS NULL) OR "
+        + "([Purpose] IS NOT NULL AND [Purpose] = 1 AND [RefundsAdvanceId] IS NULL AND [RefundsReturnId] IS NULL "
+        + "AND [PurposeChosenBy] IS NOT NULL) OR "
+        + "([Purpose] IS NOT NULL AND [Purpose] = 2 AND [RefundsAdvanceId] IS NOT NULL AND [RefundsReturnId] IS NULL "
+        + "AND [PurposeChosenBy] IS NOT NULL AND [ConfirmedOpenAdvanceText] IS NULL AND [PosCommissionBearer] IS NULL) OR "
+        + "([Purpose] IS NOT NULL AND [Purpose] = 3 AND [RefundsAdvanceId] IS NULL AND [RefundsReturnId] IS NOT NULL "
+        + "AND [PurposeChosenBy] IS NOT NULL AND [ConfirmedOpenAdvanceText] IS NULL AND [PosCommissionBearer] IS NULL)";
 
     /// <summary>FNS-D206: a cash money event carries no POS fact and is a receipt or its reversal, never an instrument collection.</summary>
     internal const string MoneyEventTreasuryKindCheck =
@@ -559,7 +612,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.ResultJson).IsRequired();
         entity.Property(x => x.CorrelationId).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.CausationId).HasMaxLength(128).UseCollation(IdentityCollation);
+        entity.Property(x => x.SourceDocumentNo).HasMaxLength(SourceDocumentNoMaximumLength);
         entity.HasIndex(x => new { x.CompanyId, x.IdempotencyKeyHash }).IsUnique();
+        // YOL-D259: the opening batch looks admitted invoices up by their document number; not unique.
+        entity.HasIndex(x => new { x.CompanyId, x.SourceDocumentNo })
+            .HasDatabaseName("IX_OpenItemSourceBatches_SourceDocumentNo").HasFilter("[SourceDocumentNo] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -733,6 +790,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_OpenItems_Status", "[Status] IN (1, 2, 3)");
             table.HasCheckConstraint("CK_OpenItems_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_OpenItems_EconomicDate", OpenItemEconomicDateCheck);
+            table.HasCheckConstraint("CK_OpenItems_LedgerDay", OpenItemLedgerDayCheck);
             // MOD-15: a receivable (1) or a payable (2); a known official kind can carry only its own direction.
             table.HasCheckConstraint("CK_OpenItems_Direction",
                 "[Direction] IN (1, 2) AND "
@@ -771,6 +829,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.ExchangeRateText).HasMaxLength(FinanceOpenItemExchange.RateMaximumLength).IsUnicode(false);
         entity.Property(x => x.FunctionalAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.EconomicDate).HasColumnType("date");
+        entity.Property(x => x.LedgerOn).HasColumnType("date");
+        entity.Property(x => x.OpeningCutoffOn).HasColumnType("date");
         entity.Property(x => x.DueOn).HasColumnType("date");
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.CreatedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
@@ -945,6 +1005,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
@@ -1020,6 +1081,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
         entity.Property(x => x.Version).IsConcurrencyToken();
@@ -1076,6 +1138,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     /// <summary>Maximum official invoice number length; mirrors Sales' SalesInvoice.MaximumOfficialNoLength.</summary>
     internal const int OfficialSalesInvoiceMaximumOfficialNoLength = 64;
+    /// <summary>YOL-D259: an admitted invoice's document number on its receipt (normalised, not unique).</summary>
+    internal const int SourceDocumentNoMaximumLength = 64;
 
     /// <summary>Canonical lowercase "D" GUID text of an ETTN; mirrors Sales' SalesInvoice.EttnLength.</summary>
     internal const int OfficialSalesInvoiceEttnLength = 36;
@@ -1258,6 +1322,11 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "AND [DecisionReason] IS NOT NULL AND LEN([DecisionReason]) > 0 AND [ReversalEventId] IS NULL "
         + "AND [ProposedBy] <> [DecidedBy])";
 
+    /// <summary>
+    /// The status check as <c>AddManualBankPayments</c> created it. That migration reads THIS constant, so its text never
+    /// changes (a widened text here would be applied before the closure columns exist). The model uses
+    /// <see cref="ManualBankPaymentStatusWithClosureCheck"/>.
+    /// </summary>
     internal const string ManualBankPaymentStatusCheck =
         "([Status] = 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND [RecordedBy] IS NULL "
         + "AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0) OR "
@@ -1267,6 +1336,25 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         + "([Status] = 2 AND [ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL "
         + "AND [ApprovedBy] <> [PreparedBy] AND [RecordedBy] IS NOT NULL AND LEN([RecordedBy]) > 0 "
         + "AND [RecordedAtUtc] IS NOT NULL AND [BankResultConfirmed] = 1)";
+
+    /// <summary>The status check from <c>AddManualBankPaymentClosure</c> on (the model's): the original states plus 3 and 4.</summary>
+    internal const string ManualBankPaymentStatusWithClosureCheck = ManualBankPaymentStatusCheck + " OR "
+        // Refund cancel/reject slice: Cancelled (3) by the preparer from Draft (no approval facts, reason optional) or Approved
+        // (approval facts kept, reason required); Rejected (4) from Draft by another person with a reason. Never recorded.
+        + "([Status] = 3 AND [ClosedBy] IS NOT NULL AND [ClosedAtUtc] IS NOT NULL "
+        + "AND [ClosedBy] COLLATE Latin1_General_100_BIN2 = [PreparedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0 "
+        + "AND (([ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL AND ([ClosedReason] IS NULL OR LEN([ClosedReason]) > 0)) "
+        + "OR ([ApprovedBy] IS NOT NULL AND LEN([ApprovedBy]) > 0 AND [ApprovedAtUtc] IS NOT NULL AND [ApprovedBy] <> [PreparedBy] "
+        + "AND [ClosedReason] IS NOT NULL AND LEN([ClosedReason]) > 0))) OR "
+        + "([Status] = 4 AND [ClosedBy] IS NOT NULL AND LEN([ClosedBy]) > 0 AND [ClosedAtUtc] IS NOT NULL "
+        + "AND [ClosedBy] COLLATE Latin1_General_100_BIN2 <> [PreparedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND [ClosedReason] IS NOT NULL AND LEN([ClosedReason]) > 0 AND [ApprovedBy] IS NULL AND [ApprovedAtUtc] IS NULL "
+        + "AND [RecordedBy] IS NULL AND [RecordedAtUtc] IS NULL AND [BankResultConfirmed] = 0)";
+
+    /// <summary>Refund cancel/reject slice: the closure facts exist only on a Cancelled (3) or Rejected (4) row.</summary>
+    internal const string ManualBankPaymentClosureCheck =
+        "([Status] IN (3, 4)) OR ([ClosedBy] IS NULL AND [ClosedAtUtc] IS NULL AND [ClosedReason] IS NULL)";
 
     /// <summary>
     /// The approve-then-record states (unchanged) for a payment whose <c>RecordApproval</c> is null, and FNS-D208's
@@ -1309,6 +1397,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             table.HasCheckConstraint("CK_ExpensePayments_Dates", "[ValueOn] IS NULL OR [ValueOn] >= [OccurredOn]");
             table.HasCheckConstraint("CK_ExpensePayments_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_ExpensePayments_Status", ExpensePaymentStatusCheck);
+            // FNS-D249 (2a): an employee payee names the employee only; a party payee its party and company account only.
+            table.HasCheckConstraint("CK_ExpensePayments_Payee",
+                "([PayeeKind] IS NULL AND [PayeeEmployeeId] IS NULL AND [PayeePartyId] IS NULL AND [PayeePartyAccountId] IS NULL) "
+                + "OR ([PayeeKind] = 1 AND [PayeeEmployeeId] IS NOT NULL AND [PayeeEmployeeId] <> '00000000-0000-0000-0000-000000000000' "
+                + "AND [PayeePartyId] IS NULL AND [PayeePartyAccountId] IS NULL) "
+                + "OR ([PayeeKind] = 2 AND [PayeeEmployeeId] IS NULL AND [PayeePartyId] IS NOT NULL "
+                + "AND [PayeePartyId] <> '00000000-0000-0000-0000-000000000000' AND [PayeePartyAccountId] IS NOT NULL "
+                + "AND [PayeePartyAccountId] <> '00000000-0000-0000-0000-000000000000')");
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
@@ -1330,6 +1426,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasIndex(x => new { x.CompanyId, x.PreparedAtUtc, x.Id });
         // The cash passivation reading asks whether a recorded cash payment names the account.
         entity.HasIndex(x => new { x.CompanyId, x.SourceKind, x.TreasuryAccountId, x.Status });
+        // FNS-D249: the party ledger reads the receivables of one party account.
+        entity.HasIndex(x => new { x.CompanyId, x.PayeePartyId, x.PayeePartyAccountId }, "IX_ExpensePayments_PayeeParty")
+            .HasFilter("[PayeePartyId] IS NOT NULL");
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -1377,7 +1476,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
     {
         var entity = modelBuilder.Entity<ExpensePaymentRejectionRow>();
         entity.ToTable("ExpensePaymentRejections", Schema, table =>
-            table.HasCheckConstraint("CK_ExpensePaymentRejections_Shape", ExpensePaymentRejectionCheck));
+        {
+            table.HasCheckConstraint("CK_ExpensePaymentRejections_Shape", ExpensePaymentRejectionCheck);
+            // FNS-D249: a reversal names no receivable; an employee payee's receivable names its advance-ledger row.
+            table.HasCheckConstraint("CK_ExpensePaymentRejections_Disposition",
+                $"([Disposition] = {ExpensePaymentRejectionDispositions.Reversal} AND [ReceivableAdvanceId] IS NULL) "
+                + $"OR ([Disposition] = {ExpensePaymentRejectionDispositions.Receivable} AND ([ReceivableAdvanceId] IS NULL "
+                + "OR [ReceivableAdvanceId] <> '00000000-0000-0000-0000-000000000000'))");
+        });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
@@ -1386,6 +1492,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.RejectedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.Disposition).HasDefaultValue(ExpensePaymentRejectionDispositions.Reversal);
         entity.HasIndex(x => new { x.CompanyId, x.PaymentId }, "UX_ExpensePaymentRejections_Payment").IsUnique();
         // The treasury ledger reads the reversals of one account.
         entity.HasIndex(x => new { x.CompanyId, x.SourceKind, x.TreasuryAccountId, x.OccurredOn },
@@ -1394,6 +1501,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<ExpensePaymentRow>().WithMany()
             .HasForeignKey(x => new { x.CompanyId, x.PaymentId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<FinanceEmployeeAdvanceRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.ReceivableAdvanceId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id })
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
@@ -1434,6 +1545,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         });
         entity.HasKey(x => x.Id);
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        // FNS-D204/D208: a decision row names its transfer together with the transfer's own recorder and its approval
+        // rule, so the database ties the decision's recorder copy (checked against the decider) to the transfer itself.
+        entity.HasAlternateKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasName("AK_CashTransfers_CompanyId_Id_RecordedBy_RequiresApproval");
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Version).IsConcurrencyToken();
         entity.Property(x => x.SourceAmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
@@ -1485,6 +1600,53 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         command.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         command.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
+
+        ConfigureCashTransferDecisions(modelBuilder);
+    }
+
+    /// <summary>
+    /// FNS-D208/D213/D215: one decision per virman by someone other than its recorder (binary comparison, as the service's
+    /// ordinal one). An approval carries no reversal day and no reason; a rejection (its reversal) carries both.
+    /// </summary>
+    internal const string CashTransferDecisionCheck =
+        "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND [TransferId] <> '00000000-0000-0000-0000-000000000000' "
+        + "AND LEN([RecordedBy]) > 0 AND LEN([DecidedBy]) > 0 AND LEN([CorrelationId]) > 0 "
+        + "AND [DecidedBy] COLLATE Latin1_General_100_BIN2 <> [RecordedBy] COLLATE Latin1_General_100_BIN2 "
+        + "AND (([Decision] = 2 AND [ReversalOccurredOn] IS NULL AND [Reason] IS NULL) "
+        + "OR ([Decision] = 3 AND [ReversalOccurredOn] IS NOT NULL AND [Reason] IS NOT NULL AND LEN(LTRIM(RTRIM([Reason]))) > 0)) "
+        + "AND [TransferRequiresApproval] = 1";
+
+    private void ConfigureCashTransferDecisions(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<CashTransferDecisionRow>();
+        entity.ToTable("CashTransferDecisions", Schema, table =>
+            table.HasCheckConstraint("CK_CashTransferDecisions_Shape", CashTransferDecisionCheck));
+        entity.HasKey(x => x.Id);
+        entity.Property(x => x.Id).ValueGeneratedNever();
+        entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.DecidedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
+        entity.Property(x => x.ReversalOccurredOn).HasColumnType("date");
+        entity.Property(x => x.Reason).HasMaxLength(1000);
+        entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
+        // One decision per virman: a second decider loses the race on this index and gets the winner's answer.
+        entity.HasIndex(x => new { x.CompanyId, x.TransferId }, "UX_CashTransferDecisions_Transfer").IsUnique();
+        // The treasury ledger reads the rejections (the reversals) by their day.
+        entity.HasIndex(x => new { x.CompanyId, x.Decision, x.ReversalOccurredOn }, "IX_CashTransferDecisions_Reversal");
+        // FNS-D204/D208 (#1441 review): the recorder copy and the approval rule are the transfer's own (composite key), so
+        // the decider check above compares with the transfer's real recorder and a transfer recorded before the rule
+        // (RequiresApproval = 0) cannot take a decision.
+        entity.HasOne<CashTransferRow>().WithMany()
+            .HasForeignKey(x => new { x.CompanyId, x.TransferId, x.RecordedBy, x.TransferRequiresApproval })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id, x.RecordedBy, x.RequiresApproval })
+            .HasConstraintName("FK_CashTransferDecisions_CashTransfers_Transfer")
+            .OnDelete(DeleteBehavior.Restrict);
+        // The book value counter record names the decision with its transfer and its kind (a rejection).
+        entity.HasAlternateKey(x => new { x.CompanyId, x.TransferId, x.Id, x.Decision })
+            .HasName("AK_CashTransferDecisions_Transfer_Decision");
+        entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+        entity.HasQueryFilter(x => x.CompanyId == companyContext.CompanyId);
     }
 
     /// <summary>SINAN-CEVAP 7545246157: null (saved before the field) or one of <see cref="ManualBankPaymentPurpose"/>.</summary>
@@ -1505,7 +1667,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 + "([LinkedDocumentId] IS NOT NULL AND [LinkedDocumentId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [LinkedDocumentVersion] IS NOT NULL AND LEN([LinkedDocumentVersion]) > 0))");
             table.HasCheckConstraint("CK_ManualBankPayments_Version", "[Version] >= 1");
-            table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_Status", ManualBankPaymentStatusWithClosureCheck);
+            table.HasCheckConstraint("CK_ManualBankPayments_Closure", ManualBankPaymentClosureCheck);
             table.HasCheckConstraint("CK_ManualBankPayments_Purpose", ManualBankPaymentPurposeCheck);
             table.HasCheckConstraint("CK_ManualBankPayments_TreasuryKind", ManualBankPaymentTreasuryKindCheck);
         });
@@ -1513,6 +1676,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.Version).IsConcurrencyToken();
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.AmountText).HasColumnType("varchar(max)").IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileId).HasMaxLength(36).IsUnicode(false).IsRequired();
         entity.Property(x => x.ProfileVersion).HasMaxLength(20).IsUnicode(false).IsRequired();
@@ -1524,6 +1688,8 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         entity.Property(x => x.PreparedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.ApprovedBy).HasMaxLength(128).UseCollation(IdentityCollation);
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        entity.Property(x => x.ClosedBy).HasMaxLength(128).UseCollation(IdentityCollation);
+        entity.Property(x => x.ClosedReason).HasMaxLength(500);
         entity.HasIndex(x => new { x.CompanyId, x.PreparedAtUtc, x.Id });
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -1765,7 +1931,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
 
     /// <summary>
     /// P2-f1a: exactly the PARTY steps name the endorsee — the endorsement (1 → 7) and the dishonour of an endorsed
-    /// instrument (7 → 4 / 5) — and every other step names none, so the party ledgers read each fact once.
+    /// instrument (7 → 4 / 5) — and every other step names none, so the party ledgers read each fact once. FNS-D276
+    /// widens it to the revoked settlement (<see cref="CustomerInstrumentMovementRevocationEndorseeCheck"/>); this text is
+    /// the one the earlier migrations wrote and the new migration's Down restores.
     /// </summary>
     internal const string CustomerInstrumentMovementEndorseeCheck =
         "(((ISNULL([FromStatus], 0) = 1 AND [ToStatus] = 7) OR (ISNULL([FromStatus], 0) = 7 AND [ToStatus] IN (4, 5))) "
@@ -1850,15 +2018,19 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 "[Id] <> '00000000-0000-0000-0000-000000000000' AND [CompanyId] <> '00000000-0000-0000-0000-000000000000' "
                 + "AND [InstrumentId] <> '00000000-0000-0000-0000-000000000000'");
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Status", CustomerInstrumentMovementStatusCheck);
-            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Endorsee", CustomerInstrumentMovementEndorseeCheck);
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Endorsee",
+                CustomerInstrumentMovementRevocationEndorseeCheck);
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Evidence", CustomerInstrumentMovementEvidenceCheck);
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Version", "[Version] >= 1");
             table.HasCheckConstraint("CK_CustomerInstrumentMovements_Text",
                 "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
+            table.HasCheckConstraint("CK_CustomerInstrumentMovements_Purpose", OutgoingPurposeCheck);
         });
         entity.HasKey(x => x.Id);
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.OccurredOn).HasColumnType("date");
         entity.Property(x => x.Note).HasMaxLength(500);
+        entity.Property(x => x.AdvanceAmountText).HasColumnType("varchar(max)").IsUnicode(false);
         entity.Property(x => x.RecordedBy).HasMaxLength(128).UseCollation(IdentityCollation).IsRequired();
         entity.Property(x => x.CorrelationId).HasMaxLength(128).IsRequired();
         // One step per instrument version, whoever races.
@@ -1871,6 +2043,7 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         // The endorsee's ledger reads its party steps by account.
         entity.HasIndex(x => new { x.CompanyId, x.EndorseePartyId, x.EndorseeCompanyAccountId })
             .HasFilter("[EndorseePartyId] IS NOT NULL");
+        ConfigureCustomerInstrumentMovementEvidence(entity);
         entity.HasOne<OrganizationCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
             .OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<CustomerInstrumentRow>().WithMany()
@@ -2661,8 +2834,14 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         GuardRealizedExchangeDifferences();
         GuardDocumentNumbers();
         GuardBankTransactionClaims();
+        GuardBankConfirmations();
         GuardGivenInstrumentFacts();
         GuardPartyOffsets();
+        GuardExpenseClaims();
+        GuardEmployeeAdvances();
+        GuardSupplierAdvances();
+        GuardDbs();
+        GuardCompanyCards();
         if (ChangeTracker.Entries<FinancePeriodCarryVoucherRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<FinancePeriodCarryReversalRow>().Any(x => x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Dönem devir ve ters devir fişleri değişmez; para hareketi değildir.");
@@ -2712,6 +2891,9 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
         if (ChangeTracker.Entries<CashTransferRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
             || ChangeTracker.Entries<CashTransferCommandRow>()
+                .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted)
+            // FNS-D208/D213: the decision on a virman (and the rejection's reversal) is written once and never changes.
+            || ChangeTracker.Entries<CashTransferDecisionRow>()
                 .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
         {
             throw new InvalidOperationException("Virman ve döviz bozdurma kayıtları ile komut kayıtları append-only'dir.");
@@ -2794,6 +2976,13 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                 {
                     throw new InvalidOperationException(
                         "Kredi limiti kaydı yalnız öneri kararıyla veya yerine yenisi geçerek, sürümü bir artarak değişir.");
+                }
+
+                if (entry.Entity is PartyWorkingTermsRow workingTerms
+                    && !IsAllowedPartyWorkingTermsTransition(entry, workingTerms))
+                {
+                    throw new InvalidOperationException(
+                        "Çalışma şekli kaydı yalnız öneri kararıyla, yerine yenisi geçerek veya limit yazımının çitiyle değişir.");
                 }
 
                 if (entry.Entity is PartyCollateralRow collateral
@@ -2934,7 +3123,10 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ReceiptDraftRow.PosCommissionAmountText), nameof(ReceiptDraftRow.PosBankNetAmountText),
                         nameof(ReceiptDraftRow.PosCommissionBearer), nameof(ReceiptDraftRow.TreasuryKind),
                         nameof(ReceiptDraftRow.ApprovalStatus), nameof(ReceiptDraftRow.ApprovedBy),
-                        nameof(ReceiptDraftRow.ApprovedAtUtc),
+                        nameof(ReceiptDraftRow.ApprovedAtUtc), nameof(ReceiptDraftRow.AdvanceAmountText),
+                        nameof(ReceiptDraftRow.Purpose), nameof(ReceiptDraftRow.RefundsAdvanceId),
+                        nameof(ReceiptDraftRow.RefundsReturnId),
+                        nameof(ReceiptDraftRow.PurposeChosenBy), nameof(ReceiptDraftRow.ConfirmedOpenAdvanceText),
                     ],
                     // Initial approval, D4's two-step IBAN transition and YOL-D118's one-step code; the state-aware
                     // guard above prevents these columns from becoming general-purpose mutable fields.
@@ -2969,6 +3161,16 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(PartyCreditLimitRow.AccountRevision), nameof(PartyCreditLimitRow.SupersededAtUtc),
                         nameof(PartyCreditLimitRow.UpdatedAtUtc),
                     ],
+                    // Peşin müşteri kuralı (22 Aralık 2026): a proposal's decision or a supersession (the state-aware guard
+                    // above admits only those steps, and the limit write's fence bump, a concurrency token). The terms, the
+                    // source and the reason never change.
+                    PartyWorkingTermsRow =>
+                    [
+                        nameof(PartyWorkingTermsRow.Status), nameof(PartyWorkingTermsRow.DecidedBy),
+                        nameof(PartyWorkingTermsRow.DecidedAtUtc), nameof(PartyWorkingTermsRow.RejectionReason),
+                        nameof(PartyWorkingTermsRow.AccountRevision), nameof(PartyWorkingTermsRow.SupersededAtUtc),
+                        nameof(PartyWorkingTermsRow.UpdatedAtUtc),
+                    ],
                     // YOL-D76: a credit limit opening batch changes only by its one decision and its application outcome (the
                     // version moves under its concurrency token); a line only by its release (rejection or YOL-D55 exclusion).
                     // The file's values never change; a command record is append-only (no entry here).
@@ -2987,7 +3189,15 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceOpenItemOpeningBatchRow.DecidedAtUtc), nameof(FinanceOpenItemOpeningBatchRow.DecisionReason),
                         nameof(FinanceOpenItemOpeningBatchRow.ReceiptId), nameof(FinanceOpenItemOpeningBatchRow.ApplyFailureCode),
                     ],
-                    FinanceOpenItemOpeningBatchLineRow => [nameof(FinanceOpenItemOpeningBatchLineRow.Released)],
+                    // kural + YOL-D264 item 3: and by the late-day decision it was recorded with (who, when, why).
+                    FinanceOpenItemOpeningBatchLineRow =>
+                    [
+                        nameof(FinanceOpenItemOpeningBatchLineRow.Released), nameof(FinanceOpenItemOpeningBatchLineRow.LateAcceptedBy),
+                        nameof(FinanceOpenItemOpeningBatchLineRow.LateAcceptedAtUtc),
+                        nameof(FinanceOpenItemOpeningBatchLineRow.LateAcceptanceReason),
+                        nameof(FinanceOpenItemOpeningBatchLineRow.ExcludedReason),
+                        nameof(FinanceOpenItemOpeningBatchLineRow.ExcludedBy), nameof(FinanceOpenItemOpeningBatchLineRow.ExcludedAtUtc),
+                    ],
                     // P2-f2: the instrument opening batch likewise (its one decision and its application outcome); a line
                     // only by its release. A command record is append-only (no entry here).
                     FinanceInstrumentOpeningBatchRow =>
@@ -2997,7 +3207,24 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinanceInstrumentOpeningBatchRow.DecisionReason),
                         nameof(FinanceInstrumentOpeningBatchRow.ApplyFailureCode),
                     ],
-                    FinanceInstrumentOpeningBatchLineRow => [nameof(FinanceInstrumentOpeningBatchLineRow.Released)],
+                    FinanceInstrumentOpeningBatchLineRow =>
+                    [
+                        nameof(FinanceInstrumentOpeningBatchLineRow.Released), nameof(FinanceInstrumentOpeningBatchLineRow.LateAcceptedBy),
+                        nameof(FinanceInstrumentOpeningBatchLineRow.LateAcceptedAtUtc),
+                        nameof(FinanceInstrumentOpeningBatchLineRow.LateAcceptanceReason),
+                        nameof(FinanceInstrumentOpeningBatchLineRow.ExcludedReason),
+                        nameof(FinanceInstrumentOpeningBatchLineRow.ExcludedBy), nameof(FinanceInstrumentOpeningBatchLineRow.ExcludedAtUtc),
+                    ],
+                    // Q-04 B: the cash/bank opening batch likewise (its one decision and its application outcome); a line
+                    // only by its release. A command record is append-only (no entry here).
+                    FinanceTreasuryOpeningBatchRow =>
+                    [
+                        nameof(FinanceTreasuryOpeningBatchRow.Status), nameof(FinanceTreasuryOpeningBatchRow.DecidedBy),
+                        nameof(FinanceTreasuryOpeningBatchRow.DecidedAtUtc),
+                        nameof(FinanceTreasuryOpeningBatchRow.DecisionReason),
+                        nameof(FinanceTreasuryOpeningBatchRow.ApplyFailureCode),
+                    ],
+                    FinanceTreasuryOpeningBatchLineRow => [nameof(FinanceTreasuryOpeningBatchLineRow.Released)],
                     // FIN-S9 (FNS-D23): only the one decision (and FNS-D85's reversed mark); the opening's values never
                     // change. A movement is append-only (no entry here).
                     OpeningBalanceRow =>
@@ -3068,12 +3295,15 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(ManualBankPaymentRow.PreparedBy), nameof(ManualBankPaymentRow.PreparedAtUtc),
                         nameof(ManualBankPaymentRow.ApprovedBy), nameof(ManualBankPaymentRow.ApprovedAtUtc),
                         nameof(ManualBankPaymentRow.RecordedBy), nameof(ManualBankPaymentRow.RecordedAtUtc),
-                        nameof(ManualBankPaymentRow.BankResultConfirmed),
+                        nameof(ManualBankPaymentRow.BankResultConfirmed), nameof(ManualBankPaymentRow.AdvanceAmountText),
+                        nameof(ManualBankPaymentRow.ClosedBy), nameof(ManualBankPaymentRow.ClosedAtUtc),
+                        nameof(ManualBankPaymentRow.ClosedReason),
                     ],
                     FinanceAllocationRow =>
                     [
                         nameof(FinanceAllocationRow.Status), nameof(FinanceAllocationRow.ReleasedBy),
                         nameof(FinanceAllocationRow.ReleasedAtUtc), nameof(FinanceAllocationRow.ReleaseEconomicDate), nameof(FinanceAllocationRow.ReleaseCancellationId), nameof(FinanceAllocationRow.ReleaseReason),
+                        // FNS-D150: the advance part is written once, when the allocation is made (not changed later).
                     ],
                     FinancePaymentAllocationRow =>
                     [
@@ -3126,6 +3356,64 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                         nameof(FinancePartyOffsetRow.Status), nameof(FinancePartyOffsetRow.DecidedBy),
                         nameof(FinancePartyOffsetRow.DecidedAtUtc), nameof(FinancePartyOffsetRow.DecisionReason),
                     ],
+                    // FNS-D201: a DBS line changes only its limit or closes; a proposal only its single decision; an
+                    // assignment only its single closure (settled by an allocation or cancelled with a reason).
+                    FinanceDbsLineRow =>
+                    [
+                        nameof(FinanceDbsLineRow.LimitAmountText), nameof(FinanceDbsLineRow.Status),
+                        nameof(FinanceDbsLineRow.UpdatedBy), nameof(FinanceDbsLineRow.UpdatedAtUtc),
+                    ],
+                    FinanceDbsProposalRow =>
+                    [
+                        nameof(FinanceDbsProposalRow.Status), nameof(FinanceDbsProposalRow.DecidedBy),
+                        nameof(FinanceDbsProposalRow.DecidedAtUtc), nameof(FinanceDbsProposalRow.DecisionReason),
+                    ],
+                    // FNS-D201 (E-42): a card changes only its limit or closes; a proposal only its single decision; a spend
+                    // joins one statement or is cancelled; a statement only steps its version when a payment links.
+                    FinanceCompanyCardRow =>
+                    [
+                        nameof(FinanceCompanyCardRow.LimitAmountText), nameof(FinanceCompanyCardRow.Status),
+                        nameof(FinanceCompanyCardRow.UpdatedBy), nameof(FinanceCompanyCardRow.UpdatedAtUtc),
+                    ],
+                    // FNS-D310: a proposed late ledger day never changes; only its single decision is written (the key and the
+                    // correlation of that decision with it). A decided row cannot be decided again: the service and the version.
+                    FinanceOpeningLateLedgerDecisionRow =>
+                    [
+                        nameof(FinanceOpeningLateLedgerDecisionRow.Status), nameof(FinanceOpeningLateLedgerDecisionRow.DecidedBy),
+                        nameof(FinanceOpeningLateLedgerDecisionRow.DecidedAtUtc),
+                        nameof(FinanceOpeningLateLedgerDecisionRow.DecisionReason),
+                        nameof(FinanceOpeningLateLedgerDecisionRow.DecideKeyHash),
+                        nameof(FinanceOpeningLateLedgerDecisionRow.DecidePayloadHash),
+                        nameof(FinanceOpeningLateLedgerDecisionRow.DecideCorrelationId),
+                    ],
+                    FinanceCompanyCardProposalRow =>
+                    [
+                        nameof(FinanceCompanyCardProposalRow.Status), nameof(FinanceCompanyCardProposalRow.DecidedBy),
+                        nameof(FinanceCompanyCardProposalRow.DecidedAtUtc), nameof(FinanceCompanyCardProposalRow.DecisionReason),
+                    ],
+                    FinanceCompanyCardSpendRow =>
+                    [
+                        nameof(FinanceCompanyCardSpendRow.StatementId), nameof(FinanceCompanyCardSpendRow.Status),
+                        nameof(FinanceCompanyCardSpendRow.CancelReason), nameof(FinanceCompanyCardSpendRow.ClosedBy),
+                        nameof(FinanceCompanyCardSpendRow.ClosedAtUtc), nameof(FinanceCompanyCardSpendRow.CancelledOn),
+                    ],
+                    FinanceCompanyCardStatementRow =>
+                    [
+                        nameof(FinanceCompanyCardStatementRow.LastPaymentBy), nameof(FinanceCompanyCardStatementRow.LastPaymentAtUtc),
+                    ],
+                    FinanceDbsAssignmentRow =>
+                    [
+                        nameof(FinanceDbsAssignmentRow.Status), nameof(FinanceDbsAssignmentRow.SettlementAllocationId),
+                        nameof(FinanceDbsAssignmentRow.CancelReason), nameof(FinanceDbsAssignmentRow.ClosedBy),
+                        nameof(FinanceDbsAssignmentRow.ClosedAtUtc),
+                    ],
+                    // AG-043: a proposal's facts never change; only its single decision is written.
+                    SupplierAdvanceOffsetProposalRow =>
+                    [
+                        nameof(SupplierAdvanceOffsetProposalRow.Status), nameof(SupplierAdvanceOffsetProposalRow.ApprovedAmountText),
+                        nameof(SupplierAdvanceOffsetProposalRow.AllocationId), nameof(SupplierAdvanceOffsetProposalRow.DecidedBy),
+                        nameof(SupplierAdvanceOffsetProposalRow.DecidedAtUtc), nameof(SupplierAdvanceOffsetProposalRow.DecisionReason),
+                    ],
                     // FX-F3: a reversal's facts never change; only its single decision is written.
                     FinancePartyOffsetReversalRow =>
                     [
@@ -3152,6 +3440,72 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                     [
                         nameof(GivenInstrumentRow.Status), nameof(GivenInstrumentRow.StatusChangedOn),
                         nameof(GivenInstrumentRow.UpdatedBy), nameof(GivenInstrumentRow.UpdatedAtUtc),
+                    ],
+                    // İP-15: a claim changes only by its own guarded step (GuardExpenseClaims); lines and commands are
+                    // append-only (no entry here).
+                    FinanceExpenseClaimRow =>
+                    [
+                        nameof(FinanceExpenseClaimRow.Version), nameof(FinanceExpenseClaimRow.LinesRevision),
+                        nameof(FinanceExpenseClaimRow.EmployeeUserId), nameof(FinanceExpenseClaimRow.CurrencyId),
+                        nameof(FinanceExpenseClaimRow.Description), nameof(FinanceExpenseClaimRow.Status),
+                        nameof(FinanceExpenseClaimRow.TotalText), nameof(FinanceExpenseClaimRow.LastSavedBy),
+                        nameof(FinanceExpenseClaimRow.LastSavedAtUtc), nameof(FinanceExpenseClaimRow.SubmittedBy),
+                        nameof(FinanceExpenseClaimRow.SubmittedAtUtc), nameof(FinanceExpenseClaimRow.WithdrawnBy),
+                        nameof(FinanceExpenseClaimRow.WithdrawnAtUtc), nameof(FinanceExpenseClaimRow.WithdrawReason),
+                        nameof(FinanceExpenseClaimRow.FirstApprovedBy), nameof(FinanceExpenseClaimRow.FirstApprovedAtUtc),
+                        nameof(FinanceExpenseClaimRow.ApprovedBy), nameof(FinanceExpenseClaimRow.ApprovedAtUtc),
+                        nameof(FinanceExpenseClaimRow.RejectedBy), nameof(FinanceExpenseClaimRow.RejectedAtUtc),
+                        nameof(FinanceExpenseClaimRow.RejectionReason), nameof(FinanceExpenseClaimRow.ApprovalPolicyId),
+                        nameof(FinanceExpenseClaimRow.ApprovalPolicyVersion),
+                    ],
+                    // İP-15 3b-2: an advance changes only by its own guarded step (GuardEmployeeAdvances); commands are
+                    // append-only (no entry here).
+                    FinanceEmployeeAdvanceRow =>
+                    [
+                        nameof(FinanceEmployeeAdvanceRow.Version), nameof(FinanceEmployeeAdvanceRow.EmployeeUserId),
+                        nameof(FinanceEmployeeAdvanceRow.CurrencyId), nameof(FinanceEmployeeAdvanceRow.AmountText),
+                        nameof(FinanceEmployeeAdvanceRow.RemainingText), nameof(FinanceEmployeeAdvanceRow.Description),
+                        nameof(FinanceEmployeeAdvanceRow.Status), nameof(FinanceEmployeeAdvanceRow.LastSavedBy),
+                        nameof(FinanceEmployeeAdvanceRow.LastSavedAtUtc), nameof(FinanceEmployeeAdvanceRow.ApprovedBy),
+                        nameof(FinanceEmployeeAdvanceRow.ApprovedAtUtc), nameof(FinanceEmployeeAdvanceRow.ApprovedOn),
+                        nameof(FinanceEmployeeAdvanceRow.DueOn), nameof(FinanceEmployeeAdvanceRow.PolicyVersion),
+                        nameof(FinanceEmployeeAdvanceRow.PolicyLimitText), nameof(FinanceEmployeeAdvanceRow.PolicyOpenDays),
+                        nameof(FinanceEmployeeAdvanceRow.OpenBalanceAtApprovalText), nameof(FinanceEmployeeAdvanceRow.WithdrawnBy),
+                        nameof(FinanceEmployeeAdvanceRow.WithdrawnAtUtc), nameof(FinanceEmployeeAdvanceRow.WithdrawReason),
+                        // FNS-D252: the cancellation of an approved, unpaid advance.
+                        nameof(FinanceEmployeeAdvanceRow.CancelledBy), nameof(FinanceEmployeeAdvanceRow.CancelledAtUtc),
+                        nameof(FinanceEmployeeAdvanceRow.CancelReason),
+                    ],
+                    // FNS-D142: a claim cash payment records its one decision (GuardEmployeeAdvances); facts never change.
+                    FinanceExpenseClaimCashPaymentRow =>
+                    [
+                        nameof(FinanceExpenseClaimCashPaymentRow.Version), nameof(FinanceExpenseClaimCashPaymentRow.Status),
+                        nameof(FinanceExpenseClaimCashPaymentRow.DecidedBy), nameof(FinanceExpenseClaimCashPaymentRow.DecidedAtUtc),
+                        nameof(FinanceExpenseClaimCashPaymentRow.RejectionReason), nameof(FinanceExpenseClaimCashPaymentRow.ReversalOn),
+                        // FNS-D249: the rejection's receivable day (no reversal).
+                        nameof(FinanceExpenseClaimCashPaymentRow.ReceivableOn),
+                    ],
+                    // İP-15 3b-2 c: a movement records its one decision (GuardEmployeeAdvances); facts never change.
+                    FinanceEmployeeAdvanceMovementRow =>
+                    [
+                        nameof(FinanceEmployeeAdvanceMovementRow.Version), nameof(FinanceEmployeeAdvanceMovementRow.Status),
+                        nameof(FinanceEmployeeAdvanceMovementRow.DecidedBy), nameof(FinanceEmployeeAdvanceMovementRow.DecidedAtUtc),
+                        nameof(FinanceEmployeeAdvanceMovementRow.RejectionReason), nameof(FinanceEmployeeAdvanceMovementRow.ReversalOn),
+                        // FNS-D252: the reversal of an approved payment from the wrong account.
+                        nameof(FinanceEmployeeAdvanceMovementRow.ReversedBy), nameof(FinanceEmployeeAdvanceMovementRow.ReversedAtUtc),
+                        nameof(FinanceEmployeeAdvanceMovementRow.ReversalReason),
+                        // FNS-D284: the rejection day of a bank payment whose money stayed with the employee.
+                        nameof(FinanceEmployeeAdvanceMovementRow.MoneyKeptOn),
+                    ],
+                    // S02: a bank confirmation records its one decision, its reuse opening or its revocation (GuardBankConfirmations).
+                    FinanceBankConfirmationRow =>
+                    [
+                        nameof(FinanceBankConfirmationRow.Version), nameof(FinanceBankConfirmationRow.Status),
+                        nameof(FinanceBankConfirmationRow.ReuseOpened), nameof(FinanceBankConfirmationRow.ReuseReason),
+                        nameof(FinanceBankConfirmationRow.ReuseOpenedBy), nameof(FinanceBankConfirmationRow.DecidedBy),
+                        nameof(FinanceBankConfirmationRow.DecidedAtUtc), nameof(FinanceBankConfirmationRow.RejectionReason),
+                        // inceleme: a revocation keeps who revoked it and when.
+                        nameof(FinanceBankConfirmationRow.RevokedBy), nameof(FinanceBankConfirmationRow.RevokedAtUtc),
                     ],
                     _ => [],
                 };
@@ -3367,11 +3721,27 @@ public sealed partial class FinanceDbContext(DbContextOptions<FinanceDbContext> 
                    && current.ApprovedAtUtc is not null;
         }
 
+        // Refund cancel/reject slice: the closure step changes only the status and its closure facts.
+        if (current.Status is ManualBankPaymentStatuses.Cancelled or ManualBankPaymentStatuses.Rejected)
+        {
+            var from = current.Status == ManualBankPaymentStatuses.Cancelled
+                ? originalStatus is ManualBankPaymentStatuses.Draft or ManualBankPaymentStatuses.Approved
+                : originalStatus == ManualBankPaymentStatuses.Draft;
+            return from
+                   && Only(nameof(ManualBankPaymentRow.Status), nameof(ManualBankPaymentRow.ClosedBy),
+                       nameof(ManualBankPaymentRow.ClosedAtUtc), nameof(ManualBankPaymentRow.ClosedReason))
+                   && !string.IsNullOrWhiteSpace(current.ClosedBy) && current.ClosedAtUtc is not null
+                   && string.Equals(current.PreparedBy, current.ClosedBy, StringComparison.Ordinal)
+                       == (current.Status == ManualBankPaymentStatuses.Cancelled);
+        }
+
         return originalStatus == ManualBankPaymentStatuses.Approved
                && current.Status == ManualBankPaymentStatuses.Recorded
                && Only(nameof(ManualBankPaymentRow.Status), nameof(ManualBankPaymentRow.RecordedBy),
                    nameof(ManualBankPaymentRow.RecordedAtUtc), nameof(ManualBankPaymentRow.BankResultConfirmed),
-                   nameof(ManualBankPaymentRow.DocumentNumber), nameof(ManualBankPaymentRow.DocumentNumberFormatVersion))
+                   nameof(ManualBankPaymentRow.DocumentNumber), nameof(ManualBankPaymentRow.DocumentNumberFormatVersion),
+                   // FNS-D150: the advance part is frozen in the recording save.
+                   nameof(ManualBankPaymentRow.AdvanceAmountText))
                && !string.IsNullOrWhiteSpace(current.RecordedBy)
                && current.RecordedAtUtc is not null
                && current.BankResultConfirmed;

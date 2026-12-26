@@ -32,6 +32,7 @@ public sealed partial class InventoryStore
         var parsed = ParseCreate(request);
         var keyHash = AllocationKeyHash(metadata.IdempotencyKey);
         var payloadHash = WithPieces(CreatePayloadHash(request, parsed.ExpectedLabelVersion, parsed.Quantity), request.PieceCount);
+        if (request.ChoosesDifferentProduct) payloadHash = AllocationPayloadHash(new { payloadHash, request.ChoosesDifferentProduct });
         if (await FindAllocationReplayAsync(CreatePhysicalAllocationCommand, keyHash, payloadHash, metadata.ActorId,
                 cancellationToken) is { } replay)
         {
@@ -100,7 +101,7 @@ public sealed partial class InventoryStore
             DemandProductVersion = request.ProductVersion,
             Reason = request.Reason,
             ReservedUntilUtc = request.ReservedUntilUtc,
-            IsSubstitute = request.IsSubstitute,
+            IsSubstitute = request.IsSubstitute || request.ChoosesDifferentProduct,
             AllocatedKg = allocation.Allocated.Value,
             RemainingKg = allocation.Remaining.Value,
             AllocatedPieces = allocation.AllocatedPieces?.Value,
@@ -114,10 +115,12 @@ public sealed partial class InventoryStore
         label.Version = checked(label.Version + 1);
         label.UpdatedAtUtc = now;
         var view = AllocationView(row);
+        // SAT-D564: the stored answer and the audit name what was chosen instead of the ordered product.
+        if (request.ChoosesDifferentProduct) view = view with { LabelProductId = label.ProductId, LabelProductVersion = label.ProductVersion };
         dbContext.Commands.Add(AllocationCommandRow(companyId, CreatePhysicalAllocationCommand, keyHash, payloadHash,
             metadata, row.Id, view));
         Audit(metadata, companyId, "Inventory.StockAllocation", row.Id,
-            "inventory.physical-allocation.created.v1", "Create", null, 1, "{}",
+            "inventory.physical-allocation.created.v1", request.ChoosesDifferentProduct ? "CreateWithDifferentProduct" : "Create", null, 1, "{}",
             JsonSerializer.Serialize(view, Json), request.Reason);
 
         try
@@ -347,6 +350,15 @@ public sealed partial class InventoryStore
         Guid companyId,
         CancellationToken cancellationToken)
     {
+        if (request.ChoosesDifferentProduct)
+        {
+            if (label.ProductId == request.ProductId || string.IsNullOrWhiteSpace(label.ProductVersion))
+                throw AllocationError(422, InventoryAllocationCodesV1.InvalidReference);
+            if (loadedProductDocument is not { PrintsLoadedProduct: true })
+                throw AllocationError(409, InventoryAllocationCodesV1.LoadedProductNotOnDocument);
+            return;
+        }
+
         if (!request.IsSubstitute)
         {
             if (label.ProductId != request.ProductId)
@@ -486,7 +498,7 @@ public sealed partial class InventoryStore
             && long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out version) && version > 0;
     }
 
-    private static bool TryQuantity(string? value, out Kilograms quantity)
+    internal static bool TryQuantity(string? value, out Kilograms quantity)
     {
         quantity = Kilograms.Zero;
         if (string.IsNullOrEmpty(value) || value.Length > 40

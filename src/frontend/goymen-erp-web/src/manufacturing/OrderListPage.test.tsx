@@ -5,9 +5,10 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {
+  COMPANY_B,
   LIST_CAPABILITIES,
   ORDER,
   installFetch,
@@ -192,6 +193,73 @@ describe('order list', () => {
     expect(filtered.url).toContain('status=Closed')
     // A filter restarts the list: the previous page's cursor is not carried over.
     expect(filtered.url).not.toContain('cursor=')
+  })
+
+  it('never adds a late next page of the previous status to the filtered list, and says nothing matched', async () => {
+    const user = userEvent.setup()
+    let answerLate: (response: Response) => void = () => undefined
+    const late = new Promise<Response>((resolve) => { answerLate = resolve })
+    installFetch({
+      capabilities: LIST_CAPABILITIES,
+      respond: (url) => {
+        if (!url.includes('/manufacturing/orders')) return undefined
+        if (url.includes('cursor=')) return late
+        return json(url.includes('status=Closed') ? orderList([], null) : orderList([orderSummary()], 'CURSOR-1'))
+      },
+    })
+    renderAt(PATH)
+    await user.click(await screen.findByRole('button', { name: 'Sonraki sayfayı yükle' }))
+    await user.selectOptions(screen.getByLabelText('Durum'), 'Closed')
+    await waitFor(() => expect(document.querySelector('[data-state="empty-filtered"]')).toBeTruthy())
+
+    await act(async () => { answerLate(json(orderList([orderSummary({ orderId: SECOND })], 'CURSOR-2'))) })
+    expect(screen.queryByRole('row', { name: new RegExp(SECOND.slice(-8)) })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sonraki sayfayı yükle' })).toBeNull()
+  })
+
+  it('loads the next page of the new status although a page of the previous one never answered', async () => {
+    const user = userEvent.setup()
+    installFetch({
+      capabilities: LIST_CAPABILITIES,
+      respond: (url) => {
+        if (!url.includes('/manufacturing/orders')) return undefined
+        if (url.includes('cursor=CLOSED-1')) return json(orderList([orderSummary({ orderId: SECOND, status: 'Closed', closedAtUtc: '2026-09-19T10:00:00.000Z' })], null))
+        if (url.includes('cursor=')) return new Promise<Response>(() => undefined)
+        return json(url.includes('status=Closed')
+          ? orderList([orderSummary({ status: 'Closed', closedAtUtc: '2026-09-19T10:00:00.000Z' })], 'CLOSED-1')
+          : orderList([orderSummary()], 'CURSOR-1'))
+      },
+    })
+    renderAt(PATH)
+    await user.click(await screen.findByRole('button', { name: 'Sonraki sayfayı yükle' }))
+    await user.selectOptions(screen.getByLabelText('Durum'), 'Closed')
+    await user.click(await screen.findByRole('button', { name: 'Sonraki sayfayı yükle' }))
+    expect(await screen.findByRole('row', { name: new RegExp(SECOND.slice(-8)) })).toBeTruthy()
+  })
+
+  it('a company switch shows only the new company, even when a page of the old one answers late', async () => {
+    const OTHER = 'd0000000-0000-4000-8000-00000000000c'
+    const user = userEvent.setup()
+    let answerLate: (response: Response) => void = () => undefined
+    const recorded = installFetch({
+      capabilities: LIST_CAPABILITIES,
+      respond: (url, init) => {
+        if (!url.includes('/manufacturing/orders')) return undefined
+        if ((init?.headers as Record<string, string> | undefined)?.['X-Company-Id'] === COMPANY_B) return json(orderList([orderSummary({ orderId: OTHER })], null))
+        if (url.includes('cursor=')) return new Promise<Response>((resolve) => { answerLate = resolve })
+        return json(orderList([orderSummary()], 'CURSOR-1'))
+      },
+    })
+    renderAt(PATH)
+    await user.click(await screen.findByRole('button', { name: 'Sonraki sayfayı yükle' }))
+    await user.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    await screen.findByRole('row', { name: new RegExp(OTHER.slice(-8)) })
+    await act(async () => { answerLate(json(orderList([orderSummary({ orderId: SECOND })], 'CURSOR-2'))) })
+
+    expect(screen.queryByRole('row', { name: new RegExp(ORDER.slice(-8)) })).toBeNull()
+    expect(screen.queryByRole('row', { name: new RegExp(SECOND.slice(-8)) })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Sonraki sayfayı yükle' })).toBeNull()
+    expect(lists(recorded).at(-1)?.url).not.toContain('cursor=')
   })
 
   it('says so when the company has no order', async () => {

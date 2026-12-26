@@ -21,6 +21,8 @@ public static class InventoryStockCountRegistration
         services.AddScoped<IInventoryStockCountReaderV1>(provider => provider.GetRequiredService<InventoryStore>());
         services.AddScoped<IInventoryStockCountCommandV1, InventoryStockCountCommandService>();
         services.AddScoped<IInventoryStockCountQueryV1, InventoryStockCountQueryService>();
+        services.AddScoped<IInventoryWeightResidueStoreV1>(provider => provider.GetRequiredService<InventoryStore>());
+        services.AddScoped<IInventoryWeightResidueServiceV1, InventoryWeightResidueService>();
         services.TryAddScoped<WorkInbox.InventoryWorkInboxFence>();
         services.AddScoped<IWorkInboxSourceV1, WorkInbox.InventoryStockCountWorkInboxSourceV1>();
         return services;

@@ -715,7 +715,7 @@ public sealed partial class InventoryTransferTests
             .Select(property => property.Name));
 
         var movement = model.FindEntityType(typeof(MovementRow))!;
-        Assert.Equal("[Kind] BETWEEN 1 AND 16",
+        Assert.Equal("[Kind] BETWEEN 1 AND 22",
             movement.GetCheckConstraints().Single(check => check.Name == "CK_Movements_Kind").Sql);
         Assert.Equal((8, 9), ((int)StockMovementKind.TransferDispatch, (int)StockMovementKind.TransferAccept));
     }
@@ -776,7 +776,7 @@ public sealed partial class InventoryTransferTests
     private static readonly Guid OutgoingDocument = Guid.Parse("70000000-0000-0000-0000-000000000001");
 
     private static DispatchInventoryTransferV1 DispatchRequest(string documentVersion = "1") =>
-        new("1", At.AddHours(1), OutgoingDocument, documentVersion);
+        new("1", At.AddHours(1), OutgoingDocument, documentVersion, SubcontractOrder);
 
     private static InventoryTransferViewV1 DispatchableTransfer(params Guid[] lineIds) => TransferView(Company) with
     {
@@ -816,6 +816,8 @@ public sealed partial class InventoryTransferTests
         public TestProof Proof { get; } = new();
         public TestScaleSetting ScaleSetting { get; } = new();
         public TestCancelGate CancelGate { get; } = new();
+        public TestSubcontractOrders SubcontractOrders { get; } = new();
+        public bool WithSubcontractOrders { get; init; } = true;
         public bool Known { get; init; } = true;
         public Func<string, bool>? IsKnown { get; init; }
         public bool WithProofPort { get; init; } = true;
@@ -825,11 +827,13 @@ public sealed partial class InventoryTransferTests
         public InventoryTransferCommandService Service() =>
             new(Context, User, Authority, Destination, Reader, Writer, IsKnown ?? (_ => Known),
                 WithProofPort ? Proof : null, WithScaleSettingPort ? ScaleSetting : null,
-                WithCancelGate ? CancelGate : null);
+                WithCancelGate ? CancelGate : null, WithSubcontractOrders ? SubcontractOrders : null);
 
         public CommandWorld Dispatchable(params Guid[] lineIds)
         {
             Reader.Result = DispatchableTransfer(lineIds.Length == 0 ? [Guid.NewGuid(), Guid.NewGuid()] : lineIds);
+            SubcontractOrders.Order = new(SubcontractOrder, TargetCustodian, true, true,
+                [.. Reader.Result.Lines.Select(line => new InventorySubcontractOrderMaterialV1(line.LabelId, Product, 5000m))]);
             return this;
         }
 
@@ -874,8 +878,19 @@ public sealed partial class InventoryTransferTests
         }
     }
 
-    private sealed class TestDestination : IInventoryTransferDestinationPortV1
+    private sealed class TestDestination : IInventoryTransferDestinationPortV1, IInventoryTransferDestinationPurposePortV1
     {
+        public InventoryTransferDestinationPurposeV1? Purpose { get; set; } = InventoryTransferDestinationPurposeV1.Subcontractor;
+        public bool PurposeFails { get; set; }
+        public List<(Guid CompanyId, Guid LocationId)> PurposeReads { get; } = [];
+
+        public Task<InventoryTransferDestinationPurposeV1?> ReadPurposeAsync(Guid companyId, Guid locationId,
+            CancellationToken cancellationToken = default)
+        {
+            PurposeReads.Add((companyId, locationId));
+            return PurposeFails ? throw new InvalidOperationException("SENTETIK") : Task.FromResult(Purpose);
+        }
+
         public InventoryTransferDestinationStatusV1 Status { get; set; } = InventoryTransferDestinationStatusV1.Active;
         public int Calls { get; private set; }
         public Action? During { get; set; }
@@ -921,14 +936,16 @@ public sealed partial class InventoryTransferTests
             Func<CancellationToken, Task> freshAuthorityFence, CancellationToken cancellationToken = default) =>
             Replay("dispatch", freshAuthorityFence, cancellationToken);
 
+        public List<InventoryTransferOutsideDispatchV1?> Outside { get; } = [];
         public List<InventoryTransferSourceScaleSetting> DispatchSettings { get; } = [];
 
         public Task<InventoryTransferResultV1> DispatchAsync(Guid transferId, DispatchInventoryTransferV1 request,
             InventoryTransferOutgoingDocumentOwnerSnapshotV1 effectiveOutgoingDocument,
             InventoryTransferSourceScaleSetting sourceScaleSettingAtDispatch,
             InventoryCommandMetadata metadata, Func<CancellationToken, Task> freshAuthorityFence,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, InventoryTransferOutsideDispatchV1? outside = null)
         {
+            Outside.Add(outside);
             DispatchBindings.Add(effectiveOutgoingDocument);
             DispatchSettings.Add(sourceScaleSettingAtDispatch);
             return Answer("dispatch", metadata, freshAuthorityFence, cancellationToken);
@@ -1038,8 +1055,27 @@ public sealed partial class InventoryTransferTests
         }
     }
 
-    private sealed class TestReader : IInventoryTransferReaderV1
+    private sealed class TestReader : IInventoryTransferReaderV1, IInventoryTransferOwnGoodsReadPortV1, IInventorySubcontractShipmentReadPortV1
     {
+        public Func<InventorySubcontractShipmentV1?> Shipment { get; set; } = () => null;
+        public List<(Guid TransferId, Guid OrderId, IReadOnlyCollection<InventorySubcontractOrderMaterialV1> Materials)> ShipmentReads { get; } = [];
+
+        public Task<InventorySubcontractShipmentV1?> ReadSubcontractShipmentAsync(Guid transferId, Guid subcontractOrderId,
+            IReadOnlyCollection<InventorySubcontractOrderMaterialV1> materials, CancellationToken cancellationToken = default)
+        {
+            ShipmentReads.Add((transferId, subcontractOrderId, materials));
+            return Task.FromResult(Shipment());
+        }
+
+        public bool OwnGoods { get; set; } = true;
+        public List<Guid> OwnGoodsReads { get; } = [];
+
+        public Task<bool> HoldOnlyOwnGoodsAsync(IReadOnlyCollection<Guid> labelIds, CancellationToken cancellationToken = default)
+        {
+            OwnGoodsReads.AddRange(labelIds);
+            return Task.FromResult(OwnGoods);
+        }
+
         public InventoryTransferViewV1? Result { get; set; }
         public InventoryTransferListV1 ListResult { get; set; } = new(Company, [], false);
         public int Calls { get; private set; }

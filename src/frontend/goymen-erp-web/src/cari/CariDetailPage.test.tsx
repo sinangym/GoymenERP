@@ -274,7 +274,7 @@ describe('C-03 core summary (spec §5.1)', () => {
 
   it('draws the FNS-D121 IBAN panel only with its read control and never asks for the list without it', async () => {
     const ibans = (companyId: string | null, url: string) => url.includes('/ibans')
-      ? json({ companyId, partyId: PARTY, ibans: [] })
+      ? json({ companyId, partyId: PARTY, ibans: [], requests: [] })
       : json(detail())
     const granted = installFetch({
       capabilities: [CAPABILITY.cariPartiesList, CAPABILITY.cariPartiesDetail, 'cari.party-ibans.read'],

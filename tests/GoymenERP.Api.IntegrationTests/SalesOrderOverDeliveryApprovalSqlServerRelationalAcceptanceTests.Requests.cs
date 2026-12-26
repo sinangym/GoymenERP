@@ -102,6 +102,22 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
     }
 
     [SqlServerFact]
+    public async Task An_excess_already_approved_on_the_load_is_not_asked_again_and_a_larger_one_or_the_block_band_still_stops()
+    {
+        await using var run = await Run.StartAsync(owner: null);
+        var draft = await run.ApprovedDraftAsync(CompanyA, "k-load-approved", "100");
+        var line = Assert.Single(draft.Lines);
+
+        // SAT-D543: 2.5 over was approved on the load; the shipment of exactly that is not asked and writes no request.
+        Assert.Equal(SalesOverDeliveryGateResultV1.Pass, (await GateAsync(run, draft.Id, line.Id, 100m, 2.5m, approved: 2.5m)).Result);
+        Assert.Equal(SalesOverDeliveryGateResultV1.Blocked, (await GateAsync(run, draft.Id, line.Id, 100m, 3.5m, approved: 3.5m)).Result);
+        Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[ApprovalRequests]"));
+        // A changed quantity (2.6 against the 2.5 approved) needs its own approval.
+        Assert.Equal(SalesOverDeliveryGateResultV1.Held, (await GateAsync(run, draft.Id, line.Id, 100m, 2.6m, approved: 2.5m)).Result);
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM [sales].[ApprovalRequests]"));
+    }
+
+    [SqlServerFact]
     public async Task The_database_keeps_one_pending_request_per_quote_revision_and_another_company_never_sees_it()
     {
         await using var run = await Run.StartAsync(owner: null);
@@ -150,14 +166,14 @@ public sealed partial class SalesOrderOverDeliveryApprovalSqlServerRelationalAcc
     /// <summary>The native gate and real Settings owner share the shipper's explicit SENTETIK caller/company frame.
     /// A bare host service scope has no HTTP principal and therefore cannot read Settings policies.</summary>
     private static async Task<SalesOverDeliveryGateReadV1> GateAsync(Run run, Guid orderId, Guid lineId, decimal shippedBefore,
-        decimal quantity, bool member = true)
+        decimal quantity, bool member = true, decimal approved = 0m)
     {
         await using var frame = OverRequestScope(run);
         frame.User.Actor = Shipper;
         frame.User.Member = member;
         var port = new SalesOverDeliveryGatePort(frame.Service);
         return await port.EvaluateAsync(new SalesOverDeliveryGateRequestV1(orderId, lineId, Guid.NewGuid(), Guid.NewGuid(), shippedBefore,
-            quantity, run.SalesEnvelope("k-gate-" + Guid.NewGuid().ToString("N"), Shipper)));
+            quantity, run.SalesEnvelope("k-gate-" + Guid.NewGuid().ToString("N"), Shipper), approved));
     }
 
     private static HttpRequestMessage Command(string path, string key, object body)

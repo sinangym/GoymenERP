@@ -14,6 +14,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Initial_cost_rounds_one_exact_component_total_once_and_keeps_the_residue_in_the_approved_source_trace()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new RoundedCostReader(run.Source.Facts, new("1", "3"));
         await using var scope = run.Open(); var store = Costs(scope, reader);
@@ -35,6 +37,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_negative_late_purchase_component_keeps_its_signed_residue_and_posts_only_the_rounded_amount_in_the_opposite_direction()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new RoundedCostReader(run.Source.Facts, new("-1", "3"), purchase: true);
         await using var scope = run.Open(); var store = Costs(scope, reader);
@@ -53,6 +57,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_nonzero_source_rounded_to_zero_requires_a_different_approver_and_preserves_cancellation_without_a_zero_journal()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var reader = new RoundedCostReader(run.Source.Facts, new("1", "250"));
         await using var scope = run.Open(); var store = Costs(scope, reader); await store.AcceptAsync(reader.Envelope);
@@ -79,6 +85,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Revoked_authority_rolls_back_a_rounded_zero_approval_and_a_changed_money_profile_closes_the_preparation_stale()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var profiles = new MutableCostProfiles();
         var reader = new RoundedCostReader(run.Source.Facts, new("1", "250"));
         await using var scope = run.Open(); var store = Costs(scope, reader, profiles); await store.AcceptAsync(reader.Envelope);
@@ -102,6 +110,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_first_receipt_rounding_snapshot_is_not_revalued_by_a_different_current_profile_even_when_its_amount_is_zero()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var profiles = new MutableCostProfiles();
         Assert.True(AccountingInventoryCostRoundingV1Rules.TryRound(new("1", "250"), Currency, 2, out _, out var rounding));
         var reader = new RoundedCostReader(run.Source.Facts, new("0", "1"), purchase: true,
@@ -127,6 +137,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task An_owner_rounded_amount_uses_the_open_period_profile_without_revaluation_and_refuses_an_incompatible_scale()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period(); var profiles = new MutableCostProfiles();
         Assert.True(AccountingInventoryCostRoundingV1Rules.TryRound(new("1", "3"), Currency, 2, out var amount, out var rounding));
         var reader = new RoundedCostReader(run.Source.Facts, AccountingInventoryCostAmountsV1.FromDecimal(amount), purchase: true,
@@ -150,6 +162,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task Cost_rounding_Down_is_empty_safe_and_refuses_once_an_exact_rounding_proof_would_be_lost()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         var guard = Assert.IsType<SqlOperation>(new GoymenERP.Modules.Accounting.Infrastructure.Persistence.Migrations.AddInventoryCostComponentRounding().DownOperations[0]).Sql;
         await run.Execute(guard);
@@ -168,6 +182,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
     [SqlServerFact]
     public async Task A_first_purchase_line_aggregate_replays_one_component_and_posts_one_owner_rounded_total_without_a_single_location()
     {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
         await using var run = await Run.Start(); var period = await run.Period();
         // Actual adapter and immutable two-receipt lineage; only source facts are synthetic.
         var reader = new ActualPurchaseCostReader(AccountingPurchaseInvoiceCostSourceTests.FirstSource(.01m, Company,
@@ -186,8 +202,39 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
         Assert.Equal(0.01m, lines[0].Debit); Assert.Equal(0.01m, lines[1].Credit);
     }
 
+    [SqlServerFact]
+    public async Task Three_amounts_under_half_a_kurus_do_not_close_at_zero_one_by_one_when_their_total_is_a_kurus()
+    {
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
+        foreach (var (amounts, closes) in new[] { (new[] { "1", "1", "1" }, false), (["1", "1", "-1"], true) })
+        {
+            await using var run = await Run.Start(); var period = await run.Period();
+            var reader = new RoundedCostReader(run.Source.Facts, new("1", "250"), purchase: true, parts: amounts);
+            await using var scope = run.Open(); var store = Costs(scope, reader); await store.AcceptAsync(reader.Envelope);
+            var received = await store.ListAsync(AccountingInventoryCostKindV1.PurchaseInvoiceDifference);
+            Assert.Equal(3, received.Count);
+            foreach (var item in received)
+            {
+                var prepared = await store.PrepareAsync(item.ProposalId, item.Kind, CostPreparation(period), Maker, Fence, Metadata(Maker));
+                Assert.Equal("0", prepared.Preparation!.SignedAmount);
+                if (!closes)
+                {
+                    Assert.Equal("inventory_cost_zero_total_not_zero", (await Assert.ThrowsAsync<AccountingStoreException>(() =>
+                        store.ApproveAsync(item.ProposalId, item.Kind, 2, Checker, Fence, Metadata(Checker)))).Code);
+                    continue;
+                }
+                var closed = await store.ApproveAsync(item.ProposalId, item.Kind, 2, Checker, Fence, Metadata(Checker));
+                Assert.Equal(("RoundedNoCost", item.ExactTlAmount), (closed.Status, closed.ExactTlAmount));
+                Assert.False(string.IsNullOrWhiteSpace(closed.Preparation!.Reason));
+            }
+
+            Assert.All(await store.ListAsync(AccountingInventoryCostKindV1.PurchaseInvoiceDifference), item => Assert.Equal(closes ? "RoundedNoCost" : "Prepared", item.Status));
+            Assert.Equal(0, await run.Count("accounting.Journals"));
+        }
+    }
+
     private sealed class RoundedCostReader(FinalizedInvoiceLineSourceV1 facts, AccountingInventoryCostRatioV1 amount,
-        bool purchase = false, AccountingInventoryCostRecordedRoundingV1? recorded = null, bool aggregate = false) : IAccountingInventoryCostSourceReaderV1
+        bool purchase = false, AccountingInventoryCostRecordedRoundingV1? recorded = null, bool aggregate = false, string[]? parts = null) : IAccountingInventoryCostSourceReaderV1
     {
         private readonly CostReader inner = new(facts);
         private readonly Guid location = Guid.NewGuid();
@@ -202,7 +249,8 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
                 ComponentKey = aggregate ? AccountingInventoryCostTraceV1.PurchaseFirstLineComponent(facts.InvoiceLineId)
                     : recorded is null ? AccountingInventoryCostTraceV1.PurchaseComponent(component.ProductId, location)
                     : AccountingInventoryCostTraceV1.PurchaseFirstComponent(acceptance, facts.InvoiceLineId), RecordedRounding = recorded };
-            return source with { Kind = purchase ? AccountingInventoryCostKindV1.PurchaseInvoiceDifference : source.Kind, Components = [component] };
+            return source with { Kind = purchase ? AccountingInventoryCostKindV1.PurchaseInvoiceDifference : source.Kind, Components = parts is null ? [component] : [.. parts.Select(part => { var place = Guid.NewGuid();
+                return component with { SignedTlAmount = new(part, amount.Denominator), LocationId = place, ComponentKey = AccountingInventoryCostTraceV1.PurchaseComponent(component.ProductId, place) }; })] };
         }
     }
 

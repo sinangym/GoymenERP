@@ -14,6 +14,8 @@ export interface ReceiptReversalRequest {
   readonly reason: string
   readonly occurredAtUtc: string
   readonly replacementReceipt?: GoodsReceiptRequest | null
+  /** KIM-D128: the pieces leaving a kilogram line's label that was received with a count; left out otherwise. */
+  readonly pieceCount?: number
 }
 export interface SupplierReturnRequest {
   readonly returnId: string

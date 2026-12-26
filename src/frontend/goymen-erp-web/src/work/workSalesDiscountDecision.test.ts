@@ -49,6 +49,16 @@ describe('Discount exact selected-owner human and native ordered command',()=>{
  it('preserves native unlisted self approval even on a retained same-writer approved check',()=>{
   const f=fixture(company,false,'9',false,false);for(const l of f.salesDiscount.lines)Object.assign(l.discountCheck!,{approvedBy:l.discountCheck!.checkedBy});expect(decode(f)).toEqual(f)
  })
+ it('finding: an approved, unchanged over-limit line beside a waiting one is accepted and only the waiting line is named',()=>{
+  const f=fixture(company),[a,x]=f.salesDiscount.lines as [typeof f.salesDiscount.lines[0],typeof f.salesDiscount.lines[0]]
+  Object.assign(a!.discountCheck!,{approvedBy:'SENTETIK-onceki-onayci',approvedAtUtc:a!.discountCheck!.checkedAtUtc,reason:'SENTETIK Rev.0 onayı'});f.rules.shift()
+  expect(decode(f)).toEqual(f)
+  const q=salesDiscountWorkCommand(f.salesDiscount,{[x!.lineId]:'SENTETIK'},null)!
+  expect(q.salesDiscount.lines).toEqual([{lineId:x!.lineId,reason:'SENTETIK'}])
+  // The rules must follow the waiting line only: the approved line's rule kept is refused.
+  const g=fixture(company);Object.assign(g.salesDiscount.lines[0]!.discountCheck!,{approvedBy:'SENTETIK-onceki-onayci',approvedAtUtc:g.salesDiscount.lines[0]!.discountCheck!.checkedAtUtc,reason:'SENTETIK'})
+  expect(decode(g)).toBeNull()
+ })
  it('builds every pending native line in original order and sends raw reasons without trimming',()=>{
   const h=fixture(company).salesDiscount,raw=' '+ 'r'.repeat(4000)+' ',reasons=Object.fromEntries(h.lines.map(l=>[l.lineId,raw]))
   const q=salesDiscountWorkCommand(h,reasons,null)!;expect(q.salesDiscount.lines).toEqual(h.lines.map(l=>({lineId:l.lineId,reason:raw})));expect(isWorkDecisionRequest(q,kind)).toBe(true);expect(salesDiscountWorkCommand(h,{},null)).toBeNull()

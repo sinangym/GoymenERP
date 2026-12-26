@@ -36,8 +36,10 @@ import { DataTable, type DataTableColumn } from '../ui/DataTable'
 import { productDetailPath } from '../product/capabilities'
 import { locationDetailPath } from '../organization/capabilities'
 import { inventoryLabelDetailPath } from './labelDetailRoute'
-import { INVENTORY_SHORTAGE_WARNINGS_ROUTE, INVENTORY_TRANSFERS_ROUTE, inventoryNegativeStockAttemptPath } from './capabilities'
+import { INVENTORY_SHORTAGE_WARNINGS_ROUTE, INVENTORY_STOCK_COUNT_APPROVE_CAPABILITY, INVENTORY_TRANSFERS_ROUTE,
+  inventoryNegativeStockAttemptPath } from './capabilities'
 import { PurchaseSupplySection } from './PurchaseSupplySection'
+import { WeightResidueSection } from './WeightResidueSection'
 import { SHORTAGE_WARNING_TEXT } from './shortageWarningText'
 import { TRANSFER_TEXT } from './transferText'
 import { NEGATIVE_STOCK_ATTEMPT_TEXT } from './NegativeStockAttemptText'
@@ -399,6 +401,7 @@ export function InventoryStockPositionPage() {
     rowActions={permittedStockRowActions((capability) => hasCapability(shell, capability))}
     canReadPurchaseSupply={hasCapability(shell, CAPABILITY.logisticsOperationsPurchase)}
     canOpenPurchaseOrder={hasCapability(shell, CAPABILITY.purchasingOrdersDetail)}
+    residueNamespace={hasCapability(shell, INVENTORY_STOCK_COUNT_APPROVE_CAPABILITY) ? namespace : null}
   />
 }
 
@@ -432,6 +435,7 @@ function InventoryStockPositionView({
   rowActions,
   canReadPurchaseSupply,
   canOpenPurchaseOrder,
+  residueNamespace,
 }: {
   readonly companyId: string | null
   readonly canOpenProduct: boolean
@@ -440,6 +444,8 @@ function InventoryStockPositionView({
   readonly rowActions: readonly StockRowAction[]
   readonly canReadPurchaseSupply: boolean
   readonly canOpenPurchaseOrder: boolean
+  /** The context the residue list is read in, or null for who cannot approve one (SAT-D532). */
+  readonly residueNamespace: string | null
 }) {
   const boundary = useAuthBoundary()
   // `useAuthBoundary` answers a new object on every render. Keyed on it, the read effect re-ran after EVERY render
@@ -994,5 +1000,6 @@ function InventoryStockPositionView({
     {canReadPurchaseSupply
       ? <PurchaseSupplySection companyId={companyId} canOpenOrder={canOpenPurchaseOrder} canOpenProduct={canOpenProduct} />
       : null}
+    {residueNamespace !== null && companyId !== null ? <WeightResidueSection companyId={companyId} namespace={residueNamespace} /> : null}
   </main>
 }

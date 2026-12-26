@@ -101,7 +101,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
 
     private sealed record MembershipSources(StoredPurchaseOrder Parent, PurchaseServiceOrderState Service, DateTimeOffset BoundAt);
     private static async Task<MembershipSources> MembershipSourcesAsync(Run run, Guid company,
-        PurchaseServiceOrderState? sharedService = null, Guid? serviceId = null, bool functionalCurrency = false, decimal quantity = 4m)
+        PurchaseServiceOrderState? sharedService = null, Guid? serviceId = null, bool functionalCurrency = false, decimal quantity = 4m, decimal? otherGoods = null)
     {
         var owners = sharedService is null ? Owners.For(company) : new Owners(company, sharedService.SupplierPartyId, sharedService.CompanyAccountId);
         var draft = sharedService ?? ServiceDraft(run) with { CompanyId = company, OrderId = serviceId ?? Guid.NewGuid(),
@@ -121,6 +121,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             service.Money.ProfileId, service.Money.ProfileVersion, service.Money.Scale, service.Money.UnitPriceScale);
         var order = PurchaseOrder.Create(Guid.NewGuid(), company, owners.Party, money, T0);
         order.AddLine(order.Version, Guid.NewGuid(), Product, KgUnit, Kg(quantity), T0);
+        if (otherGoods is { } more) order.AddLine(order.Version, Guid.NewGuid(), Product, KgUnit, Kg(more), T0);
         await using var parent = run.Store(company);
         var stored = (await parent.Store.StoreOrderAsync(run.Envelope("membership-parent-" + order.Id.ToString("N")),
             Hash("membership-parent-" + order.Id.ToString("N")), owners.Account, Day, () => order, VersionsOf(order))).Order;

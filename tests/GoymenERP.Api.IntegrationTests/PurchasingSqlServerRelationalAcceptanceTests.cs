@@ -99,10 +99,10 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
                     rebuilt.ProductVersionsByLineId[rebuilt.Order.Lines[0].Id]));
             StoredPurchaseRequest? rebuiltRequest = await a.Store.FindRequestAsync(request.Request.Id);
             Assert.Equal((PurchaseRequestStatus.Submitted, 3L, 100m), (rebuiltRequest!.Request.Status, rebuiltRequest.Request.Version, rebuiltRequest.Request.Lines[0].Quantity.Value));
-            var drafts = await a.Store.ListOrdersAsync(1, null, PurchaseOrderStatus.Draft);
+            var drafts = await a.Store.ListOrdersAsync(1, null, RecordVisibilityV1.All, PurchaseOrderStatus.Draft);
             Assert.Equal(order.Order.Id, Assert.Single(drafts.Items).Order.Id);
             Assert.Null(drafts.NextCursor);
-            var submittedPage = await a.Store.ListRequestsAsync(10, null, PurchaseRequestStatus.Submitted);
+            var submittedPage = await a.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All, PurchaseRequestStatus.Submitted);
             Assert.Equal(request.Request.Id, Assert.Single(submittedPage.Items).Request.Id);
         }
     }
@@ -336,8 +336,8 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await using (StoreScope b = run.Store(CompanyB))
         {
             Assert.Null(await b.Store.FindOrderAsync(id));
-            Assert.Empty((await b.Store.ListOrdersAsync(10, null)).Items);
-            Assert.Empty((await b.Store.ListRequestsAsync(10, null)).Items);
+            Assert.Empty((await b.Store.ListOrdersAsync(10, null, RecordVisibilityV1.All)).Items);
+            Assert.Empty((await b.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All)).Items);
             Assert.Null(await b.Store.FindReplayAsync(run.Envelope("k-create"), Hash("create-1"), PurchasingCommands.OrderCreateV1));
             Assert.Null(await b.Store.MutateOrderAsync(run.Envelope("k-b-approve"), Hash("approve-b"), PurchasingCommands.OrderApproveV1, id, (o, now) => o.Approve(2, OrderApprover, now), Approved));
             PurchaseSupplyReferencePort port = new PurchaseSupplyReferencePort(b.Store);
@@ -389,21 +389,21 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             // uniqueidentifier ordering must not be reimplemented in the test. The opaque cursor contract is that
             // the two supplier rows are returned once each across consecutive pages, in the store's stable order.
             HashSet<Guid> expected = [firstA, secondA];
-            PurchasingOrderPage page1 = await a.Store.ListOrdersAsync(1, null, supplierPartyId: supplierA.Party);
+            PurchasingOrderPage page1 = await a.Store.ListOrdersAsync(1, null, RecordVisibilityV1.All, supplierPartyId: supplierA.Party);
             Guid page1Id = Assert.Single(page1.Items).Order.Id;
             Assert.Contains(page1Id, expected);
             Assert.NotNull(page1.NextCursor);
-            PurchasingOrderPage page2 = await a.Store.ListOrdersAsync(1, page1.NextCursor, supplierPartyId: supplierA.Party);
+            PurchasingOrderPage page2 = await a.Store.ListOrdersAsync(1, page1.NextCursor, RecordVisibilityV1.All, supplierPartyId: supplierA.Party);
             Guid page2Id = Assert.Single(page2.Items).Order.Id;
             Assert.NotEqual(page1Id, page2Id);
             Assert.True(expected.SetEquals([page1Id, page2Id]));
             Assert.Null(page2.NextCursor);
-            Assert.Empty((await a.Store.ListOrdersAsync(10, null, supplierPartyId: Guid.NewGuid())).Items);
+            Assert.Empty((await a.Store.ListOrdersAsync(10, null, RecordVisibilityV1.All, supplierPartyId: Guid.NewGuid())).Items);
         }
 
         await using (StoreScope b = run.Store(CompanyB))
         {
-            Assert.Empty((await b.Store.ListOrdersAsync(10, null, supplierPartyId: supplierA.Party)).Items);
+            Assert.Empty((await b.Store.ListOrdersAsync(10, null, RecordVisibilityV1.All, supplierPartyId: supplierA.Party)).Items);
         }
     }
 
@@ -498,11 +498,11 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         public string Actor { get; } = Guid.NewGuid().ToString("D");
         public string Correlation { get; } = $"pur4-{Guid.NewGuid():N}";
 
-        public static async Task<Run> StartAsync(bool configureNumbers = true)
+        public static async Task<Run> StartAsync(bool configureNumbers = true, Action<IServiceCollection>? configureHost = null)
         {
             string baseConnectionString = Environment.GetEnvironmentVariable(SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
             var numberUser = new NumberTestUser();
-            SqlServerRelationalApiFactory factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            SqlServerRelationalApiFactory factory = new SqlServerRelationalApiFactory(baseConnectionString, configureHost);
             Run run = new Run(baseConnectionString, factory, numberUser);
             using var client = factory.CreateClient();
             using var health = await client.GetAsync("/health/live");

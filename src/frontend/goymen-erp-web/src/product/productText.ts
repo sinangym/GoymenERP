@@ -179,6 +179,8 @@ export const FAMILY_FIELD_ERROR_TEXT: Readonly<Record<string, string>> = {
   family_field_unknown: 'Bu alan ürün ailesinin teknik şablonunda yok.',
   family_value_parent_mismatch: 'Seçilen değer üst seçimle uyuşmuyor.',
   family_template_mismatch: 'Teknik şablon ürün ailesiyle uyuşmuyor.',
+  family_measures_contradict: 'Bu ölçü kartın diğer ölçüleriyle uyuşmuyor; ölçüleri kontrol edin.',
+  product_technical_duplicate: 'Aynı ölçü, boy ve kalitede aktif bir kart var; o kartı kullanın.',
   family_unit_path_mismatch: 'Birim seçimi ürün ailesinin kuralıyla uyuşmuyor.',
   family_policy_unavailable: 'Ürün ailesi kuralları şu anda okunamıyor.',
   family_policy_invalid: 'Ürün ailesi kuralları geçersiz.',
@@ -299,8 +301,10 @@ export const PRODUCT_LIST_TEXT = {
     name: 'Ad',
     groupFamily: 'Grup / aile',
     stockUnit: 'Birim',
+    pieceUnit: 'ADET birimi',
     lifecycle: 'Durum',
   },
+  pieceUnit: { yes: 'Var', no: 'Yok', unknown: '—' },
   /**
    * A next-page failure keeps the rows already on screen. Discarding them would
    * punish the user for the server's failure.
@@ -682,6 +686,10 @@ export function historyOperationLabel(operation: HistoryOperationValue): string 
       return 'Ürün yeniden aktifleştirildi'
     case 'SetCogsClassification':
       return 'Maliyet sınıfı değiştirildi'
+    case 'ProposePurposeProfile':
+      return 'Kullanım amacı değişikliği önerildi'
+    case 'DecidePurposeProfile':
+      return 'Kullanım amacı önerisine karar verildi'
     default:
       return 'Temel bilgiler düzenlendi'
   }
@@ -697,6 +705,7 @@ const HISTORY_FIELD_LABEL: Record<HistoryField, string> = {
   familyId: 'Aile',
   lifecycle: 'Durum',
   cogsClassification: 'Maliyet sınıfı',
+  purposeProfile: 'Kullanım amacı',
   'roles.purchasable': `Rol: ${ROLE_LABEL.purchasable}`,
   'roles.sellable': `Rol: ${ROLE_LABEL.sellable}`,
   'roles.productionInput': `Rol: ${ROLE_LABEL.productionInput}`,

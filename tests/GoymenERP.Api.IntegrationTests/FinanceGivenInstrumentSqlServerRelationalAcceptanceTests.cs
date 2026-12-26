@@ -21,7 +21,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// rules; company isolation; and the 52571 rollback refusal. Owner ports, the open period and the permissions are
 /// SENTETIK test inputs; no journal is made.
 /// </summary>
-public sealed class FinanceGivenInstrumentSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceGivenInstrumentSqlServerRelationalAcceptanceTests
 {
     private const string Operation = "SENTETIK-payment-operation";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
@@ -208,14 +208,14 @@ public sealed class FinanceGivenInstrumentSqlServerRelationalAcceptanceTests
 
     private static GivenInstrumentIssueRequest Issue(Owners owners) => new(GivenInstrumentKind.Cheque, owners.Party,
         owners.Account, owners.Bank, "SENTETIK-VCEK-SQL-1", new DateOnly(2026, 11, 30), new DateOnly(2026, 10, 1),
-        new MoneyText("1500.00", Currency), "SENTETIK tedarikçiye verilen çek");
+        new MoneyText("1500.00", Currency), "SENTETIK tedarikçiye verilen çek", Purpose: FinanceOutgoingPurposeV1.SupplierPayment);
 
-    private sealed record Owners(Guid Company, Guid Bank, Guid Party, Guid Account)
+    private sealed record Owners(Guid Company, Guid Bank, Guid Party, Guid Account, bool Passive = false)
     {
         public static Owners For(Guid company) => new(company, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
     }
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -268,10 +268,12 @@ public sealed class FinanceGivenInstrumentSqlServerRelationalAcceptanceTests
             return new Scope(dbContext, service, new FinanceContext(owners.Company, Actor, correlation ?? Correlation, null));
         }
 
-        public async Task<GivenInstrumentView> IssueAsync(Owners owners)
+        public async Task<GivenInstrumentView> IssueAsync(Owners owners,
+            FinanceOutgoingPurposeV1 purpose = FinanceOutgoingPurposeV1.SupplierPayment, string serial = "SENTETIK-VCEK-SQL-1")
         {
             await using var scope = Instruments(owners, correlation: $"issue-{Guid.NewGuid():N}");
-            var result = await scope.Service.IssueAsync(scope.Context, Key($"issue-{Guid.NewGuid():N}"), Issue(owners),
+            var result = await scope.Service.IssueAsync(scope.Context, Key($"issue-{Guid.NewGuid():N}"),
+                Issue(owners) with { Purpose = purpose, SerialNumber = serial },
                 CancellationToken.None);
             Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
             return result.Resource!;
@@ -449,14 +451,14 @@ public sealed class FinanceGivenInstrumentSqlServerRelationalAcceptanceTests
             CancellationToken cancellationToken) => Task.FromResult(PermissionDecision.Allowed);
     }
 
-    /// <summary>SENTETIK: one active supplier account of the owners' company (V2 roles).</summary>
+    /// <summary>SENTETIK: one supplier account of the owners' company (V2 roles), active unless the owners say passive.</summary>
     private sealed class SyntheticSupplier(Owners owners) : IFinancePartyAccountPortV2
     {
         public Task<ReadResult<PartyAccountEligibilityV2>> GetAuthorizedAsync(FinanceContext context, Guid partyId,
             Guid companyAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(partyId == owners.Party && companyAccountId == owners.Account && context.CompanyId == owners.Company
                 ? new ReadResult<PartyAccountEligibilityV2>(ReadOutcome.Found, new PartyAccountEligibilityV2(owners.Party,
-                    owners.Account, owners.Company, IsActive: true, IsPartyActive: true, FinancePartyAccountRoles.Supplier,
+                    owners.Account, owners.Company, IsActive: !owners.Passive, IsPartyActive: true, FinancePartyAccountRoles.Supplier,
                     new DraftPartyLabel(owners.Party, owners.Account, "SNT-320", "SENTETIK Tedarikçi", null, "1", "1"),
                     FinanceSupplierIbanRules.Classify(FinancePartyAccountRoles.Supplier,
                         FinanceSupplierIbanSourceAnswer.Unavailable)))

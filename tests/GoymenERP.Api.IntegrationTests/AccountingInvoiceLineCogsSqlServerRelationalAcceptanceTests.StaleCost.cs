@@ -11,11 +11,19 @@ public sealed partial class AccountingInvoiceLineCogsSqlServerRelationalAcceptan
 {
     [SqlServerFact]
     public async Task Stale_sales_preparation_closure_audit_conflict_receipt_and_owner_outbox_commit_once_and_replay_together()
-        => await StaleClosure(false);
+    {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
+        await StaleClosure(false);
+    }
 
     [SqlServerFact]
     public async Task Stale_purchase_preparation_closure_audit_conflict_receipt_and_owner_outbox_commit_once_and_replay_together()
-        => await StaleClosure(true);
+    {
+        // FNS-D265: this fact proves what the approval does after the General Manager's decision (the later step 52697).
+        using var fnsD265GeneralManager = GoymenERP.Modules.Accounting.Infrastructure.Persistence.AccountingCostCorrectionGeneralManagerHoldV1.SyntheticGeneralManagerDecisionForTests();
+        await StaleClosure(true);
+    }
 
     private static async Task StaleClosure(bool purchase)
     {

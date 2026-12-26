@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { RiskCheck, RiskFigure } from './riskCheck'
-import { riskHoldCategory } from './riskExceptionHold'
+import { isCashCustomer, riskHoldCategory } from './riskExceptionHold'
 
 const limit = (state: RiskFigure['state']): RiskFigure => ({
   kind: 'CreditLimit', source: 'finance.party-credit-limit', state, taxBasis: null, amounts: null, reasonCode: null,
@@ -40,5 +40,16 @@ describe('risk hold category (FNS-D30, display only)', () => {
     expect(riskHoldCategory(check('Unavailable', limit('Unavailable'), [
       { component: 'CreditLimit', code: 'finance_credit_limit_unreadable' },
     ] as RiskCheck['reasons']))).toBe('SourceUnavailable')
+  })
+})
+
+describe('decision 1A cash customer notice', () => {
+  it('reads the server cash reason only on the Check component', () => {
+    const cash = [{ component: 'Check', code: 'cash_payment_checked_at_shipment' }] as RiskCheck['reasons']
+    expect(isCashCustomer(check('Unavailable', limit('NoSource'), cash))).toBe(true)
+    expect(isCashCustomer(check('Unavailable', limit('NoSource')))).toBe(false)
+    expect(isCashCustomer(check('Unavailable', limit('NoSource'), [
+      { component: 'CreditLimit', code: 'cash_payment_checked_at_shipment' },
+    ] as RiskCheck['reasons']))).toBe(false)
   })
 })

@@ -43,7 +43,8 @@ public sealed partial class PlatformTenantQueryFilterBypassGuardTests
         // KIM-D114: the account roles check and the opening line identity check as named constants narrowed to 0..7 and
         // 1..7 (the Service flag 8 removed; the former checks kept for Down); tenant filters unchanged; value from
         // guard_fingerprint.py (73240901… -> 8f6e4e5d…).
-        "8f6e4e5d3e100b5de7cb39495ee1187a1b8ecbed01a815066062c60060088acd";
+        // Birlesim (Finans v7 + Pesin Adim 1 + A2 v4.1 + 2A v3.1): re-measured on the combined tree (8f6e4e5d -> 5cd6a7c0).
+        "5cd6a7c0722d96772bc03da6d9238f01614e8d623f0981ae691680057ce9924d";
     private const string ReviewedCounterpartyPurchasingRecordPartyDisplaySourcePath =
         "src/backend/Modules/Counterparty/"
         + "GoymenERP.Modules.Counterparty.Infrastructure/Persistence/"

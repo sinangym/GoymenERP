@@ -161,11 +161,12 @@ public sealed partial class CustomerInstrumentServiceTests
                 (early.Outcome, early.Issues.Single().Code));
             var settled = await clerk.Service.ChangeStatusAsync(clerk.Context, Key("settle"),
                 new CustomerInstrumentStatusChangeRequest(instrument.Id, "2", CustomerInstrumentTransition.SettleEndorsement,
-                    new DateOnly(2026, 10, 15), null, null), CancellationToken.None);
+                    new DateOnly(2026, 10, 15), null, null, Evidence("SENTETIK-EKSTRE-1")), CancellationToken.None);
             Assert.Equal((CommandOutcome.Succeeded, CustomerInstrumentStatus.EndorsementSettled),
                 (settled.Outcome, settled.Resource!.Status));
-            Assert.Empty((await clerk.Service.DetailAuthorizedAsync(clerk.Context, instrument.Id, CancellationToken.None))
-                .Resource!.AvailableActions);
+            // FNS-D276: a settled endorsement only offers the revoked settlement.
+            Assert.Equal([CustomerInstrumentAction.RevokeEndorsementSettlement], (await clerk.Service.DetailAuthorizedAsync(
+                clerk.Context, instrument.Id, CancellationToken.None)).Resource!.AvailableActions);
         }
 
         // Settled: out of the documentary risk; the receivable stays closed (the credit stays); no party row is added.
@@ -283,7 +284,7 @@ public sealed partial class CustomerInstrumentServiceTests
     }
 
     private static CustomerInstrumentEndorseRequest Endorse(Guid id, string version) =>
-        new(id, version, SupplierParty, SupplierAccount, new DateOnly(2026, 9, 26), "SENTETIK ciro");
+        new(id, version, SupplierParty, SupplierAccount, new DateOnly(2026, 9, 26), "SENTETIK ciro", Purpose: FinanceOutgoingPurposeV1.SupplierPayment);
 
     private static async Task<PartyLedgerCurrency> LedgerAsync(Run run, Guid party, Guid account)
     {

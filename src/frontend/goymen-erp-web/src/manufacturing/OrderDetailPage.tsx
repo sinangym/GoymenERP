@@ -30,8 +30,6 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 import {
-  fetchManufacturingOutputLocations,
-  fetchManufacturingOutputProducts,
   fetchMassBalance,
   fetchOrder,
 } from './api'
@@ -43,7 +41,6 @@ import {
   type FactFailure,
   type FactUnknown,
 } from './commandApi'
-import { fetchInventoryLabelDetail } from '../inventory/labelDetailApi'
 import type { InventoryLabelDetailWithMovementTimeline } from '../inventory/labelDetailContract'
 import { INVENTORY_STOCK_POSITIONS_CAPABILITY } from '../inventory/capabilities'
 import {
@@ -52,8 +49,10 @@ import {
   FACT_KINDS,
   INVENTORY_OUTPUT_CLASSES,
   OUTPUT_CLASSES,
+  OUTPUT_ACCOUNT_CLASSES,
   REMNANT_CLASSIFICATIONS,
   calendarDate,
+  countsPieces,
   isKilogramText,
   outputLineKey,
   parsePieceCount,
@@ -67,6 +66,7 @@ import {
   type OrderDueDateSnapshot,
   type ProductionOrderView,
   type RemnantClassification,
+  type OutputAccountClass,
   type RollBalance,
 } from './contract'
 import {
@@ -77,14 +77,26 @@ import {
   type FactAttempt,
 } from './factAttempt'
 import { MANUFACTURING_CAPABILITY } from './capabilities'
+import { newCommandId } from './commandId'
+import { IssuedOwnershipFacts } from './IssuedOwnershipFacts'
+import { ownershipRefusal, type IssuedOwnership } from './issuedOwnership'
+import { cleanOptional, documentLines, factTiming } from './outputFormValues'
+import { useOutputReferences, useParentRollLabel } from './outputFormReads'
 import { OrderCostTracePanel } from './OrderCostTracePanel'
 import { OutputPieceTable } from './OutputPieceTable'
+import { RollOwnerNotice } from './RollOwnerNotice'
+import { ROLL_OWNER_TEXT } from './rollOwnerText'
 import { OUTPUT_PIECE_TEXT } from './outputPieceText'
+import { OUTPUT_WIDTH_TEXT, operationName } from './outputWidthText'
+import { OutputWidthTable } from './OutputWidthTable'
+import { parseMeasuredWidth } from './outputWidthValue'
 import { OrderCostPanel } from './OrderCostPanel'
 import { CostGenerationPanel } from './CostGenerationPanel'
 import { OrderUsdCostPanel } from './OrderUsdCostPanel'
 import { NonKgInputPanel } from './NonKgInputPanel'
 import { OrderLineagePanel } from './OrderLineagePanel'
+import { OutputBatchSection } from './OutputBatchSection'
+import { ShiftRecordsSection } from './ShiftRecordsSection'
 import { OutputCorrectionSection } from './OutputCorrectionSection'
 import { OrderCancelSection } from './OrderCancelSection'
 import { OrderReopenSection } from './OrderReopenSection'
@@ -118,6 +130,7 @@ import {
   OUTPUT_INVENTORY_TEXT,
   OUTPUT_CLASS_LABEL,
   REMAINING_UNAVAILABLE,
+  OUTPUT_ACCOUNT_CLASS_LABEL,
   REMNANT_CLASSIFICATION_LABEL,
   REPLAYED_DETAIL,
   REPLAYED_TITLE,
@@ -144,17 +157,6 @@ import { RecordNotesSection } from '../work/RecordNotesSection'
 
 /** Registered with the shell so a company switch with an unsent fact warns first. */
 const DIRTY_SCOPE = 'manufacturing.order.fact'
-
-function newId(): string {
-  const webCrypto = globalThis.crypto
-  if (typeof webCrypto?.randomUUID === 'function') return webCrypto.randomUUID()
-  // Fallback only where randomUUID is missing; still a v4-shaped id the server accepts.
-  const hex = Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16))
-  hex[12] = '4'
-  hex[16] = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16)
-  const s = hex.join('')
-  return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20)}`
-}
 
 export function OrderDetailPage() {
   const shell = useShellState()
@@ -249,6 +251,7 @@ function OrderDetail({ namespace }: { readonly namespace: string | null }) {
       <RecordNotesSection recordType="manufacturing-order" recordId={order.orderId} />
       <RollTable rolls={order.rolls} />
       <OutputPieceTable outputs={order.outputPieces} />
+      <OutputWidthTable outputs={order.outputWidths ?? []} />
       <MassBalancePanel
         namespace={namespace ?? 'no-context'}
         routeEntryGeneration={shell.routeEntryGeneration}
@@ -291,6 +294,9 @@ function OrderDetail({ namespace }: { readonly namespace: string | null }) {
       <NonKgInputPanel key={`${namespace}:${order.orderId}:non-kg`} namespace={namespace ?? 'no-context'} routeEntryGeneration={shell.routeEntryGeneration}
         companyId={activeCompanyId ?? ''} orderId={order.orderId} orderVersion={order.version}
         canRecord={canRecord && !reopenLocked && order.status === 'Open'} onRefresh={refresh} />
+      <ShiftRecordsSection key={`${namespace}:${order.orderId}:shift`} namespace={namespace ?? 'no-context'} routeEntryGeneration={shell.routeEntryGeneration}
+        companyId={activeCompanyId ?? ''} workCenterId={order.workCenterId} orderId={order.orderId} orderVersion={order.version}
+        canOpenTrace={canReadInventoryLabel} />
       {canRecord && !reopenLocked ? (
         <FactSection
           order={order}
@@ -302,6 +308,10 @@ function OrderDetail({ namespace }: { readonly namespace: string | null }) {
           refreshing={query.isFetching}
           onRefresh={refresh}
         />
+      ) : null}
+      {canRecord && canReadInventoryLabel && !reopenLocked ? (
+        <OutputBatchSection order={order} namespace={namespace ?? 'no-context'} routeEntryGeneration={shell.routeEntryGeneration}
+          companyId={activeCompanyId ?? ''} pendingKey={storeKey} onRefresh={refresh} />
       ) : null}
       {canCorrectOutput && !reopenLocked ? (
         <OutputCorrectionSection
@@ -504,7 +514,7 @@ function CloseSection({
     }
 
     setExceptionError(null)
-    void send({ idempotencyKey: newId(), expectedVersion: order.version, exceptionReason: reason })
+    void send({ idempotencyKey: newCommandId(), expectedVersion: order.version, exceptionReason: reason })
   }
 
   return (
@@ -521,7 +531,7 @@ function CloseSection({
           <p role="alert">{CLOSE_TEXT.confirmQuestion}</p>
           <Button
             type="button"
-            onClick={() => void send({ idempotencyKey: newId(), expectedVersion: order.version })}
+            onClick={() => void send({ idempotencyKey: newCommandId(), expectedVersion: order.version })}
           >
             {CLOSE_TEXT.confirm}
           </Button>
@@ -682,7 +692,7 @@ function OrderDueDateSection({
               onClick={() => {
                 if (!valid || unchanged) return
                 void send({
-                  idempotencyKey: newId(),
+                  idempotencyKey: newCommandId(),
                   expectedDueDateRevision: order.dueDateRevision,
                   dueDate: trimmed,
                 })
@@ -807,7 +817,7 @@ function OrderSummary({ order }: { readonly order: ProductionOrderView }) {
       </div>
       <div className={styles.field}>
         <dt>{ORDER_DETAIL_TEXT.process}</dt>
-        <dd>{order.process}</dd>
+        <dd>{operationName(order)}</dd>
       </div>
       <div className={styles.field}>
         <dt>{ORDER_DETAIL_TEXT.target}</dt>
@@ -929,11 +939,14 @@ interface FormValues {
   readonly outputLine: string
   /** URT-S16 (BS-14): sent only when the output class is UsableRemnant. */
   readonly remnantClassification: RemnantClassification
+  readonly accountClass: '' | OutputAccountClass
   readonly productId: string
   readonly locationId: string
   readonly labelCode: string
   /** AK-7 (URT-D112): the counted pieces; empty sends none (an uncounted product). */
   readonly pieceCount: string
+  /** URT-D124: the measured width of a slit roll; empty sends none. */
+  readonly widthMm: string
   readonly heatNumber: string
   readonly coilNumber: string
   readonly requiredDocuments: string
@@ -952,10 +965,12 @@ const EMPTY_FORM: FormValues = {
   outputClass: DEFAULT_OUTPUT_CLASS,
   outputLine: '',
   remnantClassification: DEFAULT_REMNANT_CLASSIFICATION,
+  accountClass: '',
   productId: '',
   locationId: '',
   labelCode: '',
   pieceCount: '',
+  widthMm: '',
   heatNumber: '',
   coilNumber: '',
   requiredDocuments: '',
@@ -978,10 +993,12 @@ function formFromSnapshot(snapshot: FactSnapshot): FormValues {
     remnantClassification: snapshot.kind === 'outputs'
       ? (snapshot.remnantClassification ?? DEFAULT_REMNANT_CLASSIFICATION)
       : DEFAULT_REMNANT_CLASSIFICATION,
+    accountClass: snapshot.kind === 'outputs' ? (snapshot.accountClass ?? '') : '',
     productId: snapshot.kind === 'outputs' ? snapshot.productId : '',
     locationId: snapshot.kind === 'outputs' ? snapshot.locationId : '',
     labelCode: snapshot.kind === 'outputs' ? (snapshot.labelCode ?? '') : '',
     pieceCount: 'pieceCount' in snapshot && snapshot.pieceCount != null ? String(snapshot.pieceCount) : '',
+    widthMm: snapshot.kind === 'outputs' ? (snapshot.widthMm ?? '') : '',
     heatNumber: snapshot.kind === 'outputs' ? (snapshot.heatNumber ?? '') : '',
     coilNumber: snapshot.kind === 'outputs' ? (snapshot.coilNumber ?? '') : '',
     requiredDocuments: snapshot.kind === 'outputs' ? snapshot.requiredDocuments.join('\n') : '',
@@ -989,123 +1006,6 @@ function formFromSnapshot(snapshot: FactSnapshot): FormValues {
     productSearch: '',
     locationSearch: '',
   }
-}
-
-function factTiming(value: string): { readonly occurredAtUtc: string; readonly effectiveOn: string } | null {
-  const milliseconds = value.length === 0 ? Number.NaN : new Date(value).getTime()
-  if (Number.isNaN(milliseconds)) return null
-  const occurredAtUtc = new Date(milliseconds).toISOString()
-  return { occurredAtUtc, effectiveOn: occurredAtUtc.slice(0, 10) }
-}
-
-function cleanOptional(value: string): string | null {
-  const cleaned = value.trim()
-  return cleaned.length === 0 ? null : cleaned
-}
-
-function documents(value: string): readonly string[] {
-  return value.split(/\r?\n/).map((item) => item.trim()).filter((item) => item.length > 0)
-}
-
-interface OutputOwnershipSnapshot {
-  readonly ownerKind: 'Company' | 'Counterparty'
-  readonly ownerId: string
-  readonly custodianKind: 'Company' | 'Counterparty'
-  readonly custodianId: string
-}
-
-/**
- * The output's owner/custodian, derived from this order's own immutable input-issue trace, or why it cannot be:
- * the timeline was truncated (`windowFull`), so the trace cannot be proved complete; or the trace is missing or
- * names more than one full position. Only `ready` lets an output be sent.
- */
-type IssuedOwnership =
-  | { readonly kind: 'ready'; readonly snapshot: OutputOwnershipSnapshot }
-  | { readonly kind: 'truncated' }
-  | { readonly kind: 'unresolved' }
-
-function issuedOutputOwnership(
-  detail: InventoryLabelDetailWithMovementTimeline,
-  orderId: string,
-): IssuedOwnership {
-  if (detail.movementTimeline.windowFull) return { kind: 'truncated' }
-  const positions = detail.movementTimeline.entries
-    .filter((entry) =>
-      entry.kind === 'Issue' && entry.sourceKind === 'manufacturing.input-issue' &&
-      entry.sourceId === orderId && entry.sourceGrain === 'Line' && entry.sourceLineId !== null)
-    .flatMap((entry) => entry.lines.filter((line) => line.direction === 'Out'))
-  if (positions.length === 0) return { kind: 'unresolved' }
-  const distinct = new Map<string, (typeof positions)[number]>()
-  for (const position of positions) {
-    const key = JSON.stringify([
-      position.ownerKind, position.ownerId, position.custodianKind, position.custodianId,
-      position.locationId, position.productId, position.block,
-    ])
-    distinct.set(key, position)
-  }
-  if (distinct.size !== 1) return { kind: 'unresolved' }
-  const [position] = distinct.values()
-  return {
-    kind: 'ready',
-    snapshot: {
-      ownerKind: position.ownerKind,
-      ownerId: position.ownerId,
-      custodianKind: position.custodianKind,
-      custodianId: position.custodianId,
-    },
-  }
-}
-
-/** Why an output cannot be sent yet, in the user's words; a truncated trace is named as truncated. */
-function ownershipRefusal(ownership: IssuedOwnership | null): string {
-  return ownership?.kind === 'truncated'
-    ? OUTPUT_INVENTORY_TEXT.issuedOwnershipTruncated
-    : OUTPUT_INVENTORY_TEXT.issuedOwnershipRequired
-}
-
-function partyLabel(kind: 'Company' | 'Counterparty', id: string, companyId: string): string {
-  if (kind === 'Company') {
-    return id === companyId ? OUTPUT_INVENTORY_TEXT.partyThisCompany : OUTPUT_INVENTORY_TEXT.partyCompany
-  }
-  return OUTPUT_INVENTORY_TEXT.partyCounterparty
-}
-
-/**
- * The derived issued ownership, READ-ONLY: the output command carries exactly these values, and nothing on this
- * screen can change them. Shown so the person sees whose material and whose custody the new label will record.
- */
-function IssuedOwnershipFacts({
-  snapshot,
-  companyId,
-  testId,
-}: {
-  readonly snapshot: OutputOwnershipSnapshot
-  readonly companyId: string
-  readonly testId: string
-}) {
-  return (
-    <div data-testid={testId}>
-      <p className={styles.help}>{OUTPUT_INVENTORY_TEXT.issuedOwnershipHeading}</p>
-      <dl>
-        <div>
-          <dt>{OUTPUT_INVENTORY_TEXT.owner}</dt>
-          <dd>
-            {partyLabel(snapshot.ownerKind, snapshot.ownerId, companyId)}{' '}
-            <span className={styles.mono} data-party="owner" data-kind={snapshot.ownerKind}>{snapshot.ownerId}</span>
-          </dd>
-        </div>
-        <div>
-          <dt>{OUTPUT_INVENTORY_TEXT.custodian}</dt>
-          <dd>
-            {partyLabel(snapshot.custodianKind, snapshot.custodianId, companyId)}{' '}
-            <span className={styles.mono} data-party="custodian" data-kind={snapshot.custodianKind}>
-              {snapshot.custodianId}
-            </span>
-          </dd>
-        </div>
-      </dl>
-    </div>
-  )
 }
 
 function restored(storeKey: string | null): FactAttempt {
@@ -1154,58 +1054,22 @@ function FactSection({
   const needsInventoryState = (returnSelected || outputSelected) && canReadInventoryLabel
   const timing = factTiming(form.occurredAt)
   const effectiveOn = timing?.effectiveOn ?? null
-  const labelQuery = useQuery({
-    queryKey: ['manufacturing-parent-label', companyId, form.parentRollId],
-    enabled: needsInventoryState && form.parentRollId.length > 0,
-    queryFn: async ({ signal }) => {
-      const security = boundary.capture()
-      const outcome = await fetchInventoryLabelDetail(companyId, form.parentRollId, signal)
-      if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
-        boundary.report(outcome.status, security)
-      }
-      return outcome
-    },
+  // Only an output or a process loss of an order with several rolls can be booked on another owner's material.
+  const { labelQuery, labelState, issuedOwnership, rollOwners, selectedOwner } = useParentRollLabel({
+    companyId, order, parentRollId: form.parentRollId, readLabel: needsInventoryState,
+    readOwners: canReadInventoryLabel && (outputSelected || form.kind === 'process-losses'),
   })
-  const labelState = !needsInventoryState || form.parentRollId.length === 0
-    ? null
-    : (labelQuery.isPending
-        ? { kind: 'initial-loading' }
-        : classifyOutcome(labelQuery.data ?? { type: 'malformed' })) as RemoteViewState<InventoryLabelDetailWithMovementTimeline>
-  const issuedOwnership = labelState?.kind === 'ready'
-    ? issuedOutputOwnership(labelState.data, order.orderId)
-    : null
+  const [ownerQuestion, setOwnerQuestion] = useState(false)
   const outputOwnership = issuedOwnership?.kind === 'ready' ? issuedOwnership.snapshot : null
   const returnSources = labelState?.kind === 'ready' ? labelState.data.movementTimeline.entries.filter(entry =>
     entry.kind === 'Issue' && entry.sourceKind === 'manufacturing.input-issue'
       && entry.sourceId.toLowerCase() === order.orderId.toLowerCase() && entry.sourceGrain === 'Line'
       && entry.sourceLineId !== null && entry.lines.some(line => line.direction === 'Out')) : []
 
-  const productQuery = useQuery({
-    queryKey: [namespace, routeEntryGeneration, 'manufacturing-output-products', effectiveOn, form.productSearch],
-    enabled: outputSelected && outputEnabled && effectiveOn !== null,
-    queryFn: async ({ signal }) => {
-      const security = boundary.capture()
-      const outcome = await fetchManufacturingOutputProducts(companyId, effectiveOn ?? '', form.productSearch, signal)
-      if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
-        boundary.report(outcome.status, security)
-      }
-      return outcome
-    },
+  const { productQuery, locationQuery, products, locations } = useOutputReferences({
+    namespace, routeEntryGeneration, companyId, effectiveOn, enabled: outputSelected && outputEnabled,
+    productSearch: form.productSearch, locationSearch: form.locationSearch,
   })
-  const locationQuery = useQuery({
-    queryKey: [namespace, routeEntryGeneration, 'manufacturing-output-locations', form.locationSearch],
-    enabled: outputSelected && outputEnabled,
-    queryFn: async ({ signal }) => {
-      const security = boundary.capture()
-      const outcome = await fetchManufacturingOutputLocations(companyId, form.locationSearch, signal)
-      if (outcome.type === 'http' && (outcome.status === 401 || outcome.status === 403)) {
-        boundary.report(outcome.status, security)
-      }
-      return outcome
-    },
-  })
-  const products = productQuery.data?.type === 'ok-single' ? productQuery.data.data : null
-  const locations = locationQuery.data?.type === 'ok-single' ? locationQuery.data.data : null
   const selectedProduct: ManufacturingOutputProductCandidate | undefined = products?.items.find(
     (item) => item.productId === form.productId,
   )
@@ -1250,7 +1114,7 @@ function FactSection({
   }, [canReadInventoryLabel, onRefresh, refetchLabel])
 
   const send = useCallback(
-    async (snapshot: FactSnapshot, resends: number) => {
+    async (snapshot: FactSnapshot, resends: number, clearRoll: boolean) => {
       // RESERVE FIRST, synchronously, before the request can be in flight.
       reservePendingFact(storeKey, { snapshot, resends })
       const security = boundary.capture()
@@ -1263,9 +1127,12 @@ function FactSection({
       if (outcome.type === 'applied') {
         setForm((current) => ({
           ...current, kg: '', labelCode: current.kind === 'outputs' ? '' : current.labelCode,
-          pieceCount: '',
+          pieceCount: '', widthMm: '',
         }))
         await refreshReads(snapshot)
+        // A mixed order never keeps the last roll chosen: the next record starts with the roll and its owner.
+        if (clearRoll) setForm((current) =>
+          current.parentRollId === snapshot.parentRollId ? { ...current, parentRollId: '' } : current)
       } else if (
         outcome.type === 'failed' &&
         (outcome.failure.kind === 'version-conflict' || outcome.failure.kind === 'label-version-conflict' ||
@@ -1278,8 +1145,16 @@ function FactSection({
     [boundary, companyId, order.orderId, refreshReads, storeKey],
   )
 
+  // URT-D124: only a slitting order's roll has a measured width; scrap has none.
+  const widthAsked = outputSelected && order.process === 'Slitting' && form.outputClass !== 'Scrap'
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
+    record(false)
+  }
+
+  const record = (ownerConfirmed: boolean) => {
+    setOwnerQuestion(false)
     if (busy || unresolved || closed) return
     // A submit refused here mints NO id and NO key: nothing was attempted.
     if (form.parentRollId.length === 0) return setError(ROLL_REQUIRED)
@@ -1297,33 +1172,35 @@ function FactSection({
     if (outputSelected && selectedProduct === undefined) return setError(OUTPUT_INVENTORY_TEXT.productRequired)
     if (outputSelected && selectedLocation === undefined) return setError(OUTPUT_INVENTORY_TEXT.locationRequired)
     if (outputSelected && form.initialBlock === '') return setError(OUTPUT_INVENTORY_TEXT.blockRequired)
-    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. A product without a
-    // theoretical kg/piece source would be refused: nothing is sent. Only a counted product carries a piece count.
-    if (outputSelected && selectedProduct?.pieceCounting === 'SourceMissing')
-      return setError(OUTPUT_PIECE_TEXT.sourceMissingSubmit)
-    const counted = outputSelected && selectedProduct?.pieceCounting === 'Counted'
+    // AK-7b (URT-D112): the selector said what the declaration will ask of this product. Only a
+    // counted product carries a piece count, with or without a theoretical kg/piece on its card.
+    const counted = outputSelected && countsPieces(selectedProduct?.pieceCounting)
     const inventoryInput = form.kind === 'input-issues' || returnSelected
     const pieceCount = counted ? parsePieceCount(form.pieceCount, 1)
       : inventoryInput ? parsePieceCount(form.pieceCount, 0) : null
     if (pieceCount === undefined) return setError(inventoryInput ? FACT_FORM_TEXT.pieceCountFormat : OUTPUT_PIECE_TEXT.pieceCountFormat)
     if (counted && pieceCount === null) return setError(OUTPUT_PIECE_TEXT.pieceCountRequired)
+    const width = parseMeasuredWidth(widthAsked ? form.widthMm : '')
+    if (!width.ok) return setError(width.error)
+    if (rollOwners === 'loading') return setError(ROLL_OWNER_TEXT.loading)
     setError(null)
+    if (rollOwners === 'mixed' && !ownerConfirmed) return setOwnerQuestion(true)
     const common = {
-      factId: newId(),
-      idempotencyKey: newId(),
+      factId: newCommandId(),
+      idempotencyKey: newCommandId(),
       expectedVersion: order.version,
       parentRollId: form.parentRollId,
       kg: form.kg,
       occurredAtUtc: timing.occurredAtUtc,
     }
     const snapshot: FactSnapshot = form.kind === 'input-issues'
-      ? { ...common, kind: form.kind, movementId: newId(), expectedParentLabelVersion: null,
+      ? { ...common, kind: form.kind, movementId: newCommandId(), expectedParentLabelVersion: null,
           ...(pieceCount == null ? {} : { pieceCount }) }
       : form.kind === 'input-returns'
         ? {
             ...common,
             kind: form.kind,
-            movementId: newId(),
+            movementId: newCommandId(),
             expectedParentLabelVersion: labelState?.kind === 'ready' ? labelState.data.labelVersion : '',
             ...(form.sourceIssueMovementId === '' ? {} : { sourceIssueMovementId: form.sourceIssueMovementId }),
             ...(pieceCount == null ? {} : { pieceCount }),
@@ -1332,20 +1209,22 @@ function FactSection({
           ? {
               ...common,
               kind: form.kind,
-              movementId: newId(),
+              movementId: newCommandId(),
               expectedParentLabelVersion: labelState?.kind === 'ready' ? labelState.data.labelVersion : '',
               outputClass: form.outputClass as (typeof INVENTORY_OUTPUT_CLASSES)[number],
               ...(selectedOutputLine === undefined ? {} : { outputLine: selectedOutputLine }),
               remnantClassification: form.outputClass === 'UsableRemnant' ? form.remnantClassification : null,
+              ...(form.accountClass === '' || form.outputClass === 'Scrap' || outputOwnership!.ownerKind !== 'Company'
+                ? {} : { accountClass: form.accountClass }),
               productId: selectedProduct?.productId ?? '',
               expectedProductVersion: selectedProduct?.productVersion ?? '',
-              lotId: newId(),
-              labelId: newId(),
+              lotId: newCommandId(),
+              labelId: newCommandId(),
               // URT-S21 (URT-D62): empty sends null and the server numbers the output label from Ayarlar.
               labelCode: cleanOptional(form.labelCode),
               heatNumber: cleanOptional(form.heatNumber),
               coilNumber: cleanOptional(form.coilNumber),
-              requiredDocuments: documents(form.requiredDocuments),
+              requiredDocuments: documentLines(form.requiredDocuments),
               ownerKind: outputOwnership!.ownerKind,
               ownerId: outputOwnership!.ownerId,
               custodianKind: outputOwnership!.custodianKind,
@@ -1354,22 +1233,24 @@ function FactSection({
               initialBlock: form.initialBlock as 'Free' | 'Blocked',
               // AK-7b (URT-D112): sent only for a counted product; never for an uncounted or unreadable one.
               ...(pieceCount == null ? {} : { pieceCount }),
+              ...(width.value === null ? {} : { widthMm: width.value }),
             }
           : { ...common, kind: form.kind, movementId: null, expectedParentLabelVersion: null }
     dispatch({ type: 'SUBMIT', snapshot })
-    void send(snapshot, 0)
+    void send(snapshot, 0, rollOwners === 'mixed')
   }
 
   const resend = useCallback(() => {
     if (attempt.phase !== 'unknown') return
     const { snapshot, resends } = attempt
     dispatch({ type: 'RESEND' })
-    void send(snapshot, resends + 1)
-  }, [attempt, send])
+    void send(snapshot, resends + 1, rollOwners === 'mixed')
+  }, [attempt, rollOwners, send])
 
   const frozen = busy || unresolved || closed
   const update = (patch: Partial<FormValues>) => {
     if (attempt.phase === 'applied' || attempt.phase === 'failed') dispatch({ type: 'RESET' })
+    setOwnerQuestion(false)
     setForm((current) => ({ ...current, ...patch }))
   }
 
@@ -1534,6 +1415,24 @@ function FactSection({
                   </p>
                 </div>
               ) : null}
+              {form.outputClass !== 'Scrap' && outputOwnership?.ownerKind === 'Company' ? (
+                <div className={styles.control}>
+                  <label htmlFor="mfg-output-account-class">{OUTPUT_INVENTORY_TEXT.accountClass}</label>
+                  <select
+                    id="mfg-output-account-class"
+                    aria-describedby="mfg-output-account-class-help"
+                    value={form.accountClass}
+                    disabled={frozen}
+                    onChange={(event) => update({ accountClass: event.target.value as '' | OutputAccountClass })}
+                  >
+                    <option value="">{OUTPUT_INVENTORY_TEXT.accountClassFromCard}</option>
+                    {OUTPUT_ACCOUNT_CLASSES.map((accountClass) => (
+                      <option key={accountClass} value={accountClass}>{OUTPUT_ACCOUNT_CLASS_LABEL[accountClass]}</option>
+                    ))}
+                  </select>
+                  <p id="mfg-output-account-class-help" className={styles.help}>{OUTPUT_INVENTORY_TEXT.accountClassHelp}</p>
+                </div>
+              ) : null}
               <div className={styles.control}>
                 <label htmlFor="mfg-output-product-search">{OUTPUT_INVENTORY_TEXT.productSearch}</label>
                 <input
@@ -1593,7 +1492,15 @@ function FactSection({
                   ? <span role="alert">{OUTPUT_INVENTORY_TEXT.locationUnavailable}</span> : null}
                 {locations?.searchWindowFull ? <span className={styles.help}>{OUTPUT_INVENTORY_TEXT.moreMatches}</span> : null}
               </div>
-              {selectedProduct?.pieceCounting === 'Counted' ? (
+              {widthAsked ? (
+                <div className={styles.control}>
+                  <label htmlFor="mfg-output-width">{OUTPUT_WIDTH_TEXT.width}</label>
+                  <input id="mfg-output-width" type="text" inputMode="decimal" autoComplete="off" value={form.widthMm} disabled={frozen}
+                    aria-describedby="mfg-output-width-help" onChange={(event) => update({ widthMm: event.target.value })} />
+                  <span id="mfg-output-width-help" className={styles.help}>{OUTPUT_WIDTH_TEXT.widthHelp}</span>
+                </div>
+              ) : null}
+              {countsPieces(selectedProduct?.pieceCounting) ? (
                 <div className={styles.control}>
                   <label htmlFor="mfg-output-piece-count">{OUTPUT_PIECE_TEXT.pieceCount}</label>
                   <input
@@ -1612,7 +1519,7 @@ function FactSection({
                 </div>
               ) : null}
               {selectedProduct?.pieceCounting === 'SourceMissing' ? (
-                <p role="alert" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
+                <p role="status" data-testid="mfg-output-piece-source-missing">{OUTPUT_PIECE_TEXT.sourceMissing}</p>
               ) : null}
               {selectedProduct?.pieceCounting === 'Unavailable' ? (
                 <p role="status" data-testid="mfg-output-piece-unavailable">{OUTPUT_PIECE_TEXT.unavailable}</p>
@@ -1680,6 +1587,16 @@ function FactSection({
             onRetry={() => void labelQuery.refetch()}
           />
         ) : null}
+        {rollOwners === 'mixed' ? (
+          <RollOwnerNotice
+            owner={selectedOwner}
+            companyId={companyId}
+            confirming={ownerQuestion && !frozen}
+            onConfirm={() => record(true)}
+            onCancel={() => setOwnerQuestion(false)}
+          />
+        ) : null}
+        {rollOwners === 'unreadable' ? <p role="status" className={styles.noticeWarn}>{ROLL_OWNER_TEXT.unreadable}</p> : null}
         {error !== null ? (
           <p className={styles.error} role="alert">
             {error}

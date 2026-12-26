@@ -59,6 +59,26 @@ public static class AccountingInventoryCostRoundingV1Rules
         { return false; }
     }
 
+    /// <summary>
+    /// FNS-D292: amounts under half a kuruş close at zero only when together they are zero too. Three 0.004 of one source are 0.012, a real kuruş
+    /// that closing them one by one would lose. An amount its owner already rounded is not counted: its rest stayed in the stock value.
+    /// </summary>
+    public static bool ZerosHideMoney(AccountingInventoryCostSourceV1 source, Guid currencyId, int scale)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var total = new AccountingInventoryCostRatioV1("0", "1");
+        foreach (var component in source.Components)
+        {
+            if (component.RecordedRounding is not null || component.HasPostedComponents && component.UnpostedTlAmount is null
+                || source.ObsoleteComponents?.Any(item => item.ComponentKey == component.ComponentKey) == true) continue;
+            var exact = component.UnpostedTlAmount ?? component.SignedTlAmount;
+            if (!TryRound(exact, currencyId, scale, out var alone, out _)) return true;
+            if (alone == 0m) total = AccountingInventoryCostAmountsV1.Add(total, exact);
+        }
+
+        return !TryRound(total, currencyId, scale, out var together, out _) || together != 0m;
+    }
+
     public static string Display(AccountingInventoryCostRatioV1 value) => AccountingInventoryCostAmountsV1.TryExactDecimal(value, 28, out var amount)
         ? amount.ToString("0.############################", CultureInfo.InvariantCulture) : value.Numerator + " / " + value.Denominator;
 }

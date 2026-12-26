@@ -92,7 +92,7 @@ public sealed class SettingsMetadataTests
     private static IReadOnlyList<ValidationIssue> Validate(ReceiptPreparation request, MoneyProfileV1 profile) =>
         PreparationValidator.Validate(request, Company,
             new(BankId, Company, Currency, "SENTETIK", true, true, "1"),
-            new(PartyId, AccountId, Company, true), profile, Operation);
+            new(PartyId, AccountId, Company, true, IsPartyActive: true), profile, Operation);
 
     private sealed class Provider(PeriodEligibilityV1? period) : ISettingsPrerequisiteProvider
     {

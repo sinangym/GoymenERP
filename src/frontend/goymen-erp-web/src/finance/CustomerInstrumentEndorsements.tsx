@@ -30,12 +30,20 @@ import {
   type ReleaseCustomerInstrumentAllocationRequest,
   type CustomerInstrumentBulkSettleRequest,
   type CustomerInstrumentBulkSettleResult,
+  type CustomerInstrumentSettlementItem,
   type CustomerInstrumentView,
 } from './customerInstrumentContract'
+import {
+  EMPTY_EVIDENCE,
+  SettlementEvidenceFields,
+  evidenceOf,
+  type EvidenceDraft,
+} from './CustomerInstrumentSettlementEvidence'
 import {
   ACTION_FORM,
   ALLOCATION,
   COLUMN,
+  EVIDENCE,
   ISSUE_TEXT,
   KIND_LABEL,
   MESSAGE,
@@ -201,6 +209,8 @@ function OverdueSettlementForm({
   const [date, setDate] = useState(defaultDate)
   const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
+  // FNS-D276: every selected instrument carries its own document (the same document never verifies two).
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, EvidenceDraft>>(new Map())
   // #1292 review A/B P3-1: an unknown outcome keeps the FIRST request (selection, versions, date, note) with its key, so
   // the resend is the same request and replays instead of a request-level conflict; the inputs stay frozen meanwhile.
   const [pending, setPending] = useState<CustomerInstrumentBulkSettleRequest | null>(null)
@@ -230,9 +240,18 @@ function OverdueSettlementForm({
         setMessage(MESSAGE.invalid)
         return
       }
+      const settlementItems: CustomerInstrumentSettlementItem[] = []
+      for (const item of chosen) {
+        const evidence = evidenceOf(drafts.get(item.id) ?? EMPTY_EVIDENCE)
+        if (!evidence.ok) {
+          setMessage(`${item.serialNumber}: ${evidence.message}`)
+          return
+        }
+        settlementItems.push({ instrumentId: item.id, expectedVersion: item.version, evidence: evidence.evidence })
+      }
       request = {
         occurredOn: date,
-        items: chosen.map((item) => ({ instrumentId: item.id, expectedVersion: item.version })),
+        items: settlementItems,
         note: note.trim() === '' ? null : note.trim(),
       }
     }
@@ -296,6 +315,12 @@ function OverdueSettlementForm({
           )}
         </WithCurrencyCodes>
         {windowFull ? <p role="note">{OVERDUE.windowFull}</p> : null}
+        {selected.size === 0 ? null : <p className={styles.notice}>{EVIDENCE.notice}</p>}
+        {items.filter((item) => selected.has(item.id)).map((item) => (
+          <SettlementEvidenceFields key={item.id} idPrefix={`overdue-evidence-${item.id}`}
+            legend={EVIDENCE.itemLegend(item.serialNumber)} draft={drafts.get(item.id) ?? EMPTY_EVIDENCE} readOnly={locked}
+            onChange={(draft) => setDrafts((current) => new Map(current).set(item.id, draft))} />
+        ))}
         <div className={styles.field}>
           <label htmlFor="overdue-endorsements-date">{OVERDUE.occurredOn}</label>
           <input id="overdue-endorsements-date" type="date" value={date} readOnly={locked}

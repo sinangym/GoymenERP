@@ -1,7 +1,9 @@
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain.CustomerReturns;
+using GoymenERP.Modules.Sales.Domain.Invoices;
 using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Sales.Infrastructure.Persistence;
@@ -110,9 +112,11 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
         CancellationToken cancellationToken = default)
     {
         if (commandName is not (SalesCustomerReturnCommands.SubmitV1 or SalesCustomerReturnCommands.ApproveV1
-            or SalesCustomerReturnCommands.RejectV1 or SalesCustomerReturnCommands.CancelV1))
+            or SalesCustomerReturnCommands.RejectV1 or SalesCustomerReturnCommands.CancelV1
+            or SalesCustomerReturnCommands.CloseAfterFinanceRefusalV1))
         {
-            throw new ArgumentException("Yalnız gönderme, onay, ret ve iptal bu mağaza yöntemini kullanır.", nameof(commandName));
+            throw new ArgumentException("Yalnız gönderme, onay, ret, iptal ve Finans reddiyle kapatma bu mağaza yöntemini kullanır.",
+                nameof(commandName));
         }
 
         return await StepCustomerReturnAsync(envelope, requestHash, commandName, customerReturnId, null, mutate, audit, cancellationToken);
@@ -135,23 +139,35 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
         return row is null ? null : SalesCustomerReturnRows.Restore(row);
     }
 
-    public async Task<IReadOnlyList<SalesCustomerReturn>> ListCustomerReturnsAsync(Guid? originalInvoiceId, int limit,
+    public async Task<SalesCustomerReturnPage> ListCustomerReturnPageAsync(Guid? originalInvoiceId, int pageSize, string? cursor,
+        RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default)
     {
-        RequireResolvedCompany();
-        if (limit < 1 || limit > SalesCustomerReturnApiV1.MaximumListed)
+        var companyId = RequireResolvedCompany();
+        if (pageSize < 1 || pageSize > SalesCustomerReturnApiV1.MaximumListed)
         {
-            throw new ArgumentOutOfRangeException(nameof(limit));
+            throw new ArgumentOutOfRangeException(nameof(pageSize));
         }
 
-        var query = dbContext.CustomerReturns.AsNoTracking();
+        var query = dbContext.CustomerReturns.AsNoTracking().VisibleTo(dbContext, visibility);
         if (originalInvoiceId is { } invoiceId)
         {
             query = query.Where(row => row.OriginalInvoiceId == invoiceId);
         }
 
-        var rows = await query.OrderByDescending(row => row.CreatedAtUtc).ThenBy(row => row.Id).Take(limit).ToListAsync(cancellationToken);
-        return [.. rows.Select(SalesCustomerReturnRows.Restore)];
+        if (cursor is not null)
+        {
+            var (createdAtUtc, id) = ListCursor.Decode(cursor, companyId, ListCursor.CustomerReturnOrdering);
+            query = query.Where(row => row.CreatedAtUtc < createdAtUtc || (row.CreatedAtUtc == createdAtUtc && row.Id.CompareTo(id) < 0));
+        }
+
+        var rows = await query.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id).Take(pageSize + 1)
+            .ToListAsync(cancellationToken);
+        var page = rows.Take(pageSize).ToList();
+        var next = rows.Count > pageSize
+            ? ListCursor.Encode(companyId, page[^1].CreatedAtUtc, page[^1].Id, ListCursor.CustomerReturnOrdering)
+            : null;
+        return new SalesCustomerReturnPage([.. page.Select(SalesCustomerReturnRows.Restore)], next);
     }
 
     public async Task<IReadOnlyList<SalesCustomerReturn>> ListFinalizedCustomerReturnsAsync(Guid originalInvoiceId,
@@ -161,6 +177,18 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
         var rows = await dbContext.CustomerReturns.AsNoTracking()
             .Where(row => row.OriginalInvoiceId == originalInvoiceId && row.FinalizationSequence != null)
             .OrderBy(row => row.FinalizationSequence).ToListAsync(cancellationToken);
+        return [.. rows.Select(SalesCustomerReturnRows.Restore)];
+    }
+
+    public async Task<IReadOnlyList<SalesCustomerReturn>> ListApprovedCustomerReturnsAsync(Guid partyId,
+        CancellationToken cancellationToken = default)
+    {
+        RequireResolvedCompany();
+        var approved = (int)SalesCustomerReturnState.Approved;
+        var finalized = (int)SalesCustomerReturnState.Finalized;
+        var rows = await CustomerReturnDecisionReadAsync(() => dbContext.CustomerReturns.AsNoTracking()
+            .Where(row => row.PartyId == partyId && (row.State == approved || row.State == finalized))
+            .ToListAsync(cancellationToken), cancellationToken);
         return [.. rows.Select(SalesCustomerReturnRows.Restore)];
     }
 
@@ -218,6 +246,7 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
             SalesCustomerReturnCommands.ApproveV1 => SalesCustomerReturnState.Approved,
             SalesCustomerReturnCommands.RejectV1 => SalesCustomerReturnState.Rejected,
             SalesCustomerReturnCommands.CancelV1 => SalesCustomerReturnState.Cancelled,
+            SalesCustomerReturnCommands.CloseAfterFinanceRefusalV1 => SalesCustomerReturnState.FinanceRefusedClosed,
             _ => SalesCustomerReturnState.Finalized,
         };
         var actorFact = expectedState switch
@@ -226,6 +255,7 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
             SalesCustomerReturnState.Approved => item.Facts.ApprovedBy,
             SalesCustomerReturnState.Rejected => item.Facts.RejectedBy,
             SalesCustomerReturnState.Cancelled => item.Facts.CancelledBy,
+            SalesCustomerReturnState.FinanceRefusedClosed => item.Facts.FinanceClosedBy,
             _ => item.Facts.FinalizedBy,
         };
         if (item.Version != versionBefore + 1 || item.Id != row.Id || item.CompanyId != companyId || item.State != expectedState
@@ -259,7 +289,8 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
                 AggregateId = item.Id,
                 AggregateVersion = item.Version,
                 Sequence = 1,
-                PayloadJson = CustomerReturnFinalizedPayload(item),
+                PayloadJson = CustomerReturnFinalizedPayload(item,
+                    await FindInvoiceAsync(item.Header.OriginalInvoiceId, cancellationToken)),
                 OccurredAtUtc = now,
                 CorrelationId = envelope.CorrelationId.Trim(),
                 CausationId = envelope.CausationId?.Trim(),
@@ -386,7 +417,23 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
     }
 
     /// <summary>Who prepared, submitted, approved and finalised, the links, the customer's document and the totals.</summary>
-    private static string CustomerReturnAuditState(SalesCustomerReturn item) => JsonSerializer.Serialize(new
+    private static string CustomerReturnAuditState(SalesCustomerReturn item)
+    {
+        var state = JsonSerializer.SerializeToNode(CustomerReturnAuditFacts(item), Json)!.AsObject();
+        if (item.State == SalesCustomerReturnState.FinanceRefusedClosed)
+        {
+            // KT-16: only the closure's own audit carries its facts; the earlier steps' audit shape (read back by the decision
+            // receipt with its exact key set) does not change.
+            state["financeClosedBy"] = item.Facts.FinanceClosedBy;
+            state["financeClosureReason"] = item.Facts.FinanceClosureReason;
+            state["financeRefusalId"] = item.Facts.FinanceRefusalId;
+            state["financeRefusalCode"] = item.Facts.FinanceRefusalCode;
+        }
+
+        return state.ToJsonString(Json);
+    }
+
+    private static object CustomerReturnAuditFacts(SalesCustomerReturn item) => new
     {
         item.Id,
         item.Header.OriginalInvoiceId,
@@ -408,20 +455,23 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
         lineTotalAmount = item.Totals.LineTotal.Amount,
         currencyId = item.Header.CurrencyId,
         item.NeedsReview,
-    }, Json);
+    };
 
     /// <summary>
     /// The <c>sales.return-invoice.finalized.v1</c> outbox payload (versioned contract; see the contract test): the finalised return,
     /// its original invoice link, the customer's document, the party / account / currency, the locked rate and functional currency,
     /// the calculator's frozen totals in the invoice currency and in TL (null for a TL return), who finalised it and when, and the
     /// Finance acceptance identity (the return's own id, SAT-D294). Every amount is the ONE return calculator's frozen value; the
-    /// consumer never recomputes it.
+    /// consumer never recomputes it. <c>lines</c> and <c>drift</c> were added later within v1: a row written before them has
+    /// neither, which means "lines unknown" (never "no lines" and never zero amounts).
     /// </summary>
-    internal static string CustomerReturnFinalizedPayload(SalesCustomerReturn item)
+    internal static string CustomerReturnFinalizedPayload(SalesCustomerReturn item, SalesInvoice? original)
     {
         ArgumentNullException.ThrowIfNull(item);
         var totals = item.Totals;
         var functionalTotals = item.FunctionalTotals;
+        // The kind of each returned line as frozen on the ORIGINAL invoice line (never re-read from the product); null = unknown.
+        var originalTax = (original?.Lines ?? []).ToDictionary(line => line.Id, line => line.Share.Tax);
         return JsonSerializer.Serialize(new
         {
             customerReturnId = item.Id,
@@ -450,6 +500,28 @@ public sealed partial class SalesStore : ISalesCustomerReturnStore
             item.Facts.FinalizedBy,
             finalizedAtUtc = item.Facts.FinalizedAtUtc,
             financeAcceptanceId = item.Id,
+            // Additive (v1): the frozen amounts per line, so a consumer never splits or recomputes the document totals. The
+            // kuruş difference between a line total and net + VAT − withholding is carried as drift, never corrected.
+            drift = totals.Drift.Amount,
+            functionalDrift = functionalTotals?.Drift.Amount,
+            lines = item.Lines.OrderBy(line => line.LineNo).Select(line => new
+            {
+                line.LineNo,
+                originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.ItemType,
+                originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.BuyerSituation,
+                originalTax.GetValueOrDefault(line.OriginalInvoiceLineId)?.ExemptionCode,
+                line.VatPercent,
+                net = line.Amounts.Net.Amount,
+                vat = line.Amounts.Vat.Amount,
+                withholding = line.Amounts.Withholding.Amount,
+                lineTotal = line.Amounts.LineTotal.Amount,
+                drift = line.Amounts.Drift.Amount,
+                functionalNet = line.Functional?.Net.Amount,
+                functionalVat = line.Functional?.Vat.Amount,
+                functionalWithholding = line.Functional?.Withholding.Amount,
+                functionalLineTotal = line.Functional?.LineTotal.Amount,
+                functionalDrift = line.Functional?.Drift.Amount,
+            }).ToArray(),
         }, Json);
     }
 }

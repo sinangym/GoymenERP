@@ -58,7 +58,8 @@ public sealed class GivenInstrumentService(
     TimeProvider timeProvider,
     IFinanceTreasuryBalanceGuard balanceGuard,
     IAuditTransactionWriterV1? auditOwner = null,
-    IFinanceBankTransactionEvidenceV1? bankEvidence = null) : IGivenInstrumentService
+    IFinanceBankTransactionEvidenceV1? bankEvidence = null,
+    IFinancePurchaseOrderReadPortV1? purchaseOrders = null) : IGivenInstrumentService
 {
     public const string IssueCommand = "finance.given-instrument.issue";
     public const string PayCommand = "finance.given-instrument.pay";
@@ -72,7 +73,65 @@ public sealed class GivenInstrumentService(
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
     private static readonly JsonSerializerOptions AuditJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Pasif cari çekirdeği: an instrument given to a passive supplier account is measured and written in one SERIALIZABLE
+    /// transaction (its account lock held to the commit); so is one given as an advance, or to a supplier that may owe
+    /// a refund (FNS-D253). Every other issue runs exactly as before.
+    /// </summary>
     public async Task<GivenInstrumentCommandResult> IssueAsync(FinanceContext context, CommandMetadata metadata,
+        GivenInstrumentIssueRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(request);
+        var advance = dbContext.Database.IsRelational() && dbContext.Database.CurrentTransaction is null
+            && (request.Purpose == FinanceOutgoingPurposeV1.SupplierAdvance
+                || await FinanceSupplierRefundDebt.MayOweAsync(dbContext, context.CompanyId, request.PartyId, cancellationToken));
+        if (!advance && !await PassiveTransactionNeededAsync(context, request.PartyId, request.CompanyAccountId, cancellationToken))
+        {
+            return await IssueCoreAsync(context, metadata, request, cancellationToken);
+        }
+
+        return await FinanceTreasuryTransaction.ExecuteAsync(dbContext,
+            async () =>
+            {
+                // The payee account's lock is the transaction's first step, before the command reads any range.
+                if (!await FinancePassivePartyGate.LockAccountAsync(dbContext, context.CompanyId, request.CompanyAccountId,
+                        request.Money?.CurrencyId ?? Guid.Empty, cancellationToken))
+                    return Refused(context, CommandOutcome.Unavailable,
+                        Issue("money.amount", FinancePassivePartyGate.UnavailableCode));
+                var result = await IssueCoreAsync(context, metadata, request, cancellationToken);
+                return result.Outcome == CommandOutcome.Succeeded
+                    ? await FenceAsync(context, FinanceAction.IssueGivenInstrument, null, cancellationToken) ?? result
+                    : result;
+            },
+            async () => await FenceAsync(context, FinanceAction.IssueGivenInstrument, null, cancellationToken)
+                ?? Refused(context, CommandOutcome.Unavailable,
+                    Issue("money.amount", FinancePassivePartyGate.UnavailableCode)),
+            auditOwner, cancellationToken, result => result.Outcome == CommandOutcome.Succeeded);
+    }
+
+    /// <summary>
+    /// True when a relational store has no transaction open and the payee account is passive; a read that does not answer
+    /// Found says false (the command reads the account again and refuses as it always did). Nothing read here is returned.
+    /// </summary>
+    private async Task<bool> PassiveTransactionNeededAsync(FinanceContext context, Guid partyId, Guid companyAccountId,
+        CancellationToken cancellationToken)
+    {
+        if (!dbContext.Database.IsRelational() || dbContext.Database.CurrentTransaction is not null) return false;
+        if (partyId == Guid.Empty || companyAccountId == Guid.Empty) return false;
+        try
+        {
+            var read = await parties.GetAuthorizedAsync(context, partyId, companyAccountId, cancellationToken);
+            return read is { Outcome: ReadOutcome.Found, Resource: { } party }
+                && FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private async Task<GivenInstrumentCommandResult> IssueCoreAsync(FinanceContext context, CommandMetadata metadata,
         GivenInstrumentIssueRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -103,10 +162,17 @@ public sealed class GivenInstrumentService(
         }
 
         var operation = binding.MoneyOperation;
-        if (await SupplierAsync(context, action, request.PartyId, request.CompanyAccountId, cancellationToken)
-            is { } partyRefusal)
+        if (await SupplierAsync(context, action, request.PartyId, request.CompanyAccountId, cancellationToken,
+                request.Money) is { } partyRefusal)
         {
             return partyRefusal;
+        }
+
+        // FNS-D253 / FNS-D289: while the supplier owes a refund, no cheque or note is given as an advance.
+        if (await FinanceSupplierRefundDebt.InstrumentRefusalAsync(dbContext, purchaseOrders, context.CompanyId,
+                request.PartyId, request.CompanyAccountId, request.Money, request.Purpose, cancellationToken) is { } refundDebt)
+        {
+            return await FenceAsync(context, action, null, cancellationToken) ?? Refused(context, refundDebt.Outcome, refundDebt.Issue);
         }
 
         if (await BankAsync(context, action, null, request.BankAccountId, request.Money.CurrencyId, cancellationToken)
@@ -170,6 +236,9 @@ public sealed class GivenInstrumentService(
             ProfileId = reference.ProfileId,
             ProfileVersion = reference.Version,
             Description = request.Description,
+            // FNS-D166: the chosen purpose and the part it puts in the supplier advance, frozen at issue.
+            Purpose = (int)request.Purpose!.Value,
+            AdvanceAmountText = FinanceAdvanceAllocationOutboxV1.Outgoing(request.Purpose.Value, request.Money.Amount),
             StatusChangedOn = request.IssuedOn,
             IssuedBy = context.ActorId,
             IssuedAtUtc = now,
@@ -177,7 +246,7 @@ public sealed class GivenInstrumentService(
             UpdatedAtUtc = now,
         };
         dbContext.GivenInstruments.Add(row);
-        dbContext.GivenInstrumentMovements.Add(Movement(context, row, null, request.IssuedOn, null, null, now));
+        AddMovement(context, row, Movement(context, row, null, request.IssuedOn, null, null, now));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadGivenInstrumentAmount, row.Id,
             cancellationToken);
@@ -333,9 +402,8 @@ public sealed class GivenInstrumentService(
         if (claim != FinanceBankClaimOutcomeV1.Staged)
         {
             return Refused(context,
-                claim == FinanceBankClaimOutcomeV1.AlreadyClaimed ? CommandOutcome.ValidationFailed : CommandOutcome.Unavailable,
-                Issue("bankAccountId", claim == FinanceBankClaimOutcomeV1.AlreadyClaimed
-                    ? FinanceBankTransactionClaimV1.DuplicateCode : FinanceBankTransactionClaimV1.UnavailableCode));
+                FinanceBankTransactionClaimV1.OutcomeOf(claim),
+                Issue("bankAccountId", FinanceBankTransactionClaimV1.CodeOf(claim)));
         }
 
         var versionBefore = row.Version;
@@ -345,7 +413,7 @@ public sealed class GivenInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.GivenInstrumentMovements.Add(Movement(context, row, from, request.PaidOn, request.ValueOn, null, now));
+        AddMovement(context, row, Movement(context, row, from, request.PaidOn, request.ValueOn, null, now));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadGivenInstrumentAmount, row.Id,
             cancellationToken);
@@ -455,7 +523,7 @@ public sealed class GivenInstrumentService(
         row.UpdatedBy = context.ActorId;
         row.UpdatedAtUtc = now;
         row.Version = checked(row.Version + 1);
-        dbContext.GivenInstrumentMovements.Add(Movement(context, row, from, request.OccurredOn, null, request.Note, now));
+        AddMovement(context, row, Movement(context, row, from, request.OccurredOn, null, request.Note, now));
 
         var amountDecision = await permissions.CheckAsync(context, FinanceAction.ReadGivenInstrumentAmount, row.Id,
             cancellationToken);
@@ -623,7 +691,7 @@ public sealed class GivenInstrumentService(
     /// roles, mapped flag by flag by the host); anything else is refused before any write.
     /// </summary>
     private async Task<GivenInstrumentCommandResult?> SupplierAsync(FinanceContext context, FinanceAction action,
-        Guid partyId, Guid companyAccountId, CancellationToken cancellationToken)
+        Guid partyId, Guid companyAccountId, CancellationToken cancellationToken, MoneyText money)
     {
         ReadResult<PartyAccountEligibilityV2> read;
         try
@@ -647,14 +715,30 @@ public sealed class GivenInstrumentService(
                 Issue("companyAccountId", "party_account_ineligible")),
             ReadOutcome.Found when read.Resource is { } party =>
                 party.CompanyId != context.CompanyId || party.PartyId != partyId
-                || party.CompanyAccountId != companyAccountId || !party.IsActive || !party.IsPartyActive
+                || party.CompanyAccountId != companyAccountId
                     ? Refused(context, CommandOutcome.ValidationFailed, Issue("companyAccountId", "party_account_ineligible"))
-                    : party.IsSupplier
-                        ? null
-                        : Refused(context, CommandOutcome.ValidationFailed,
-                            Issue("companyAccountId", GivenInstrumentRules.PayeeNotSupplier)),
+                    : !party.IsSupplier
+                        ? Refused(context, CommandOutcome.ValidationFailed,
+                            Issue("companyAccountId", GivenInstrumentRules.PayeeNotSupplier))
+                        : FinancePassivePartyGate.IsPassive(party.IsActive, party.IsPartyActive)
+                            ? await PassivePayeeAsync(context, action, party, money, cancellationToken)
+                            : null,
             _ => Refused(context, CommandOutcome.Unavailable, Issue("companyAccountId", "party_account_unavailable")),
         };
+    }
+
+    /// <summary>
+    /// Pasif cari çekirdeği: a passive supplier account is given an instrument only within what the company owes it
+    /// (<see cref="FinancePassivePartyGate"/>, outgoing), measured under its account lock in the issue's transaction.
+    /// </summary>
+    private async Task<GivenInstrumentCommandResult?> PassivePayeeAsync(FinanceContext context, FinanceAction action,
+        PartyAccountEligibilityV2 party, MoneyText money, CancellationToken cancellationToken)
+    {
+        var refusal = await FinancePassivePartyGate.RefusalAsync(dbContext, context.CompanyId, party.PartyId,
+            party.CompanyAccountId, money.CurrencyId, money.Amount, FinancePassivePartyGate.Direction.Outgoing,
+            "money.amount", null, cancellationToken);
+        if (await FenceAsync(context, action, null, cancellationToken) is { } fenced) return fenced;
+        return refusal is { } found ? Refused(context, found.Outcome, found.Issue) : null;
     }
 
     /// <summary>The own bank account: approved, money-movement eligible, with an IBAN and in the instrument's currency.</summary>
@@ -833,6 +917,13 @@ public sealed class GivenInstrumentService(
         && string.Equals(currentUser.UserId, context.ActorId, StringComparison.Ordinal)
         && companyContext.IsResolved && companyContext.CompanyId != Guid.Empty
         && companyContext.CompanyId == context.CompanyId && currentUser.CanAccessCompany(context.CompanyId);
+
+    /// <summary>AG-078: every step is written with its party movement event, in the same save.</summary>
+    private void AddMovement(FinanceContext context, GivenInstrumentRow row, GivenInstrumentMovementRow movement)
+    {
+        dbContext.GivenInstrumentMovements.Add(movement);
+        FinancePartyMovementOutboxV1.GivenInstrumentMoved(dbContext, context, row, movement);
+    }
 
     private static GivenInstrumentMovementRow Movement(FinanceContext context, GivenInstrumentRow row,
         GivenInstrumentStatus? from, DateOnly occurredOn, DateOnly? valueOn, string? note, DateTimeOffset now) =>

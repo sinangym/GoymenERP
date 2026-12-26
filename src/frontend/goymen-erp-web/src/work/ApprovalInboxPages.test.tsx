@@ -20,7 +20,7 @@ import { SHELL_CAPABILITY_CONTRACT_VERSION } from '../shell/api'
 import { CAPABILITY } from '../shell/capabilities'
 import {
   APPROVAL, COMPANY, COUNT, COUNTERPARTY, DRAFT, LABEL, LABEL_CODE, SCRAP, SCRAP_LABEL, SCRAP_LABEL_CODE,
-  countDetail, countItem, detail, item, salesDetail, salesItem, scrapDetail, scrapItem,
+  countDetail, countItem, detail, item, salesDetail, salesItem, scrapDetail, scrapItem, baseScrapItem, METRE_UNIT, PIECE_UNIT, OTHER_UNIT,
 } from './approvalInboxFixtures'
 import { SALES_CAPABILITY } from '../sales/capabilities'
 import {
@@ -121,6 +121,18 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** proje kuralı: the unreadable items of a readable page, drawn as rows with no fact, no link and no decision. */
+const UNREADABLE_TEXT = 'Bu kayıt okunamadı; kaydın kendi ekranından açın.'
+const unreadableRows = () => [...document.querySelectorAll('[data-testid="work-approvals-unreadable"] tr')]
+function expectUnreadableRows(count: number) {
+  const rows = unreadableRows()
+  expect(rows).toHaveLength(count)
+  for (const row of rows) {
+    expect(row.textContent).toBe(UNREADABLE_TEXT)
+    expect(row.querySelectorAll('a, button')).toHaveLength(0)
+  }
+}
+
 describe('the home entry', () => {
   it('shows "Onaylarım" only to an actor holding the native Finance approve capability, without a count', async () => {
     const { work } = installFetch([APPROVE])
@@ -197,7 +209,6 @@ describe('/onaylarim — the Finance pilot inbox', () => {
 
     it.each([
       ['another company\'s page', () => json({ companyId: OTHER_COMPANY, items: [{ ...item, approvalId: SECOND, companyId: OTHER_COMPANY }], nextCursor: null })],
-      ['a row of another state', () => json({ companyId: COMPANY, items: [{ ...item, approvalId: SECOND, status: 'Approved' }], nextCursor: null })],
       ['a broken body', () => new Response('not json', { status: 200 })],
       ['a 404', () => json({ status: 404 }, 404)],
       ['a 409', () => json({ status: 409 }, 409)],
@@ -229,6 +240,20 @@ describe('/onaylarim — the Finance pilot inbox', () => {
         '/api/v1/work/approvals', '/api/v1/work/approvals?cursor=c-1', '/api/v1/work/approvals',
       ])
       expect(work().every((call) => call.companyId === COMPANY)).toBe(true)
+    })
+
+    it('a next page with one unreadable row keeps the earlier rows and adds that row as unreadable, with nothing to open', async () => {
+      installFetch([APPROVE], {
+        list: (url) => url.includes('cursor=')
+          ? json({ companyId: COMPANY, items: [{ ...item, approvalId: SECOND, status: 'Approved' }], nextCursor: null })
+          : json({ companyId: COMPANY, items: [item], nextCursor: 'c-1' }),
+      })
+      await renderAt('/onaylarim')
+      await userEvent.setup().click(await screen.findByRole('button', { name: APPROVALS_TEXT.loadMore }))
+      await waitFor(() => expectUnreadableRows(1))
+      expect(screen.queryByTestId('work-approvals-closed')).toBeNull()
+      expect(screen.getAllByRole('link', { name: APPROVALS_TEXT.openDetail })).toHaveLength(1)
+      expect(document.body.textContent).not.toContain(SECOND)
     })
 
     it.each([401, 403])('a %s on the next page leaves no earlier row or link on screen', async (status) => {
@@ -571,13 +596,19 @@ describe('/onaylarim — the Sales filter (SAT-D243)', () => {
 
   it.each([
     ['service-unavailable', () => json({ status: 503 }, 503)],
-    ['malformed-response', () => json({ companyId: COMPANY, items: [{ ...salesItem, status: 'Approved' }], nextCursor: null })],
     ['malformed-response', () => json({ companyId: OTHER_COMPANY, items: [{ ...salesItem, companyId: OTHER_COMPANY }], nextCursor: null })],
   ])('an unreadable Sales list is the %s state, never rows', async (state, answer) => {
     installFetch([APPROVE, SALES_APPROVE], { list: listBy(answer) })
     await renderAt('/onaylarim?kaynak=satis')
     await waitFor(() => expect(document.querySelector(`[data-state="${state}"]`)).not.toBeNull())
     expect(screen.queryByTestId('work-approvals-table')).toBeNull()
+  })
+
+  it('a Sales list whose only item is unreadable shows that row as unreadable, with no queue link or decision', async () => {
+    installFetch([APPROVE, SALES_APPROVE], { list: listBy(() => json({ companyId: COMPANY, items: [{ ...salesItem, status: 'Approved' }], nextCursor: null })) })
+    await renderAt('/onaylarim?kaynak=satis')
+    await waitFor(() => expectUnreadableRows(1))
+    expect(screen.queryByRole('link', { name: QUEUE_LABEL })).toBeNull()
   })
 })
 
@@ -801,16 +832,46 @@ describe('/onaylarim — Inventory stock-count and stock-scrap sources (#667)', 
     await renderAt('/onaylarim')
     await screen.findByTestId('work-approvals-table')
     expect(table().getAttribute('data-kind')).toBe('inventory.stock-scrap.v1')
-    expect(headers()).toEqual(['Etiket kodu', 'Defter (kg)', 'Hurda (kg)', 'Kalan (kg)', 'Gerekçe', 'Gönderen', 'Gönderim', 'Kayıt'])
+    expect(headers()).toEqual(['Etiket kodu', 'Defter', 'Hurda', 'Kalan', 'Gerekçe', 'Gönderen', 'Gönderim', 'Kayıt'])
     const [row] = bodyRows()
     expect(row.getAttribute('data-approval-id')).toBe(SCRAP)
     expect(cells(row).slice(0, 6)).toEqual([
-      SCRAP_LABEL_CODE, '100', '6', '94', 'Kenar ezilmesi; müşteri onayıyla hurdaya ayrıldı.', 'hurda-kaydeden',
+      SCRAP_LABEL_CODE, '100 kg', '6 kg', '94 kg', 'Kenar ezilmesi; müşteri onayıyla hurdaya ayrıldı.', 'hurda-kaydeden',
     ])
     expect(within(row).getByRole('link', { name: OPEN_LABEL }).getAttribute('href')).toBe(`/stok/etiket/${SCRAP_LABEL}`)
     expect(work().map((call) => call.url)).toEqual([SCRAP_LIST])
     expect(formatSignedKg('0.5')).toBe('+0,5')
     expect(formatSignedKg('-1250.5')).toBe('-1.250,5')
+  })
+
+  it('shows a piece and a metre scrap in the label\'s own measure beside a kilogram one (ebe9bb5b)', async () => {
+    const piece = { ...baseScrapItem(), approvalId: '33333333-3333-4333-8333-3333333333a1' }
+    const metre = { ...baseScrapItem({ unitId: METRE_UNIT, unitCode: 'm', quantityScale: 2, bookQuantity: '1250.5', scrapQuantity: '3.25',
+      remainingQuantity: '1247.25' }), approvalId: '33333333-3333-4333-8333-3333333333a2' }
+    const whole = { ...baseScrapItem({ scrapQuantity: '10', remainingQuantity: '0' }), approvalId: '33333333-3333-4333-8333-3333333333a4' }
+    const other = { ...baseScrapItem({ unitId: OTHER_UNIT, unitCode: 'SENTETIK koli' }), approvalId: '33333333-3333-4333-8333-3333333333a5' }
+    installFetch([SCRAP_APPROVE, LABEL_SCREEN], { list: byKind({ scrap: () => page([scrapItem, piece, metre, whole, other]) }) })
+    await renderAt('/onaylarim')
+    await screen.findByTestId('work-approvals-table')
+    const rows = bodyRows()
+    expect(rows.map((row) => cells(row).slice(1, 4))).toEqual([
+      ['100 kg', '6 kg', '94 kg'],
+      ['10 adet', '4 adet', '6 adet'],
+      ['1.250,5 m', '3,25 m', '1.247,25 m'],
+      ['10 adet', '10 adet', '0 adet'],
+      // Any unit is named by the server's own code, never by a table here and never as the id.
+      ['10 SENTETIK koli', '4 SENTETIK koli', '6 SENTETIK koli'],
+    ])
+    const text = screen.getByTestId('work-approvals-table').textContent ?? ''
+    for (const id of [PIECE_UNIT, METRE_UNIT, OTHER_UNIT]) expect(text).not.toContain(id)
+  })
+
+  it('draws a scrap row carrying both measures as unreadable; the readable scrap stays', async () => {
+    const mixed = { ...baseScrapItem(), bookKg: '100', scrapKg: '6', remainingKg: '94', approvalId: '33333333-3333-4333-8333-3333333333a3' }
+    installFetch([SCRAP_APPROVE, LABEL_SCREEN], { list: byKind({ scrap: () => page([scrapItem, mixed]) }) })
+    await renderAt('/onaylarim')
+    await waitFor(() => expectUnreadableRows(1))
+    expect(cells(bodyRows()[0]!).slice(1, 4)).toEqual(['100 kg', '6 kg', '94 kg'])
   })
 
   it('draws no label link without the label screen\'s own capability; the detail link stays', async () => {
@@ -888,19 +949,28 @@ describe('/onaylarim — Inventory stock-count and stock-scrap sources (#667)', 
   })
 
   it.each([
-    ['a scrap-shaped answer', () => page([scrapItem])],
     ['an item of another company', () => page([{ ...countItem, companyId: OTHER_COMPANY }])],
     ['a page of another company', () => page([{ ...countItem, companyId: OTHER_COMPANY }], null, OTHER_COMPANY)],
     ['the same record twice', () => page([countItem, countItem])],
-    ['an unknown member', () => page([{ ...countItem, labelName: 'Rulo' }])],
-    ['a difference that is not counted − book', () => page([{ ...countItem, differenceKg: '-3' }])],
-    ['a decided record', () => page([{ ...countItem, status: 'Approved' }])],
   ])('a count list carrying %s is refused whole: a state, never rows', async (_, answer) => {
     installFetch([COUNT_APPROVE, LABEL_SCREEN], { list: byKind({ count: answer }) })
     await renderAt('/onaylarim')
     await waitFor(() => expect(document.querySelector('[data-state="malformed-response"]')).not.toBeNull())
     expect(screen.queryByTestId('work-approvals-table')).toBeNull()
     expect(document.querySelector('a[href^="/stok/etiket"]')).toBeNull()
+  })
+
+  it.each([
+    ['a scrap-shaped answer', { ...scrapItem, approvalId: OTHER_COUNT }],
+    ['an unknown member', { ...countItem, approvalId: OTHER_COUNT, labelName: 'Rulo' }],
+    ['a difference that is not counted − book', { ...countItem, approvalId: OTHER_COUNT, differenceKg: '-3' }],
+    ['a decided record', { ...countItem, approvalId: OTHER_COUNT, status: 'Approved' }],
+  ])('a count list carrying %s keeps the readable row and draws that one as unreadable', async (_, bad) => {
+    installFetch([COUNT_APPROVE, LABEL_SCREEN], { list: byKind({ count: () => page([countItem, bad]) }) })
+    await renderAt('/onaylarim')
+    await waitFor(() => expectUnreadableRows(1))
+    expect(document.querySelectorAll('[data-testid="work-approvals-table"] tr[data-approval-id]')).toHaveLength(1)
+    expect(document.querySelectorAll('a[href^="/stok/etiket"]')).toHaveLength(1)
   })
 
   it('pages with the owner\'s cursor; a transient next-page failure keeps the verified rows and retries the same cursor', async () => {
@@ -962,9 +1032,9 @@ describe('/onaylarim — Inventory stock-count and stock-scrap sources (#667)', 
     expect(Object.fromEntries(facts())).toMatchObject({
       'Onay türü': 'Stok · Hurda çıkışı onayı',
       'Etiket kodu': SCRAP_LABEL_CODE,
-      'Defter (kg)': '100',
-      'Hurda (kg)': '6',
-      'Kalan (kg)': '94',
+      'Defter': '100 kg',
+      'Hurda': '6 kg',
+      'Kalan': '94 kg',
       'Blokaj': 'Bloklu',
       'Mal sahibi': 'Cari malı',
       'Malı tutan': 'Şirket',
@@ -1206,15 +1276,15 @@ describe('/onaylarim — Inventory label code under Work approval contract 2.0 (
     ['a code with outer whitespace', { ...countItem, labelCode: ' RULO-1' }],
     ['a 65-character code', { ...countItem, labelCode: 'X'.repeat(65) }],
     ['a null code', { ...countItem, labelCode: null }],
-  ])('an acknowledged 2.0 list carrying %s is refused whole: no id is shown in the code\'s place', async (_, bad) => {
+  ])('an acknowledged 2.0 list carrying %s draws that row as unreadable: no id is shown in the code\'s place', async (_, bad) => {
     const { work } = installFetch([COUNT_APPROVE, LABEL_SCREEN], {
       list: (url) => byKind(url, { count: () => page([{ ...countItem, approvalId: OTHER_COUNT }, bad]) }),
     })
     await renderAt('/onaylarim')
-    await waitFor(() => expect(malformed()).not.toBeNull())
-    expect(screen.queryByTestId('work-approvals-table')).toBeNull()
-    expect(document.body.textContent).not.toContain(LABEL)
-    expect(document.querySelector('a[href^="/stok/etiket"]')).toBeNull()
+    await waitFor(() => expectUnreadableRows(1))
+    // The readable row keeps its own code and link; nothing of the unreadable one is drawn, no id in its code's place.
+    expect(document.querySelectorAll('a[href^="/stok/etiket"]')).toHaveLength(1)
+    expect(unreadableRows()[0]!.textContent).not.toContain(LABEL)
     expect(work().map((call) => [call.url, call.contract])).toEqual([[COUNT_LIST, '2.0']])
   })
 

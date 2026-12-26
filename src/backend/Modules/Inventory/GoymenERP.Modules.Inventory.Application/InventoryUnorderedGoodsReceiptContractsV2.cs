@@ -7,10 +7,19 @@ public sealed record InventoryUnorderedAcceptanceReceiptSourceV2(Guid CompanyId,
     string ExpectedAcceptanceVersion, Guid ProductId, string ExpectedProductVersion, Guid UnitId, Guid UnitProfileId,
     long UnitProfileVersion, string AcceptedQuantity, DateTimeOffset OccurredAtUtc, DateOnly BusinessDate);
 
+/// <param name="CostClass">URT-D128: <c>Trade</c> or <c>Production</c>, as the receiver confirmed it, for our own goods in kilograms. Absent: nobody chose it.</param>
 public sealed record InventoryUnorderedGoodsReceiptRequestV2(Guid ReceiptId, InventoryUnorderedAcceptanceReceiptSourceV2 Source,
     Guid LotId, Guid LabelId, string LabelCode, string? HeatNumber, string? CoilNumber, IReadOnlyList<string> RequiredDocuments,
     StockPartyKind OwnerKind, Guid OwnerId, StockPartyKind CustodianKind, Guid CustodianId, Guid LocationId,
-    BlockState InitialBlock, Guid MovementId, string? QuantityKg, int? PieceCount = null, decimal? BaseQuantity = null);
+    BlockState InitialBlock, Guid MovementId, string? QuantityKg, int? PieceCount = null, decimal? BaseQuantity = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? OriginCountryCode = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DeclaredQuality = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? TraceHold = null);
 
 public sealed record InventoryUnorderedGoodsReceiptResultV2(Guid ReceiptId, InventoryUnorderedAcceptanceReceiptSourceV2 Source,
     Guid LotId, Guid LabelId, string LabelVersion, Guid MovementId, string? QuantityKg, int? PieceCount,

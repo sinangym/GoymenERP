@@ -27,6 +27,8 @@ import { LocationDetailPage } from './LocationDetailPage'
 import { WorkCenterListPage } from './WorkCenterListPage'
 import { WorkCenterDetailPage } from './WorkCenterDetailPage'
 import { CompanyTaxIdPage } from './CompanyTaxIdPage'
+import { EmployeePage } from './EmployeePage'
+import { FixedAssetPage } from './FixedAssetPage'
 
 export const organizationRoutes: RouteObject[] = [
   {
@@ -56,6 +58,24 @@ export const organizationRoutes: RouteObject[] = [
     element: (
       <CapabilityRoute capability={ORGANIZATION_CAPABILITY.companyTaxId}>
         <CompanyTaxIdPage />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    // ORG-06 (İP-15). Static, ahead of the parameterized routes.
+    path: ORGANIZATION_ROUTE[ORGANIZATION_CAPABILITY.fixedAssets].slice(1),
+    element: (
+      <CapabilityRoute capability={ORGANIZATION_CAPABILITY.fixedAssets}>
+        <FixedAssetPage />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    // ORG-07 (İP-15 / FNS-D142). Static, ahead of the parameterized routes.
+    path: ORGANIZATION_ROUTE[ORGANIZATION_CAPABILITY.employees].slice(1),
+    element: (
+      <CapabilityRoute capability={ORGANIZATION_CAPABILITY.employees}>
+        <EmployeePage />
       </CapabilityRoute>
     ),
   },

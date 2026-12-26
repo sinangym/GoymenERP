@@ -13,6 +13,8 @@ public sealed partial class FinanceManualBankPaymentWorkInboxSourceV1Tests
     [InlineData(ManualBankPaymentStatuses.Draft)]
     [InlineData(ManualBankPaymentStatuses.Approved)]
     [InlineData(ManualBankPaymentStatuses.Recorded)]
+    [InlineData(ManualBankPaymentStatuses.Cancelled)]
+    [InlineData(ManualBankPaymentStatuses.Rejected)]
     public async Task Decision_source_keeps_the_original_maker_and_revisers_for_terminal_replay_without_mutation(int status)
     {
         var row=Payment("125.00",Start,status:status);row.Version=status+1;

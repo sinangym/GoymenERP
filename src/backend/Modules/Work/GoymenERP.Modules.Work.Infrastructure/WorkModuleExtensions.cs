@@ -43,6 +43,7 @@ public static class WorkModuleExtensions
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<WorkDesiredStateStoreV2>();
+        services.AddScoped<IWorkOutboxRequeueServiceV1, WorkOutboxRequeueServiceV1>();
         return services;
     }
 
@@ -62,6 +63,8 @@ public static class WorkModuleExtensions
 
         var section = configuration.GetSection(WorkOutboxDispatcherOptions.SectionName);
         services.Configure<WorkOutboxDispatcherOptions>(section);
+        WorkOutboxRegistry.GetOrAdd(services);
+        services.TryAddSingleton<IWorkOutboxDispatcherStateV1, WorkOutboxDispatcherStateV1>();
         var options = new WorkOutboxDispatcherOptions();
         section.Bind(options);
         if (!options.Enabled)
@@ -129,6 +132,18 @@ public static class WorkModuleExtensions
         services.TryAddScoped<TSource>();
         services.AddScoped<IOutboxSourceV1>(sp =>
             new WorkOutboxEventSourceAdapter(registration, sp.GetRequiredService<TSource>()));
+        return services;
+    }
+
+    /// <summary>
+    /// AG-064: puts one event type on the written list of events that pass without a consumer, with its reason. Every other event nobody
+    /// asks for stops its source: the cursor waits and the authorized list shows it. An event with a consumer may not be listed.
+    /// </summary>
+    public static IServiceCollection AllowWorkOutboxEventWithoutConsumer(
+        this IServiceCollection services, string sourceName, WorkOutboxEventTypeV1 eventType, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        WorkOutboxRegistry.GetOrAdd(services).AllowWithoutConsumer(sourceName, eventType, reason);
         return services;
     }
 

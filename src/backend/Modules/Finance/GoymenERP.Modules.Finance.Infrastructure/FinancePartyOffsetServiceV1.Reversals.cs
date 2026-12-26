@@ -140,8 +140,15 @@ public sealed partial class FinancePartyOffsetServiceV1
         var now = clock.GetUtcNow();
         var before = JsonSerializer.Serialize(ReversalView(row), Json);
         var versionBefore = row.Version;
+        List<Guid>? approvedFacts = null;
+        (FinanceOpenItemRow Receivable, FinanceOpenItemRow Payable)? sides = null;
         if (approve)
         {
+            // S10 offset fix: an approved reversal holds the shipment cash use again, so it is measured under the customer-account
+            // lock a refund takes: a refund can never spend money the reversal takes back.
+            if (!await FinanceCustomerRefundCashUseGuard.LockAsync(database, customerCashUses, context.CompanyId,
+                    offset.CompanyAccountId, null, cancellationToken))
+                return Refused(context, CommandOutcome.Unavailable, FinancePartyOffsetCodesV1.Unavailable);
             if (!FinanceExactDecimalText.TryParsePositive(offset.AmountText, out var amount))
                 return Refused(context, CommandOutcome.Unavailable, FinancePartyOffsetCodesV1.Unavailable);
             var ids = new[] { offset.ReceivableOpenItemId, offset.PayableOpenItemId };
@@ -154,22 +161,37 @@ public sealed partial class FinancePartyOffsetServiceV1
             if (row.OccurredOn < offset.OccurredOn)
                 return Refused(context, CommandOutcome.ValidationFailed, FinancePartyOffsetCodesV1.ReversalBeforeOffset);
             if (await PeriodAsync(context, row.OccurredOn, now, cancellationToken) is { } period) return period;
+            var realized = new List<Guid>();
             foreach (var kind in new[] { FinanceRealizedExchangeDifferenceSources.OffsetReceivable,
                 FinanceRealizedExchangeDifferenceSources.OffsetPayable })
             {
                 if (await FinanceRealizedExchangeDifferences.ReverseAsync(database, kind, offset.Id, row.OccurredOn,
                         context.ActorId, now, cancellationToken) is { } reversed)
+                {
                     database.RealizedExchangeDifferences.Add(reversed);
+                    realized.Add(reversed.Id);
+                }
             }
+            approvedFacts = realized;
             Restore(receivable, amount, context.ActorId, now);
             Restore(payable, amount, context.ActorId, now);
             row.Status = FinancePartyOffsetStatuses.Approved;
+            sides = (receivable, payable);
         }
         else row.Status = FinancePartyOffsetStatuses.Rejected;
         row.DecidedBy = context.ActorId;
         row.DecidedAtUtc = now;
         row.DecisionReason = request.Reason;
         row.Version = checked(row.Version + 1);
+        // AG-078: an approved reversal publishes its counter event in this same save; a rejection publishes none.
+        if (approvedFacts is not null)
+        {
+            FinancePartyMovementOutboxV1.OffsetReversalApproved(database, context, row, offset, approvedFacts);
+            // FNS-D150: an opening advance the offset bound goes back to the advance (released).
+            FinanceAdvanceAllocationOutboxV1.OffsetApplied(database, context, offset, sides!.Value.Receivable,
+                sides.Value.Payable, FinanceAdvanceAllocationOutboxV1.OffsetSide(sides.Value.Receivable, sides.Value.Payable),
+                now, releasedOn: row.OccurredOn);
+        }
         var result = Succeeded(context, offset) with { Reversal = ReversalView(row) };
         AddCommand(context, metadata, command, payload, result);
         var approval = JsonSerializer.Serialize(new

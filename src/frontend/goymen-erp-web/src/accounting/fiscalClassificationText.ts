@@ -1,4 +1,5 @@
 export const FISCAL_CLASSIFICATION_TEXT = {
+  mikroNote: 'Fişi Mikro\'da oluşan ya da sahibi belirlenmemiş faturalar burada düzeltilecek fiş olarak görünmez.',
   pageTitle: 'Mali sınıflandırma', title: 'Mali kullanım amacı', subject: 'mali sınıflandırma', empty: 'Sınıflandırılabilir bekleyen alış satırı yok.',
   scope: 'Fiş kabulü bekleyen veya henüz kesinleşmemiş fişi bulunan alış satırlarının mali kullanım payları düzenlenebilir. Kesinleşmiş fişler bu işlemle değiştirilemez.',
   select: 'Miktar paylarını düzenle', production: 'Üretim girdisi miktarı', resale: 'Ticari satış miktarı',

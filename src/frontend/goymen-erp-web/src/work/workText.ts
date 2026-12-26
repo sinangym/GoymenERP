@@ -18,6 +18,9 @@ import {
   type ApprovalItem,
   type ApprovalKind,
 } from './approvalInboxContract'
+import { ACCOUNTING_CAPABILITY } from '../accounting/capabilities'
+import { GM_JOURNAL_REVERSAL_KIND, GM_NORMAL_JOURNAL_DRAFT_KIND } from './gmJournalDecisionContract'
+import { GM_JOURNAL_TEXT } from './gmJournalText'
 
 export const WORK_ROUTE = {
   approvals: '/onaylarim',
@@ -138,8 +141,45 @@ export const INVENTORY_STOCK_SCRAP_SOURCE: ApprovalSource = {
 }
 
 /** Every connected source, in the order the inbox offers them. */
+/**
+ * WRK-03 (KLN-D129, KLN-D136): the two General Manager journal kinds, listed with the existing General Manager capability
+ * (accounting.journal.gm-approve) and decided on the row. The row link is the item's own verified link: the GM reversal
+ * screen (same capability) or the normal draft's detail (its own detail capability).
+ */
+const gmJournalLink = (item: ApprovalItem): string =>
+  item.kind === GM_JOURNAL_REVERSAL_KIND || item.kind === GM_NORMAL_JOURNAL_DRAFT_KIND ? item.link : WORK_ROUTE.approvals
+
+export const GM_JOURNAL_REVERSAL_SOURCE: ApprovalSource = {
+  kind: GM_JOURNAL_REVERSAL_KIND,
+  capability: ACCOUNTING_CAPABILITY.journalReversalGeneralManager,
+  nativeCapability: ACCOUNTING_CAPABILITY.journalReversalGeneralManager,
+  token: 'genel-mudur-ters-kayit',
+  label: GM_JOURNAL_TEXT.reversalLabel,
+  kindText: GM_JOURNAL_TEXT.reversalKindText,
+  caption: GM_JOURNAL_TEXT.reversalCaption,
+  subject: GM_JOURNAL_TEXT.reversalSubject,
+  detailHeading: GM_JOURNAL_TEXT.reversalDetailHeading,
+  openNative: GM_JOURNAL_TEXT.openReversals,
+  nativePath: gmJournalLink,
+}
+
+export const GM_NORMAL_JOURNAL_DRAFT_SOURCE: ApprovalSource = {
+  kind: GM_NORMAL_JOURNAL_DRAFT_KIND,
+  capability: ACCOUNTING_CAPABILITY.journalReversalGeneralManager,
+  nativeCapability: ACCOUNTING_CAPABILITY.normalDraftDetail,
+  token: 'genel-mudur-normal-fis',
+  label: GM_JOURNAL_TEXT.draftLabel,
+  kindText: GM_JOURNAL_TEXT.draftKindText,
+  caption: GM_JOURNAL_TEXT.draftCaption,
+  subject: GM_JOURNAL_TEXT.draftSubject,
+  detailHeading: GM_JOURNAL_TEXT.draftDetailHeading,
+  openNative: GM_JOURNAL_TEXT.openDraft,
+  nativePath: gmJournalLink,
+}
+
 export const APPROVAL_SOURCES: readonly ApprovalSource[] = [
   FINANCE_SOURCE, SALES_SOURCE, INVENTORY_STOCK_COUNT_SOURCE, INVENTORY_STOCK_SCRAP_SOURCE,
+  GM_JOURNAL_REVERSAL_SOURCE, GM_NORMAL_JOURNAL_DRAFT_SOURCE,
 ]
 
 /** "A", "A ve B", "A, B ve C": the Turkish list the home entry and the scope sentence read. */
@@ -157,10 +197,10 @@ export const APPROVALS_TEXT = {
   heading: 'Onaylarım',
   /** The inbox's honest scope: exactly the connected sources; nothing else is presented as connected. */
   pilotScope:
-    'Bu listeye bağlı kaynaklar: Finans — resmî fatura aktarım onayları; Satış — sipariş taslağı iç onayları; Stok — sayım farkı ve hurda çıkışı onayları. Diğer modüllerin onayları henüz bağlanmadı.',
+    'Bu listeye bağlı kaynaklar: Finans — resmî fatura aktarım onayları; Satış — sipariş taslağı iç onayları; Stok — sayım farkı ve hurda çıkışı onayları; Muhasebe — Genel Müdür fiş onayları. Diğer modüllerin onayları henüz bağlanmadı.',
   /** The approval is never given here. */
   nativeOnly:
-    'Onay bu ekrandan verilmez; kaydın kendi modül ekranında, o modülün kendi yetki, kişi ayrılığı ve sürüm kurallarıyla verilir.',
+    'Onay bu ekrandan verilmez; kaydın kendi modül ekranında, o modülün kendi yetki, kişi ayrılığı ve sürüm kurallarıyla verilir. Tek istisna Genel Müdür fiş onaylarıdır: satırda verilir ve sunucu aynı kuralları yeniden denetler.',
   sources: 'Onay kaynağı',
   kind: 'Onay türü',
   kindFinanceOfficialInvoiceImport: FINANCE_SOURCE.kindText,
@@ -200,6 +240,13 @@ export const APPROVALS_TEXT = {
   differenceKg: 'Fark (kg)',
   scrapKg: 'Hurda (kg)',
   remainingKg: 'Kalan (kg)',
+  /** A scrap list holds kilogram and piece/metre labels side by side: the headings carry no unit, each value its own. */
+  scrapBook: 'Defter',
+  scrapQuantity: 'Hurda',
+  scrapRemaining: 'Kalan',
+  unitKg: 'kg',
+  /** One item of the list this screen cannot read: no fact and no decision is drawn for it (the others stay usable). */
+  unreadableRow: 'Bu kayıt okunamadı; kaydın kendi ekranından açın.',
   reason: 'Gerekçe',
   block: 'Blokaj',
   blockFree: 'Serbest',

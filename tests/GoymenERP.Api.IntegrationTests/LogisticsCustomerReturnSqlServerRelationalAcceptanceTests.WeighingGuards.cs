@@ -41,7 +41,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
             if (fault == "terminal-attach")
             {
                 frame.User.Actor = "checker";
-                await frame.Service.RejectAsync(id, new("1"), ReturnMetadata("guard-reject-" + fault));
+                await frame.Service.RejectAsync(id, new("1", "SYNTHETIC reason", "SYNTHETIC rack", "SYNTHETIC keeper"), ReturnMetadata("guard-reject-" + fault));
             }
             var before = await frame.Service.GetAsync(id); var counts = await run.CountsAsync(); var audits = await run.DecisionAuditCount();
             var row = await frame.Db.CustomerReturns.SingleAsync(item => item.CustomerReturnId == id);

@@ -77,6 +77,15 @@ describe('quote form', () => {
     expect(ok.ok && ok.payload.requestIds).toEqual([REQUEST_ID])
   })
 
+  it('SAT-D556: sends a chosen certificate request per line and omits "Belirtilmedi"', () => {
+    const values = filled()
+    const chosen = validateQuoteForm({ ...values, lines: [{ ...values.lines[0], certificateRequest: 'Type31' }] },
+      OPTIONS_A.accounts, OPTIONS_A.currencies, [])
+    expect(chosen.ok && chosen.payload.lines[0].certificateRequest).toBe('Type31')
+    const unset = validateQuoteForm(values, OPTIONS_A.accounts, OPTIONS_A.currencies, [])
+    expect(unset.ok && 'certificateRequest' in unset.payload.lines[0]).toBe(false)
+  })
+
   it('sends null requestIds when the quote covers none, and refuses a validity before the date', () => {
     const none = validateQuoteForm(filled(), OPTIONS_A.accounts, OPTIONS_A.currencies, [])
     expect(none.ok && none.payload.requestIds).toBeNull()

@@ -226,6 +226,8 @@ public sealed partial class InventorySubcontractDeliveryParticipant : IInventory
             }
             catch (InventoryRuleException error) when (error.Code == InventoryRuleCodes.NegativePhysicalStock)
             { throw Refused(409, InventoryDefiniteShipmentCodesV1.PhysicalStockInsufficient, error); }
+            catch (InventoryStoreException error) when (error.Code == InventoryLotTraceCodesV1.Hold)
+            { throw Refused(409, InventoryDefiniteShipmentCodesV1.PhysicalStockInsufficient, error); }
             catch (InventoryRuleException error) when (error.Code is InventoryRuleCodes.PieceCountRequired
                 or InventoryRuleCodes.PieceCountNotTracked or InventoryRuleCodes.NegativePieceCount
                 or InventoryRuleCodes.InvalidPieceCount)

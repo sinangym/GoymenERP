@@ -21,7 +21,9 @@ import { ASSISTANT_MEMORY_ROUTE } from './assistantMemoryContract'
 import { MY_TASKS_ROUTE } from './collaborationContract'
 import { NOTIFICATIONS_ROUTE } from './notificationContract'
 import { WORK_APPROVALS_CAPABILITIES, WORK_ROUTE } from './workText'
-import { WORK_APPROVAL_FOLLOW_UP_CAPABILITIES, WORK_MY_TASKS_CAPABILITIES } from './capabilities'
+import { WORK_APPROVAL_FOLLOW_UP_CAPABILITIES, WORK_MY_TASKS_CAPABILITIES, WORK_STUCK_DELIVERIES_CAPABILITIES } from './capabilities'
+import { StuckDeliveriesPage } from './StuckDeliveriesPage'
+import { STUCK_DELIVERIES_ROUTE } from './outboxStuckDeliveriesContract'
 import { ApprovalFollowUpPage } from './ApprovalFollowUpPage'
 import { APPROVAL_FOLLOW_UP_ROUTE } from './approvalFollowUpContract'
 import { WORK_QUEUE_CAPABILITIES } from './workNav'
@@ -49,6 +51,11 @@ export const workRoutes: RouteObject[] = [
   {
     path: APPROVAL_FOLLOW_UP_ROUTE.slice(1),
     element: <CapabilityRoute capability={WORK_APPROVAL_FOLLOW_UP_CAPABILITIES}><ApprovalFollowUpPage /></CapabilityRoute>,
+  },
+  // AG-064 "Takılan teslimler": the dispatcher state, waiting events and stuck deliveries, behind `work.outbox.stuck-deliveries`.
+  {
+    path: STUCK_DELIVERIES_ROUTE.slice(1),
+    element: <CapabilityRoute capability={WORK_STUCK_DELIVERIES_CAPABILITIES}><StuckDeliveriesPage /></CapabilityRoute>,
   },
   // WP-C6 "Asistan hafızam": own memory only (see, edit, delete); the server accepts no owner override and keeps writing
   // closed while the pilot, retention, entry limit or information notice is undecided.

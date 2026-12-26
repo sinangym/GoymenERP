@@ -49,8 +49,8 @@ public static partial class InventoryEndpoints
                 }
                 catch (InventoryOpeningCostException exception)
                 {
-                    return OpeningCostProblem(exception, correlation, EmptyOpeningCostCodes,
-                        InventoryOpeningCostHttpCodesV1.SubmitStatus409Codes);
+                    return OpeningCostProblem(exception, correlation, InventoryOpeningCostHttpCodesV1.SubmitStatus400Codes,
+                        EmptyOpeningCostCodes, InventoryOpeningCostHttpCodesV1.SubmitStatus409Codes);
                 }
             })
             .WithName(InventoryOpeningCostApiV1.SubmitOperationId)
@@ -62,7 +62,7 @@ public static partial class InventoryEndpoints
             .Accepts<SubmitInventoryOpeningCostV1>("application/json")
             .Produces<InventoryOpeningCostViewV1>(StatusCodes.Status201Created)
             .Produces<InventoryOpeningCostViewV1>(StatusCodes.Status200OK)
-            .ProducesErpBadRequest([.. InventoryOpeningCostHttpCodesV1.Status400Codes.Order(StringComparer.Ordinal)])
+            .ProducesErpBadRequest([.. InventoryOpeningCostHttpCodesV1.SubmitStatus400Codes.Order(StringComparer.Ordinal)])
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict([.. InventoryOpeningCostHttpCodesV1.SubmitStatus409Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryOpeningCostHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
@@ -93,7 +93,8 @@ public static partial class InventoryEndpoints
                 }
                 catch (InventoryOpeningCostException exception)
                 {
-                    return OpeningCostProblem(exception, correlation, InventoryOpeningCostHttpCodesV1.DecideStatus404Codes,
+                    return OpeningCostProblem(exception, correlation, InventoryOpeningCostHttpCodesV1.Status400Codes,
+                        InventoryOpeningCostHttpCodesV1.DecideStatus404Codes,
                         InventoryOpeningCostHttpCodesV1.DecideStatus409Codes);
                 }
             })
@@ -112,8 +113,44 @@ public static partial class InventoryEndpoints
             .ProducesErpConflict([.. InventoryOpeningCostHttpCodesV1.DecideStatus409Codes.Order(StringComparer.Ordinal)])
             .ProducesErpServiceUnavailable([.. InventoryOpeningCostHttpCodesV1.Status503Codes.Order(StringComparer.Ordinal)])
             .ProducesErpAuthenticatedProblems();
+
+        // Z-05 (YOL-D92): the opening cost file preview — every faulty line with its number, all or nothing, the file's
+        // identity for the resubmission guard. Under the existing submit permission; stores nothing.
+        endpoints.MapPost(InventoryOpeningCostFileApiV1.PreviewPath, async (
+                PreviewInventoryOpeningCostFileV1 request,
+                IInventoryOpeningCostFilePreviewServiceV1 service,
+                HttpContext httpContext,
+                CancellationToken cancellationToken) =>
+            {
+                httpContext.Response.Headers.CacheControl = "private, no-store";
+                if (httpContext.Request.Query.Count != 0) return OpeningCostFileProblem(400, InventoryOpeningCostFileCodesV1.FileInvalid);
+                try
+                {
+                    return Results.Ok(await service.PreviewAsync(request.FileName, request.Content, cancellationToken));
+                }
+                catch (InventoryOpeningCostFileException exception)
+                {
+                    return OpeningCostFileProblem(400, exception.Code);
+                }
+                catch (InventoryOpeningCostFileAccessException exception)
+                {
+                    return Results.Problem(statusCode: exception.StatusCode);
+                }
+            })
+            .WithName(InventoryOpeningCostFileApiV1.PreviewOperationId)
+            .RequireCompanyContext()
+            .RequireAuthorization(ErpPermissions.InventoryOpeningCostSubmit)
+            .Accepts<PreviewInventoryOpeningCostFileV1>("application/json")
+            .Produces<InventoryOpeningCostFilePreviewV1>(StatusCodes.Status200OK)
+            .ProducesErpBadRequest(InventoryOpeningCostFileCodesV1.FileInvalid, InventoryOpeningCostFileCodesV1.Empty,
+                InventoryOpeningCostFileCodesV1.TooLarge, InventoryOpeningCostFileCodesV1.HeaderInvalid)
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpAuthenticatedProblems();
         return endpoints;
     }
+
+    private static IResult OpeningCostFileProblem(int status, string code) => Results.Problem(statusCode: status,
+        title: "Açılış maliyeti dosyası okunamadı.", extensions: new Dictionary<string, object?> { ["code"] = code });
 
     private static readonly IReadOnlySet<string> EmptyOpeningCostCodes = new HashSet<string>(StringComparer.Ordinal);
 
@@ -132,12 +169,13 @@ public static partial class InventoryEndpoints
     private static IResult OpeningCostProblem(
         InventoryOpeningCostException exception,
         ICorrelationContext correlation,
+        IReadOnlySet<string> status400Codes,
         IReadOnlySet<string> status404Codes,
         IReadOnlySet<string> status409Codes)
     {
         var accepted = exception.Status switch
         {
-            StatusCodes.Status400BadRequest => InventoryOpeningCostHttpCodesV1.Status400Codes.Contains(exception.Code),
+            StatusCodes.Status400BadRequest => status400Codes.Contains(exception.Code),
             StatusCodes.Status401Unauthorized => exception.Code == InventoryOpeningCostCodesV1.Unauthenticated,
             StatusCodes.Status403Forbidden => exception.Code == InventoryOpeningCostCodesV1.Forbidden,
             StatusCodes.Status404NotFound => status404Codes.Contains(exception.Code),

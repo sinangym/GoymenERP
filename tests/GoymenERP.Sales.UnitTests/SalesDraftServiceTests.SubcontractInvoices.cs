@@ -294,6 +294,7 @@ public sealed partial class SalesDraftServiceTests
         public Guid WeighingId { get; } = Guid.NewGuid();
         public FakeDeliveryWeighings Weighings { get; }
         public FakeSubcontractInvoiceStore Invoices { get; } = new();
+        public FakePartyCountry PartyCountry { get; } = new();
         public bool NoStore { get; set; }
         public bool NoWeighings { get; set; }
 
@@ -322,7 +323,7 @@ public sealed partial class SalesDraftServiceTests
             Weighings.Weighing = WeighingId;
             return new SalesInvoiceService(company, World.User, World.Authority, new FixedCorrelation(), new FakeInvoiceStore(), World.Store,
                 World.Settings, World.Clock, null, new FakeExchangeRates(ExchangeRateResolutionStatesV1.Resolved, "34.5678"), null, null, null,
-                null, NoStore ? null : Invoices, NoWeighings ? null : Weighings);
+                null, NoStore ? null : Invoices, NoWeighings ? null : Weighings, partyCountry: PartyCountry);
         }
     }
 

@@ -18,6 +18,17 @@ public sealed class FinanceBusinessDayTests
     }
 
     [Fact]
+    public void A_business_day_starts_at_Istanbul_midnight_and_the_first_day_does_not_underflow()
+    {
+        Assert.True(FinanceBusinessDay.TryStartOf(new DateOnly(2027, 2, 1), out var start));
+        Assert.Equal(new DateTimeOffset(2027, 1, 31, 21, 0, 0, TimeSpan.Zero), start);
+        Assert.Equal((new DateOnly(2027, 1, 31), new DateOnly(2027, 2, 1)),
+            (FinanceBusinessDay.DateOf(start.AddTicks(-1)), FinanceBusinessDay.DateOf(start)));
+        Assert.True(FinanceBusinessDay.TryStartOf(DateOnly.MinValue, out var first));
+        Assert.Equal(DateTimeOffset.MinValue, first);
+    }
+
+    [Fact]
     public void Today_reads_the_server_clock_through_the_business_day()
     {
         Assert.True(FinanceBusinessDay.TryToday(new FixedClock(new DateTimeOffset(2026, 11, 15, 22, 30, 0, TimeSpan.Zero)),

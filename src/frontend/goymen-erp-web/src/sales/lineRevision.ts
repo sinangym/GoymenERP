@@ -1,3 +1,4 @@
+import { decimalInputText } from '../ui/decimalInput'
 import type { DraftDetail, DraftLineRequest, DraftLineRevisionRequest, DraftLineRemovalRequest } from './contract'
 import type { OrderDraftOptions } from './orderDraftForm'
 import { parseDecimalInput, parseQuantityInput } from './wirePrimitives'
@@ -81,7 +82,7 @@ export function lineRevisionFromDetail(detail: DraftDetail, mint: () => string):
       quantity: line.quantity,
       requestedDeliveryDate: line.requestedDeliveryDate,
       action: 'keep',
-      replacement: { ...emptyNewLine(mint()), quantityText: line.quantity },
+      replacement: { ...emptyNewLine(mint()), quantityText: decimalInputText(line.quantity) },
     })),
     added: [],
     reason: '',

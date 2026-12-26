@@ -13,7 +13,7 @@ public sealed partial class ManufacturingCommandServiceTests
         var fixture = new Fixture();
         var plan = new ProductionPlan(Guid.NewGuid(), Company, WorkCenter, ManufacturingProcess.Slitting,
             [new PlannedInput(Roll, new Kilograms(1000m))]);
-        plan.WithDueDate().Approve(plan.Version, Guid.NewGuid(), At);
+        plan = plan.ApprovedOrStored(Guid.NewGuid(), At);
         var order = ProductionOrder.FromApprovedPlan(Guid.NewGuid(), plan);
         order.Cancel(order.Version, Actor, At, "SENTETIK cancellation");
         plan.ReleaseCancelledOrder(order.Id);

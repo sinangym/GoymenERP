@@ -34,6 +34,15 @@ export function customerReturnNotice<P>(
   ) {
     return { message: CUSTOMER_RETURN_TEXT.detail.financePortUnavailable, role: 'alert', offerRetry: true }
   }
+  // SAT-D554: the warehouse's accepted quantity could not be read, so the approval was not recorded; say that, not only "unknown".
+  if (
+    state.phase === 'unknown'
+    && state.reason === 'service-unavailable'
+    && !options.blockedChange
+    && options.serviceCode === CUSTOMER_RETURN_PROBLEM_CODE.acceptedUnreadable
+  ) {
+    return { message: customerReturnOwnProblemText(options.serviceCode)!, role: 'alert', offerRetry: true }
+  }
   const base = poolNotice(state, options)
   if (base === null || state.phase !== 'failed' || state.unresolvedSince !== undefined) return base
   // 422 `sales_approval_reason_too_long` on a rejection or a cancellation: the shared sentence names a rejection only.

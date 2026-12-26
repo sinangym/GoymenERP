@@ -25,12 +25,27 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
     }
 
     [Fact]
-    public async Task The_preparer_can_approve_the_normal_draft_only_with_the_narrow_approval_grant()
+    public async Task The_preparer_may_not_approve_the_normal_draft_even_with_the_narrow_approval_grant()
     {
+        // ROL-D14 / FNS-D136 (S25): the grant does not let the preparer approve their own draft.
         var store = new MemoryStore(Record());
         var service = Service(store, new PermissionAuthority(create: Granted(), approve: Granted()));
 
         var result = await service.ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-self-approve");
+
+        Assert.Equal(AccountingApiStatus.Denied, result.Status);
+        Assert.Null(result.Resource);
+        Assert.Equal(0, store.Approvals);
+    }
+
+    [Fact]
+    public async Task Another_user_with_the_narrow_approval_grant_approves_the_normal_draft()
+    {
+        var anotherPreparer = Guid.Parse("a0000000-0000-4000-8000-0000000000b2");
+        var store = new MemoryStore(Record() with { PreparedByUserId = anotherPreparer });
+        var service = Service(store, new PermissionAuthority(create: Granted(), approve: Granted()));
+
+        var result = await service.ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-other-approve");
 
         Assert.Equal(AccountingApiStatus.Ok, result.Status);
         Assert.Equal(Actor, result.Resource!.ApprovedByUserId);
@@ -38,8 +53,48 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
         Assert.Equal(1, store.Approvals);
     }
 
+    [Theory]
+    [InlineData(NormalJournalDraftSourceStateV1.Stands, AccountingApiStatus.Ok, null)]
+    [InlineData(NormalJournalDraftSourceStateV1.Changed, AccountingApiStatus.Conflict, NormalJournalDraftPreparationCodesV1.VersionConflict)]
+    [InlineData(NormalJournalDraftSourceStateV1.Unavailable, AccountingApiStatus.Unavailable, null)]
+    public async Task Approval_posts_a_sourced_draft_only_while_its_source_stands_and_gives_the_source_back_after_its_transaction(
+        NormalJournalDraftSourceStateV1 state, AccountingApiStatus status, string? code)
+    {
+        var store = new MemoryStore(Sourced());
+        var approvalsAtRelease = -1;
+        var source = new SyntheticSourceHold(state) { OnRelease = () => approvalsAtRelease = store.Approvals };
+
+        var result = await Service(store, new PermissionAuthority(create: Granted(), approve: Granted()), source)
+            .ApproveAsync(store.Record.Id, 1, Guid.NewGuid(), "key-source-state");
+
+        Assert.Equal((status, code), (result.Status, result.Code));
+        var posted = status == AccountingApiStatus.Ok ? 1 : 0;
+        Assert.Equal((posted, posted, 1, 1), (store.Approvals, approvalsAtRelease, source.Asked, source.Released));
+    }
+
     [Fact]
-    public async Task A_saved_normal_draft_can_be_reopened_and_approved_by_its_preparer_with_the_narrow_grant()
+    public async Task Approval_refuses_a_sourced_draft_whose_source_is_unreadable_or_reversed_and_leaves_a_draft_without_a_source_route_alone()
+    {
+        var authority = new PermissionAuthority(create: Granted(), approve: Granted());
+        var sourced = new MemoryStore(Sourced());
+        var plain = new MemoryStore(Record() with { PreparedByUserId = Guid.Parse("a0000000-0000-4000-8000-0000000000b3") });
+
+        var refused = await Service(sourced, authority).ApproveAsync(sourced.Record.Id, 1, Guid.NewGuid(), "key-unreadable");
+        var approved = await Service(plain, authority).ApproveAsync(plain.Record.Id, 1, Guid.NewGuid(), "key-plain");
+
+        Assert.Equal((AccountingApiStatus.Unavailable, 0), (refused.Status, sourced.Approvals));
+        Assert.Equal((AccountingApiStatus.Ok, 1), (approved.Status, plain.Approvals));
+    }
+
+    /// <summary>A sourced draft prepared by another user, so the approver is never its preparer (S25 / FNS-D136).</summary>
+    private static NormalJournalDraftRecordV1 Sourced()
+    {
+        var record = Record() with { PreparedByUserId = Guid.Parse("a0000000-0000-4000-8000-0000000000b3") };
+        return record with { Request = record.Request with { Consumer = NormalJournalDraftPublicServiceV1.Consumer } };
+    }
+
+    [Fact]
+    public async Task A_saved_normal_draft_can_be_reopened_but_not_approved_by_its_preparer()
     {
         var draft = Draft();
         var store = new MemoryStore(Record());
@@ -64,15 +119,11 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
         var approved = await Service(store, authority).ApproveAsync(
             reopened.Id, reopened.Version, periodId, "key-reopen-approve");
 
-        Assert.Equal(AccountingApiStatus.Ok, approved.Status);
-        Assert.Equal(2, approved.Resource!.Version);
-        Assert.Equal("Approved", approved.Resource.Status);
-        Assert.Equal(Actor, approved.Resource.ApprovedByUserId);
-        Assert.Equal(periodId, approved.Resource.PeriodId);
-        Assert.Equal(draft.Id, approved.Resource.PostedJournalId);
+        Assert.Equal(AccountingApiStatus.Denied, approved.Status);
+        Assert.Null(approved.Resource);
         Assert.Equal(1, store.Creates);
-        Assert.Equal(1, store.Approvals);
-        Assert.Equal(2, store.Completions);
+        Assert.Equal(0, store.Approvals);
+        Assert.Equal(NormalJournalDraftStatusV1.Draft, (await store.FindNormalDraftAsync(draft.Id))!.Status);
     }
 
     [Fact]
@@ -185,7 +236,8 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
 
     private static NormalJournalDraftServiceV1 Service(
         MemoryStore store,
-        IErpAuthorityRevalidationService authority)
+        IErpAuthorityRevalidationService authority,
+        INormalJournalDraftSourceHoldPortV1? sources = null)
     {
         var company = new CompanyContext();
         company.Set(Company);
@@ -199,7 +251,8 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
             authority,
             company,
             user,
-            new FixedCorrelation());
+            new FixedCorrelation(),
+            sources ?? new SyntheticSourceHold(NormalJournalDraftSourceStateV1.Unavailable));
     }
 
     private static NormalJournalPreparedCreateCommandV2 PreparedCommand(
@@ -380,12 +433,31 @@ public sealed partial class NormalJournalDraftLifecycleV1Tests
             return Record;
         }
 
+        /// <summary>
+        /// How many original-key reads the owned key applock refuses first (SENTETIK). The real lock
+        /// (<c>AccountingStore.SerializeOwnedCommandKeyAsync</c>) throws this race for every negative sp_getapplock answer:
+        /// -1 timeout, -2 cancel, -3 deadlock victim.
+        /// </summary>
+        public int KeyLockRefusals { get; set; }
+
+        public int KeyReads { get; private set; }
+
         public Task<AccountingCommandRecord?> FindCommandAsync(
             string commandName,
             string idempotencyKeyHash,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(commands.SingleOrDefault(command =>
+            CancellationToken cancellationToken = default)
+        {
+            KeyReads++;
+            if (KeyLockRefusals > 0)
+            {
+                KeyLockRefusals--;
+                throw new NormalJournalApprovalRaceException(AccountingStoreCodes.ConcurrentChange,
+                    new InvalidOperationException("Owned approval key lock was refused: -3"));
+            }
+
+            return Task.FromResult(commands.SingleOrDefault(command =>
                 command.CommandName == commandName && command.IdempotencyKeyHash == idempotencyKeyHash));
+        }
 
         public Task RecordCommandAsync(AccountingCommandRecord record, CancellationToken cancellationToken = default)
         {

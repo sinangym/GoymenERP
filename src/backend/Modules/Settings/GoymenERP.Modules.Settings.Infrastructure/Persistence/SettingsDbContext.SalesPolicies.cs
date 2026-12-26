@@ -22,6 +22,13 @@ public sealed partial class SettingsDbContext
         "([IsEnabled] = 1 AND [ThresholdAmount] IS NOT NULL AND [ThresholdAmount] > 0 AND [ThresholdAmountScale] IS NOT NULL "
         + "AND [ThresholdAmountScale] <= 8) OR ([IsEnabled] = 0 AND [ThresholdAmount] IS NULL AND [ThresholdAmountScale] IS NULL)";
 
+    /// <summary>Peşin müşteri kuralı (22 Aralık 2026): a positive TL amount with at most eight decimals.</summary>
+    internal const string CashShipmentWeighingDifferenceCapAmountCheck =
+        "[CapAmount] > 0 AND [CapAmountScale] <= 8";
+
+    internal DbSet<CashShipmentWeighingDifferenceCapVersionRow> CashShipmentWeighingDifferenceCapVersions =>
+        Set<CashShipmentWeighingDifferenceCapVersionRow>();
+
     internal DbSet<SalesPolicyBaselineTransferRow> SalesPolicyBaselineTransfers => Set<SalesPolicyBaselineTransferRow>();
 
     internal DbSet<SalesDeliveryToleranceVersionRow> SalesDeliveryToleranceVersions => Set<SalesDeliveryToleranceVersionRow>();
@@ -87,5 +94,26 @@ public sealed partial class SettingsDbContext
         threshold.Property(x => x.RecordedBy).HasMaxLength(128);
         threshold.Property(x => x.Reason).HasMaxLength(4000);
         threshold.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
+
+        // Peşin müşteri kuralı: one TL cap timeline per company; the primary key on the
+        // version number is the concurrency fence (two writers of the same next version: one wins).
+        var cap = modelBuilder.Entity<CashShipmentWeighingDifferenceCapVersionRow>();
+        cap.ToTable("CashShipmentWeighingDifferenceCapVersions", Schema, table =>
+        {
+            table.HasCheckConstraint("CK_SettingsCashShipmentWeighingDifferenceCapVersions_Identity",
+                $"[CompanyId] <> {emptyGuid} AND [CurrencyId] <> {emptyGuid} AND [Version] > 0");
+            table.HasCheckConstraint("CK_SettingsCashShipmentWeighingDifferenceCapVersions_Amount",
+                CashShipmentWeighingDifferenceCapAmountCheck);
+            table.HasCheckConstraint("CK_SettingsCashShipmentWeighingDifferenceCapVersions_Source", SalesPolicySourceKindCheck);
+            table.HasCheckConstraint("CK_SettingsCashShipmentWeighingDifferenceCapVersions_Recorded",
+                "LEN(LTRIM(RTRIM([RecordedBy]))) > 0 AND LEN(LTRIM(RTRIM([Reason]))) > 0");
+        });
+        cap.HasKey(x => new { x.CompanyId, x.Version });
+        cap.Property(x => x.CapAmount).HasPrecision(28, 8);
+        cap.Property(x => x.SourceKind).HasMaxLength(32).IsUnicode(false);
+        cap.Property(x => x.DecisionReference).HasMaxLength(400);
+        cap.Property(x => x.RecordedBy).HasMaxLength(128);
+        cap.Property(x => x.Reason).HasMaxLength(4000);
+        cap.HasQueryFilter(x => companyContext.IsResolved && x.CompanyId == companyContext.CompanyId);
     }
 }

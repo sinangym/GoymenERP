@@ -62,6 +62,16 @@ internal sealed class SettingsDocumentNumberSeriesV1(SettingsDbContext database,
             // their own cash series.
             SettingsFinanceDocumentPurposeV1.CashReceiptRecord => (SettingsDocumentSeriesV1.FinanceCashReceipt, ErpPermissions.FinanceManualReceiptRecord),
             SettingsFinanceDocumentPurposeV1.CashPaymentRecord => (SettingsDocumentSeriesV1.FinanceCashVoucher, ErpPermissions.FinanceManualBankPaymentRecord),
+            // İP-15 3b-2: an employee advance paid from or refunded into a cash account takes the cash voucher / cash receipt
+            // series as every cash movement does (FNS-D209), under the expense payment record permission it is recorded with.
+            // No series is defined here: an undefined series refuses the record (fail closed).
+            SettingsFinanceDocumentPurposeV1.EmployeeAdvanceCashPaymentRecord => (SettingsDocumentSeriesV1.FinanceCashVoucher, ErpPermissions.FinanceExpensePaymentRecord),
+            SettingsFinanceDocumentPurposeV1.EmployeeAdvanceCashRefundRecord => (SettingsDocumentSeriesV1.FinanceCashReceipt, ErpPermissions.FinanceExpensePaymentRecord),
+            SettingsFinanceDocumentPurposeV1.ExpenseClaimCashPaymentRecord => (SettingsDocumentSeriesV1.FinanceCashVoucher, ErpPermissions.FinanceExpensePaymentRecord),
+            // FNS-D258: an advance paid from or refunded into a bank account takes the bank voucher / receipt series as every bank
+            // payment and receipt does (ManualBankPaymentRecord / ManualReceiptRecord), under the expense payment record permission.
+            SettingsFinanceDocumentPurposeV1.EmployeeAdvanceBankPaymentRecord => (SettingsDocumentSeriesV1.FinanceVoucher, ErpPermissions.FinanceExpensePaymentRecord),
+            SettingsFinanceDocumentPurposeV1.EmployeeAdvanceBankRefundRecord => (SettingsDocumentSeriesV1.FinanceReceipt, ErpPermissions.FinanceExpensePaymentRecord),
             _ => throw new ArgumentOutOfRangeException(nameof(purpose)),
         };
         ValidateMetadata(companyId, metadata);

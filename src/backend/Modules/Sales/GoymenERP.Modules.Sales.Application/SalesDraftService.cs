@@ -83,7 +83,10 @@ public sealed partial class SalesDraftService(
     ISalesMarginCostReadPortV1? marginCosts = null,
     ISalesOrderInvoicedQuantityReadPortV1? invoicedQuantities = null,
     IProductTheoreticalKilogramsPerUnitReadPortV1? kilogramsPerUnitSource = null,
-    ISalesPartyRiskReadPortV2? partyRiskV2 = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService,
+    ISalesPartyRiskReadPortV2? partyRiskV2 = null,
+    ISalesOrderAllocationReadPortV3? readyAllocations = null,
+    ISettingsUnitIdentityCatalogV1? unitIdentities = null,
+    ISalesOrderCancellationProductionDecisionParticipantV1? productionDecisions = null) : ISalesDraftService, ISalesRequestService, ISalesQuoteService, ISalesReportService,
     ISalesOrderCustomerAcceptanceWithSignedApprovalV1
 {
     private const int DefaultPageSize = 50;
@@ -99,6 +102,7 @@ public sealed partial class SalesDraftService(
 
         // 1. Authority first (ADR-011 §5): nothing — not even the replay — is read before it.
         var scope = await RequireAsync(bindings.CreatePermission, cancellationToken);
+        RequireCertificateRequests([.. request.Lines.Select(line => line.CertificateRequest)], "lines");
 
         // 1b. K3 (Sinan 5748258299): a line that carries a unit price, a price unit or a discount needs the
         // SEPARATE price-write permission of the same actor in the same company — the create permission
@@ -223,6 +227,8 @@ public sealed partial class SalesDraftService(
                 // Q9 cutover: only orders created after this deployment require customer acceptance.
                 var draft = SalesOrderDraft.Create(Guid.NewGuid(), scope.CompanyId, documentNo, header, money, now,
                     customerAcceptanceRequired: true);
+                // SAT-D541 (a): the kilogram identity (Settings unit contract) opens the kg-priced piece line.
+                draft.UseKilogramUnit(GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsUnitIdentitiesV1.Kilogram);
                 foreach (var input in lineInputs)
                 {
                     // SAT-D195: a subcontract service price carries no discount check (the order's internal approval decides it).
@@ -232,12 +238,37 @@ public sealed partial class SalesDraftService(
                         : input, now);
                 }
 
+                // YOL-D259: an order carried over from the old system binds its old order and line numbers at creation.
+                if (request.LegacyOrderNo is not null || request.Lines.Any(line => line.LegacyLineNo is not null))
+                {
+                    draft.BindLegacyOrder(draft.Version, request.LegacyOrderNo,
+                        request.Lines.ToDictionary(line => line.LineId, line => line.LegacyLineNo));
+                }
+
                 return draft;
             });
         }
         catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.SubcontractLineNotService)
         {
             throw new SalesDraftServiceException(422, "validation_failed", [new("subcontractService", exception.Code)]);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.LegacyOrderNoInvalid)
+        {
+            throw new SalesDraftServiceException(422, "validation_failed", [new("legacyOrderNo", exception.Code)]);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.LegacyLineNoInvalid)
+        {
+            var index = exception.LineId is { } legacyLine ? request.Lines.ToList().FindIndex(line => line.LineId == legacyLine) : -1;
+            throw new SalesDraftServiceException(422, "validation_failed",
+                [new(index < 0 ? "lines" : $"lines[{index}].legacyLineNo", exception.Code)]);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.PriceUnitNotOrderUnit && exception.LineId is { } lineId)
+        {
+            // SAT-D541: the line the guard is about, by its position on the new order (the request's, or the
+            // converted quote's line order), on its price unit.
+            var index = lineInputs.ToList().FindIndex(input => input.LineId == lineId);
+            throw new SalesDraftServiceException(422, "validation_failed",
+                [new(index < 0 ? "lines" : $"lines[{index}].priceUnitId", exception.Code)]);
         }
         catch (SalesRuleException exception)
         {
@@ -246,6 +277,19 @@ public sealed partial class SalesDraftService(
         catch (ArgumentException)
         {
             throw new SalesDraftServiceException(400, "validation_failed");
+        }
+        catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.LegacyOrderLineTaken)
+        {
+            // YOL-D259: the same key's winner holds the claim → its result; otherwise another open order holds the old line (409,
+            // not recorded: cancelling that order or correcting the number changes the answer).
+            var won = await FindReplayAsync(scope, bindings.CreatePermission, envelope, requestHash, commandName, cancellationToken);
+            if (won is not null)
+            {
+                return await ReplayedAsync(scope, won, cancellationToken);
+            }
+
+            throw new SalesDraftServiceException(409, SalesDraftStoreCodes.LegacyOrderLineTaken,
+                [new("legacyOrderNo", SalesDraftStoreCodes.LegacyOrderLineTaken)]);
         }
         catch (SalesDraftStoreException exception) when (exception.Code == SalesDraftStoreCodes.ConcurrentChange)
         {
@@ -337,7 +381,7 @@ public sealed partial class SalesDraftService(
         var disclosure = refreshed.Disclosure;
         var detail = disclosure == SalesPriceDisclosure.Visible ? result.Visible : result.Withheld;
         return new SalesOrderDraftResponse(
-            detail with { IsOwnDecisionRestricted = detail.IsOwnDraft && refreshed.Scope.IsSalesSupport },
+            detail with { IsOwnDecisionRestricted = detail.IsOwnDraft },
             true,
             originalCorrelationId);
     }
@@ -391,7 +435,7 @@ public sealed partial class SalesDraftService(
         try
         {
             var guarded = await GuardedWithScopeAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
             draft = guarded.Result;
             scope = guarded.Scope;
         }
@@ -407,7 +451,7 @@ public sealed partial class SalesDraftService(
             draft,
             await DiscloseAsync(scope, cancellationToken),
             IsOwn(scope, draft),
-            IsOwn(scope, draft) && scope.IsSalesSupport) with { QuantityTotals = QuantityTotals(draft) };
+            IsPreparer(scope, draft)) with { QuantityTotals = QuantityTotals(draft) };
     }
 
     /// <summary>hubvogal H-9: the active lines summed per order unit, first appearance first; a unit is never converted (S-3).</summary>
@@ -432,7 +476,7 @@ public sealed partial class SalesDraftService(
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -477,8 +521,9 @@ public sealed partial class SalesDraftService(
         SalesDraftPage page;
         try
         {
-            page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListDraftsAsync(pageSize, query.Cursor, cancellationToken, approvalState), cancellationToken);
+            page = await VisibleListAsync(scope, visibility => GuardedAsync(scope, bindings.ReadPermission,
+                () => store.ListDraftsAsync(pageSize, query.Cursor, visibility, cancellationToken, approvalState), cancellationToken),
+                cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -493,7 +538,16 @@ public sealed partial class SalesDraftService(
     public Task<SalesOrderDraftResponse> SubmitDraftAsync(Guid draftId, SalesDraftStateCommandRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default) =>
         StateCommandAsync(draftId, request, metadata, SalesDraftCommands.SubmitV1, bindings.CreatePermission,
-            (draft, actor, expected, now) => draft.Submit(expected, actor, now),
+            (draft, actor, expected, now) =>
+            {
+                // Soru 11: a line without a unit price never goes to approval (the refusal names the line).
+                if (RequiresLinePricesOnSubmission)
+                {
+                    draft.RequireLinePricesEntered();
+                }
+
+                draft.Submit(expected, actor, now);
+            },
             new SalesDraftStateAudit("sales.order-draft.submitted.v1", "Submit", "Satış sipariş taslağı onaya gönderildi"),
             cancellationToken);
 
@@ -594,6 +648,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.ReviseCommercialV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -718,6 +773,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.ApprovePriceFloorExceptionsV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -744,8 +800,8 @@ public sealed partial class SalesDraftService(
                     scope = await RequireStillAsync(scope, permission, writeCancellationToken);
                 }, cancellationToken,
                 draft => new SalesDraftReplayResult(
-                    Detail(draft, SalesPriceDisclosure.Visible, IsOwn(scope, draft), IsOwn(scope, draft) && scope.IsSalesSupport),
-                    Detail(draft, SalesPriceDisclosure.Withheld, IsOwn(scope, draft), IsOwn(scope, draft) && scope.IsSalesSupport)));
+                    Detail(draft, SalesPriceDisclosure.Visible, IsOwn(scope, draft), IsPreparer(scope, draft)),
+                    Detail(draft, SalesPriceDisclosure.Withheld, IsOwn(scope, draft), IsPreparer(scope, draft))));
         }
         catch (SalesVersionConflictException exception)
         {
@@ -809,7 +865,7 @@ public sealed partial class SalesDraftService(
         {
             SalesRuleCodes.PriceScaleExceeded or SalesRuleCodes.PriceUnitPairing or SalesRuleCodes.PriceValueUnrepresentable
                 or SalesRuleCodes.PriceCalculationOverflow => "unitPrice",
-            SalesRuleCodes.PriceUnitUnsupported => "priceUnitId",
+            SalesRuleCodes.PriceUnitUnsupported or SalesRuleCodes.PriceUnitNotOrderUnit => "priceUnitId",
             SalesRuleCodes.DiscountOutOfRange or SalesRuleCodes.DiscountWithoutPrice
                 or SalesRuleCodes.DiscountPercentUnrepresentable => "discountPercent",
             // AT-018 / AT-021: the reference and the visible adjustments.
@@ -863,6 +919,7 @@ public sealed partial class SalesDraftService(
         const string commandName = SalesDraftCommands.RescheduleDeliveryV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -979,7 +1036,7 @@ public sealed partial class SalesDraftService(
         try
         {
             draft = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+                () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -1015,6 +1072,7 @@ public sealed partial class SalesDraftService(
 
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -1044,7 +1102,7 @@ public sealed partial class SalesDraftService(
         SalesOrderDraft? current;
         try
         {
-            current = await GuardedAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken);
+            current = await GuardedAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken);
         }
         catch (SalesDraftStoreException exception)
         {
@@ -1055,6 +1113,10 @@ public sealed partial class SalesDraftService(
         {
             throw new SalesDraftServiceException(404, "not_found");
         }
+
+        // proje kuralı P3: the self-decision fence is pure (no owner read), so it runs first as well — the preparer gets the 403
+        // before any owner is asked and an owner's 409 never hides it. It is repeated after the last authority fence below.
+        await RequirePersonaFenceAsync(scope, commandName, current, cancellationToken);
 
         // SAT-D111 / SAT-D112 (EK13 / EK14; K3-REVIEW-B P1-1): during a re-approval the submission and the approval measure
         // the CURRENT quantities against Logistics' loaded total again — a revision rejected and then resubmitted unchanged
@@ -1068,6 +1130,15 @@ public sealed partial class SalesDraftService(
         if (commandName == SalesDraftCommands.ApproveV1)
         {
             await RequireHeaderReapprovalClearAsync(scope, permission, current, expectedVersion, cancellationToken);
+            // AG-110 C5: the requests and the bağlantı allocations on the lines must fit the revision (off until composed).
+            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, commandName, cancellationToken);
+        }
+
+        // R11 (finding 1): with a required customer acceptance the approved revision comes into force only at the acceptance, so the
+        // requests and allocations recorded meanwhile are measured again there (off until composed, like the approval's re-check).
+        if (commandName == SalesDraftCommands.RecordCustomerAcceptanceV1)
+        {
+            await RequireRevisionRequestFitAsync(scope, permission, current, expectedVersion, commandName, cancellationToken);
         }
 
         // F-018 / plan S1 (FNS-D27(3)): a limit overrun (or an undecidable risk) is a warning only — it is recorded in the same
@@ -1087,6 +1158,14 @@ public sealed partial class SalesDraftService(
             && current.Version == expectedVersion && current.ApprovalState == InternalApprovalState.PendingApproval
             ? await PrepareKilogramsPerUnitAsync(scope, permission, current, cancellationToken)
             : [];
+        // SAT-D541 (a) / ASSUMPTION-SATD541-1: a kg-priced piece line is sent for approval only when its kg/piece source exists
+        // (the same owner that pins it at the approval); the figure itself is pinned by the approval.
+        if (commandName == SalesDraftCommands.SubmitV1 && current.Version == expectedVersion
+            && current.ApprovalState is InternalApprovalState.Preparing or InternalApprovalState.Rejected
+            && current.Lines.Any(current.IsKilogramPricedPiece))
+        {
+            await PrepareKilogramsPerUnitAsync(scope, permission, current, cancellationToken, kilogramPricedOnly: true);
+        }
 
         // Repeated inside the native decision transaction as well; none after commit (ORG #321 P3-1).
         scope = await RequireStillAsync(scope, permission, cancellationToken);
@@ -1208,10 +1287,26 @@ public sealed partial class SalesDraftService(
             // SAT-D115: the customer rejection's required reason; not recorded (the same key may carry a reason next time).
             throw new SalesDraftServiceException(422, "validation_failed", [new("reason", exception.Code)]);
         }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.PriceUnitNotOrderUnit)
+        {
+            // SAT-D541: a line priced in another unit than its order unit is never sent for approval; the refusal names
+            // it by position. Not recorded: re-entering its price with a commercial revision changes the answer.
+            var index = current?.Lines.ToList().FindIndex(line => line.Id == exception.LineId) ?? -1;
+            throw new SalesDraftServiceException(422, "validation_failed",
+                [new(index < 0 ? "lines" : $"lines[{index}].priceUnitId", exception.Code)]);
+        }
         catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.DueTermsRequired)
         {
             // SAT-D123 (EK18): no approval without due terms; not recorded (entering them with a header revision changes the answer).
             throw new SalesDraftServiceException(422, "validation_failed", [new("dueTerms", exception.Code)]);
+        }
+        catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.LinePriceRequired)
+        {
+            // Soru 11: the priceless line, by its position on the order (the screen names it); not recorded — entering the price
+            // with a commercial revision changes the answer and the same key may be retried.
+            var index = current?.Lines.ToList().FindIndex(line => line.Id == exception.LineId) ?? -1;
+            throw new SalesDraftServiceException(422, "validation_failed",
+                [new(index < 0 ? "lines" : $"lines[{index}].unitPrice", exception.Code)]);
         }
         catch (SalesRuleException exception) when (exception.Code == SalesRuleCodes.QuoteRequestNotApproved)
         {
@@ -1673,7 +1768,8 @@ public sealed partial class SalesDraftService(
                 slice.RequestedDeliveryDate))
             .ToArray();
         return new SalesDraftLineInput(line.LineId, product, orderUnit, line.Quantity, Decimal(line.Quantity),
-            line.RequestedDeliveryDate, line.Note, Commercial: Commercial(line, index, product, money), RequestedDeliverySlices: slices);
+            line.RequestedDeliveryDate, line.Note, Commercial: Commercial(line, index, product, money), RequestedDeliverySlices: slices,
+            CertificateRequest: line.CertificateRequest);
     }
 
     /// <summary>
@@ -1949,7 +2045,7 @@ public sealed partial class SalesDraftService(
     // ---- mapping --------------------------------------------------------------------------------
 
     private static SalesOrderDraftResponse Response(Scope scope, SalesOrderDraft draft, bool isReplay, string originalCorrelationId, SalesPriceDisclosure disclosure) =>
-        new(Detail(draft, disclosure, IsOwn(scope, draft), IsOwn(scope, draft) && scope.IsSalesSupport), isReplay, originalCorrelationId);
+        new(Detail(draft, disclosure, IsOwn(scope, draft), IsPreparer(scope, draft)), isReplay, originalCorrelationId);
 
     /// <summary>D2: the caller is the draft's stored creator — the one relationship the withdrawal fence and the screen's mirror share.</summary>
     private static bool IsOwn(Scope scope, SalesOrderDraft draft) =>
@@ -1980,7 +2076,8 @@ public sealed partial class SalesDraftService(
         new(draft.Id, draft.CompanyId, draft.DocumentNo, draft.Kind.ToString(), draft.State.ToString(),
             draft.Version.ToString(CultureInfo.InvariantCulture), SalesDraftApiV1.RevisionText(draft.Revision), draft.Header.PartyId,
             draft.Header.CompanyAccountId, draft.Header.CurrencyId, draft.Header.BusinessDate, draft.CreatedAtUtc, draft.Lines.Count,
-            draft.ApprovalState.ToString(), CommercialStage(draft), ProductSnapshots(draft), draft.IsSubcontractService ? true : null);
+            draft.ApprovalState.ToString(), CommercialStage(draft), ProductSnapshots(draft), draft.IsSubcontractService ? true : null,
+            draft.LegacyReference?.OrderNo);
 
     private static IReadOnlyList<SalesOrderDraftProductSnapshotViewV1> ProductSnapshots(SalesOrderDraft draft) =>
         [.. draft.Lines
@@ -2011,7 +2108,8 @@ public sealed partial class SalesDraftService(
                         slice.QuantityText, slice.RequestedDeliveryDate))],
                 Disclosed(disclosure, line.Commercial.DiscountPercent), disclosure, line.OrderUnit.UnitCode,
                 line.AddedInRevision is { } added ? SalesDraftApiV1.RevisionText(added) : null,
-                KilogramsPerUnitText(draft, line.Id), KilogramsPerUnitConflict(draft, line.Id)))],
+                KilogramsPerUnitText(draft, line.Id), KilogramsPerUnitConflict(draft, line.Id),
+                draft.LegacyReference?.LineNos.GetValueOrDefault(line.Id), line.CertificateRequest))],
             Reference(draft.Header.DeliveryAddress), Reference(draft.Header.Contact), Reference(draft.Header.Responsible),
             Reference(draft.Header.PaymentTerms), Reference(draft.Header.SourceStrategy), Reference(draft.Header.Package),
             new SalesDraftApprovalV1(draft.Approval.SubmittedBy, draft.Approval.SubmittedAtUtc, draft.Approval.DecidedBy,
@@ -2032,7 +2130,7 @@ public sealed partial class SalesDraftService(
             archived.MoneyProfileId, archived.MoneyProfileVersion, archived.MoneyScale,
             [.. archived.Lines.Select(line => new SalesDraftRevisionLineV1(line.LineId, line.LineNo, line.ProductId, line.ProductVersion,
                 line.OrderUnitId, line.QuantityText, Disclosed(disclosure, line.Commercial.UnitPrice), Disclosed(disclosure, line.Commercial.PriceUnitId),
-                Disclosed(disclosure, line.Commercial.DiscountPercent), disclosure))],
+                Disclosed(disclosure, line.Commercial.DiscountPercent), disclosure, line.CertificateRequest))],
             archived.Reason);
 
     private static T? Disclosed<T>(SalesPriceDisclosure disclosure, T? value) =>

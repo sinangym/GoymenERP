@@ -2,8 +2,9 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
-import { addPartyIban, deactivatePartyIban, fetchPartyIbans, type PartyIbanReply } from './partyIbanApi'
-import { groupIban, isIbanShape, normalizeIban, type PartyIbanView } from './partyIban'
+import { addPartyIban, deactivatePartyIban, decidePartyIbanChange, fetchPartyIbans, fetchPartyUnrecordedPayments,
+  type PartyIbanReply } from './partyIbanApi'
+import { groupIban, isIbanShape, normalizeIban, type PartyIbanChangeRequest, type PartyIbanView } from './partyIban'
 import { PARTY_IBAN_TEXT as T } from './partyIbanText'
 
 interface Props {
@@ -12,6 +13,10 @@ interface Props {
   readonly namespace: string
   /** `cari.party-ibans.manage` from the shell snapshot: without it the add form and deactivate buttons are not drawn. */
   readonly canManage: boolean
+  /** AG-034 (KIM-D64) `cari.party-ibans.approve`: approve/reject buttons on another person's pending request. */
+  readonly canApprove?: boolean
+  /** Finance's payment list capability: with it a pending change lists the party's unrecorded payments. */
+  readonly canSeePayments?: boolean
 }
 
 /** One pending command per panel: an unknown outcome keeps the same key and body for the retry (never a new key). */
@@ -22,7 +27,7 @@ type Pending = { readonly key: string; readonly send: (key: string) => Promise<P
  * draws the panel only with `cari.party-ibans.read` and the manage controls only with `cari.party-ibans.manage`; the
  * server still decides each request, and a late 403 (stale snapshot) is shown as the panel's own forbidden state.
  */
-export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage }: Props) {
+export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage, canApprove = false, canSeePayments = false }: Props) {
   const boundary = useAuthBoundary()
   const client = useQueryClient()
   const queryKey = useMemo(() => [namespace, 'cari.party-ibans', partyId, companyId], [namespace, partyId, companyId])
@@ -40,6 +45,8 @@ export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage }:
   const [description, setDescription] = useState('')
   const [closing, setClosing] = useState<PartyIbanView | null>(null)
   const [reason, setReason] = useState('')
+  const [deciding, setDeciding] = useState<PartyIbanChangeRequest | null>(null)
+  const [note, setNote] = useState('')
   const [message, setMessage] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
   const [unknown, setUnknown] = useState(false)
@@ -56,6 +63,7 @@ export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage }:
     setPending(null); setUnknown(false)
     if (reply.kind === 'answered' && reply.result.outcome === 'Succeeded') {
       setMessage(value.success); setIban(''); setBank(''); setDescription(''); setClosing(null); setReason('')
+      setDeciding(null); setNote('')
     } else if (reply.kind === 'answered' && reply.result.outcome === 'VersionConflict') {
       setMessage(reply.result.code === null ? T.conflict : T.codes[reply.result.code] ?? T.conflict)
     } else if (reply.kind === 'answered' && reply.result.code !== null) {
@@ -89,7 +97,25 @@ export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage }:
     start((key) => deactivatePartyIban(partyId, companyId, target, key, request), T.deactivated)
   }
 
+  const decide = (request: PartyIbanChangeRequest, approve: boolean) => {
+    const trimmed = note.trim()
+    if (!approve && trimmed === '') { setMessage(T.noteRequired); return }
+    const body = { expectedVersion: request.version, approve, note: approve || trimmed === '' ? null : trimmed }
+    start((key) => decidePartyIbanChange(partyId, companyId, request.id, key, body), approve ? T.approved : T.rejected)
+  }
+
   const data = read.data
+  const hasPending = data?.type === 'ok' && data.data.requests.some((row) => row.status === 'Pending')
+  const payments = useQuery({
+    queryKey: [...queryKey, 'unrecorded-payments'],
+    enabled: canSeePayments && hasPending,
+    queryFn: async ({ signal }) => {
+      const fence = boundary.capture()
+      const answer = await fetchPartyUnrecordedPayments(partyId, companyId, signal)
+      if (answer.type === 'http' && answer.status === 401) boundary.report(401, fence)
+      return answer
+    },
+  })
   let body: React.ReactNode
   if (read.isFetching && data === undefined) body = <StateBlock subject={T.heading} state={{ kind: 'initial-loading' }} />
   else if (data === undefined) body = null
@@ -116,6 +142,40 @@ export function CariPartyIbanPanel({ partyId, companyId, namespace, canManage }:
           {T.deactivate}</button> : null}</td> : null}
       </tr>)}</tbody>
     </table>}
+    <table>
+      <caption>{T.requests}</caption>
+      <thead><tr><th scope="col">{T.action}</th><th scope="col">{T.iban}</th><th scope="col">{T.bank}</th>
+        <th scope="col">{T.requestState}</th><th scope="col">{T.requestedBy}</th><th scope="col">{T.decidedBy}</th>
+        <th scope="col">{T.requestReason}</th>{canApprove ? <th scope="col"><span className="visually-hidden">{T.approve}</span></th> : null}</tr></thead>
+      <tbody>{data.data.requests.length === 0
+        ? <tr><td colSpan={canApprove ? 8 : 7}>{T.noRequests}</td></tr>
+        : data.data.requests.map((row) => <tr key={row.id} data-request-state={row.status}>
+          <td>{T.actions[row.action]}</td><td>{groupIban(row.iban)}</td><td>{row.bankName}</td><td>{T.statuses[row.status]}</td>
+          <td>{row.requestedBy}</td><td>{row.decidedBy ?? '—'}</td><td>{row.decisionNote ?? row.reason ?? '—'}</td>
+          {canApprove ? <td>{row.status === 'Pending' ? <button type="button" disabled={pending !== null}
+            onClick={() => { setDeciding(row); setNote(''); setMessage(null) }}>{T.approve} / {T.reject}</button> : null}</td> : null}
+        </tr>)}</tbody>
+    </table>
+    {!canApprove || deciding === null ? null : <div>
+      <p>{T.ownRequestHint}</p>
+      <button type="button" disabled={pending !== null} onClick={() => decide(deciding, true)}>{T.approve}</button>
+      <label>{T.note}<textarea value={note} maxLength={1000} disabled={pending !== null}
+        onChange={(event) => setNote(event.target.value)} /></label>
+      <button type="button" disabled={pending !== null} onClick={() => decide(deciding, false)}>{T.reject}</button>
+      <button type="button" disabled={pending !== null} onClick={() => setDeciding(null)}>{T.cancel}</button>
+    </div>}
+    {!canSeePayments || !hasPending || payments.data === undefined ? null
+      : payments.data.type !== 'ok' ? (payments.data.type === 'aborted' ? null : <p role="status">{T.paymentsUnavailable}</p>)
+      : <div data-section="party-iban-payments">
+        <p role="note">{T.paymentsWarning}</p>
+        {payments.data.data.items.length === 0 ? <p>{T.paymentsEmpty}</p> : <table>
+          <caption>{T.payments}</caption>
+          <thead><tr><th scope="col">{T.paymentDate}</th><th scope="col">{T.paymentAmount}</th><th scope="col">{T.paymentState}</th></tr></thead>
+          <tbody>{payments.data.data.items.map((item) => <tr key={item.id}>
+            <td>{item.preparation.occurredOn}</td><td>{item.preparation.money.amount}</td><td>{T.paymentStatuses[item.status] ?? item.status}</td>
+          </tr>)}</tbody>
+        </table>}
+      </div>}
     {!canManage || closing === null ? null : <div>
       <label>{T.reason}<textarea value={reason} maxLength={1000} disabled={pending !== null}
         onChange={(event) => setReason(event.target.value)} /></label>

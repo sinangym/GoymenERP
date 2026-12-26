@@ -18,6 +18,18 @@ namespace GoymenERP.Modules.Sales.Application;
 /// </summary>
 public sealed partial class SalesDraftService : ISalesShipmentRiskGateSource
 {
+    private bool cashShipmentGateCalled;
+
+    /// <summary>
+    /// inceleme (Soru 12): whether the Logistics definite shipment calls the payment gate (<see cref="SalesCashShipmentGateCallerV1"/>).
+    /// Without it a converted order's vehicle holds here: its remainder left the credit risk, so only the cash gate may let it go.
+    /// </summary>
+    public SalesDraftService WithCashShipmentGateCalled(bool called)
+    {
+        cashShipmentGateCalled = called;
+        return this;
+    }
+
     public async Task<SalesShipmentRiskGateDecisionV1> EvaluateShipmentRiskGateAsync(Guid orderId,
         CancellationToken cancellationToken = default)
     {
@@ -42,9 +54,18 @@ public sealed partial class SalesDraftService : ISalesShipmentRiskGateSource
                 return SalesShipmentRiskGateDecisions.SourceUnavailable;
             }
 
+            if (order.CashConversion is not null && !cashShipmentGateCalled)
+            {
+                // SAT-D538 / inceleme: a cash order's vehicle is the payment gate's to release; nobody asks it here, so it holds
+                // — and no risk exception may release it (SAT-D527 (1)).
+                return SalesShipmentRiskGateDecisions.CashGateRequired;
+            }
+
             var (party, _, _, _, _, _, _, evaluation) = await EvaluateRiskAsync(scope, null, order, cancellationToken);
-            return SalesShipmentRiskGateDecisions.From(
+            var decision = SalesShipmentRiskGateDecisions.From(
                 SalesOrderRiskWarnings.Classify(evaluation, party.CreditLimit, ServerBusinessDay()));
+            // SAT-D527 (1): on a converted order a credit hold is never one a risk exception may lift.
+            return order.CashConversion is null ? decision : SalesShipmentRiskGateDecisions.ForCashOrder(decision);
         }
         catch (Exception exception) when (exception is not (OperationCanceledException or SalesDraftServiceException { Status: 401 or 403 }))
         {

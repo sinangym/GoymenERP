@@ -334,6 +334,26 @@ describe('official invoice application HTTP client', () => {
     }
   })
 
+  it('names the admission issues of a file that passed the preview, with the line of the file', async () => {
+    const refused = (issues: unknown) => ({
+      ...successBody(applied, []), isSucceeded: false, freshRead: null,
+      admission: { outcome: 'ValidationFailed', openItemIds: [], isReplay: false, originalCorrelationId: 'SENTETIK', issues },
+    })
+    const answer = async (issues: unknown) => createOfficialInvoiceImportClient(context, boundary(),
+      vi.fn().mockResolvedValue(json(refused(issues), 422))).apply(source, file, 'same-key', new AbortController().signal)
+
+    await expect(answer([
+      { field: 'rows[1].officialNo', code: 'finance_invoice_in_opening' },
+      { field: 'source', code: 'finance_official_invoice_import_date_missing_use_v3' },
+    ])).resolves.toEqual({ kind: 'refused', issues: [
+      { rowNumber: 3, field: 'officialNo', code: 'finance_invoice_in_opening' },
+      { rowNumber: 0, field: 'source', code: 'finance_official_invoice_import_date_missing_use_v3' },
+    ] })
+    // A refusal without a readable reason is never shown as an empty one.
+    await expect(answer([])).resolves.toEqual({ kind: 'unknown' })
+    await expect(answer([{ field: 'rows[1]' }])).resolves.toEqual({ kind: 'unknown' })
+  })
+
   it('does not classify a generic 409 object as a terminal conflict', async () => {
     const client = createOfficialInvoiceImportClient(context, boundary(), vi.fn().mockResolvedValue(json({}, 409)))
     await expect(client.apply(source, file, 'same-key', new AbortController().signal))

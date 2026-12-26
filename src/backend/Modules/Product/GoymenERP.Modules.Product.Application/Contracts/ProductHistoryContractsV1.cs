@@ -43,6 +43,9 @@ public static class ProductHistoryApiV1
     public const string Deactivate = "Deactivate";
     public const string Reactivate = "Reactivate";
     public const string SetCogsClassification = "SetCogsClassification";
+    // Z-01: a purpose proposal and its decision (approved or rejected) are shown in the card history.
+    public const string ProposePurposeProfile = "ProposePurposeProfile";
+    public const string DecidePurposeProfile = "DecidePurposeProfile";
 }
 
 /// <summary>The only change keys a history entry may carry, in display order.</summary>
@@ -50,7 +53,7 @@ public static class ProductHistoryFields
 {
     public static readonly IReadOnlyList<string> All =
     [
-        "name", "classId", "familyId", "lifecycle", "cogsClassification",
+        "name", "classId", "familyId", "lifecycle", "cogsClassification", "purposeProfile",
         "roles.purchasable", "roles.sellable", "roles.productionInput", "roles.productionOutput",
         "references.templateId", "references.templateVersion", "references.attributes",
         "references.units.stock", "references.units.purchase", "references.units.sales",

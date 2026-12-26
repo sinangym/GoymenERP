@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
@@ -25,12 +26,14 @@ namespace GoymenERP.Modules.Settings.Infrastructure.Persistence;
 /// business day), a mandatory reason, Idempotency-Key, the day's expected version, correlation and one audit event. It is a
 /// new record next to the official one; it affects only documents that read the rate afterwards (SAT-D172: an invoice keeps
 /// the number it snapshotted). The size limit is open (OPEN-012).</item>
+/// <item><b>Second approval</b>: a manual rate is only a proposal until the independent person of the published approval duties
+/// approves it (<see cref="ExchangeRateApprovalRuleV1"/>, partial <c>.Approvals.cs</c>); no reader gets it before that.</item>
 /// <item><b>Import</b>: asks the configured sources for past days only; a disabled source refuses (503) and records nothing.
 /// An unverified answer never overwrites a definite one, and a different definite answer is reported as a conflict, never
 /// written over.</item>
 /// </list>
 /// </summary>
-internal sealed class SettingsExchangeRateAdministration(
+internal sealed partial class SettingsExchangeRateAdministration(
     SettingsDbContext database,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -40,7 +43,9 @@ internal sealed class SettingsExchangeRateAdministration(
     IExchangeRateBulletinSourceV1 bulletinSource,
     IExchangeRateHalfDaySourceV1 halfDaySource,
     TimeProvider timeProvider,
-    ILogger<SettingsExchangeRateAdministration> logger) : ISettingsExchangeRateAdministrationV1
+    ILogger<SettingsExchangeRateAdministration> logger,
+    ISettingsPersonDirectoryV1? personDirectory = null,
+    IEnumerable<IExchangeRateOpenAmountSourceV1>? openAmountSources = null) : ISettingsExchangeRateAdministrationV1
 {
     private const string EntityType = "Settings.ExchangeRateDay";
     private const string CorrectCommandName = "settings.exchange-rate.correct.v1";
@@ -60,9 +65,11 @@ internal sealed class SettingsExchangeRateAdministration(
         }
 
         ExchangeRateRows rows;
+        ExchangeRateApprovalDuties duties;
         try
         {
             rows = await ExchangeRateRows.ReadAsync(database, from, to, track: false, cancellationToken);
+            duties = await ExchangeRateApprovalDuties.ReadAsync(database, timeProvider, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -73,7 +80,7 @@ internal sealed class SettingsExchangeRateAdministration(
         var days = new List<ExchangeRateDayViewV1>();
         for (var date = to; date >= from; date = date.AddDays(-1))
         {
-            days.Add(DayView(rows, date));
+            days.Add(DayView(rows, date, duties));
             if (date == DateOnly.MinValue)
             {
                 break;
@@ -153,7 +160,11 @@ internal sealed class SettingsExchangeRateAdministration(
         }
 
         var before = CurrentValue(rows, date, currencyCode);
-        if (before is { } current && current.Rate == rate)
+        // The latest entry decides "nothing new": the same undecided or approved number adds no record; after a rejection the same
+        // number is a new proposal, unless it is the rate already in use.
+        var latest = rows.LatestManualEntries(date).TryGetValue(currencyCode, out var entered)
+            && rows.ApprovalOf(entered.Record.Id)?.Decision != ExchangeRateApprovalStatesV1.Rejected ? entered.Rate : before?.Rate;
+        if (latest == rate)
         {
             await RequireStillAsync(permission, companyId, cancellationToken);
             return Done("correct", metadata, subject,
@@ -241,7 +252,9 @@ internal sealed class SettingsExchangeRateAdministration(
         }
 
         var (before, beforeRecord) = rows.HalfDayAnswer(date);
-        if (beforeRecord?.Provenance == ExchangeRateProvenancesV1.Manual && before == state)
+        // The latest mark already says so and waits or is approved; a rejected one may be proposed again.
+        if (rows.Current(date, ExchangeRateRecordKindsV1.HalfDay, ExchangeRateProvenancesV1.Manual) is { } latest && latest.State == state
+            && rows.ApprovalState(latest) != ExchangeRateApprovalStatesV1.Rejected)
         {
             await RequireStillAsync(permission, companyId, cancellationToken);
             return Done("mark-half-day", metadata, subject,
@@ -255,7 +268,7 @@ internal sealed class SettingsExchangeRateAdministration(
         Audit(companyId, "settings.exchange-rate.half-day-marked.v1", subject, "MarkExchangeRateHalfDay", versionBefore,
             rows.Days.Single(day => day.Date == date).Version, permission, scope,
             new { Date = date, HalfDayState = before, Provenance = beforeRecord?.Provenance },
-            new { Date = date, HalfDayState = state, Provenance = ExchangeRateProvenancesV1.Manual, RecordId = record.Id, record.RecordVersion },
+            new { Date = date, HalfDayState = state, ApprovalState = ExchangeRateApprovalStatesV1.Pending, Provenance = ExchangeRateProvenancesV1.Manual, RecordId = record.Id, record.RecordVersion },
             reason, metadata);
         await RequireStillAsync(permission, companyId, cancellationToken);
         return Done("mark-half-day", metadata, subject,
@@ -613,7 +626,7 @@ internal sealed class SettingsExchangeRateAdministration(
         return line is null ? null : new CurrentRate(line.SellingRate, ExchangeRateProvenancesV1.Official, official!.Id);
     }
 
-    private static ExchangeRateDayViewV1 DayView(ExchangeRateRows rows, DateOnly date)
+    private ExchangeRateDayViewV1 DayView(ExchangeRateRows rows, DateOnly date, ExchangeRateApprovalDuties duties)
     {
         var header = rows.Days.SingleOrDefault(day => day.Date == date);
         var bulletinState = rows.BulletinState(date);
@@ -636,10 +649,11 @@ internal sealed class SettingsExchangeRateAdministration(
             .Select(record => new ExchangeRateRecordViewV1(record.Id, Text(record.RecordVersion), record.Kind, record.Provenance,
                 record.State,
                 rows.RatesOf(record.Id).Select(rate => new ExchangeRateLineV1(rate.CurrencyCode, Text(rate.SellingRate))).ToArray(),
-                record.RecordedBy, record.RecordedAtUtc, record.Reason, record.SourceReference))
+                record.RecordedBy, record.RecordedAtUtc, record.Reason, record.SourceReference, rows.ApprovalState(record),
+                ApprovalView(rows.ApprovalOf(record.Id)) ?? ApprovalView(rows.HalfDayApprovalOf(record.Id))))
             .ToArray();
         return new ExchangeRateDayViewV1(date, Text(header?.Version ?? 0), bulletinState, rows.HalfDayState(date),
-            rows.HalfDayProvenance(date), values, records);
+            rows.HalfDayProvenance(date), values, records, PendingViews(rows, date, duties), PendingHalfDayView(rows, date, duties));
     }
 
     // ---- authority, metadata, idempotency, audit ----------------------------------------------------------------------------
@@ -776,14 +790,32 @@ internal sealed class SettingsExchangeRateAdministration(
     }
 
     /// <summary>The change, its terminal answer and audit in one save; a lost race replays a same-key winner or is a 409.</summary>
+    /// <param name="dutiesVersion">The approval duties a decision was taken under: read again inside the saving transaction, so it is written
+    /// only while they are still the latest, whichever days a publication has moved.</param>
     private async Task<ExchangeRateCommandResultV1> SaveChangeAsync(string commandName, ExchangeRateCommandAnswerV1 answer,
-        string keyHash, string requestHash, SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken)
+        string keyHash, string requestHash, SettingsCommandMetadataV1 metadata, CancellationToken cancellationToken, long? dutiesVersion = null)
     {
         AddExecution(commandName, answer, keyHash, requestHash, metadata);
         try
         {
-            await database.SaveChangesAsync(cancellationToken);
-            return new ExchangeRateCommandResultV1(answer, false, metadata.CorrelationId);
+            if (dutiesVersion is not { } decidedUnder)
+            {
+                await database.SaveChangesAsync(cancellationToken);
+                return new ExchangeRateCommandResultV1(answer, false, metadata.CorrelationId);
+            }
+
+            // Serializable: the range read keeps a newer version out until this decision is committed.
+            await using (var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
+            {
+                if (await database.ExchangeRateApprovalDuties.MaxAsync(row => (long?)row.Version, cancellationToken) == decidedUnder)
+                {
+                    await database.SaveChangesAsync(cancellationToken);
+                    await transaction.CommitAsync(cancellationToken);
+                    return new ExchangeRateCommandResultV1(answer, false, metadata.CorrelationId);
+                }
+            }
+
+            return await StoreRefusalAsync(commandName, VersionConflict(), keyHash, requestHash, metadata, cancellationToken);
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException
             || exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
@@ -814,19 +846,27 @@ internal sealed class SettingsExchangeRateAdministration(
 
     private void Audit(Guid companyId, string eventType, string entityId, string operation, long? versionBefore,
         long? versionAfter, string permission, PermissionScope scope, object? before, object after, string reason,
-        SettingsCommandMetadataV1 metadata)
+        SettingsCommandMetadataV1 metadata, string entityType = EntityType)
     {
         var afterNode = JsonSerializer.SerializeToNode(after, Json)!.AsObject();
         afterNode["reason"] = reason;
         auditEvents.Enqueue(new AuditEventDraft(
-            companyId, eventType, EntityType, entityId, operation, versionBefore, versionAfter, AuditActorTypes.User,
+            companyId, eventType, entityType, entityId, operation, versionBefore, versionAfter, AuditActorTypes.User,
             metadata.ActorId, permission, scope.RoleCodes, before is null ? "{}" : JsonSerializer.Serialize(before, Json),
             afterNode.ToJsonString(Json),
             eventType switch
             {
-                "settings.exchange-rate.corrected.v1" => "Kur elle düzeltildi; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.corrected.v1" => "Kur elle düzeltildi, ikinci onay bekliyor; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.approved.v1" => "Elle girilen kur bağımsız ikinci onayla kullanıma açıldı",
+                "settings.exchange-rate.rejected.v1" => "Elle girilen kur ikinci onayda reddedildi; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.approval-duties-published.v1" => "Kur onay görevleri yayımlandı; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.approval-duties-setup-started.v1" => "Kur onay görevlerinin kurulumu başlatıldı, farklı bir kişinin onayını bekliyor; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.approval-duties-setup-approved.v1" => "Kur onay görevlerinin kurulumu farklı bir kişinin onayıyla geçerli oldu",
+                "settings.exchange-rate.approval-duties-setup-rejected.v1" => "Kur onay görevlerinin kurulumu reddedildi; gerekçe kayıt içeriğindedir",
                 "settings.exchange-rate.imported.v1" => "Kur kaydı resmî kaynaktan içe aktarıldı",
-                "settings.exchange-rate.half-day-marked.v1" => "Gün elle tam / yarım gün olarak işaretlendi; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.half-day-approved.v1" => "Elle tam / yarım gün işareti bağımsız ikinci onayla kullanıma açıldı",
+                "settings.exchange-rate.half-day-rejected.v1" => "Elle tam / yarım gün işareti ikinci onayda reddedildi; gerekçe kayıt içeriğindedir",
+                "settings.exchange-rate.half-day-marked.v1" => "Gün elle tam / yarım gün olarak işaretlendi, ikinci onay bekliyor; gerekçe kayıt içeriğindedir",
                 "settings.exchange-rate.reverification-requested.v1" =>
                     "Günün TCMB cevabı yeniden doğrulamaya açıldı; gerekçe kayıt içeriğindedir",
                 _ => throw new InvalidOperationException("Tanımsız kur audit olayı."),

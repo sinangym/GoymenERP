@@ -31,6 +31,9 @@ public sealed partial class InventoryStore
     private const string OpeningBatchEntityType = "Inventory.OpeningBatch";
     private const int BatchSubmitted = 1, BatchApproved = 2, BatchRejected = 3;
 
+    /// <summary>YOL-D151: the stored status of an approved opening batch (its live lines name the Mikro stock code).</summary>
+    internal const int OpeningBatchApprovedStatus = BatchApproved;
+
     /// <summary>
     /// ADR-011 before any validation: the stored answer of this key for the same file, name, date and batch, or none. Another
     /// payload or actor under the key is <c>idempotency_conflict</c>.

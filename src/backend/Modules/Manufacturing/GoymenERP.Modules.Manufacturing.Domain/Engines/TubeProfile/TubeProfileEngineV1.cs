@@ -10,9 +10,10 @@ public sealed record TubeRunInputV1(
 /// <summary>TUB-001…003, unrounded.</summary>
 public sealed record TubeRunV1(string FormulaVersion, long TotalPieces, decimal TotalMetres, decimal RunMinutes);
 
-/// <summary>TUB-004 inputs: the pieces (TUB-001) and the unit mass from the product / package master.</summary>
+/// <summary>TUB-004 inputs: the pieces (TUB-001) and the unit mass (at most four decimals) from the product / package master.</summary>
 public sealed record TubeMassInputV1(long? TotalPieces, decimal? UnitKg);
 
+/// <summary>TUB-004: a kilogram quantity, rounded once to three decimals.</summary>
 public sealed record TubeMassV1(string FormulaVersion, decimal TotalKg);
 
 /// <summary>
@@ -24,6 +25,8 @@ public sealed record TubeMassV1(string FormulaVersion, decimal TotalKg);
 /// <c>Unavailable(unitKg)</c>, never a geometric estimate (the master puts the estimate at a lower priority
 /// and this engine does not choose it), and never 0. Keeping the calls apart means a missing unit mass never
 /// hides the length and time.</item>
+/// <item><b>TUB-004 precision (AG-182, <c>GDC-TUB/2</c>).</b> The unit kg carries at most four decimals and is not rounded
+/// before the product; the total is rounded once, to three decimals, half away from zero. A fifth decimal is refused.</item>
 /// <item><b>TUB-003 is the running time only.</b> Set-up, die change, planned stops and cleaning are not part
 /// of it (§28.6: the capacity calendar adds them).</item>
 /// <item>The line speed is an input (the registry's per-work-centre value, OPEN-007), never built in.</item>
@@ -31,9 +34,10 @@ public sealed record TubeMassV1(string FormulaVersion, decimal TotalKg);
 /// </summary>
 public static class TubeProfileEngineV1
 {
-    public const string FormulaVersion = "GDC-TUB/1 (master v3 §28.6)";
+    public const string FormulaVersion = "GDC-TUB/2 (master v3 §28.6)";
 
     private const decimal MillimetresPerMetre = 1000m;
+    private const int TotalKgScale = 3;
 
     public static EngineResult<TubeRunV1> Run(TubeRunInputV1 input)
     {
@@ -57,7 +61,7 @@ public static class TubeProfileEngineV1
     {
         ArgumentNullException.ThrowIfNull(input);
         var inputs = new EngineInputs();
-        var unitKg = inputs.Measure(input.UnitKg, "unitKg");
+        var unitKg = inputs.UnitMass(input.UnitKg, "unitKg");
         if (input.TotalPieces is not { } pieces)
         {
             inputs.Count(null, "totalPieces");
@@ -70,7 +74,8 @@ public static class TubeProfileEngineV1
         }
 
         return inputs.IsComplete
-            ? EngineResult<TubeMassV1>.Computed(new TubeMassV1(FormulaVersion, unitKg * pieces)) // TUB-004
+            ? EngineResult<TubeMassV1>.Computed(new TubeMassV1(FormulaVersion,
+                decimal.Round(unitKg * pieces, TotalKgScale, MidpointRounding.AwayFromZero))) // TUB-004
             : inputs.Incomplete<TubeMassV1>();
     }
 }

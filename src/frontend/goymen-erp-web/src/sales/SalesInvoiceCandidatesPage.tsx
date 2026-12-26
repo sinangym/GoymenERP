@@ -292,6 +292,8 @@ const groupKey = (group: InvoiceCandidateGroup) =>
     group.key.exchangeRate.rate ?? '-',
     group.key.dueDate ?? '-',
     group.key.invoiceType ?? '-',
+    // AG-062: two groups may show the same key (another instalment plan); a shipment is in exactly one of them.
+    group.shares[0]!.shipmentId,
   ].join('|')
 
 function rateText(rate: InvoiceCandidateGroup['key']['exchangeRate']): string {
@@ -385,7 +387,7 @@ function CandidateGroup({
         </dd>
         <dt>{T.exchangeRate}</dt>
         <dd>{rateText(group.key.exchangeRate)}</dd>
-        <dt>{T.dueDate}</dt>
+        <dt>{group.key.installmentCount === undefined ? T.dueDate : T.firstInstallment(group.key.installmentCount)}</dt>
         <dd>{group.key.dueDate === null ? T.sourceMissing : formatBusinessDate(group.key.dueDate)}</dd>
         <dt>{T.invoiceType}</dt>
         <dd>{group.key.invoiceType ?? T.sourceMissing}</dd>

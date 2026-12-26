@@ -89,7 +89,13 @@ public enum ManualBankPaymentStatus
 {
     Draft = 0,
     Approved = 1,
-    Recorded = 2
+    Recorded = 2,
+
+    /// <summary>Refund cancel/reject slice (S10 tren): the preparer cancelled the customer refund request (Draft or Approved).</summary>
+    Cancelled = 3,
+
+    /// <summary>Refund cancel/reject slice (S10 tren): an approver rejected the customer refund request (Draft) with a reason.</summary>
+    Rejected = 4
 }
 
 public sealed record ManualBankPaymentView(
@@ -106,7 +112,48 @@ public sealed record ManualBankPaymentView(
     DateTimeOffset? RecordedAtUtc,
     bool BankResultConfirmed,
     string Version,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceDocumentNumberV1? DocumentNumber = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ManualBankPaymentClosureV1? Closure = null,
+    // FNS-D253: on the detail of a payment waiting for approval or record, when its supplier owes a refund or that cannot be read.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FinanceSupplierRefundDebtViewV1? SupplierRefundDebt = null);
+
+/// <summary>Who cancelled or rejected the refund request, when, and why (a reject always has a reason).</summary>
+public sealed record ManualBankPaymentClosureV1(string ClosedBy, DateTimeOffset ClosedAtUtc, string? Reason);
+
+/// <summary>
+/// Refund cancel/reject slice: the preparer cancels a customer refund request still Draft or Approved (an Approved one needs a
+/// reason: the bank may already have been instructed). Recorded money is never cancelled (the reversal is its path).
+/// </summary>
+public sealed record CancelManualBankPaymentRequest(Guid PaymentId, string ExpectedVersion, string? Reason);
+
+/// <summary>Refund cancel/reject slice: a second person (not the preparer or a reviser) rejects a Draft refund request with a reason.</summary>
+public sealed record RejectManualBankPaymentRequest(Guid PaymentId, string ExpectedVersion, string Reason);
+
+/// <summary>The stable codes of the refund cancel/reject slice.</summary>
+public static class ManualBankPaymentClosureProblemCodesV1
+{
+    public const string NotRefund = "finance_manual_bank_payment_closure_not_refund";
+    public const string NotCancellable = "finance_manual_bank_payment_not_cancellable";
+    public const string NotRejectable = "finance_manual_bank_payment_not_rejectable";
+    public const string ReasonRequired = "finance_manual_bank_payment_reason_required";
+    public const string NotPreparer = "finance_manual_bank_payment_cancel_not_preparer";
+    public const string RejecterIsPreparer = "finance_manual_bank_payment_rejecter_is_preparer";
+    public const string Closed = "finance_manual_bank_payment_closed";
+}
+
+/// <summary>
+/// Refund cancel/reject slice (same train as S10 / FNS-D270): status changes only — no deletion; actor, time, reason, audit,
+/// expected version and idempotency key; a replay returns the original outcome. The reservation of the request is released
+/// in the same save (the refundable measure counts only Draft and Approved requests).
+/// </summary>
+public interface IManualBankPaymentClosureServiceV1
+{
+    Task<ManualBankPaymentCommandResult> CancelAsync(FinanceContext context, CommandMetadata metadata,
+        CancelManualBankPaymentRequest request, CancellationToken cancellationToken);
+
+    Task<ManualBankPaymentCommandResult> RejectAsync(FinanceContext context, CommandMetadata metadata,
+        RejectManualBankPaymentRequest request, CancellationToken cancellationToken);
+}
 
 public sealed record ManualBankPaymentPage(
     Guid CompanyId,
@@ -215,4 +262,18 @@ public static class ManualBankPaymentValidator
         && version > 0
         && string.Equals(version.ToString(System.Globalization.CultureInfo.InvariantCulture), value,
             StringComparison.Ordinal);
+}
+
+/// <summary>
+/// KIM-D64 (AG-034): the manual payments of one party that are prepared or approved but not yet recorded, newest first. The
+/// Cari IBAN panel lists them beside a pending IBAN change so the preparer re-checks them; payments carry no payee IBAN, so
+/// nothing is changed or blocked here. Same permission and fences as the payment list.
+/// </summary>
+public interface IManualBankPaymentPartyPendingReadV1
+{
+    Task<ReadResult<ManualBankPaymentPage>> ListUnrecordedForPartyAsync(
+        FinanceContext context,
+        Guid partyId,
+        string? cursor,
+        CancellationToken cancellationToken);
 }

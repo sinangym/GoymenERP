@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Invoices;
@@ -12,7 +13,7 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1
 {
     private const int OptionsPageSize = PurchaseUnorderedInvoiceMatchContractV1.OptionsPageSize;
     public async Task<PurchaseUnorderedInvoiceMatchOptionsV1> ReadOptionsAsync(Guid invoiceId, long expectedVersion, int pageIndex,
-        Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default)
+        RecordVisibilityV1 visibility, Func<CancellationToken, Task> requireStillAuthorized, CancellationToken token = default)
     {
         await requireStillAuthorized(token);
         var companyId = company.CompanyId;
@@ -44,7 +45,7 @@ public sealed partial class PurchaseUnorderedInvoiceMatchSourceV1
                 .Where(x => x.CompanyId == companyId && x.InvoiceId == invoiceId && x.InvoiceVersion == expectedVersion
                     && !db.Set<PurchaseInvoiceUnorderedReceiptBindingRow>().Any(claim => claim.CompanyId == companyId
                         && claim.AcceptanceId == x.AcceptanceId && claim.AcceptanceLineId == x.AcceptanceLineId))
-                .OrderBy(x => x.ReviewId).Skip(pageIndex * OptionsPageSize).Take(OptionsPageSize + 1).ToArrayAsync(token);
+                .VisibleTo(visibility, db).OrderBy(x => x.ReviewId).Skip(pageIndex * OptionsPageSize).Take(OptionsPageSize + 1).ToArrayAsync(token);
             await requireStillAuthorized(token); RequireTransaction(companyId);
             var options = new List<PurchaseUnorderedInvoiceMatchOptionV1>();
             foreach (var row in rows.Take(OptionsPageSize))

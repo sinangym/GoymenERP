@@ -180,9 +180,19 @@ public sealed record DiscountLimitCheckSnapshot(
     string CheckedBy, DateTimeOffset CheckedAtUtc, string UnitPrice, string? DiscountPercent, string? DiscountAmount,
     string DiscountedUnitPrice, Guid? PriceListId, int? PriceListVersionNo, string? ListUnitPrice,
     string? LimitPercent, Guid? LimitProfileId, long? LimitProfileVersion, bool RequiresApproval,
-    string? ApprovedBy = null, DateTimeOffset? ApprovedAtUtc = null, string? Reason = null)
+    string? ApprovedBy = null, DateTimeOffset? ApprovedAtUtc = null, string? Reason = null,
+    // SAT-D553: the approval is bound to the line's quantity and the revision it was given on. Absent on an approval
+    // given before SAT-D553 (kept as it was) and on an unapproved check; not written when absent.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? ApprovedQuantityText = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? ApprovedRevision = null)
 {
     public bool IsApproved => ApprovedBy is not null && ApprovedAtUtc is not null && Reason is not null;
+
+    /// <summary>SAT-D553: the same check with its approval taken away (the check, price and limit facts stay).</summary>
+    public DiscountLimitCheckSnapshot WithoutApproval() =>
+        this with { ApprovedBy = null, ApprovedAtUtc = null, Reason = null, ApprovedQuantityText = null, ApprovedRevision = null };
 
     /// <summary>Whether the price was measured against a list price (SAT-D35); without one it always requires approval (SAT-D43).</summary>
     public bool IsMeasured => ListUnitPrice is not null;
@@ -198,7 +208,7 @@ public sealed record LineCommercialInput(Guid LineId, CommercialDraftFields Comm
 /// DEC-SAL-002: one line's new ordered quantity in a quantity revision, addressed by the client line id — the client's text
 /// kept verbatim and its exact value (Ö2: validated against the line's own order unit, never rounded, never converted).
 /// </summary>
-public sealed record LineQuantityInput(Guid LineId, string QuantityText, decimal Quantity);
+public sealed record LineQuantityInput(Guid LineId, string QuantityText, decimal Quantity, string? CertificateRequest = null);
 
 /// <summary>
 /// A line as it stood in an approved revision: identity, quantity text and the commercial fields, kept verbatim. MOD-03 → Sales:
@@ -207,7 +217,7 @@ public sealed record LineQuantityInput(Guid LineId, string QuantityText, decimal
 /// </summary>
 public sealed record RevisionLineSnapshot(
     Guid LineId, int LineNo, Guid ProductId, string ProductVersion, Guid OrderUnitId, string QuantityText,
-    CommercialDraftFields Commercial, SalesLineTaxSnapshot? Tax = null);
+    CommercialDraftFields Commercial, SalesLineTaxSnapshot? Tax = null, string? CertificateRequest = null);
 
 /// <summary>
 /// K3 (Sinan 5748258299): an APPROVED revision archived the moment its price or discount was changed —

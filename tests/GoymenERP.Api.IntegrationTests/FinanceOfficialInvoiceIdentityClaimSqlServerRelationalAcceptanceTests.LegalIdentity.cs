@@ -405,9 +405,9 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
             var company = new CompanyContext(); company.Set(request.CompanyId);
             var collector = new AuditEventCollector();
             await using var db = Context(company, collector);
-            var owner = new FinanceInvoiceOpenItemAdmissionService(db, company, new LegalScopedUser(request.CompanyId),
+            var owner = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, new LegalScopedUser(request.CompanyId),
                 new LegalScopedParty(), new LegalAuthority(), collector,
-                new FinanceAuditEnvelope("synthetic.finance.sales-finalize", [], "Integration"), TimeProvider.System);
+                new FinanceAuditEnvelope("synthetic.finance.sales-finalize", [], "Integration"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             return await new SalesFinanceAdmissionAdapterV1(owner).AdmitAsync(request, default);
         }
 
@@ -416,8 +416,8 @@ public sealed partial class FinanceOfficialInvoiceIdentityClaimSqlServerRelation
             var company = CompanyScope();
             var collector = new AuditEventCollector();
             await using var db = Context(company, collector);
-            var owner = new FinanceInvoiceOpenItemAdmissionService(db, company, new User(LegalActor), new ActiveParty(),
-                authority ?? new LegalAuthority(), collector, new FinanceAuditEnvelope("synthetic.finance.sales-finalize", [], "Integration"), TimeProvider.System);
+            var owner = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, new User(LegalActor), new ActiveParty(),
+                authority ?? new LegalAuthority(), collector, new FinanceAuditEnvelope("synthetic.finance.sales-finalize", [], "Integration"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             return await new SalesFinanceAdmissionAdapterV1(owner).AdmitAsync(request, default);
         }
 

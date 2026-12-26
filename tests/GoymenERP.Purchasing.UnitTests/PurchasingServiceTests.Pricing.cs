@@ -79,6 +79,27 @@ public sealed partial class PurchasingServiceTests
     }
 
     [Fact]
+    public async Task A_line_without_a_price_passes_only_when_it_says_the_price_comes_later()
+    {
+        var world = new World(); var said = OrderOf(null, null, "5"); var zero = PricedOrderOf("5", new("0")); var line = said.Lines[0];
+        var silent = said with { Lines = [line with { PriceLater = null }, line with { LineId = Guid.NewGuid() }, line with { LineId = Guid.NewGuid(), PriceLater = false }] };
+
+        var refused = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service().CreateOrderAsync(silent, Metadata("k-silent")));
+        Assert.Equal(422, refused.Status);
+        Assert.Equal([new("lines[0].price", PurchasingRuleCodes.PriceRequired), new("lines[2].price", PurchasingRuleCodes.PriceRequired)], refused.Errors!);
+        var both = await Assert.ThrowsAsync<PurchasingServiceException>(() => world.Service().CreateOrderAsync(
+            zero with { Lines = [zero.Lines[0] with { PriceLater = true }] }, Metadata("k-both")));
+        Assert.Equal(new PurchasingFieldError("lines[0].price", PurchasingRuleCodes.PriceLaterWithPrice), Assert.Single(both.Errors!));
+        Assert.Empty(world.Store.Envelopes);
+
+        // Zero is a price: it does not wait, also when the client says plainly that nothing comes later.
+        var free = await world.Service().CreateOrderAsync(zero with { Lines = [zero.Lines[0] with { PriceLater = false }] }, Metadata("k-zero"));
+        Assert.Equal(("0", (bool?)false), (free.Detail.Lines[0].Price!.UnitPrice, free.Detail.PricePending));
+        var waits = await world.Service().CreateOrderAsync(said, Metadata("k-later"));
+        Assert.Equal((null, (bool?)true), (waits.Detail.Lines[0].Price, waits.Detail.PricePending));
+    }
+
+    [Fact]
     public async Task Without_the_price_read_every_price_is_withheld_from_the_read_and_from_the_commands_answer()
     {
         var world = new World();

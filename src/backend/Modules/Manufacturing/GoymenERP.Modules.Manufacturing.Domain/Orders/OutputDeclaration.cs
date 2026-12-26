@@ -17,6 +17,10 @@ namespace GoymenERP.Modules.Manufacturing.Domain.Orders;
 /// theoretical kg per piece captured at declaration; null for an output that is not counted (and every output stored
 /// before AK-7). The weighed <see cref="Mass"/> stays the output's quantity for balance and cost (cost per kg).
 /// </para>
+/// <para>
+/// URT-D124: <see cref="WidthMm"/> is the width measured on the roll that came out of a slitting run, or null when nobody
+/// measured it. It never changes the kg and is never filled from the plan or the card.
+/// </para>
 /// </summary>
 public sealed record OutputDeclaration(
     Guid OutputId,
@@ -26,4 +30,5 @@ public sealed record OutputDeclaration(
     DateTimeOffset DeclaredAtUtc,
     CostResult Cost,
     PlanOutputLineReference? OutputLine = null,
-    OutputPieces? Pieces = null);
+    OutputPieces? Pieces = null,
+    decimal? WidthMm = null);

@@ -272,6 +272,7 @@ public sealed partial class SalesDraftServiceTests
     private sealed class SubcontractLifecycleWorld
     {
         public World World { get; } = new();
+        public FakePartyCountry PartyCountry { get; } = new();
         public FakeSubcontractInvoiceStore Reader { get; } = new();
         public FakeExchangeRates Rates { get; } = new(ExchangeRateResolutionStatesV1.Resolved, "40");
         public SalesSubcontractServiceInvoice Invoice { get; }
@@ -298,7 +299,7 @@ public sealed partial class SalesDraftServiceTests
             var company = new CompanyContext(); company.Set(Company);
             return new(company, World.User, World.Authority, new FixedCorrelation(), new FakeInvoiceStore(), World.Store, World.Settings,
                 World.Clock, exchangeRates: Rates, officialInvoices: Official, financeAdmission: finance,
-                subcontractInvoices: Reader, subcontractLifecycle: Lifecycle);
+                subcontractInvoices: Reader, subcontractLifecycle: Lifecycle, partyCountry: PartyCountry);
         }
     }
 

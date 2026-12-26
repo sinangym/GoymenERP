@@ -714,6 +714,49 @@ public sealed partial class PurchasingServiceTests
         Assert.Equal(decimal.Parse(expectedAmount, System.Globalization.CultureInfo.InvariantCulture), Assert.Single(exits.Exits).SupplierReturnAmountTry);
     }
 
+    [Fact]
+    public async Task An_invoiced_quantity_return_records_the_kurus_its_return_invoice_will_bill()
+    {
+        var (world, order, returns, request, lineage) = await QuantityWorldAsync(new PurchaseOrderLinePriceRequest("41.25"), averageReadable: true);
+        returns.BilledPrice = new(333.3333m, false, (GoymenERP.Modules.Purchasing.Domain.Returns.ExactRatio)1_000_000m / 3_000m);
+        var exits = new ReturnExitHost { StagedAverage = "38" };
+
+        var answer = await world.Service(returns: returns, returnLineage: lineage, returnExits: exits)
+            .CreateSupplierReturnAsync(order, request, Metadata("sat-d536-kurus"));
+
+        var part = Assert.Single(answer.Return.LineageParts!); // 80 kg: 26,666.666…, while 80 × 333.3333 rounds to 26,666.66.
+        Assert.Equal(("333.3333", "26666.67"), (part.SupplierUnitPriceTry, part.SupplierAmountTry));
+        Assert.Equal(26_666.67m, Assert.Single(exits.Exits).SupplierReturnAmountTry);
+    }
+
+    [Theory]
+    // SAT-D536: order 41.25 and an invoice at 40 → 80 kg are billed 3 200 when they are invoiced, 3 300 (SAT-D451) when they are not.
+    [InlineData("40", false, false, "40", "3200", null)]
+    [InlineData(null, false, false, "41.25", "3300", null)]
+    [InlineData("40.12345", false, false, "40.1235", "3209.88", null)]
+    [InlineData("300", true, false, "300", "1200", 4)] // Per piece.
+    [InlineData("40", true, true, "40", "3200", null)] // A piece line priced by weight: the kilograms count, no piece figure is asked.
+    public async Task SAT_D536_an_invoiced_quantity_return_records_the_invoice_price_and_leaves_at_the_unchanged_average(string? billed,
+        bool pieceLine, bool byWeight, string expectedPrice, string expectedAmount, int? supplierPieces)
+    {
+        var (world, order, returns, request, lineage) = await QuantityWorldAsync(new PurchaseOrderLinePriceRequest("41.25", pieceLine ? PieceUnitId : null),
+            averageReadable: true, pieceLine: pieceLine, tracksPieces: pieceLine);
+        returns.BilledPrice = billed is null ? null : new(decimal.Parse(billed, System.Globalization.CultureInfo.InvariantCulture), byWeight);
+        request = request with { PieceCount = pieceLine ? 4 : null, SupplierPieceQuantity = supplierPieces };
+        var exits = new ReturnExitHost { StagedAverage = "38" };
+
+        var answer = await world.Service(returns: returns, returnLineage: lineage, returnExits: exits)
+            .CreateSupplierReturnAsync(order, request, Metadata("sat-d536"));
+
+        var part = Assert.Single(answer.Return.LineageParts!);
+        Assert.Equal((expectedPrice, expectedAmount, supplierPieces, "38"),
+            (part.SupplierUnitPriceTry, part.SupplierAmountTry, part.SupplierPieceQuantity, part.UnitCostTryPerKg));
+        Assert.Equal(billed is null ? PurchaseSupplierReturnPriceSourcesV1.PurchaseOrder : PurchaseSupplierReturnPriceSourcesV1.PurchaseInvoice,
+            part.SupplierPriceSource);
+        Assert.Equal((decimal.Parse(expectedAmount, System.Globalization.CultureInfo.InvariantCulture), ""),
+            (Assert.Single(exits.Exits).SupplierReturnAmountTry, exits.Exits[0].UnitCostTryPerKg));
+    }
+
     [Theory]
     // row, maturity difference % → 3 pieces / 37.461 kg leave the label; the document bills 3 × 258.5018 = 775.51 TL
     [InlineData("E12", null)]
@@ -819,6 +862,37 @@ public sealed partial class PurchasingServiceTests
             preview.Parts.Select(part => (part.QuantityKg, part.OpenKg, part.PendingRemainingKg, part.SelectionRequired, part.CostSource)));
         Assert.Equal("60", Assert.Single(preview.Parts[0].Invoiced).RemainingKg);
         Assert.DoesNotContain("12.3456", System.Text.Json.JsonSerializer.Serialize(preview));
+    }
+
+    /// <summary>ALS-D157: each receipt keeps its own cost; one manual part still makes the whole document wait.</summary>
+    [Theory]
+    [InlineData(false, "Recorded", "OrderUnitCost", 1)]
+    [InlineData(true, "PendingCostException", "ManualCostWithException", 0)]
+    public async Task A_lineage_return_with_a_receipt_no_invoice_billed_takes_the_order_price_for_that_receipt(bool otherUnreadable, string status,
+        string basis, int exitCount)
+    {
+        var (world, order, returns) = await ReturnWorldAsync();
+        var second = Guid.NewGuid();
+        var request = TwoReceiptRequest(second, out _);
+        if (otherUnreadable)
+            request = request with { LineageParts = [request.LineageParts![0], request.LineageParts[1] with { ManualUnitCostTryPerKg = "20.5" }] };
+        Own(returns, order, request.GoodsAcceptanceId);
+        returns.Suppliers[second] = Party;
+        var lineage = new LineageFake { Roots = [Root(request.GoodsAcceptanceId, "3", "5", Receipt(request.GoodsAcceptanceId, "600", "600", "180")),
+            Root(second, "2", "5", Receipt(second, "400", "400", "120"))] };
+        var exits = new ReturnExitHost();
+        var service = world.Service(returns: returns, returnLineage: lineage, returnExits: exits, returnCosts: new ReturnCosts(acceptance =>
+            acceptance != second ? new(null, 40m) : otherUnreadable ? PurchaseSupplierReturnInvoiceCostV1.Unavailable : new(41m)));
+
+        var preview = await service.GetSupplierReturnLineagePreviewAsync(order, request.GoodsAcceptanceId, LineageLabel, "300", null);
+        var answer = await service.CreateSupplierReturnAsync(order, request, Metadata("lineage-order-cost"));
+
+        Assert.Equal(["OrderUnitCost", otherUnreadable ? "ManualCostException" : "InvoiceUnitCost"], preview.Parts.Select(part => part.CostSource));
+        Assert.Equal((status, basis, exitCount), (answer.Return.Status, answer.Return.CostBasis, exits.Exits.Count));
+        var stored = returns.Stored!.Return;
+        Assert.Equal([40m, otherUnreadable ? 20.5m : 41m], stored.LineageParts!.Select(part => part.UnitCostTryPerKg));
+        Assert.True(PurchaseSupplierReturnLineagePartsV1.ValidStored(stored));
+        Assert.False(PurchaseSupplierReturnLineagePartsV1.ValidStored(stored with { CostBasis = PurchaseSupplierReturnCostBasis.InvoiceUnitCost }));
     }
 
     [Theory]

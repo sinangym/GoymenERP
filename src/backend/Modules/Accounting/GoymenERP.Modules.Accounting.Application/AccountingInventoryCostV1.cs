@@ -33,10 +33,46 @@ public sealed record AccountingInventoryCostComponentV1(string ComponentKey, Gui
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<PostedPurchaseCostShareV1>? AlreadyPostedPurchaseComponents = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    InventoryCostClaimSuccessionV1? ClaimSuccession = null)
+    InventoryCostClaimSuccessionV1? ClaimSuccession = null,
+    // The purpose class Inventory froze on the goods; absent when nobody chose one, and then the source is stored byte for byte as before.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null)
 {
     [JsonIgnore] public bool HasPostedComponents => AlreadyPostedComponents is { Count: > 0 }
         || AlreadyPostedPurchaseComponents is { Count: > 0 };
+}
+
+/// <summary>
+/// SAT-D551, URT-D128: the class of the goods wins over the product card and is never overwritten by it. A cost is prepared only when the
+/// two name the same stock account; every other class (production material, semi-finished, mixed, not recognised) waits for a decision.
+/// </summary>
+public static class AccountingInventoryCostClassV1
+{
+    public const string Trade = "Trade";
+    public const string FinishedProduced = "FinishedProduced";
+    /// <summary>Finished goods bought ready-made: trade goods (153) for Accounting, with no pool, component or account of their own.</summary>
+    public const string FinishedPurchased = "FinishedPurchased";
+    /// <summary>Accounting's own word: one rounded invoice line cost whose goods left from labels of different classes.</summary>
+    public const string Mixed = "Mixed";
+
+    /// <summary>The stock account role of a class Inventory writes; null when no account belongs to it.</summary>
+    public static string? Role(string? costClass) => Canonical(costClass) switch
+    {
+        "Production" => AccountingProductAccountRolesV1.RawMaterial,
+        "SemiFinished" => AccountingProductAccountRolesV1.SemiFinished,
+        FinishedProduced => AccountingProductAccountRolesV1.FinishedGoods,
+        Trade => AccountingProductAccountRolesV1.TradeGoods,
+        _ => null,
+    };
+
+    /// <summary>The class Accounting books: goods bought ready-made are trade goods; every other class stays as Inventory wrote it.</summary>
+    public static string? Canonical(string? costClass) => costClass == FinishedPurchased ? Trade : costClass;
+
+    public static bool IsWellFormed(string value) => value.Length is > 0 and <= 32 && value.All(char.IsAsciiLetterOrDigit);
+
+    public static bool Agrees(string? costClass, InvoiceLineCogsClassificationV1 classification) => costClass is null
+        || Canonical(costClass) == Trade && classification == InvoiceLineCogsClassificationV1.TradeGoods
+        || costClass == FinishedProduced && classification == InvoiceLineCogsClassificationV1.Manufactured;
 }
 
 public sealed record AccountingSalesPhysicalCostClaimV1(Guid ShipmentId, Guid MovementId, int MovementLineNumber,
@@ -77,7 +113,30 @@ public sealed record AccountingInventoryCostPreparationV1(Guid PeriodId, DateOnl
     AccountingInventoryCostClassificationV1 Classification, InvoiceLineCogsAccountV1 CounterAccount,
     Guid AccountPlanPackageId, long AccountPlanPackageVersion, long? AccountPlanCatalogVersion,
     string AccountPlanSourceVersion, string AccountPlanSha256, Guid PreparedBy, DateTimeOffset PreparedAtUtc, string Reason,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingInventoryCostRoundingV1? Rounding = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingInventoryCostRoundingV1? Rounding = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingInventoryCostStockAccountV1? StockAccount = null)
+{
+    /// <summary>
+    /// FNS-D265: whether both accounts came from approved rules (the product's stock account rule and the cost of sales mapping), read
+    /// from what the preparation stored, never from a request. An invoice line's own choice, or a preparation without the rule, is a person's.
+    /// </summary>
+    public bool AccountsComeFromApprovedRules() => StockAccount is { RuleVersion: > 0 } && Classification is { Origin: "Product", MappingVersion: > 0 };
+}
+
+/// <summary>
+/// KIM-D152: the product rule the counter account came from, kept with the voucher's proposal: role, basis, rule and its version (the mapping's
+/// version for a group template). <see cref="AccountVerified"/> is what was known when it was prepared; it stops nothing.
+/// </summary>
+public sealed record AccountingInventoryCostStockAccountV1(string Role, string Basis, Guid? RuleId, long RuleVersion, bool AccountVerified)
+{
+    /// <summary>Bought ready-made goods lie in 153 and leave through 621; own production lies in 152 and leaves through 620.</summary>
+    public static string RoleOf(InvoiceLineCogsClassificationV1 classification) => classification switch
+    {
+        InvoiceLineCogsClassificationV1.TradeGoods => AccountingProductAccountRolesV1.TradeGoods,
+        InvoiceLineCogsClassificationV1.Manufactured => AccountingProductAccountRolesV1.FinishedGoods,
+        _ => throw new ArgumentOutOfRangeException(nameof(classification)),
+    };
+}
 
 public sealed record AccountingInventoryCostProposalV1(Guid ProposalId, Guid CompanyId, Guid EventId,
     AccountingInventoryCostKindV1 Kind, Guid InvoiceId, long InvoiceVersion, Guid AdmissionId, DateOnly InvoiceDate,
@@ -90,6 +149,12 @@ public sealed record AccountingInventoryCostProposalV1(Guid ProposalId, Guid Com
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingCostProposalStaleClosureV1? StaleClosure = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AccountingCostProposalRenewalV1? RenewedFrom = null)
 {
+    /// <summary>YOL-D258, on the list only and never stored: Mikro makes the voucher of this cost, so nothing waits for the ERP.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? MikroOwned { get; init; }
+
+    /// <summary>YOL-D258, on the list only and never stored: who makes the voucher of this cost is not recorded.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? OwnerUnknown { get; init; }
+
     [JsonIgnore] public AccountingInventoryCostApprovalReceiptV1? ApprovalReceipt { get; init; }
     [JsonIgnore] public AccountingInventoryCostCancellationApprovalReceiptV1? CancellationApprovalReceipt { get; init; }
 
@@ -154,7 +219,8 @@ public static class AccountingInventoryCostInboxV1
     public const string InventorySourceName = "inventory.outbox.v1";
     public const string PurchaseDifferenceEventType = "inventory.purchase-invoice-cost-difference.proposed.v1";
     public static IReadOnlyList<WorkInboxSubscriptionV1> Subscriptions { get; } =
-        [new(SalesSourceName, SalesEventType, 1), new(InventorySourceName, PurchaseDifferenceEventType, 1)];
+        [new(SalesSourceName, SalesEventType, 1), new(InventorySourceName, PurchaseDifferenceEventType, 1),
+            new(InventorySourceName, AccountingWaitingInventoryCostV1.ShipmentCostCompletedEventType, 1)];
 }
 
 public static class AccountingInventoryCostTraceV1
@@ -168,8 +234,8 @@ public static class AccountingInventoryCostTraceV1
     public static string SalesComponent(Guid invoiceLineId) => invoiceLineId != Guid.Empty
         ? "invoice-line:" + invoiceLineId.ToString("D") : throw new ArgumentException("A real invoice line is required.");
 
-    public static string PurchaseComponent(Guid productId, Guid locationId) => productId != Guid.Empty && locationId != Guid.Empty
-        ? "product-location:" + productId.ToString("D") + ":" + locationId.ToString("D")
+    public static string PurchaseComponent(Guid productId, Guid locationId, string? costClass = null) => productId != Guid.Empty && locationId != Guid.Empty
+        ? "product-location:" + productId.ToString("D") + ":" + locationId.ToString("D") + (costClass is null ? "" : ":" + AccountingInventoryCostClassV1.Canonical(costClass))
         : throw new ArgumentException("A real product and original receipt location are required.");
 
     public static string PurchaseFirstComponent(Guid acceptanceId, Guid invoiceLineId) => acceptanceId != Guid.Empty && invoiceLineId != Guid.Empty

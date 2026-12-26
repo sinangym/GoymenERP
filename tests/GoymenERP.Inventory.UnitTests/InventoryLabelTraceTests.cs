@@ -9,6 +9,8 @@ public sealed class InventoryLabelTraceTests
 {
     private static readonly Guid Company = Guid.Parse("10000000-0000-0000-0000-000000000001");
     private static readonly DateTimeOffset At = new(2026, 11, 14, 8, 0, 0, TimeSpan.Zero);
+    private static readonly Guid Product = Guid.NewGuid();
+    private static readonly Guid Shipment = Guid.NewGuid();
     private const string ManufacturingKind = "Manufacturing";
     private const string SplitKind = "Split";
 
@@ -264,6 +266,41 @@ public sealed class InventoryLabelTraceTests
     }
 
     [Fact]
+    public async Task A_shipment_names_its_sales_invoices_or_says_what_is_missing()
+    {
+        var world = new World();
+        async Task<InventoryLabelTraceV1> ReadAsync(InvoiceSource? source)
+        {
+            world.Invoices = source;
+            return await world.Service().ReadAsync(world.Received, InventoryLabelTraceDirectionV1.Forward);
+        }
+
+        var (first, second, day) = (Guid.NewGuid(), Guid.NewGuid(), new DateOnly(2026, 11, 15));
+        var answered = await ReadAsync(new InvoiceSource(new(Shipment, Product, second, "FTR-2", day.AddDays(1), false),
+            new(Shipment, Product, first, "FTR-1", day, true)));
+        var shipped = answered.Events.Single(item => item.Step == InventoryLabelTraceStepsV1.Shipment);
+        Assert.Equal(InventoryLabelTraceStatusesV1.Answered, answered.InvoiceStatus);
+        Assert.Equal<InventoryLabelTraceInvoiceV1>([new(shipped.MovementId, shipped.LineNumber, first, "FTR-1", day, true),
+            new(shipped.MovementId, shipped.LineNumber, second, "FTR-2", day.AddDays(1), false)], answered.Invoices);
+
+        async Task Missing(string status, InvoiceSource? source)
+        {
+            var trace = await ReadAsync(source);
+            Assert.Equal((status, 0, 2), (trace.InvoiceStatus, trace.Invoices.Count, trace.Events.Count));
+        }
+
+        // Not invoiced yet is an answer; an owner that is not there, fails or answers for something else is not.
+        await Missing(InventoryLabelTraceStatusesV1.Answered, new InvoiceSource());
+        await Missing(InventoryLabelTraceStatusesV1.NotAnswered, null);
+        await Missing(InventoryLabelTraceStatusesV1.NotAnswered, new InvoiceSource { Answered = false });
+        await Missing(InventoryLabelTraceStatusesV1.Unavailable, new InvoiceSource { Error = new InvalidOperationException() });
+        await Missing(InventoryLabelTraceStatusesV1.Unavailable, new InvoiceSource(new InventoryLabelTraceInvoiceMatchV1(Shipment, Guid.NewGuid(), first, "FTR-1", day, true)));
+        await Missing(InventoryLabelTraceStatusesV1.Unavailable, new InvoiceSource(new InventoryLabelTraceInvoiceMatchV1(Shipment, Product, first, " ", day, true)));
+        await Missing(InventoryLabelTraceStatusesV1.Unavailable, new InvoiceSource(new(Shipment, Product, first, "FTR-1", day, true),
+            new(Shipment, Product, first, "FTR-1", day, true)));
+    }
+
+    [Fact]
     public async Task Search_text_longer_than_the_bound_is_invalid()
     {
         var world = new World();
@@ -367,6 +404,7 @@ public sealed class InventoryLabelTraceTests
         public ProductionSource Production { get; }
         public PartySource Parties { get; }
         public NameSource Names { get; }
+        public InvoiceSource? Invoices { get; set; }
         public SupplierSearch Search { get; } = new();
         public InventoryLabelTraceProductionShareV1 Share { get; }
 
@@ -383,9 +421,9 @@ public sealed class InventoryLabelTraceTests
             Reader = new TraceReader(
             [
                 new(Guid.NewGuid(), 1, Received, 1, At.AddMinutes(-30), InventoryGoodsReceiptContractV1.SourceKind, Acceptance,
-                    null, 1, 10m),
+                    null, 1, 10m, Product),
                 new(Guid.NewGuid(), 1, Shipped, 2, At.AddHours(2), InventoryLabelTraceStepsV1.DefiniteShipmentSourceKind,
-                    Guid.NewGuid(), ShipmentLine, 2, 9.5m),
+                    Shipment, ShipmentLine, 2, 9.5m, Product),
             ],
             [new(Received, "LBL-R"), new(Produced, "LBL-P"), new(Shipped, "LBL-S")]);
             Share = new InventoryLabelTraceProductionShareV1(Produced, Received, Order, manufacturing, 10m, 1m, "Exact");
@@ -407,7 +445,8 @@ public sealed class InventoryLabelTraceTests
                 production ? Production : null,
                 parties ? Parties : null,
                 names ? Names : null,
-                search ? Search : new InventoryNotAnsweredLabelTraceSupplierSearchSourceV1());
+                search ? Search : new InventoryNotAnsweredLabelTraceSupplierSearchSourceV1(),
+                Invoices);
     }
 
     private sealed class Context : ICompanyContext
@@ -546,6 +585,19 @@ public sealed class InventoryLabelTraceTests
                 .ToList();
             if (Extra is not null) items.Add(Extra);
             return Task.FromResult(new InventoryLabelTracePartyAnswerV1(true, items));
+        }
+    }
+
+    private sealed class InvoiceSource(params InventoryLabelTraceInvoiceMatchV1[] items) : IInventoryLabelTraceInvoiceSourceV1
+    {
+        public bool Answered { get; init; } = true;
+        public Exception? Error { get; init; }
+
+        public Task<InventoryLabelTraceInvoiceAnswerV1> ReadInvoicesAsync(Guid companyId,
+            IReadOnlyList<InventoryLabelTraceShippedProductV1> shipped, CancellationToken cancellationToken = default)
+        {
+            Assert.Equal((Company, new InventoryLabelTraceShippedProductV1(Shipment, Product)), (companyId, Assert.Single(shipped)));
+            return Error is null ? Task.FromResult(new InventoryLabelTraceInvoiceAnswerV1(Answered, items)) : throw Error;
         }
     }
 

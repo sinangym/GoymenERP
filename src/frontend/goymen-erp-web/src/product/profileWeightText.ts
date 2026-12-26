@@ -6,11 +6,16 @@ export const TABLE_KIND_LABEL: Record<TableSectionKind, string> = {
   Profile: 'Kutu / dikdörtgen profil',
   RoundTube: 'Yuvarlak boru',
   StructuralProfile: 'Yapısal profil (standart seri)',
+  FlatBar: 'Lama / silme',
+  SquareBar: 'Kare demir',
+  EqualAngle: 'Eşit kollu köşebent',
+  UnequalAngle: 'Farklı kollu köşebent',
+  Rebar: 'İnşaat demiri',
 }
 
 export const PROFILE_WEIGHT_TEXT = {
   heading: 'Metre ağırlığı tablosu (kg/m)',
-  note: 'Şirketin profil ve yuvarlak boru metre ağırlıkları yalnız kaynak etiketli dosyadan içe aktarılır; kartta elle girilmez. Her içe aktarma yeni bir sürümdür.',
+  note: 'Şirketin profil, boru, lama, kare, köşebent ve inşaat demiri metre ağırlıkları yalnız kaynak etiketli dosyadan içe aktarılır; kartta elle girilmez. Her içe aktarma yeni bir sürümdür.',
   loading: 'Metre ağırlığı tablosu yükleniyor…',
   empty: 'Bu şirket için henüz metre ağırlığı tablosu içe aktarılmadı. Tablo olmadan profil kartı kaydedilemez.',
   failed: 'Metre ağırlığı tablosu şu anda okunamadı.',
@@ -28,7 +33,7 @@ export const PROFILE_WEIGHT_TEXT = {
   columnWidth: 'En (mm)',
   columnHeight: 'Yükseklik (mm)',
   columnDiameter: 'Dış çap (mm)',
-  columnWall: 'Et kalınlığı (mm)',
+  columnWall: 'Kalınlık / et kalınlığı (mm)',
   columnKg: 'Metre ağırlığı (kg/m)',
   columnSeries: 'Profil serisi',
   columnSize: 'Profil ölçü adı',
@@ -39,6 +44,7 @@ export const PROFILE_WEIGHT_TEXT = {
   fileFormat:
     'İlk satır başlıktır; CSV dosyasında alanlar noktalı virgülle ayrılır, ondalık ayırıcı noktadır. Excel dosyasında ilk sayfa okunur, her alan ayrı sütundadır ve formül kullanılmaz. Başlık:',
   extendedFileFormat: 'Yapısal profil (UPN/NPI/IPE/HEA/HEB/HEM) satırları için genişletilmiş başlık kullanılır; bu satırlarda ölçüler boş, seri ve ölçü adı dolu olur. Genişletilmiş başlık:',
+  solidFileFormat: 'Lama (FlatBar) ve eşit kollu köşebent (EqualAngle) satırında en ve kalınlık; farklı kollu köşebentte (UnequalAngle) iki kol ve kalınlık; kare demirde (SquareBar) en; inşaat demirinde (Rebar) dış çap doldurulur. Kalınlık, et kalınlığı alanına yazılır; diğer ölçüler boş kalır.',
   sourceLabelLabel: 'Kaynak etiketi (örn. tedarikçi kataloğu)',
   reasonLabel: 'Gerekçe',
   submit: 'İçe aktar',

@@ -1,5 +1,7 @@
+using System.Globalization;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 using GoymenERP.Modules.Accounting.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +22,8 @@ namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 internal sealed partial class AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(
     AccountingDbContext dbContext,
     AccountingWorkInboxFence fence,
-    IInvoiceLineCogsDecisionReadV1? owner = null) : IWorkInboxSourceV1
+    IInvoiceLineCogsDecisionReadV1? owner = null,
+    IAccountingVoucherOwnerReadPortV1? voucherOwners = null) : IWorkInboxFollowUpSourceV1
 {
     public const string ModuleName = "accounting";
     public const string KindName = "accounting.invoice-line-cogs-correction.v1";
@@ -41,24 +44,47 @@ internal sealed partial class AccountingInvoiceLineCogsCorrectionWorkInboxSource
         int maxCount,
         CancellationToken cancellationToken) =>
         fence.ListAsync(context, ApproverPermission, maxCount,
-            token =>
-            {
-                var company = context.CompanyId;
-                var revisions = dbContext.InvoiceLineCogsRevisions.AsNoTracking().Where(revision => revision.CompanyId == company);
-                return dbContext.InvoiceLineCogsProposals.AsNoTracking()
-                    .Where(row => row.CompanyId == company
-                        && !revisions.Any(revision => revision.ProposalId == row.Id)
-                        && (revisions.Where(revision => revision.InvoiceId == row.InvoiceId
-                                && revision.InvoiceLineId == row.InvoiceLineId)
-                            .Max(revision => (long?)revision.Version) ?? 0) == row.ExpectedLineVersion)
-                    .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
-                    .Take(maxCount + 1)
-                    .Select(row => new InvoiceLineCogsProposalRow { Id = row.Id, CompanyId = row.CompanyId, InvoiceId = row.InvoiceId,
-                        InvoiceLineId = row.InvoiceLineId, ExpectedLineVersion = row.ExpectedLineVersion, PreparedBy = row.PreparedBy, PreparedAtUtc = row.PreparedAtUtc })
-                    .ToListAsync(token);
-            },
+            token => ReadPendingAsync(context.CompanyId, maxCount, token),
             rows => AccountingWorkInboxFence.Page(rows, maxCount, Item),
             cancellationToken);
+
+    /// <summary>
+    /// WRK-03: the one pending read of the screen list and the follow-up list: proposals no approved revision names whose line's
+    /// latest revision is still the prepared one, oldest first, at most <paramref name="maxCount"/> + 1.
+    /// </summary>
+    private async Task<List<InvoiceLineCogsProposalRow>> ReadPendingAsync(Guid company, int maxCount, CancellationToken token)
+    {
+        var revisions = dbContext.InvoiceLineCogsRevisions.AsNoTracking().Where(revision => revision.CompanyId == company);
+        var pending = dbContext.InvoiceLineCogsProposals.AsNoTracking()
+            .Where(row => row.CompanyId == company
+                && !revisions.Any(revision => revision.ProposalId == row.Id)
+                && (revisions.Where(revision => revision.InvoiceId == row.InvoiceId
+                        && revision.InvoiceLineId == row.InvoiceLineId)
+                    .Max(revision => (long?)revision.Version) ?? 0) == row.ExpectedLineVersion)
+            .OrderBy(row => row.PreparedAtUtc).ThenBy(row => row.Id)
+            .Select(row => new
+            {
+                Proposal = new InvoiceLineCogsProposalRow { Id = row.Id, CompanyId = row.CompanyId, InvoiceId = row.InvoiceId,
+                    InvoiceLineId = row.InvoiceLineId, ExpectedLineVersion = row.ExpectedLineVersion, PreparedBy = row.PreparedBy, PreparedAtUtc = row.PreparedAtUtc },
+                AccountingDate = AccountingDbContext.StoredViewText(row.ViewJson, "$.accountingDate"),
+            });
+        // YOL-D258: a proposal whose voucher the ERP does not make asks nobody. It leaves before the page is cut.
+        var asked = new List<InvoiceLineCogsProposalRow>();
+        for (var read = 0; asked.Count <= maxCount; read += maxCount + 1)
+        {
+            var rows = await pending.Skip(read).Take(maxCount + 1).ToListAsync(token);
+            var held = await AccountingVoucherOwnerRulesV1.HeldDatesAsync(voucherOwners, company, AccountingVoucherOwnerRulesV1.CostOfGoodsSold,
+                rows.Select(row => Date(row.AccountingDate)).OfType<DateOnly>(), token);
+            asked.AddRange(rows.Where(row => Date(row.AccountingDate) is not { } date || !held.Contains(date)).Select(row => row.Proposal));
+            if (rows.Count <= maxCount) break;
+        }
+
+        return [.. asked.Take(maxCount + 1)];
+    }
+
+    /// <summary>Null for a stored view that names no date; the item is then listed and its own decision read refuses it.</summary>
+    private static DateOnly? Date(string? stored) =>
+        DateOnly.TryParseExact(stored, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
 
     private static WorkInboxItemV1? Item(InvoiceLineCogsProposalRow row)
     {

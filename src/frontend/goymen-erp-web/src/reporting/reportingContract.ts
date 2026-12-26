@@ -129,6 +129,16 @@ const REQUIRED_COLUMNS: Readonly<Record<string, readonly string[]>> = {
   'customer-returns': ['customerReturnId'],
   // The per-currency receivable aging: a row is its currency (amounts of two currencies are never one row).
   'receivable-aging-summary': ['currencyId'],
+  // YOL-D143: a party balance row is one account in one currency (two currencies of one account are never one row).
+  'party-balances': ['companyAccountId', 'currencyId'],
+  // YOL-D144: a label row and its allocation rows share the label; the row kind and the allocation tell them apart. The highlight
+  // flag is required so a highlighted row always shows its "Tahsisli" text (never colour only).
+  // AG-038 (DEC-STK-001): the ownership is a mandatory axis of every stock row (own stock or customer / fason / emanet stock).
+  'ready-stock': ['rowKind', 'labelId', 'allocated', 'allocationId', 'ownership'],
+  // YOL-D143: a shipment report row is one order line.
+  shipments: ['orderId', 'salesOrderLineId'],
+  // YOL-D143: a dispatch matrix row is one unit.
+  'dispatch-difference': ['unitKind', 'unitId'],
 }
 
 export function requiredColumns(reportId: string): readonly string[] {

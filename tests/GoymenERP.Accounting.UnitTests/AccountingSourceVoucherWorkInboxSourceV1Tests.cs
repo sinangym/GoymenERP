@@ -102,10 +102,66 @@ public sealed class AccountingSourceVoucherWorkInboxSourceV1Tests
         Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable, result.Outcome);
     }
 
+    [Fact]
+    public async Task An_employee_voucher_is_listed_like_a_party_voucher_with_its_maker_excluded_and_the_follow_up_list_equals_the_screen_list()
+    {
+        // KLN-D124/KLN-D129: an employee document names its employee and no party; no code path makes one yet, so the row is seeded.
+        await using var kit = new Kit();
+        var party = Voucher(Kit.Start, Kit.Maker, "SENTETIK-FTR-11", 50m);
+        var employee = Voucher(Kit.Start.AddMinutes(1), Kit.Caller, null, 75m);
+        (employee.DocumentKind, employee.PartyId, employee.EmployeeId) = ("employee-advance", null, Guid.NewGuid());
+        var postedEmployee = Voucher(Kit.Start.AddMinutes(-5), Kit.Maker, null, 5m);
+        (postedEmployee.DocumentKind, postedEmployee.PartyId, postedEmployee.EmployeeId) = ("employee-advance", null, Guid.NewGuid());
+        (postedEmployee.Status, postedEmployee.ApprovedBy, postedEmployee.ApprovedAtUtc, postedEmployee.JournalId) =
+            (2, Kit.Caller, Kit.Start.ToUniversalTime(), Guid.NewGuid());
+        await kit.SeedAsync(Kit.Company, db => db.SourceDocumentVoucherDrafts.AddRange(employee, party, postedEmployee));
+        var source = Source(kit);
+
+        var screen = await source.ListPendingAsync(Kit.Context(), 10, CancellationToken.None);
+        var followUp = await source.ListPendingForFollowUpAsync(Kit.Company, 10, CancellationToken.None);
+
+        Kit.AssertContractShape(screen, AccountingSourceVoucherWorkInboxSourceV1.KindName);
+        Assert.Equal([party.Id, employee.Id], screen.Items!.Select(item => item.ItemId));
+        var item = screen.Items![1];
+        var label = "Personel " + employee.EmployeeId!.Value.ToString("D")[..8];
+        Assert.Equal(label, item.DocumentLabel);
+        Assert.Equal(Kit.CallerText, item.PreparedBy);
+        Assert.True(item.Excludes(Kit.CallerText));
+        Assert.Equal(["invoice", "source-document", "employee", "currency"], item.References.Select(reference => reference.Role));
+        Assert.Equal(new WorkApprovalReferenceV1("employee", label, employee.EmployeeId, null), item.References[2]);
+        Assert.Equal(employee.InvoiceId.ToString("D")[..8], item.References[0].Label);
+        Assert.Equal(["invoice", "source-document", "party", "currency"], screen.Items![0].References.Select(reference => reference.Role));
+        Assert.Equal("SENTETIK-FTR-11", screen.Items![0].DocumentLabel);
+        AccountingWorkInboxFollowUpAssert.SameAsScreen(screen, followUp);
+        Assert.Equal(WorkInboxDecisionAnswerV1.StillPending(),
+            await source.ReadDecisionAsync(Kit.Company, employee.Id, employee.CreatedAtUtc, default));
+        Assert.Equal(WorkInboxDecisionAnswerV1.Decided(postedEmployee.ApprovedAtUtc!.Value, WorkInboxDecisionsV1.Approved),
+            await source.ReadDecisionAsync(Kit.Company, postedEmployee.Id, postedEmployee.CreatedAtUtc, default));
+        Assert.False(kit.Db.ChangeTracker.HasChanges());
+    }
+
+    [Theory]
+    [InlineData("both")] [InlineData("neither")] [InlineData("empty")]
+    public async Task A_voucher_without_exactly_one_counterpart_makes_the_source_unavailable(string fault)
+    {
+        await using var kit = new Kit();
+        var broken = Voucher(Kit.Start, Kit.Maker, null, 1m);
+        (broken.PartyId, broken.EmployeeId) = fault switch
+        {
+            "both" => (Guid.NewGuid(), Guid.NewGuid()),
+            "neither" => ((Guid?)null, (Guid?)null),
+            _ => (null, Guid.Empty),
+        };
+        await kit.SeedAsync(Kit.Company, db => db.SourceDocumentVoucherDrafts.Add(broken));
+
+        Assert.Equal(NativeApprovalQueueOutcomeV1.Unavailable,
+            (await Source(kit).ListPendingAsync(Kit.Context(), 10, CancellationToken.None)).Outcome);
+    }
+
     private static AccountingSourceVoucherWorkInboxSourceV1 Source(Kit kit, Guid? company = null)
     {
         var fence = kit.Fence(company);
-        return new AccountingSourceVoucherWorkInboxSourceV1(kit.Db, fence);
+        return new AccountingSourceVoucherWorkInboxSourceV1(kit.Db, fence, voucherOwners: new SyntheticVoucherOwner());
     }
 
     private static AccountingSourceDocumentVoucherDraftRow Voucher(DateTimeOffset createdAt, Guid finalizedBy,

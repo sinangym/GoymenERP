@@ -6,6 +6,9 @@ import type {
   OpenItemOpeningLineState,
   OpenItemOpeningTemplateKind,
 } from './OpenItemOpeningBatchContract'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
+import { LATE_TRANSFER_ISSUE_TEXT } from './OpeningLateTransferText'
+import { OPENING_LEDGER_WAITING_TEXT } from './OpeningLateLedgerText'
 
 export const OPEN_ITEM_OPENING_TEXT = {
   title: 'Açılış açık kalem dosyası',
@@ -101,6 +104,30 @@ export const OPEN_ITEM_OPENING_TEXT = {
   subjectBatch: 'açık kalem dosyası',
   subjectLines: 'dosya satırları',
   subjectPending: 'bekleyen satırlar',
+  approveReasonLabel: 'Gerekçe (ret için ve ek partinin onayı için zorunlu)',
+  lateApproveNeedsReason: 'Bu dosya ek parti; onay için gerekçe yazın.',
+  awaitingResult: 'Dosya onaylandı ama açılış fişinin dönemi kapalı: hiçbir açık kalem yazılmadı, parti dönem kararı bekliyor.',
+  completionsTitle: 'Eksik kısmı tamamlayan ek satırlar',
+  // ASSUMPTION-GECDEVIR-3: amounts are the server's exact texts, only regrouped (formatDecimalTextTr).
+  ackNeedsAll: 'Onaydan önce her tamamlama satırının beyan çelişkisini ayrı ayrı işaretleyin.',
+} as const
+
+/** kural: the completion line texts (the five numbers come from the server; nothing is computed on the screen). */
+export const OPEN_ITEM_OPENING_COMPLETION_TEXT = {
+  title: (line: number, document: string) => `Satır ${line}: ${document} belgesinin eksik kısmı (geç devir tamamlaması)`,
+  documentAmount: 'Belge tutarı',
+  paidBeforeCutoff: 'Kesimden önce ödenen (beyan)',
+  openingOpenAmount: 'Açılıştaki açık tutar',
+  amountToAdd: 'Eklenecek tutar',
+  resultingTotal: 'Sonuç toplam borç/alacak (açılış + eklenen)',
+  openingOpenToday: 'Açılış kaleminde bugün açık kalan',
+  evidence: 'Ödeme beyanının kanıtı',
+  contradiction: (implied: string, declared: string, currency: string) =>
+    `Açılış kaydına göre ${implied} ${currency} ödenmiş görünüyor, beyan ${declared} ${currency}. Satır yalnız bir kez gelir; kalan kısım sonradan eklenemez.`,
+  acknowledgeTitle: 'Tamamlama satırlarının beyan çelişkisi',
+  acknowledgeIntro: 'Her tamamlama satırının beyanı açılış kaydıyla çelişir. Onaylamak için her satırı ayrı ayrı işaretleyin; işaretleriniz denetim kaydına yazılır.',
+  acknowledgeLine: (line: number) => `Satır ${line}: çelişkiyi gördüm, eklenecek tutarı kabul ediyorum`,
+  subject: 'tamamlama satırları',
 } as const
 
 export const OPEN_ITEM_OPENING_TEMPLATE_TEXT: Readonly<Record<OpenItemOpeningTemplateKind, string>> = {
@@ -120,6 +147,7 @@ export const OPEN_ITEM_OPENING_STATUS_TEXT: Readonly<Record<OpenItemOpeningBatch
   Submitted: 'Onay bekliyor',
   Approved: 'Onaylandı',
   Rejected: 'Reddedildi',
+  AwaitingPeriodDecision: 'Dönem kararı bekliyor',
 }
 
 export const OPEN_ITEM_OPENING_LINE_STATE_TEXT: Readonly<Record<OpenItemOpeningLineState, string>> = {
@@ -127,6 +155,7 @@ export const OPEN_ITEM_OPENING_LINE_STATE_TEXT: Readonly<Record<OpenItemOpeningL
   Applied: 'Açık kalem yazıldı',
   Excluded: 'Çıkarıldı',
   Released: 'Serbest (dosya reddedildi)',
+  AwaitingPeriodDecision: 'Dönem kararı bekliyor',
 }
 
 const FIELD_TEXT: Readonly<Record<string, string>> = {
@@ -137,6 +166,7 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
   documentNumber: 'Belge no',
   documentDate: 'Belge tarihi',
   dueOn: 'Vade',
+  ledgerOn: 'Defter günü',
   currencyCode: 'Para birimi',
   originalAmount: 'Belge tutarı',
   outstandingAmount: 'Açık tutar',
@@ -148,14 +178,17 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
 
 /** Every line issue and warning code of `FinanceOpenItemOpeningBatchCodesV1`. */
 const ISSUE_TEXT: Readonly<Record<string, string>> = {
+  ...OPENING_LEDGER_WAITING_TEXT,
   required: 'Zorunlu alan boş.',
   too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
+  source_system_not_ascii: 'Kaynak sistem adında Türkçe harf olamaz (ör. MİKRO değil, MIKRO yazın).',
   value_invalid: 'Değer listede yok (Fatura, Avans, FazlaOdeme veya KarsiliksizEvrak).',
   item_kind_not_in_template: 'Bu kalem türü bu dosyada kullanılamaz (KarsiliksizEvrak yalnız açık alacak dosyasında).',
   duplicate_in_file: 'Aynı kaynak kaydı dosyada birden çok satırda.',
   source_already_loaded: 'Bu kaynak kaydı daha önce yüklenmiş.',
   date_invalid: 'Tarih YYYY-AA-GG biçiminde gerçek bir gün olmalı.',
   amount_invalid: 'Tutar pozitif, en çok 2 ondalıklı, nokta ayıraçlı sayı olmalı.',
+  amount_ambiguous: NUMBER_ENTRY_TEXT.ambiguous,
   outstanding_above_original: 'Açık tutar belge tutarından büyük.',
   party_unknown: 'Bu kodla bu şirkette bir cari bulunamadı.',
   party_ambiguous: 'Kod birden çok cariye düşüyor.',
@@ -166,6 +199,12 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   currency_ambiguous: 'Para birimi kodu birden çok para birimine düşüyor.',
   document_duplicate_in_file: 'Aynı cari, kalem türü ve belge no dosyada birden çok satırda.',
   document_in_open_batch: 'Bu cari, kalem türü ve belge no onay bekleyen veya onaylanmış başka bir dosyada.',
+  document_on_other_party_in_file: 'Bu satış faturası numarası başka bir caride de var. Hangisi doğruysa onu bırakın.',
+  document_on_other_party_in_open_batch: 'Bu satış faturası numarası, daha önce yüklenen bir açılış dosyasında başka bir caride var. Hangisi doğruysa onu bırakın.',
+  document_lock_unavailable: 'Aynı belge şu anda başka bir işlemde kaydediliyor; satır yazılmadı, bekliyor. Biraz sonra uygulamayı sürdürün.',
+  document_admitted_in_erp: 'Bu numaralı fatura ERP\'de zaten kayıtlı (satış faturası başka bir caride de olabilir); açılışa ikinci kez alınmaz.',
+  document_after_opening_cutoff: 'Belge tarihi açılış kesim tarihinden sonra; bu fatura ERP\'ye satış veya alış faturası olarak girer, açılışa alınmaz.',
+  document_review_required: 'ERP\'de aynı cari ve tutarda, aynı tarihli veya tarihi bilinmeyen bir fatura var; aynı belge olup olmadığı kontrol edilmeli.',
   party_opening_balance_exists: 'Carinin bu para biriminde açılış bakiyesi var; açılış ya bakiye ya açık kalem olarak bir kez yazılır.',
   line_not_pending: 'Satır bekleyen satır değil.',
   line_not_blocked: 'Satırı şu an engelleyen bir şey yok.',
@@ -177,6 +216,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   opening_instrument_mismatch: 'Bu numaradaki açılış karşılıksız çeki / protestolu senedinin tutarı belge tutarından veya para birimi farklı; satır yüklenir ama evrakla eşleşmez (tahsilat evrakın riskini düşürmez), açılış mutabakatında listelenir.',
   lira_value_not_allowed: 'TL kalemde fatura kuru ve TL karşılığı boş bırakılır.',
   functional_amount_differs: 'Mikro TL karşılığı ERP hesabından farklı; ERP değeri (açık tutar × fatura kuru, kuruşa yarım yukarı) kaydedilir.',
+  // kural + YOL-D264: the late (ek) batch line codes, shared with the cheque/note batch.
+  ...LATE_TRANSFER_ISSUE_TEXT,
 }
 
 /** Every batch-level problem code of `FinanceOpenItemOpeningBatchCodesV1`. */
@@ -205,6 +246,12 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   open_item_opening_batch_period_not_open: 'Açılış dönemi açık değil; dosya gönderilemez ve onaylanamaz.',
   open_item_opening_batch_owner_unavailable: 'Hizmet şu an kullanılamıyor; biraz sonra yeniden deneyin.',
   open_item_opening_batch_permission_unregistered: 'Hizmet şu an kullanılamıyor; biraz sonra yeniden deneyin.',
+  open_item_opening_batch_late_gate_unavailable: 'Açılış fişinin durumu okunamadı; bunun geç (ek) parti olup olmadığı bilinmiyor. Hiçbir şey kaydedilmedi.',
+  open_item_opening_batch_late_last_day_unavailable: 'Geç devir son günü Ayarlar\'dan okunamadı; ek parti onaylanamaz.',
+  open_item_opening_batch_late_reason_required: 'Bu dosya açılış fişinden sonra gelen ek parti; onay için gerekçe zorunlu.',
+  open_item_opening_batch_completion_acknowledgement_required: 'Her tamamlama satırının beyan çelişkisini ayrı ayrı işaretlemeden parti onaylanamaz; hiçbir şey kaydedilmedi.',
+  open_item_opening_batch_completion_acknowledgement_invalid: 'İşaretlenen satırlardan biri bu partinin tamamlama satırı değil veya iki kez işaretlenmiş; hiçbir şey kaydedilmedi.',
+  open_item_opening_batch_period_decision_pending: 'Açılış fişinin dönemi hâlâ kapalı; parti dönem kararı bekliyor.',
 }
 
 export function openItemOpeningFieldText(field: string): string {
@@ -213,6 +260,19 @@ export function openItemOpeningFieldText(field: string): string {
 
 export function openItemOpeningIssueText(code: string): string {
   return ISSUE_TEXT[code] ?? PROBLEM_TEXT[code] ?? code
+}
+
+/** The issue's sentence; a sales number written on two customers names the other customer and line. */
+export function openItemOpeningIssueSentence(issue: {
+  readonly code: string; readonly otherLineNumber: number | null; readonly otherParty: string | null
+}): string {
+  if (issue.otherLineNumber === null || issue.otherParty === null) return openItemOpeningIssueText(issue.code)
+  if (issue.code === 'document_on_other_party_in_file')
+    return `Bu satış faturası numarası ${issue.otherParty} carisinde de var (satır ${issue.otherLineNumber}). Hangisi doğruysa onu bırakın.`
+  if (issue.code === 'document_on_other_party_in_open_batch')
+    return `Bu satış faturası numarası ${issue.otherParty} carisinde de var (daha önce yüklenen dosyanın ${issue.otherLineNumber}. satırı). ` +
+      'Hangisi doğruysa onu bırakın.'
+  return openItemOpeningIssueText(issue.code)
 }
 
 export function openItemOpeningProblemText(status: number, code: string | null): string {
@@ -227,4 +287,16 @@ export function openItemOpeningProblemText(status: number, code: string | null):
 }
 
 /** Test seam: every code the panel maps, so a test can prove the C# code list is covered. */
+/**
+ * YOL-D259: Finance's refusal of an invoice admission against the opening cut-off, for any screen that shows the reason Sales
+ * or Purchasing received.
+ */
+export const INVOICE_OPENING_CUTOFF_TEXT: Readonly<Record<string, string>> = {
+  finance_invoice_opening_cutoff_not_configured: 'Açılış kesim tarihi onaylanmadı.',
+  finance_invoice_opening_cutoff_unavailable: 'Açılış kesim tarihi şu an okunamıyor; biraz sonra yeniden deneyin.',
+  finance_invoice_date_required_for_opening_cutoff: 'Fatura tarihi olmadan açılış kesim tarihiyle karşılaştırılamaz.',
+  finance_invoice_in_opening: 'Bu fatura açılış açık kalemlerinde var; ikinci kez alınmaz.',
+  finance_invoice_before_opening_cutoff: 'Fatura tarihi açılış kesim tarihinde veya öncesinde; eksik açık kısmı geç açılış dosyasıyla girilir.',
+}
+
 export const OPEN_ITEM_OPENING_MAPPED_CODES: readonly string[] = [...Object.keys(ISSUE_TEXT), ...Object.keys(PROBLEM_TEXT)]

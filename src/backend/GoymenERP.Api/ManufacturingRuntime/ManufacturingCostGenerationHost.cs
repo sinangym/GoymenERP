@@ -214,7 +214,12 @@ internal sealed class ManufacturingCostGenerationHost(ManufacturingDbContext db,
         if (fresh is null || fresh.Version != order.Version || fresh.Status != OrderStatus.Closed) throw Concurrent();
         var staged = await owner.StageAsync(new InventoryManufacturingCostGenerationCommandV1(companyId, orderId, generationId, previous?.InventoryVersion ?? "0", Text(order.Version),
             (InventoryManufacturingCostGenerationStateV1)state, fingerprint, CalculatorVersion, evidence, outputLines, reason,
-            clock.GetUtcNow()), InventoryMetadata(metadata, generationId, RecognitionOperation(fingerprint, previous?.InventoryVersion, state)), token);
+            clock.GetUtcNow(), state == ManufacturingCostGenerationStateV1.Recognized && cost.InputTotalTl is { } inputTotal
+                ? new InventoryManufacturingCostTotalsV1(inputTotal,
+                    order.Outputs.Where(item => item.Class == OutputClass.ProcessLoss).Sum(item => order.NetMassOf(item.OutputId).Value),
+                    [.. cost.Lines.Where(line => line is { RecordedAmountTl: null, RecordedSeparateScrapExpenseTl: not null })
+                        .Select(line => new InventoryManufacturingSeparateScrapExpenseV1(line.OutputLabelId, line.RecordedSeparateScrapExpenseTl!.Value))])
+                : null), InventoryMetadata(metadata, generationId, RecognitionOperation(fingerprint, previous?.InventoryVersion, state)), token);
         RequireResult(staged, companyId, orderId, generationId, order.Version, state, fingerprint, outputLines.Select(item =>
             new InventoryManufacturingCostGenerationOutputResultV1(item.OutputId, item.ReceiptMovementId, item.LabelId, item.NetQuantityKg,
                 0, 0, item.TlUnitCostPerKg, null, null, item.UsdUnitCostPerKg, [], item.TlAmount)).ToArray());
@@ -323,6 +328,8 @@ internal sealed class ManufacturingCostGenerationHost(ManufacturingDbContext db,
         new ManufacturingInventoryRealizationPortException(fault.Status == 409 ? ManufacturingApiStatus.Conflict : ManufacturingApiStatus.Unavailable,
             fault.Status == 409 && fault.Code == "inventory_manufacturing_cost_transfer_reversal_required"
                 ? ManufacturingStoreCodes.CostTransferReversalRequired
+                : fault.Status == 409 && fault.Code == "inventory_manufacturing_cost_production_consumption_reversal_required"
+                ? ManufacturingStoreCodes.CostConsumptionReversalRequired
                 : fault.Status == 409 ? ManufacturingStoreCodes.ConcurrentChange : "cost_source_unavailable");
     internal static bool IsCostGenerationSqlConcurrencyFailure(Exception error) => error is SqlException { Number: 1205 or 1222 }
         || error is DbUpdateException { InnerException: SqlException { Number: 1205 or 1222 } }

@@ -12,7 +12,7 @@ export const PLAN_EXCESS_TEXT = {
   loaded: 'Yüklemede kullanılan', shipped: 'Sevkte kullanılan', availableLoad: 'Yüklemeye kullanılabilir', availableShip: 'Sevke kullanılabilir',
   proposer: 'Hazırlayan', proposedAt: 'Hazırlanma zamanı', approver: 'Onaylayan', approvedAt: 'Onay zamanı',
   choose: 'İstisna seçin', use: 'Onaylı plan üstü miktar kullan', useQuantity: 'Bu işlemde kullanılacak istisna miktarı',
-  useNote: 'Yalnız bu satırın onaylı kaydını seçin ve kullanılacak miktarı girin. Kullanılabilir miktarı sunucu verir.',
+  approvedOnLoad: 'Onaylayan ve onay zamanı', useNote: 'Yalnız bu satırın onaylı kaydını seçin ve kullanılacak miktarı girin. Kullanılabilir miktarı sunucu verir.',
   noApproved: 'Bu satır için onaylı kullanılabilir istisna yok.', invalid: 'Pozitif bir miktar ve geçerli gerekçe girin.',
   invalidUse: 'Onaylı istisnayı seçin ve pozitif kullanım miktarı girin.', refresh: 'Yenile', next: 'Sonraki sayfa', previous: 'İlk sayfa',
   sending: 'İşlem gönderiliyor.', unknown: 'İşlemin sonucu belirsiz. Yeni işlem başlatmayın, sayfayı yenilemeyin; aynı isteği yeniden deneyin. Böylece işlem iki kez kaydedilmez.',

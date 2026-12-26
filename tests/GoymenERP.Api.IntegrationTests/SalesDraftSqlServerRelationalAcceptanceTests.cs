@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Infrastructure.Persistence;
 using GoymenERP.Modules.Audit.Infrastructure.Services;
 using GoymenERP.Modules.Sales.Application.Contracts;
@@ -93,7 +94,7 @@ public sealed class SalesDraftSqlServerRelationalAcceptanceTests
                 .ToArray();
         }
 
-        Assert.Equal(["ApprovalRequestAttempts", "ApprovalRequests", "ContractAttempts", "Contracts", "CustomerReturnAttempts", "CustomerReturns", "DocumentCounters", "DraftAttempts", "DraftCancellations", "DraftCustomerRejections", "DraftDeliveryScheduleDates", "DraftDeliverySchedules", "DraftDeliverySlices", "DraftForceClosures", "DraftLineClosures", "DraftLineKilogramsPerUnit", "DraftLines", "DraftMarginCosts", "DraftNumbers", "DraftOverDeliveryApprovals", "DraftRemainderChanges", "DraftRemainderDecisions", "DraftRevisionHeaders", "DraftRevisionLines", "DraftRevisions", "DraftRiskWarnings", "DraftSourcePlanLines", "DraftUserClosures", "Drafts", "InvoiceAttempts", "InvoiceFinalizations", "InvoiceLines", "InvoiceMatches", "Invoices", "OfficialInvoiceCancellationAttempts", "OfficialInvoiceCancellationDeliveries", "OfficialInvoiceCancellations", "OfficialInvoiceClaims", "OrderSignedApprovalAttempts", "OrderSignedApprovals", "OutboxMessages", "QuoteAttempts", "QuoteExpiryApprovals", "QuoteLines", "QuoteRequests", "QuoteRevisions", "Quotes", "RequestAttempts", "RequestLines", "Requests", "ShipmentRiskExceptionAttempts", "ShipmentRiskExceptionUsages", "ShipmentRiskExceptions", "SubcontractInvoiceCommandAttempts", "SubcontractInvoiceLifecycles", "SubcontractServiceInvoiceAttempts", "SubcontractServiceInvoiceLines", "SubcontractServiceInvoices", "__EFMigrationsHistory"], mapped);
+        Assert.Equal(["ApprovalRequestAttempts", "ApprovalRequests", "ContractAllocationRevisions", "ContractAttempts", "ContractCommitmentAttempts", "ContractCommitmentIncreases", "ContractCommitments", "Contracts", "CustomerReturnAttempts", "CustomerReturns", "DocumentCounters", "DraftAttempts", "DraftCancellations", "DraftCashConversions", "DraftCustomerRejections", "DraftDeliveryScheduleDates", "DraftDeliverySchedules", "DraftDeliverySlices", "DraftForceClosures", "DraftLegacyLineClaims", "DraftLineClosures", "DraftLineKilogramsPerUnit", "DraftLines", "DraftMarginCosts", "DraftNumbers", "DraftOverDeliveryApprovals", "DraftRemainderChanges", "DraftRemainderDecisions", "DraftRevisionHeaders", "DraftRevisionLines", "DraftRevisions", "DraftRiskWarnings", "DraftSourcePlanLines", "DraftUserClosures", "Drafts", "InvoiceAttempts", "InvoiceFinalizations", "InvoiceLines", "InvoiceMatches", "Invoices", "OfficialCancellationDeclarations", "OfficialInvoiceCancellationAttempts", "OfficialInvoiceCancellationDeliveries", "OfficialInvoiceCancellations", "OfficialInvoiceClaims", "OrderSignedApprovalAttempts", "OrderSignedApprovals", "OutboxMessages", "QuoteAttempts", "QuoteExpiryApprovals", "QuoteLines", "QuoteRequests", "QuoteRevisions", "Quotes", "RequestAttempts", "RequestLines", "Requests", "ShipmentCashUses", "ShipmentRequestAttempts", "ShipmentRequestLedgers", "ShipmentRequestRevisions", "ShipmentRiskExceptionAttempts", "ShipmentRiskExceptionUsages", "ShipmentRiskExceptions", "SubcontractInvoiceCommandAttempts", "SubcontractInvoiceLifecycles", "SubcontractServiceInvoiceAttempts", "SubcontractServiceInvoiceLines", "SubcontractServiceInvoices", "__EFMigrationsHistory"], mapped);
         Assert.Equal(string.Join(',', mapped), await run.ScalarAsync<string>(
             "SELECT STRING_AGG(name, ',') WITHIN GROUP (ORDER BY name COLLATE Latin1_General_BIN2) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'sales')"));
         // ADR-011 §2: the raw key is not a column; the attempt row holds the command name, the key hash and the actor.
@@ -208,7 +209,7 @@ public sealed class SalesDraftSqlServerRelationalAcceptanceTests
         await using (var b = run.Store(CompanyB))
         {
             Assert.Null(await b.Store.FindDraftAsync(draftA.Id));
-            Assert.Empty((await b.Store.ListDraftsAsync(10, null)).Items);
+            Assert.Empty((await b.Store.ListDraftsAsync(10, null, RecordVisibilityV1.All)).Items);
             // The same idempotency key in another company is its own attempt, with its own number text.
             var own = await b.Store.StoreDraftAsync(run.Envelope("shared-key"), Hash("payload-b"), documentNo => Draft(ownersB, documentNo, T0));
             Assert.Equal((SalesDraftWriteOutcome.Recorded, "SO-2026-000001"), (own.Outcome, own.Draft.DocumentNo));
@@ -254,15 +255,15 @@ public sealed class SalesDraftSqlServerRelationalAcceptanceTests
             Assert.Equal(original.Lines[0].RequestedDeliverySlices.Select(slice => (slice.SliceId, slice.QuantityText, slice.Quantity.Value, slice.RequestedDeliveryDate)),
                 restored.Lines[0].RequestedDeliverySlices.Select(slice => (slice.SliceId, slice.QuantityText, slice.Quantity.Value, slice.RequestedDeliveryDate)));
 
-            var page = await a.Store.ListDraftsAsync(2, null);
+            var page = await a.Store.ListDraftsAsync(2, null, RecordVisibilityV1.All);
             Assert.Equal([stored[2].Id, stored[1].Id], page.Items.Select(draft => draft.Id));
             Assert.NotNull(page.NextCursor);
-            var rest = await a.Store.ListDraftsAsync(2, page.NextCursor);
+            var rest = await a.Store.ListDraftsAsync(2, page.NextCursor, RecordVisibilityV1.All);
             Assert.Equal([stored[0].Id], rest.Items.Select(draft => draft.Id));
             Assert.Null(rest.NextCursor);
 
             await using var b = run.Store(CompanyB);
-            var foreign = await Assert.ThrowsAsync<SalesDraftStoreException>(() => b.Store.ListDraftsAsync(2, page.NextCursor));
+            var foreign = await Assert.ThrowsAsync<SalesDraftStoreException>(() => b.Store.ListDraftsAsync(2, page.NextCursor, RecordVisibilityV1.All));
             Assert.Equal(SalesDraftStoreCodes.InvalidCursor, foreign.Code);
         }
     }

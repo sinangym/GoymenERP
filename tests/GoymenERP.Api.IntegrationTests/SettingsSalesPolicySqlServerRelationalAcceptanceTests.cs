@@ -31,7 +31,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// Down refuses (51311) while any version or transfer marker exists. Every grant is a fresh synthetic role; every reason is
 /// SENTETIK.
 /// </summary>
-public sealed class SettingsSalesPolicySqlServerRelationalAcceptanceTests
+public sealed partial class SettingsSalesPolicySqlServerRelationalAcceptanceTests
 {
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;

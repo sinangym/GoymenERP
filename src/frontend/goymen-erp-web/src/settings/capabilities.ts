@@ -17,6 +17,10 @@ export const SETTINGS_CAPABILITY = {
   purchasingSubcontractTax: 'settings.purchasing-subcontract-tax-default.manage',
   warehouseTransferScale: 'settings.warehouse-transfer-scale.manage',
   purchaseInvoiceVariance: 'settings.purchase-invoice-variance-policies.manage',
+  /** AG-177 (ALS-D114, provider 1.23) AY-FTE-01: the overdelivery thresholds of the goods receipt. */
+  goodsReceiptOverdelivery: 'settings.goods-receipt-overdelivery-policies.manage',
+  /** SAT-D344 (provider 1.24) AY-SKF-01: the sales weighing-difference rate. */
+  weighingDifference: 'settings.weighing-difference-policies.manage',
   salesContractDiscountLimit: 'settings.sales-contract-discount-limit.manage',
   collateralTypes: 'settings.collateral-types.manage',
   financeOpeningPeriod: 'settings.finance-opening-period.manage',
@@ -91,6 +95,21 @@ export const SETTINGS_CAPABILITY = {
    * on their own name `settings.production-reference-lists.manage` (company-wide, not Critical, granted to no role here).
    */
   productionReferenceLists: 'settings.production-reference-lists.manage',
+  /**
+   * İP-15, FNS-D145 (provider 1.23): route `/ayarlar/masraf-merkezleri`, the company's two-level cost centers on their own
+   * name `settings.cost-centers.manage` (company-wide, not Critical, granted to no role here; the holder is NEEDS-SINAN).
+   */
+  costCenters: 'settings.cost-centers.manage',
+  /**
+   * İP-15 3b-1 (S28.2, provider 1.25): route `/ayarlar/calisan-avansi`, the employee advance policy on its own name
+   * `settings.employee-advance-policy.manage` (company-wide, not Critical, granted to no role here).
+   */
+  employeeAdvancePolicy: 'settings.employee-advance-policy.manage',
+  /**
+   * İP-15, FNS-D152 (provider 1.24): route `/ayarlar/demirbas-siniflari`, the company's fixed asset class list on its own
+   * name `settings.fixed-asset-classes.manage` (company-wide, not Critical, granted to no role here).
+   */
+  fixedAssetClasses: 'settings.fixed-asset-classes.manage',
 } as const
 
 /**
@@ -102,6 +121,12 @@ export const SETTINGS_EXCHANGE_RATE_CONTROL = {
   correct: 'settings.exchange-rates.correct',
   markHalfDay: 'settings.exchange-rates.half-day.mark',
   import: 'settings.exchange-rates.import',
+  /** The independent second approval; the server also checks that the caller is the person the duties name. */
+  approve: 'settings.exchange-rates.approve',
+  approvalDuties: 'settings.exchange-rates.approval-duties.manage',
+  /** FNS-D298 (provider 1.26): the first setup of the duties and their recovery, started by one person and approved by another. */
+  dutiesSetupStart: 'settings.exchange-rates.approval-duties.setup-start',
+  dutiesSetupApprove: 'settings.exchange-rates.approval-duties.setup-approve',
 } as const
 
 /**
@@ -133,6 +158,8 @@ export const SETTINGS_ROUTE: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.purchasingSubcontractTax]: '/ayarlar/alis-fason-vergi-varsayilani',
   [SETTINGS_CAPABILITY.warehouseTransferScale]: '/ayarlar/depo-transfer-tartisi',
   [SETTINGS_CAPABILITY.purchaseInvoiceVariance]: '/ayarlar/alis-fatura-fark-toleransi',
+  [SETTINGS_CAPABILITY.goodsReceiptOverdelivery]: '/ayarlar/fazla-teslim-esikleri',
+  [SETTINGS_CAPABILITY.weighingDifference]: '/ayarlar/satis-kantar-farki-orani',
   [SETTINGS_CAPABILITY.salesContractDiscountLimit]: '/ayarlar/sozlesme-iskonto-siniri',
   [SETTINGS_CAPABILITY.collateralTypes]: '/ayarlar/teminat-turleri',
   [SETTINGS_CAPABILITY.financeOpeningPeriod]: '/ayarlar/finans-acilis-donemi',
@@ -157,6 +184,9 @@ export const SETTINGS_ROUTE: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.workCenterCapacity]: '/ayarlar/is-merkezi-kapasitesi',
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: '/ayarlar/referans-listeleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: '/ayarlar/uretim-referans-listeleri',
+  [SETTINGS_CAPABILITY.costCenters]: '/ayarlar/masraf-merkezleri',
+  [SETTINGS_CAPABILITY.employeeAdvancePolicy]: '/ayarlar/calisan-avansi',
+  [SETTINGS_CAPABILITY.fixedAssetClasses]: '/ayarlar/demirbas-siniflari',
 }
 
 export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
@@ -168,6 +198,8 @@ export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.purchasingSubcontractTax]: 'Alış fason vergi varsayılanı',
   [SETTINGS_CAPABILITY.warehouseTransferScale]: 'Depo transfer tartısı',
   [SETTINGS_CAPABILITY.purchaseInvoiceVariance]: 'Alış faturası fark toleransı',
+  [SETTINGS_CAPABILITY.goodsReceiptOverdelivery]: 'Fazla teslim eşikleri',
+  [SETTINGS_CAPABILITY.weighingDifference]: 'Satış kantar farkı oranı',
   [SETTINGS_CAPABILITY.salesContractDiscountLimit]: 'Sözleşme iskonto sınırı',
   [SETTINGS_CAPABILITY.collateralTypes]: 'Teminat türleri ve oranları',
   [SETTINGS_CAPABILITY.financeOpeningPeriod]: 'Finans açılış dönemi',
@@ -192,4 +224,7 @@ export const SETTINGS_NAV_LABEL: Record<SettingsCapabilityId, string> = {
   [SETTINGS_CAPABILITY.workCenterCapacity]: 'İş merkezi kapasitesi',
   [SETTINGS_CAPABILITY.purchasingReferenceLists]: 'Masraf ve hizmet tipleri',
   [SETTINGS_CAPABILITY.productionReferenceLists]: 'Boya rengi ve hurda türü',
+  [SETTINGS_CAPABILITY.costCenters]: 'Masraf merkezleri',
+  [SETTINGS_CAPABILITY.employeeAdvancePolicy]: 'Çalışan avansı',
+  [SETTINGS_CAPABILITY.fixedAssetClasses]: 'Demirbaş sınıfları',
 }

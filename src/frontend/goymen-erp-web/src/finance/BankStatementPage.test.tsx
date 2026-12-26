@@ -13,6 +13,7 @@ vi.mock('./BankStatementHttp', () => ({ fetchStatementImports: vi.fn(), fetchSta
   parseStatement: vi.fn(), confirmStatementMatch: vi.fn(), reverseStatementMatch: vi.fn() }))
 vi.mock('./creditMovementApi', () => ({ fetchCreditBanks: vi.fn(async () => ({ type: 'ok-single', data: { companyId: '', items: [] } })) }))
 vi.mock('../documents/DocumentsPanel', () => ({ DocumentsPanel: () => null }))
+vi.mock('./BankConfirmationPanel', () => ({ BankConfirmationPanel: () => null }))
 
 const READ = 'finance.bank-statements.read', MATCH = 'finance.bank-statements.match'
 afterEach(() => { cleanup(); configure({ reactStrictMode: false }); vi.clearAllMocks() })

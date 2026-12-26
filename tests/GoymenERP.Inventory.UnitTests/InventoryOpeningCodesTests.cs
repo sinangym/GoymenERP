@@ -70,6 +70,17 @@ public sealed class InventoryOpeningCodesTests
     }
 
     [Fact]
+    public void The_single_entry_route_is_closed_by_default_and_its_refusal_is_a_closed_409_code()
+    {
+        // T07=A tekil stok açılışı için değişti; karar dosyası henüz yok.
+        Assert.False(new InventoryOpeningCountOptions().SingleEntryEnabled);
+        Assert.Equal("Inventory:OpeningCounts", InventoryOpeningCountOptions.SectionName);
+        Assert.Equal("inventory_opening_single_entry_disabled", InventoryOpeningCodesV1.SingleEntryDisabled);
+        Assert.Contains(InventoryOpeningCodesV1.SingleEntryDisabled, InventoryOpeningCodesV1.Status409Codes);
+        Assert.DoesNotContain(InventoryOpeningCodesV1.SingleEntryDisabled, InventoryOpeningCodesV1.Status422Codes);
+    }
+
+    [Fact]
     public void The_sets_do_not_overlap_and_a_location_not_found_is_422()
     {
         HashSet<string>[] sets =

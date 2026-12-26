@@ -49,7 +49,14 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
     public const string OwnerId = "PURCHASING";
     public const string SupplierConfirmationCapabilityId = "purchasing.supplier-confirmation.record";
     // WP8 1.19: standalone purpose declarations preserve each native decision permission; invoice variance also requires its existing price read.
-    public const string OwnerContractVersion = "1.27";
+    public const string OwnerContractVersion = "1.32";
+    // 1.31 AG-031 (ALS-D140): one decision purpose per line approval step, each with that step's own permission (1.29, 1.30: other branches).
+    // 1.32 API-11 (ALS-D10/D12, F17-4): the line closure / reopening control and the allocation-releasing closure control on the order
+    // detail, on the existing names (purchasing.orders.close; + purchasing.future-allocation.release); registration grants nothing.
+    public const string LineCloseCapabilityId = "purchasing.orders.lines.close";
+    public const string LineCloseReleasingAllocationsCapabilityId = "purchasing.orders.lines.close-releasing-allocations";
+    // 1.28 AG-177 (ALS-D116): the separate overdelivery decision control on the order detail; registration grants nothing.
+    public const string GoodsReceiptOverdeliveryDecisionCapabilityId = "purchasing.goods-receipts.approve-overdelivery";
     // 1.26 ALS-D133: independent service acceptance purpose route; registration grants nothing.
     public const string UnorderedServiceControlCapabilityId = "purchasing.unordered-service-control.decide";
     public const string UnorderedCommercialReviewCapabilityId = "purchasing.unordered-commercial-review.decide";
@@ -108,6 +115,9 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
 
     public string Owner => OwnerId;
 
+    /// <summary><c>purchasing.order-line-stock.v1</c> → <c>purchasing.order-line-stock.work-decision</c>, as every Purchasing kind.</summary>
+    public static string LineWorkDecisionCapabilityId(PurchaseOrderLineWorkStepV1 step) => step.WorkKind.Replace(".v1", ".work-decision", StringComparison.Ordinal);
+
     public string ContractVersion => OwnerContractVersion;
 
     public IReadOnlyCollection<ShellCapabilityDeclaration> GetDeclarations()
@@ -153,6 +163,11 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
                 "/onaylarim/purchasing.service-order.v1/:approvalId", "W-PURCHASING-SERVICE-ORDER-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
                 ShellCapabilityScopeRequirement.CompanyWide, [PurchasingPermissionManifestV1.OrdersApprove], ImplementationAvailable: true),
+            .. PurchaseOrderLineWorkStepV1.All.Select(step => new ShellCapabilityDeclaration(LineWorkDecisionCapabilityId(step),
+                LineWorkDecisionCapabilityId(step).Replace('.', '-'), $"/onaylarim/{step.WorkKind}/:approvalId",
+                $"W-{step.WorkKind.Replace(".v1", "", StringComparison.Ordinal).Replace('.', '-').ToUpperInvariant()}-01",
+                ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
+                ShellCapabilityScopeRequirement.CompanyWide, [step.Permission], ImplementationAvailable: true)),
             new ShellCapabilityDeclaration(OrderWorkDecisionCapabilityId, "purchasing-order-work-decision",
                 "/onaylarim/purchasing.order.v1/:approvalId", "W-PURCHASING-ORDER-01",
                 ShellCapabilityRoutePrecedence.ParameterizedAfterStatic, ShellCapabilityContextRequirement.SingleCompany,
@@ -275,9 +290,34 @@ public sealed class PurchasingShellCapabilityProvider : IShellCapabilityProvider
             },
             detail with
             {
+                CapabilityId = GoodsReceiptOverdeliveryDecisionCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery],
+            },
+            detail with
+            {
                 CapabilityId = SupplierRevisionCapabilityId,
                 ParentCapabilityId = DetailCapabilityId,
                 RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersRevise],
+            },
+            // 1.32 API-11: closing a general line's unaccepted remainder and reopening it (one name, both directions; a line dropped at
+            // line approval is never reopened — the service refuses it and the screen hides the button).
+            detail with
+            {
+                CapabilityId = LineCloseCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions = [PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersClose],
+            },
+            // F17-4: the closure that also releases the line's future allocations measures both names; either missing is 403.
+            detail with
+            {
+                CapabilityId = LineCloseReleasingAllocationsCapabilityId,
+                ParentCapabilityId = DetailCapabilityId,
+                RequiredPermissions =
+                [
+                    PurchasingPermissionManifestV1.OrdersRead, PurchasingPermissionManifestV1.OrdersClose,
+                    PurchasingPermissionManifestV1.FutureAllocationRelease,
+                ],
             },
         ];
     }

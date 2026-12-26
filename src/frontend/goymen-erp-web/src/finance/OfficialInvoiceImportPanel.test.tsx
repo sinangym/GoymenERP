@@ -160,6 +160,16 @@ describe('official invoice import panel', () => {
     expect((screen.getByRole('button', { name: /yetkili uygula/i }) as HTMLButtonElement).disabled).toBe(false)
   })
 
+  it('shows at the preview that a dateless v2 file will be refused', async () => {
+    const user = userEvent.setup()
+    const api = client({ preview: vi.fn().mockResolvedValue({ ...preview(),
+      templateVersion: 'finance-official-invoice-installment-csv.v2' }) })
+    render(<OfficialInvoiceImportPanel source={source} client={api} attemptContext={attemptContext} />)
+    await upload(user)
+    await user.click(screen.getByRole('button', { name: /^önizle$/i }))
+    expect((await screen.findByText(/Bu dosyada fatura tarihi yok/)).getAttribute('role')).toBe('alert')
+  })
+
   it('shows no tax warning note when the preview has none', async () => {
     const user = userEvent.setup()
     render(<OfficialInvoiceImportPanel source={source} client={client()} attemptContext={attemptContext} />)

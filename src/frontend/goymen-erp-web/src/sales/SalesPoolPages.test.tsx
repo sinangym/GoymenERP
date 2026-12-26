@@ -10,7 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { SALES_POOL_CAPABILITY } from './poolCapabilities'
 import { SALES_POOL_CAPABILITY_ID } from './capabilities'
 import { POOL_TEXT } from './poolText'
-import { PROBLEM_CODE_TEXT } from './salesText'
+import { PROBLEM_CODE_TEXT, createFieldErrorText } from './salesText'
 import { SALES_PROBLEM_CODE } from './contract'
 import { resetPendingPoolAttempts } from './pendingPoolAttempts'
 import { istanbulToday } from './orderDraftForm'
@@ -25,6 +25,7 @@ import {
   LOSS_REASON_PRICE,
   ORDER_ID,
   OTHER_PARTY,
+  PARTY,
   PRODUCT,
   QUOTE_ID,
   QUOTE_LINE,
@@ -92,7 +93,7 @@ describe('the production map: the ids the backend publishes (Sales shell 1.9)', 
 
   it('opens the request list for the published list id and nothing it does not grant', async () => {
     installPoolFetch((call) => {
-      if (call.method === 'GET' && call.url.includes('/sales/requests?')) return json({ items: [requestSummary()], nextCursor: null })
+      if (call.method === 'GET' && call.url.includes('/sales/requests?')) return json({ items: [requestSummary()], nextCursor: null, parties: null })
       return notFound(call)
     }, [SALES_POOL_CAPABILITY_ID.requestsList])
     renderPool('/satis/talepler', SALES_POOL_CAPABILITY)
@@ -102,6 +103,26 @@ describe('the production map: the ids the backend publishes (Sales shell 1.9)', 
 
     renderPool('/satis/teklifler', SALES_POOL_CAPABILITY)
     expect(await screen.findByText('Bulunamadı — sayfa')).toBeTruthy()
+  })
+
+  it('D list finding: names each row\'s customer from the server\'s Cari presentation, and by identity without it', async () => {
+    const name = { partyId: PARTY, code: 'C-001', legalName: 'SENTETIK Ticaret A.Ş.', tradeName: 'SENTETIK' }
+    installPoolFetch((call) => {
+      if (call.method === 'GET' && call.url.includes('/sales/requests?')) return json({ items: [requestSummary()], nextCursor: null, parties: [name] })
+      return notFound(call)
+    }, [SALES_POOL_CAPABILITY_ID.requestsList])
+    renderPool('/satis/talepler', SALES_POOL_CAPABILITY)
+    const table = await screen.findByRole('table', { name: POOL_TEXT.requestList.caption })
+    expect(within(table).getByText('C-001 — SENTETIK Ticaret A.Ş. (SENTETIK)')).toBeTruthy()
+    expect(within(table).queryByText(PARTY)).toBeNull()
+    cleanup()
+    installPoolFetch((call) => {
+      if (call.method === 'GET' && call.url.includes('/sales/requests?')) return json({ items: [requestSummary()], nextCursor: null, parties: null })
+      return notFound(call)
+    }, [SALES_POOL_CAPABILITY_ID.requestsList])
+    renderPool('/satis/talepler', SALES_POOL_CAPABILITY)
+    const plain = await screen.findByRole('table', { name: POOL_TEXT.requestList.caption })
+    expect(within(plain).getByText(PARTY)).toBeTruthy()
   })
 
   it('an ungranted test id closes the route as well', async () => {
@@ -117,7 +138,7 @@ describe('Talepler', () => {
     const other = requestSummary({ id: REQUEST_2, documentNo: 'SR-2026-000002', partyId: OTHER_PARTY })
     const fetch = installPoolFetch((call) => {
       if (call.method === 'GET' && call.url.includes('/sales/requests?')) {
-        return json({ items: [requestSummary({ state: 'Approved', version: '2' }), other], nextCursor: null })
+        return json({ items: [requestSummary({ state: 'Approved', version: '2' }), other], nextCursor: null, parties: null })
       }
       return notFound(call)
     })
@@ -142,7 +163,7 @@ describe('Talepler', () => {
 
   it('the state filter is the server’s exact state, and changing it clears the selection', async () => {
     const user = userEvent.setup()
-    const fetch = installPoolFetch(() => json({ items: [requestSummary()], nextCursor: null }))
+    const fetch = installPoolFetch(() => json({ items: [requestSummary()], nextCursor: null, parties: null }))
     renderPool('/satis/talepler')
     await user.click(await screen.findByRole('checkbox', { name: POOL_TEXT.requestList.select('SR-2026-000001') }))
     await user.selectOptions(screen.getByLabelText(POOL_TEXT.requestList.filter), 'Submitted')
@@ -151,14 +172,14 @@ describe('Talepler', () => {
   })
 
   it('a rejected request cannot be selected for a quote', async () => {
-    installPoolFetch(() => json({ items: [requestSummary({ state: 'Rejected', version: '2' })], nextCursor: null }))
+    installPoolFetch(() => json({ items: [requestSummary({ state: 'Rejected', version: '2' })], nextCursor: null, parties: null }))
     renderPool('/satis/talepler')
     const box = (await screen.findByRole('checkbox', { name: POOL_TEXT.requestList.select('SR-2026-000001') })) as HTMLInputElement
     expect(box.disabled).toBe(true)
   })
 
   it('a malformed list is not shown as rows', async () => {
-    installPoolFetch(() => json({ items: [{ ...requestSummary(), version: 1 }], nextCursor: null }))
+    installPoolFetch(() => json({ items: [{ ...requestSummary(), version: 1 }], nextCursor: null, parties: null }))
     renderPool('/satis/talepler')
     expect(await screen.findByText(/satış talepleri/, { selector: 'p' })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
@@ -175,7 +196,7 @@ describe('Yeni talep', () => {
         ? { status: 'ready', options: { ...OPTIONS_A, accounts: OPTIONS_A.accounts.filter((a) => accountSearch === '' || a.label.includes(accountSearch)) } }
         : { status: 'unavailable' }
     }
-    installPoolFetch(() => json({ items: [], nextCursor: null }))
+    installPoolFetch(() => json({ items: [], nextCursor: null, parties: null }))
     renderPool('/satis/talepler/yeni', undefined, searching)
     await chooseCustomer(user, 'ABC Demir — B hesabı')
     const box = screen.getByRole('combobox', { name: POOL_TEXT.form.customer }) as HTMLInputElement
@@ -236,7 +257,7 @@ describe('Yeni talep', () => {
           lines: [{ ...(requestDetail().lines as Record<string, unknown>[])[0], lineId: sent.lines[0].lineId, requestedDeliveryDate: null }],
         })), 201)
       }
-      if (call.url.includes('/sales/requests?')) return json({ items: [], nextCursor: null })
+      if (call.url.includes('/sales/requests?')) return json({ items: [], nextCursor: null, parties: null })
       return json(requestDetail())
     })
     const { router } = renderPool('/satis/talepler/yeni')
@@ -378,8 +399,8 @@ describe('Yeni teklif', () => {
       requestIds: [REQUEST_ID],
       lines: [{ productId: PRODUCT, expectedProductVersion: '7', orderUnitId: KG, quantity: '1500', unitPrice: '42.5', priceUnitId: KG, discountPercent: '150', requestedDeliveryDate: '2026-11-01' }],
     })
-    // The server's whole-line rule lands on the row; the values stay.
-    expect(await screen.findByText(POOL_TEXT.form.serverFieldError, { selector: 'p' })).toBeTruthy()
+    // The server's whole-line rule lands on the row in the order form's own words (c7308f1c); the values stay.
+    expect(await screen.findByText(createFieldErrorText('sales_discount_out_of_range') ?? '', { selector: 'p' })).toBeTruthy()
     expect((screen.getByLabelText(POOL_TEXT.form.discount) as HTMLInputElement).value).toBe('150')
   })
 
@@ -505,6 +526,26 @@ describe('Teklif detayı', () => {
     await user.click(within(form).getByRole('button', { name: POOL_TEXT.quoteDetail.convert }))
     expect((await screen.findByTestId('pool-quote-convert-notice')).textContent).toContain('geçerlilik süresi dolmuş')
     await waitFor(() => expect(reads).toBe(2))
+  })
+
+  it('SAT-D541 inceleme: a stored line priced in another unit is refused with its reason and the way to re-enter the price', async () => {
+    const user = userEvent.setup()
+    installPoolFetch((call) => {
+      if (call.method === 'POST') {
+        return json({ status: 422, title: 'x', code: 'validation_failed', errors: [{ field: 'lines[0].priceUnitId', code: 'sales_price_unit_not_order_unit' }] }, 422)
+      }
+      return json(quoteDetail())
+    })
+    renderPool(`/satis/teklifler/${QUOTE_ID}`)
+    await user.click(await screen.findByRole('button', { name: POOL_TEXT.quoteDetail.convert, expanded: false }))
+    fireEvent.change(screen.getByLabelText(POOL_TEXT.quoteDetail.convertDate), { target: { value: '2026-10-27' } })
+    const form = screen.getByRole('form', { name: POOL_TEXT.quoteDetail.convertHeading })
+    await user.click(within(form).getByRole('button', { name: POOL_TEXT.quoteDetail.convert }))
+    const blocked = await screen.findByTestId('pool-quote-convert-price-unit')
+    expect(blocked.getAttribute('role')).toBe('alert')
+    expect(blocked.textContent).toContain(POOL_TEXT.quoteDetail.convertPriceUnit)
+    await user.click(within(blocked).getByRole('button', { name: POOL_TEXT.quoteDetail.convertPriceUnitRevise }))
+    expect(screen.getByRole('button', { name: POOL_TEXT.quoteDetail.revise, expanded: true })).toBeTruthy()
   })
 
   it('SAT-D71: an order date before the server business day is refused on the date field in Turkish and nothing re-reads', async () => {
@@ -668,6 +709,20 @@ describe('Teklif detayı', () => {
     await user.click(within(form).getByRole('button', { name: POOL_TEXT.quoteDetail.approve }))
     expect((await screen.findByTestId('pool-quote-approve-notice')).textContent).toBeTruthy()
     await waitFor(() => expect(reads).toBeGreaterThan(1))
+  })
+
+  it('SAT-D558 inceleme: only the piece line priced per kg says its weight is an estimate', async () => {
+    installPoolFetch(() => json(quoteDetail({ lineCount: 2 }, {
+      lines: [
+        quoteLine({ lineId: '0000000a-0000-4000-8000-000000000581', lineNo: 1, orderUnitId: '5e0cbe45-61cc-541a-834a-366355de36e5', orderUnitCode: 'adet', quantity: '4', unitPrice: '25', kilogramPricedPiece: true }),
+        quoteLine({ lineId: '0000000a-0000-4000-8000-000000000582', lineNo: 2, quantity: '1500' }),
+      ],
+    })))
+    renderPool(`/satis/teklifler/${QUOTE_ID}`)
+    const piecePrice = await screen.findByTestId('pool-quote-line-1-price')
+    expect(piecePrice.textContent).toBe(`25 ${POOL_TEXT.quoteDetail.kilogramPricedPieceEstimate}`)
+    expect(screen.getByTestId('pool-quote-line-2-price').textContent).toBe('42.5')
+    expect(screen.getByTestId('pool-quote-line-2-price').textContent).not.toContain(POOL_TEXT.quoteDetail.kilogramPricedPieceEstimate)
   })
 
   it('shows who created and who revised each revision (SAT-D44)', async () => {

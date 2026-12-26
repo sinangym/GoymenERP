@@ -4,6 +4,14 @@ namespace GoymenERP.Modules.Sales.Application.Contracts;
 // Every call, including replay, re-reads current authorization. No runtime here.
 public interface ISalesDraftService
 {
+    /// <summary>
+    /// C9: the preparer withdraws their own pending revision of an approved order with the expected version
+    /// and a reason; the last approved content comes back Approved. Default for doubles that do not implement it.
+    /// </summary>
+    Task<SalesOrderDraftResponse> WithdrawPendingRevisionAsync(Guid draftId, SalesDraftStateCommandRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Revizyon geri çekme bu serviste yok.");
+
     Task<SalesOrderDraftResponse> CreateDraftAsync(CreateSalesOrderDraftRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
     Task<SalesOrderDraftDetailView> GetDraftDetailAsync(Guid draftId,
@@ -103,6 +111,11 @@ public interface ISalesDraftService
     Task<SalesOrderDraftDeliveryProgressResponse> GetDraftDeliveryProgressAsync(Guid draftId,
         CancellationToken cancellationToken = default);
 
+    // H-8 / YOL-D143 — per line the API-41 open remainder and the allocation owner's active allocation kilograms
+    // (the Sevkiyat raporu's own two figures), under the draft read; read-only, nothing is written.
+    Task<SalesOrderDraftShipmentStatusResponse> GetDraftShipmentStatusAsync(Guid draftId,
+        CancellationToken cancellationToken = default);
+
     // DEC-SAL-005 — per line the current loading-instruction facts from Logistics, under the draft read. The read creates
     // nothing and adds no Logistics or Work authority; the loading owner remains the only source of these quantities.
     Task<SalesOrderDraftLoadingProgressResponse> GetDraftLoadingProgressAsync(Guid draftId,
@@ -153,6 +166,14 @@ public interface ISalesDraftService
     Task<SalesOrderDraftResponse> CloseDraftAsync(Guid draftId, SalesDraftCloseRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
     Task<SalesOrderDraftUserClosureResponse> GetDraftUserClosureAsync(Guid draftId,
+        CancellationToken cancellationToken = default);
+
+    // SAT-D538 (Soru 12) — an approved credit order converted to cash under the order header edit name `sales.orders.header.write` (reason
+    // required, no way back, 409 while a vehicle of the order is on its way), and the read of the recorded conversion
+    // (`sales.drafts.read`).
+    Task<SalesOrderDraftResponse> ConvertDraftToCashAsync(Guid draftId, SalesDraftCashConversionRequest request,
+        SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
+    Task<SalesOrderDraftCashConversionResponse> GetDraftCashConversionAsync(Guid draftId,
         CancellationToken cancellationToken = default);
 
     /// <summary>

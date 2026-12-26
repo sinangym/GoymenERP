@@ -10,8 +10,9 @@ import { Field } from '../ui/Field'
 import { receiptIdentity } from './goodsReceiptAttempt'
 import { useReceiptAdjustmentAttempt } from './useReceiptAdjustmentAttempt'
 import { PURCHASING_CAPABILITY as C } from './capabilities'
-import { invoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine } from './incomingInvoiceContract'
+import { typedInvoiceQuantity, type IncomingInvoice, type IncomingInvoiceLine } from './incomingInvoiceContract'
 import { commercialSubject, fetchCommercialCandidates, fetchCommercialPreview, recordCommercialReview, type CommercialPreview, type CommercialRequest } from './unorderedCommercialApi'
+import { INCOMING_INVOICE_TEXT } from './incomingInvoiceText'
 import { UNORDERED_COMMERCIAL_TEXT as T } from './unorderedCommercialText'
 
 export function UnorderedCommercialReviewPanel({ company, namespace, entry, invoice, line, disabled, onPendingChange }: {
@@ -23,9 +24,9 @@ export function UnorderedCommercialReviewPanel({ company, namespace, entry, invo
     && shell.activeContext.scopeMode === 'single' && invoice.status === 'Recorded'
   const [open, setOpen] = useState(false); const [page, setPage] = useState(0); const [selected, setSelected] = useState<CommercialPreview | null>(null)
   const [share, setShare] = useState(''); const [reason, setReason] = useState(''); const [invalid, setInvalid] = useState(false)
-  const canonicalShare = share.includes('.') ? share.replace(/0+$/, '').replace(/\.$/, '') : share
-  const validShare = share === '' || invoiceQuantity(canonicalShare)
-  const binding = { company, actor, invoice, line, ...(share === '' ? {} : { matchedQuantity: canonicalShare }) }
+  const typedShare = share.trim() === '' ? { value: '' } : typedInvoiceQuantity(share)
+  const validShare = 'value' in typedShare, canonicalShare = validShare ? typedShare.value : ''
+  const binding = { company, actor, invoice, line, ...(canonicalShare === '' ? {} : { matchedQuantity: canonicalShare }) }
   const fenceKey = JSON.stringify([namespace, entry, actor, company, allowed, invoice.version])
   const candidates = useQuery({ queryKey: [fenceKey, 'unordered-commercial-candidates', invoice.id, line.id, page, canonicalShare], enabled: allowed && open && validShare,
     retry: false, queryFn: async ({ signal }) => { const captured = boundary.capture(); const result = await fetchCommercialCandidates(binding, page, signal)
@@ -58,8 +59,8 @@ export function UnorderedCommercialReviewPanel({ company, namespace, entry, invo
     <Button type="button" disabled={disabled || attempt.locked} onClick={() => setOpen(!open)}>{T.open}</Button>
     {!open ? null : <><h4>{T.title}</h4><p>{T.note}</p>
       <Field label={T.share}>{props => <input {...props} inputMode="decimal" value={share} disabled={disabled || attempt.locked}
-        onChange={event => { setShare(event.target.value.replace(',', '.')); setSelected(null); setPage(0); setReason('') }} />}</Field>
-      {!validShare ? <p role="alert">{T.invalidShare}</p> : null}
+        onChange={event => { setShare(event.target.value); setSelected(null); setPage(0); setReason('') }} />}</Field>
+      {!validShare ? <p role="alert">{typedShare.error === 'ambiguous' ? INCOMING_INVOICE_TEXT.ambiguousNumber : T.invalidShare}</p> : null}
       {candidates.isFetching ? <StateBlock state={{ kind: 'initial-loading' }} subject={T.subject} /> : data === null
         ? <StateBlock state={classifyOutcome(candidates.data ?? { type: 'malformed' })} subject={T.subject} onRetry={() => void candidates.refetch()} />
         : <>{data.items.length === 0 ? <p>{T.empty}</p> : data.items.map(item => <p key={`${item.receipt.acceptanceId}:${item.receipt.acceptanceLineId}`}>

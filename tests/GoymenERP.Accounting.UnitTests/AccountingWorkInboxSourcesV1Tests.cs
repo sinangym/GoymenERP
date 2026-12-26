@@ -83,6 +83,8 @@ public sealed class AccountingWorkInboxSourcesV1Tests
                 typeof(AccountingPurchaseCostDifferenceWorkInboxSourceV1),
                 typeof(AccountingInventoryCostCancellationWorkInboxSourceV1),
                 typeof(AccountingSourceVoucherWorkInboxSourceV1),
+                typeof(AccountingJournalReversalGeneralManagerWorkInboxSourceV1),
+                typeof(AccountingNormalJournalDraftGeneralManagerWorkInboxSourceV1),
             ],
             sources.Select(descriptor => descriptor.ImplementationType));
         Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(AccountingWorkInboxFence)
@@ -199,15 +201,15 @@ public sealed class AccountingWorkInboxSourcesV1Tests
             AccountingApprovedSourceCatalogWorkInboxSourceV1.KindName => new AccountingApprovedSourceCatalogWorkInboxSourceV1(db, fence),
             AccountingPostingAccountMappingWorkInboxSourceV1.KindName => new AccountingPostingAccountMappingWorkInboxSourceV1(db, fence),
             AccountingManufacturingCostDifferenceWorkInboxSourceV1.KindName =>
-                new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence),
+                new AccountingManufacturingCostDifferenceWorkInboxSourceV1(db, fence, voucherOwners: new SyntheticVoucherOwner()),
             AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1.KindName =>
                 new AccountingInvoiceLineCogsCorrectionWorkInboxSourceV1(db, fence),
-            AccountingInvoicedShipmentCostWorkInboxSourceV1.KindName => new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, fence),
+            AccountingInvoicedShipmentCostWorkInboxSourceV1.KindName => new AccountingInvoicedShipmentCostWorkInboxSourceV1(db, fence, voucherOwners: new SyntheticVoucherOwner()),
             AccountingPurchaseCostDifferenceWorkInboxSourceV1.KindName =>
-                new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db, fence),
+                new AccountingPurchaseCostDifferenceWorkInboxSourceV1(db, fence, voucherOwners: new SyntheticVoucherOwner()),
             AccountingInventoryCostCancellationWorkInboxSourceV1.KindName =>
                 new AccountingInventoryCostCancellationWorkInboxSourceV1(db, fence),
-            AccountingSourceVoucherWorkInboxSourceV1.KindName => new AccountingSourceVoucherWorkInboxSourceV1(db, fence),
+            AccountingSourceVoucherWorkInboxSourceV1.KindName => new AccountingSourceVoucherWorkInboxSourceV1(db, fence, voucherOwners: new SyntheticVoucherOwner()),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
         };
     }

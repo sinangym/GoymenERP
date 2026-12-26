@@ -237,8 +237,8 @@ public sealed partial class PurchasingStore
                         || !PurchaseMixedOrderApprovalFactsV1.SameChild(old, prepared)
                         || !PurchaseMixedOrderApprovalFactsV1.SameChild(old, next)) return null;
                 }
-                else if (!PurchaseMixedOrderApprovalFactsV1.SameChild(PurchaseServiceOrder.Approve(prepared, old.Version,
-                    attempt.ActorId, attempt.RecordedAtUtc), next)) return null;
+                else if (!PurchaseMixedOrderApprovalFactsV1.SameChild(PurchaseServiceOrder.ApproveWithRejectedLines(prepared, old.Version,
+                    attempt.ActorId, attempt.RecordedAtUtc, PurchaseServiceOrder.NewlyRejected(prepared, next)), next)) return null;
                 foreach (var expected in new[] { old, next })
                 {
                     var stored = revisions.Where(x => x.CompanyId == expected.CompanyId && x.OrderId == expected.OrderId && x.Version == expected.Version).ToArray();

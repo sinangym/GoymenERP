@@ -35,7 +35,7 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOu
     private const string Purpose = "synthetic-purpose-a";
     private static readonly Guid CompanyA = TestCompanyIds.CompanyA;
     private static readonly Guid CompanyB = TestCompanyIds.CompanyB;
-    private static readonly Guid Currency = Guid.Parse("5e1d2c3b-4a59-4687-9a0b-1c2d3e4f5a71");
+    private static readonly Guid Currency = SettingsCurrencyIdentitiesV1.TurkishLira;
     private static readonly DateTimeOffset RecordedAt = new DateTimeOffset(2026, 9, 18, 10, 0, 0, TimeSpan.Zero);
     private static readonly PostingDates InSeptember =
         new PostingDates(new DateOnly(2026, 9, 14), new DateOnly(2026, 9, 15), null, RecordedAt);
@@ -294,7 +294,8 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOu
             authority,
             companyContext,
             user,
-            new SyntheticCorrelation(correlation));
+            new SyntheticCorrelation(correlation),
+            new SyntheticDraftSourceHoldPort(_ => NormalJournalDraftSourceStateV1.Unavailable));
     }
 
     [SqlServerFact]
@@ -850,7 +851,7 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOu
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
-            var factory = new SqlServerRelationalApiFactory(baseConnectionString);
+            var factory = new SqlServerRelationalApiFactory(baseConnectionString, SyntheticJournalGeneralManagerLimit.Register);
             var run = new Run(baseConnectionString, factory);
             // The host migrates and seeds Organization, Audit and the rest; Accounting's own
             // migration runs after it, as its foreign keys need Organization's tables.
@@ -903,8 +904,8 @@ public sealed partial class AccountingSqlServerRelationalAcceptanceTests(ITestOu
             return new StoreScope(dbContext, new AccountingStore(dbContext, companyContext, collector, TimeProvider.System,
                 new AccountingAmountScaleVerifier(new SyntheticMoneyProfiles(company)),
                 AccountingPeriodCarrySqlFixture.Port(dbContext, companyContext, collector,
-                    auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), Actor),
-                auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>()), auditScope);
+                    auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), Actor, auditScope.ServiceProvider),
+                auditScope.ServiceProvider.GetRequiredService<IAuditTransactionWriterV1>(), generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(), generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies(Currency)), auditScope);
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)

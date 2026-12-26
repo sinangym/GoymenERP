@@ -49,7 +49,11 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     public Task Unordered_service_control_final_release_withholds_committed_and_replayed_receipts_and_disposed_reads() =>
         ServiceClaimsSql(false, false, controlFault: "release");
 
-    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false, string? controlFault = null)
+    /// <summary>ROL-D60: the invoice is the person's own, the receipts without an order behind its candidates are somebody else's.</summary>
+    [SqlServerFact]
+    public Task Unordered_receipts_of_another_person_are_neither_offered_to_nor_matched_with_a_visible_invoice() => ServiceClaimsSql(false, false, mixed: true, hidden: true);
+
+    private static async Task ServiceClaimsSql(bool lateRevoke, bool saveFailure, bool concurrent = false, bool mixed = false, string? controlFault = null, bool hidden = false)
     {
         await using var run = await Run.StartAsync();
         await using var scope = run.Factory.Services.CreateAsyncScope();
@@ -154,7 +158,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(52376, (await Assert.ThrowsAsync<Microsoft.Data.SqlClient.SqlException>(() => run.ExecuteAsync(downGuard))).Number);
         Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.UnorderedServiceControls"));
         var currency = Guid.NewGuid();
-        async Task<PurchaseIncomingInvoice> AddInvoice(decimal quantity)
+        async Task<PurchaseIncomingInvoice> AddInvoice(decimal quantity, Guid? recorder = null)
         {
             var materialLine = Guid.NewGuid();
             var goods = materialOccurrence?.Source.Subject as PurchaseUnorderedGoodsSubjectV1;
@@ -172,7 +176,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
             var invoice = PurchaseIncomingInvoice.Record(Guid.NewGuid(), CompanyA, source.SupplierPartyId, source.CompanyAccountId,
                 currency, currency, 2, 2, null, new(Guid.NewGuid(), 1, new string('d', 64), "SYN-SERVICE-" + Guid.NewGuid().ToString("N"), Guid.NewGuid(), day, import),
                 new(quantity * 10m * factor, quantity * 2m * factor, 0m), null, lines,
-                [new(Guid.NewGuid(), Guid.NewGuid(), 1, day.AddMonths(1), quantity * 12m * factor, null)], run.Actor.ToString("D"), GoodsReceiptTime);
+                [new(Guid.NewGuid(), Guid.NewGuid(), 1, day.AddMonths(1), quantity * 12m * factor, null)], (recorder ?? run.Actor).ToString("D"), GoodsReceiptTime);
             db.IncomingInvoices.Add(new() { CompanyId = CompanyA, InvoiceId = invoice.Id, SupplierPartyId = invoice.SupplierPartyId,
                 Ettn = invoice.Source.Ettn, OfficialNumber = invoice.Source.OfficialNumber, DocumentId = invoice.Source.DocumentId,
                 DocumentVersion = 1, DocumentSha256 = invoice.Source.Sha256 });
@@ -180,7 +184,8 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 SnapshotJson = JsonSerializer.Serialize(PurchaseIncomingInvoiceSnapshot.Capture(invoice), PurchasingJson.Options), RecordedAtUtc = GoodsReceiptTime });
             await db.SaveChangesAsync(); db.ChangeTracker.Clear(); return invoice;
         }
-        var first = await AddInvoice(concurrent ? 6m : 4m); var second = await AddInvoice(6m); var excess = await AddInvoice(1m);
+        var person = Guid.NewGuid();
+        var first = await AddInvoice(concurrent ? 6m : 4m, hidden ? person : null); var second = await AddInvoice(6m); var excess = await AddInvoice(1m);
         Guid mixedReview = Guid.Empty;
         if (mixed)
         {
@@ -192,6 +197,13 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
                 materialOccurrence!.Source.AcceptanceId, materialOccurrence!.Source.AcceptanceLineId, "1", PurchaseUnorderedCommercialDecisionV1.Accepted,
                 "SYN actual material price accepted", "4"), new("mixed-review", "mixed-review-original", null, GoodsReceiptTime));
         }
+        if (hidden)
+        {
+            await AssertHiddenReceiptsAsync(run, scope.ServiceProvider, new PurchaseUnorderedInvoiceMatchSourceV1(db, company, physicalOwner, new ServiceClaimProfiles(profile)),
+                person, first, new(controlRequest.ControlId, source.AcceptanceId), new(mixedReview, materialOccurrence!.Source.AcceptanceId));
+            return;
+        }
+
         var actor = new FixedCurrentUser(Guid.NewGuid(), CompanyA); var authority = new UnorderedInvoiceAuthority(actor);
         var correlation = new CorrelationContext(); correlation.Set("service-match", null, "Integration", null, null);
         var profiles = new ServiceClaimProfiles(profile);

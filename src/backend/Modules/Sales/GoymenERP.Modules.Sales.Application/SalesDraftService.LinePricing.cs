@@ -232,7 +232,7 @@ public sealed partial class SalesDraftService
         try
         {
             // Another company's draft is null under the tenant filter: 404, never 403 (#257).
-            return await GuardedAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+            return await GuardedAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken)
                 ?? throw new SalesDraftServiceException(404, "not_found");
         }
         catch (SalesDraftStoreException exception)

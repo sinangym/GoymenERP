@@ -84,7 +84,8 @@ public static class FinanceOfficialInvoiceImportHostExtensions
             provider.GetRequiredService<IAuditEventCollector>(),
             Envelope(FinancePermissionNames.DraftRead, permissions.RoleCodesOf(FinanceAction.ReadSources), correlation),
             provider.GetRequiredService<TimeProvider>(),
-            provider.GetRequiredService<IFinanceSalesInvoiceIdentityReadPortV1>());
+            provider.GetRequiredService<IFinanceSalesInvoiceIdentityReadPortV1>(),
+            provider.GetService<IFinanceOpeningCutoffDateReadPortV1>());
     }
 
     private static FinanceAuditEnvelope Envelope(string permission,

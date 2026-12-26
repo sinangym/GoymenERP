@@ -16,8 +16,11 @@ namespace GoymenERP.Modules.Purchasing.Application;
 /// </summary>
 public sealed class PurchaseInvoiceDuplicateCheck(ICompanyContext company, ICurrentUser user,
     IErpAuthorityRevalidationService authority, IPurchasingInvoiceDuplicateCandidateSourceV1 candidates,
-    IPurchasingIncomingInvoiceStoreV1 invoices) : IPurchaseInvoiceDuplicateCheckV1
+    IPurchasingIncomingInvoiceStoreV1 invoices, IPurchasingDocumentVisibilityStoreV1? documentVisibility = null, IPurchasingRecordGateV1? records = null) : IPurchaseInvoiceDuplicateCheckV1
 {
+    /// <summary>AG-006: the composition root binds the same name as the order service.</summary>
+    internal string? RecordsAllReadPermission { get; init; } = PurchasingServiceBindings.ProposedRecordsAllRead;
+
     /// <summary>Response bound only (a page, not a policy): more matches set <c>Truncated</c>.</summary>
     public const int MaximumWarnings = 20;
 
@@ -39,6 +42,10 @@ public sealed class PurchaseInvoiceDuplicateCheck(ICompanyContext company, ICurr
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Read, cancellationToken);
         if (invoiceId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
+        // Only the asked invoice is gated: the warnings themselves name every matching record of the company, or a double entry slips by.
+        await PurchasingDocumentVisibilityV1.RequireAsync(new PurchasingDocumentVisibilityV1(authority, documentVisibility, RecordsAllReadPermission,
+            scope.Company, scope.Actor, () => company.IsResolved && company.CompanyId == scope.Company && user.UserId == scope.Actor)
+            .SeesInvoiceAsync(invoiceId, cancellationToken));
         PurchaseIncomingInvoiceSnapshot? invoice;
         try { invoice = await invoices.FindIncomingInvoiceAsync(invoiceId, cancellationToken); }
         catch (Exception exception) when (exception is InvalidOperationException or JsonException or PurchasingStoreException)
@@ -55,7 +62,17 @@ public sealed class PurchaseInvoiceDuplicateCheck(ICompanyContext company, ICurr
         Guid? excludeInvoiceId, CancellationToken cancellationToken)
     {
         IReadOnlyList<PurchaseInvoiceDuplicateCandidate> found;
-        try { found = await candidates.ListDuplicateCandidatesAsync(probe, cancellationToken); }
+        IReadOnlySet<Guid> seen;
+        try
+        {
+            (found, seen) = await records.ReadVisibleAsync(scope.Company, scope.Actor, async visibility =>
+            {
+                var listed = await candidates.ListDuplicateCandidatesAsync(probe, cancellationToken);
+                var ids = listed.Select(candidate => candidate.InvoiceId).ToHashSet();
+                return (listed, records is null || ids.Count == 0 ? ids : await records.VisibleAsync(visibility, PurchasingRecordKindV1.IncomingInvoice,
+                    scope.Company, ids, cancellationToken));
+            }, cancellationToken);
+        }
         catch (Exception exception) when (exception is InvalidOperationException or JsonException or PurchasingStoreException)
         { await FenceAsync(scope, cancellationToken); throw new PurchasingServiceException(503, "service_unavailable"); }
         await FenceAsync(scope, cancellationToken);
@@ -64,7 +81,8 @@ public sealed class PurchaseInvoiceDuplicateCheck(ICompanyContext company, ICurr
         var warnings = matches.Take(MaximumWarnings).Select(match =>
         {
             var candidate = byId[match.InvoiceId];
-            return new PurchaseInvoiceDuplicateWarningV1(match.InvoiceId, PurchaseInvoiceDuplicateRule.Code(match.Reason),
+            var code = PurchaseInvoiceDuplicateRule.Code(match.Reason);
+            return !seen.Contains(match.InvoiceId) ? new PurchaseInvoiceDuplicateWarningV1(null, code, null, null, null) : new(match.InvoiceId, code,
                 candidate.OfficialNumber, candidate.InvoiceDate,
                 InvoiceScreenPath + "/" + match.InvoiceId.ToString("D", CultureInfo.InvariantCulture));
         }).ToArray();

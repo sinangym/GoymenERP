@@ -72,7 +72,25 @@ export const EXPENSE_PAYMENT_TEXT = {
   recordApprovalDecidedAt: 'Karar',
   rejectionReason: 'Ret gerekçesi',
   reversalOn: 'Ters kayıt tarihi',
+  // FNS-D249: a rejection no longer brings the money back; the amount becomes the payee's receivable.
+  receivableOn: 'Alacak tarihi',
+  rejectedReceivableNote: 'Ödeme reddedildi; para kasaya veya bankaya geri dönmedi. Tutar, ret günü tarihiyle ödemeyi alan kişiden veya cariden alacak olarak yazıldı.',
+  payeeKind: 'Ödemeyi alan',
+  payeeKindChoose: 'Seçin',
+  payeeKindEmployee: 'Çalışan',
+  payeeKindParty: 'Cari',
+  payeeEmployee: 'Çalışan',
+  payeeEmployeeChoose: 'Çalışan seçin',
+  payeeParty: 'Cari hesap',
+  payeeHelp: 'Ödeme reddedilirse tutar bu kişiden veya cariden alacak olur; para kasaya veya bankaya geri dönmez.',
+  payeeRequired: 'Ödemeyi alan çalışanı veya cariyi seçin.',
+  payeeEmployeesSubject: 'çalışan listesi',
+  payee: 'Ödemeyi alan',
+  payeeMissing: 'Belirtilmemiş (eski kayıt; reddi bekler)',
+  payeeLoading: 'Adı okunuyor…', payeeUnread: 'Adı okunamadı (yetki ya da bağlantı); kayıt sunucuda doğru tutulur',
   rejectedNote: 'Ödeme reddedildi; aynı tutar ret günü tarihiyle ters kayıtla aynı hesaba geri alındı.',
+  // FNS-D240 (4): a bank payment has no final effect before the bank's confirmation, and its rejection does not bring the money back.
+  rejectedNoteBank: 'Ödeme reddedildi; ERP kaydı ret günü tarihiyle ters kayıtla kapatıldı. Bankadan çıkan para bu retle geri gelmez.',
   preparedBy: 'Hazırlayan',
   approvedBy: 'Onaylayan',
   recordedBy: 'Kaydeden',
@@ -120,7 +138,7 @@ export const RECORD_APPROVAL_LABEL: Record<Exclude<ExpensePaymentRecordApprovalS
 }
 
 /** FNS-D225: a payment recorded before the record-first order counts as approved; no approver is invented for it. */
-export const PRE_RULE_RECORDED_LABEL = 'Kaydedildi (kural öncesi, onaylı sayılır)'
+export const PRE_RULE_RECORDED_LABEL = 'Kaydedildi (eski sıra: önce onay)'
 
 /** FNS-D25: one item today. An unknown code is shown as unknown, never guessed. */
 const EXPENSE_ITEM_LABEL: Readonly<Record<string, string>> = { 'general-expense': 'Masraf' }
@@ -130,6 +148,9 @@ export function expenseItemLabel(code: string | null, displayName?: string): str
 }
 
 const ISSUE_MESSAGE: Readonly<Record<string, string>> = {
+  expense_payment_payee_required: 'Ödemeyi alan çalışanı veya cariyi seçin. Alıcısı olmayan eski kaydın reddi beklemede kalır.',
+  expense_payment_payee_invalid: 'Seçilen çalışan veya cari hesap bu şirkette etkin değil.',
+  expense_payment_payee_unavailable: 'Ödemeyi alan kişi veya cari şu an doğrulanamıyor; biraz sonra yeniden deneyin.',
   expense_payment_source_invalid: 'Ödeme kaynağı geçersiz.',
   identity_required: 'Hesap veya para birimi eksik.',
   expense_item_required: 'Masraf kalemi zorunludur.',

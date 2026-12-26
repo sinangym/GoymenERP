@@ -18,12 +18,20 @@ public sealed record CreateLoadingInstructionRequest(
     DateOnly EffectiveOn,
     IReadOnlyList<LoadingInstructionLineRequest> Lines);
 
+/// <summary>
+/// One instruction line. S29 recorded link: <paramref name="SalesShipmentRequestId"/> names the Sales
+/// shipment request of the same order line the line is opened for; <paramref name="IndependentShipment"/> = true declares it an
+/// independent shipment. Never both. When the order line has open requests one of them is required (no silent guess); both are
+/// fixed once the line is recorded.
+/// </summary>
 public sealed record LoadingInstructionLineRequest(
     Guid LineId,
     Guid SourceOrderId,
     Guid SourceOrderLineId,
     Guid UnitId,
-    string Quantity);
+    string Quantity,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SalesShipmentRequestId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IndependentShipment = null);
 
 /// <summary>POST …/{id}/issue: Draft → Issued at the expected version.</summary>
 public sealed record IssueLoadingInstructionRequest(string ExpectedVersion);
@@ -103,7 +111,8 @@ public sealed record SetEDispatchNumberRequest(string ExpectedVersion, string ED
 public sealed record LoadingInstructionSummaryView(
     Guid Id, Guid CompanyId, string Status, string Version, Guid CustomerPartyId, Guid CompanyAccountId,
     DateOnly EffectiveOn, DateTimeOffset CreatedAtUtc, DateTimeOffset UpdatedAtUtc, int LineCount,
-    string? CancelledBy, DateTimeOffset? CancelledAtUtc, string? CancelReason, string UnloadRecord);
+    string? CancelledBy, DateTimeOffset? CancelledAtUtc, string? CancelReason, string UnloadRecord,
+    string? ClosedBy = null, DateTimeOffset? ClosedAtUtc = null, string? CloseReason = null);
 
 /// <summary>The four shares of a line as exact text (§7.4), plus the derived remainders; the source order binding (D4).</summary>
 public sealed record LoadingInstructionLineView(
@@ -114,7 +123,13 @@ public sealed record LoadingInstructionLineView(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ApprovedPlanExcess = null,
     // AK-4 (KLN-D119): a piece line's loaded and shipped physical kg (exact text); omitted on a kg line.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? LoadedKg = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShippedKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ShippedKg = null,
+    // S29 recorded link: the Sales shipment request the line was opened for, or true when declared an independent shipment;
+    // both omitted on a line recorded before the link (or with no open request to choose from).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? SalesShipmentRequestId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IndependentShipment = null,
+    // SAT-D319: kilograms a real weighing loaded above the instruction inside the tolerance, without an approval.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ToleratedWeighingExcess = null);
 
 /// <summary>
 /// One recorded share of a line. <c>RecordedBy</c> is the server-side actor who recorded it (for a Shipped share,
@@ -124,7 +139,9 @@ public sealed record LoadingShareView(
     Guid ShareId, Guid LineId, string Kind, string Quantity, string? Measurement, Guid? SourceShipmentId, DateTimeOffset RecordedAtUtc,
     string? RecordedBy,
     // AK-4: a piece line's load / shipment physical kg; omitted on a kg line and on deliveries.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: a kg line's shipped pieces when its stock is tracked in pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>
 /// The instruction's manual weighbridge record (AT-053) as exact kilogram text: the two weighings as entered, the
@@ -154,7 +171,9 @@ public sealed record LoadingInstructionUnloadWeighingView(
 public sealed record DispatchNoteLineView(
     int LineNo, Guid ShipmentId, Guid InstructionLineId, Guid SourceOrderId, Guid SourceOrderLineId, Guid ProductId, Guid UnitId, string Quantity,
     // AK-4: a piece line's shipped physical kg; omitted on a kg line.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? QuantityKg = null,
+    // KIM-D66: a kg line's shipped pieces when its stock is tracked in pieces.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null);
 
 /// <summary>
 /// A dispatch note of the instruction (AT-055). <paramref name="Status"/> is "Draft" | "Approved" | "Cancelled".
@@ -210,10 +229,22 @@ public sealed record LogisticsFieldError(string Field, string Code);
 /// exists here; a contract test pins the member names). Read under the create name; the Sales owner answers.
 /// </summary>
 /// <param name="CustomerName">The Cari party's presentation name (trade name, else legal name) through the Logistics party-account port — Business 5745076917: a customer is shown by name, never by a technical id.</param>
+/// <summary>
+/// One approved Sales order line a loading instruction may serve. <paramref name="OpenShipmentRequests"/> (S29 recorded link,
+/// proje kuralı): the line's open Sales shipment requests (open = quantity above what Logistics shipped on lines
+/// linked to it); omitted when the Sales request port is not composed. A non-empty list means a new line must name one of them
+/// or be declared an independent shipment.
+/// </summary>
 public sealed record LogisticsApprovedOrderLineView(
     Guid OrderId, string DocumentNo, Guid LineId, int LineNo, Guid CustomerPartyId, Guid CompanyAccountId, string CustomerName,
     Guid ProductId, string ProductVersion, string ProductCode, string ProductName, Guid UnitId, string UnitCode,
-    string Quantity, DateOnly? RequestedDeliveryDate, int Revision);
+    string Quantity, DateOnly? RequestedDeliveryDate, int Revision,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<LogisticsOpenShipmentRequestView>? OpenShipmentRequests = null);
+
+/// <summary>S29: one open Sales shipment request of an order line: its id and revision, the open quantity (exact text), date, address.</summary>
+public sealed record LogisticsOpenShipmentRequestView(Guid RequestId, int Revision, string OpenQuantity, DateOnly RequestedDate,
+    string? DeliveryAddress);
 
 public sealed record LogisticsApprovedOrderLinePage(IReadOnlyList<LogisticsApprovedOrderLineView> Items, string? NextCursor);
 
@@ -416,7 +447,8 @@ public static class LogisticsJson
         foreach (var line in request.Lines)
         {
             if (line is null || line.LineId == Guid.Empty || !ids.Add(line.LineId) || line.SourceOrderId == Guid.Empty
-                || line.SourceOrderLineId == Guid.Empty || line.UnitId == Guid.Empty)
+                || line.SourceOrderLineId == Guid.Empty || line.UnitId == Guid.Empty || line.SalesShipmentRequestId == Guid.Empty
+                || (line.SalesShipmentRequestId is not null && line.IndependentShipment == true))
             {
                 throw new JsonException("Invalid line fields.");
             }

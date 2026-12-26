@@ -84,6 +84,17 @@ describe('S-07 Sevkiyat / İrsaliyeler', () => {
     expect(fetch.calls[0].url).toContain('/sales/dispatches?pageSize=50')
   })
 
+  it('AG-006: an empty page with a cursor is not "Kayıt yok" and goes on to the next one', async () => {
+    installPoolFetch((call) => call.url.includes('cursor=') ? json({ ...dispatchesResponse, nextCursor: null })
+      : call.url.includes('/sales/dispatches?') ? json({ items: [], nextCursor: 'c2' }) : notFound(call), BOTH)
+    renderPool('/satis/sevkiyatlar')
+    expect(await screen.findByText(T.dispatches.nothingYet)).toBeTruthy()
+    expect(screen.queryByText(/Kayıt yok/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Daha fazla/ }))
+    expect(await screen.findByRole('table', { name: T.dispatches.caption })).toBeTruthy()
+    expect(screen.queryByText(T.dispatches.nothingYet)).toBeNull()
+  })
+
   it('narrows on the server by the exact state and pages by the server cursor', async () => {
     const user = userEvent.setup()
     const next = clone(dispatchesResponse)
@@ -171,6 +182,17 @@ describe('S-08 Faturaya Hazır', () => {
     expect(fetch.calls).toHaveLength(1)
     expect(fetch.calls[0].companyId).toBe(COMPANY_A)
     expect(fetch.calls[0].url).toMatch(/\/sales\/invoice-candidates$/)
+  })
+
+  it('calls the shown due date the first instalment when the plan has more than one', async () => {
+    const [first, ...rest] = candidatesResponse.groups
+    const planned = { ...candidatesResponse, groups: [{ ...first, dueDateMissing: false,
+      key: { ...first.key, dueDate: '2027-01-15', installmentCount: 3 } }, ...rest] }
+    installPoolFetch((call) => (call.url.includes('/sales/invoice-candidates') ? json(planned) : notFound(call)), BOTH)
+    renderPool('/satis/faturaya-hazir')
+    const group = await screen.findByRole('region', { name: T.candidates.group(1) })
+    expect(within(group).getByText(T.candidates.firstInstallment(3))).toBeTruthy()
+    expect(within(group).queryByText(T.candidates.dueDate)).toBeNull()
   })
 
   it('narrows to one customer on the server and back to all', async () => {

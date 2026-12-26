@@ -10,6 +10,7 @@ import { PlanExcessPreparationPanel, resetPlanExcessAttempts } from './PlanExces
 import { PlanExcessUseEditor, planExcessUsePayload } from './PlanExcessUseEditor'
 import { PLAN_EXCESS_CAPABILITY as CAP, approvePlanExcessPath, decodePlanExcessPage, decodePlanExcessResult, decodePlanExcessView,
   fetchPlanExcess, proposePlanExcessPath, sendPlanExcess, type PlanExcessView, type PlanExcessUse } from './planExcessApi'
+import { NOTHING_YET_TEXT } from './logisticsText'
 import { PLAN_EXCESS_TEXT as T } from './planExcessText'
 import { decodeInstructionDetail } from './contract'
 import { instructionDetail, instructionLine, INSTRUCTION, COMPANY_A, COMPANY_B, LINE, DRAFT, DRAFT_LINE, KG } from './testHarness'
@@ -60,6 +61,15 @@ describe('SAT_D417 strict price free source and command receipts', () => {
     expect(decodeInstructionDetail(source, INSTRUCTION)?.lines[0]).toMatchObject({ instructed: '100', loaded: '120', shipped: '120', approvedPlanExcess: '20' })
     for (const invalid of [null, 20, '0', '-20']) {
       expect(decodeInstructionDetail(instructionDetail({}, [instructionLine({ approvedPlanExcess: invalid })]), INSTRUCTION)).toBeNull()
+    }
+  })
+  it('keeps a tolerated weighing excess apart from the approved capacity', () => {
+    const source = instructionDetail({ status: 'Issued' }, [instructionLine({ instructed: '12000', loaded: '12040', shipped: '12040', remainingToLoad: '0', loadedNotShipped: '0', toleratedWeighingExcess: '40' })])
+    const line = decodeInstructionDetail(source, INSTRUCTION)?.lines[0]
+    expect(line).toMatchObject({ toleratedWeighingExcess: '40' })
+    expect(line).not.toHaveProperty('approvedPlanExcess')
+    for (const invalid of [null, 40, '0', '-40']) {
+      expect(decodeInstructionDetail(instructionDetail({}, [instructionLine({ toleratedWeighingExcess: invalid })]), INSTRUCTION)).toBeNull()
     }
   })
   it('omits an unused optional selection and never converts selected quantities to JS numbers', () => {
@@ -124,6 +134,14 @@ describe('SAT_D417 explicit preparation and independent approval screen', () => 
     expect(await screen.findByText(/Kayıt yok/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: T.approve })).toBeNull()
   })
+  it('AG-006: an empty approval page with a cursor is not "no record" and goes on to the waiting one', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) =>
+      json(String(url).includes('cursor=') ? { items: [record()], nextCursor: null } : { items: [], nextCursor: 'c2' }))); mount()
+    expect(await screen.findByText(NOTHING_YET_TEXT)).toBeTruthy()
+    expect(screen.queryByText(/Kayıt yok/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: T.next }))
+    expect(await screen.findByRole('button', { name: T.approve })).toBeTruthy()
+  })
   it.each<readonly [number | 'malformed' | 'offline', string]>([[401, 'Oturum sonlandı'], [403, 'Yetkiniz yok'], [404, 'Bulunamadı'], [409, 'Çakışma'],
     [503, 'Servis geçici olarak kullanılamıyor'], ['malformed', 'Beklenmeyen yanıt'], ['offline', 'Bağlantı yok']])('distinguishes source state %s', async (kind, message) => {
     if (kind === 'offline') { vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('SENTETIK offline') })) }
@@ -156,6 +174,7 @@ describe('SAT_D417 explicit preparation and independent approval screen', () => 
     function Controlled() { const [value, setValue] = useState<readonly PlanExcessUse[]>([]); return <PlanExcessUseEditor instructionId={INSTRUCTION} lineId={LINE} purpose="load" value={value} onChange={next => { changes(next); setValue(next) }} /> }
     mount(<Controlled />); const user = userEvent.setup(); await user.click(screen.getByRole('button', { name: T.use }))
     expect(await screen.findByText('9.875')).toBeTruthy(); expect(screen.queryByText(OTHER)).toBeNull(); expect(changes).not.toHaveBeenCalled()
+    expect(screen.getByText(T.approvedOnLoad).nextElementSibling?.textContent).toContain('SENTETIK actor')
     await user.click(screen.getByRole('checkbox')); expect(changes).toHaveBeenLastCalledWith([{ exceptionId: EXCEPTION, expectedVersion: '2', quantity: '' }])
     await user.type(screen.getByLabelText(T.useQuantity), '2,5')
     expect(changes).toHaveBeenLastCalledWith([{ exceptionId: EXCEPTION, expectedVersion: '2', quantity: '2,5' }])

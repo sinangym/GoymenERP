@@ -48,6 +48,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     public async Task A_journal_already_reversed_by_an_approved_proposal_is_not_reversed_again_by_a_second_proposal()
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-rereversal-source");
         var reversal = await book.ProposeAndApproveAsync(Guid.NewGuid(), source.Id);
 
@@ -82,6 +83,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     public async Task A_reversal_journal_is_not_itself_reversed_and_its_approval_answers_reversal_of_reversal()
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-reversal-of-reversal-source");
         var reversal = await book.ProposeAndApproveAsync(Guid.NewGuid(), source.Id);
 
@@ -114,6 +116,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
         bool terminal)
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-second-approval-source");
         var proposalId = Guid.NewGuid();
         Assert.Equal(AccountingApiStatus.Created,
@@ -146,6 +149,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     public async Task The_same_approval_key_replays_the_one_reversal_and_binds_its_checker_and_version()
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-approval-replay-source");
         var proposalId = Guid.NewGuid();
         Assert.Equal(AccountingApiStatus.Created,
@@ -198,6 +202,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     public async Task Two_racing_approvals_of_one_proposal_post_exactly_one_reversal(string race)
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-racing-approval-source");
         var proposalId = Guid.NewGuid();
         Assert.Equal(AccountingApiStatus.Created,
@@ -269,6 +274,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
         string code)
     {
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-period-refusal-source");
         var october = Guid.NewGuid();
         await book.ProposePeriodAsync(october, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
@@ -313,6 +319,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
         // Regression pin of the #485 fix (Sales review 5326851870 P2-1): the not-open 422 is a stable refusal that
         // records nothing, so the same approval key succeeds, once, after the period is approved.
         var book = await Book.CreateAsync();
+        book.CancelledInvoiceSources = true; // FNS-D264: an automatic reversal keeps the one-step approval.
         var source = await book.PostSourceAsync("SENTETIK-not-open-then-open-source");
         var october = Guid.NewGuid();
         await book.ProposePeriodAsync(october, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31));
@@ -426,7 +433,7 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             => core.ApproveAndReverseAsync(id, version, actor, fence, metadata, token);
     }
 
-    private sealed class Book
+    private sealed partial class Book
     {
         private readonly InMemoryDatabaseRoot root = new();
         private readonly string database = Guid.NewGuid().ToString("N");
@@ -459,7 +466,8 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             var dbContext = new AccountingDbContext(options, companyContext);
             var clock = new FixedTimeProvider(Now);
             var store = new AccountingStore(dbContext, companyContext, Audit, clock,
-                new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)));
+                new AccountingAmountScaleVerifier(SyntheticSettings.Scale(Company, 2)),
+                generalManagerLimits: GeneralManagerLimits, generalManagerCurrencies: GeneralManagerCurrencies);
             var lifecycle = new AccountingJournalReversalServiceV1(
                 new SyntheticReversalProtocolStore(store),
                 store,
@@ -467,8 +475,9 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
                 companyContext,
                 new FixedUser(actor, Company),
                 new FixedCorrelation(correlation ?? Guid.NewGuid().ToString("N")),
-                clock);
-            return new RequestScope(dbContext, store, new AccountingJournalReversalPublicServiceV1(lifecycle));
+                clock,
+                store);
+            return new RequestScope(dbContext, store, new AccountingJournalReversalPublicServiceV1(lifecycle), lifecycle);
         }
 
         public async Task ProposePeriodAsync(Guid periodId, DateOnly startsOn, DateOnly endsOn)
@@ -495,12 +504,26 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             await scope.Db.SaveChangesAsync();
         }
 
+        /// <summary>
+        /// FNS-D264: when true every source this book posts is the voucher journal of an officially cancelled invoice, so its
+        /// reversal is an automatic one that keeps the amount limit (one-step approval under the default limit). Tests of the
+        /// one-step reversal mechanics (periods, races, replays, Finance joins) set it; a manual reversal always waits for the
+        /// General Manager.
+        /// </summary>
+        public bool CancelledInvoiceSources { get; set; }
+
         public async Task<Journal> PostSourceAsync(string messageId)
         {
-            await using var scope = Open(PeriodPreparer);
-            var outcome = await scope.Store.ReceiveAsync(World.Request(messageId, amount: 100m), September, Metadata());
-            Assert.Equal(PostingOutcomeKind.Posted, outcome.Kind);
-            return outcome.Journal!;
+            Journal journal;
+            await using (var scope = Open(PeriodPreparer))
+            {
+                var outcome = await scope.Store.ReceiveAsync(World.Request(messageId, amount: 100m), September, Metadata());
+                Assert.Equal(PostingOutcomeKind.Posted, outcome.Kind);
+                journal = outcome.Journal!;
+            }
+
+            if (CancelledInvoiceSources) await SeedCancelledInvoiceVoucherAsync(journal.Id);
+            return journal;
         }
 
         public async Task<AccountingApiResult<AccountingJournalReversalProposalViewV1>> ProposeAsync(
@@ -600,8 +623,11 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
     private sealed class RequestScope(
         AccountingDbContext dbContext,
         AccountingStore store,
-        AccountingJournalReversalPublicServiceV1 api) : IAsyncDisposable
+        AccountingJournalReversalPublicServiceV1 api,
+        IAccountingJournalReversalGeneralManagerV1 generalManager) : IAsyncDisposable
     {
+        public IAccountingJournalReversalGeneralManagerV1 GeneralManager { get; } = generalManager;
+
         public AccountingDbContext Db { get; } = dbContext;
 
         public AccountingStore Store { get; } = store;
@@ -621,6 +647,24 @@ public sealed partial class AccountingJournalReversalStoreFollowUpV1Tests
             lock (gate)
             {
                 events.Add(auditEvent);
+            }
+        }
+
+        /// <summary>The audit reasons written for an entity, in order.</summary>
+        public string[] ReasonsFor(Guid entityId)
+        {
+            lock (gate)
+            {
+                return [.. events.Where(draft => draft.EntityId == entityId.ToString("D")).Select(draft => draft.Reason)];
+            }
+        }
+
+        /// <summary>The audit drafts written for an entity, in order.</summary>
+        public AuditEventDraft[] DraftsFor(Guid entityId)
+        {
+            lock (gate)
+            {
+                return [.. events.Where(draft => draft.EntityId == entityId.ToString("D"))];
             }
         }
 

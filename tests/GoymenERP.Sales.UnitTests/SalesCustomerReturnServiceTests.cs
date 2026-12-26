@@ -68,6 +68,29 @@ public sealed partial class SalesCustomerReturnServiceTests
         await Assert.ThrowsAsync<SalesDraftServiceException>(act);
 
     [Fact]
+    public async Task The_return_list_pages_on_with_the_owner_cursor_and_refuses_an_empty_or_oversized_cursor_before_any_read()
+    {
+        var (service, store, _, _) = Build();
+        store.NextCursor = "SENTETIK-next";
+
+        var first = await service.ListCustomerReturnsAsync(null);
+        Assert.Equal("SENTETIK-next", first.NextCursor);
+        store.NextCursor = null;
+        var last = await service.ListCustomerReturnsAsync(null, "SENTETIK-next");
+        Assert.Null(last.NextCursor);
+        Assert.Equal([(SalesCustomerReturnApiV1.MaximumListed, null), (SalesCustomerReturnApiV1.MaximumListed, "SENTETIK-next")],
+            store.ListedPages);
+
+        foreach (var cursor in new[] { string.Empty, new string('x', SalesCustomerReturnApiV1.MaximumCursorLength + 1) })
+        {
+            var refused = await Refused(() => service.ListCustomerReturnsAsync(null, cursor));
+            Assert.Equal((400, SalesDraftProblemCodesV1.InvalidCursor), (refused.Status, refused.Code));
+        }
+
+        Assert.Equal(2, store.ListedPages.Count);
+    }
+
+    [Fact]
     public void Only_the_rejection_and_the_cancellation_bodies_take_a_reason_and_every_step_needs_a_positive_expected_version()
     {
         Assert.Equal(new SalesDraftStateCommandRequest("2", "Belge eksik"),
@@ -141,6 +164,36 @@ public sealed partial class SalesCustomerReturnServiceTests
         Assert.Equal(1, store.Calls.Count(call => call == "finalize"));
     }
 
+    /// <summary>
+    /// KT-16 v2: a REFUSED installment read still offers the return (Finance decides and records its refusal only there), without a
+    /// selection; an unreadable, denied or racing read offers nothing. The installment GET shows the refusal and offers nothing.
+    /// </summary>
+    [Theory]
+    [InlineData(SalesCustomerReturnFinanceOutcomeV1.Refused, 1, 422)]
+    [InlineData(SalesCustomerReturnFinanceOutcomeV1.Unavailable, 0, 503)]
+    [InlineData(SalesCustomerReturnFinanceOutcomeV1.Denied, 0, 403)]
+    [InlineData(SalesCustomerReturnFinanceOutcomeV1.Retry, 0, 409)]
+    public async Task KT16_a_refused_installment_read_is_still_offered_to_Finance_and_an_unreadable_one_is_not(
+        SalesCustomerReturnFinanceOutcomeV1 read, int offers, int status)
+    {
+        const string cancelled = "finance_customer_return_invoice_cancelled";
+        var port = new FinancePort(SalesCustomerReturnFinanceOutcomeV1.Refused, cancelled)
+        {
+            Installments = new(read, cancelled, true, null, null, []),
+        };
+        var (service, store, _, _) = Build("SENTETIK-finalizer", port);
+        store.Stored = ApprovedReturn();
+
+        Assert.Equal((status, 0), ((await Refused(() => service.GetCustomerReturnInstallmentsAsync(ReturnId))).Status, port.Calls));
+
+        var refused = await Refused(() => service.FinalizeCustomerReturnAsync(ReturnId, new FinalizeSalesCustomerReturnRequest("3"), Metadata));
+        Assert.Equal((status, offers), (refused.Status, port.Calls));
+        Assert.Null(port.Offer?.Allocations);
+        Assert.DoesNotContain("finalize", store.Calls);
+        Assert.DoesNotContain("refusal", store.Calls);
+        Assert.Equal(SalesCustomerReturnState.Approved, store.Stored.State);
+    }
+
     [Fact]
     public async Task A_partial_return_without_the_users_selection_is_422_installments_required_and_nothing_is_offered_FNS_D81()
     {
@@ -156,6 +209,45 @@ public sealed partial class SalesCustomerReturnServiceTests
         Assert.DoesNotContain("finalize", store.Calls);
         Assert.DoesNotContain("refusal", store.Calls);
         Assert.Equal(SalesCustomerReturnState.Approved, store.Stored.State);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task A_retry_of_a_return_finance_already_holds_keeps_the_first_day_and_skips_the_installment_pre_check(int daysAgo)
+    {
+        // AG-176.1: Finance's acceptance survived, the Sales record did not; a pre-check would count the return twice.
+        var first = DateOnly.FromDateTime(Now.UtcDateTime).AddDays(-daysAgo);
+        var port = new FinancePort(SalesCustomerReturnFinanceOutcomeV1.Admitted)
+        {
+            Accepted = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, first),
+            Installments = new(SalesCustomerReturnFinanceOutcomeV1.Refused, "finance_customer_return_exceeds_invoice", false, null, null, []),
+        };
+        var (service, store, _, _) = Build("SENTETIK-finalizer", port);
+        store.Stored = ApprovedReturn();
+
+        var result = await service.FinalizeCustomerReturnAsync(ReturnId, new FinalizeSalesCustomerReturnRequest("3"), Metadata);
+
+        Assert.Equal("Finalized", result.CustomerReturn.State);
+        Assert.Equal((0, 1, first), (port.Reads, port.Calls, port.Offer!.BusinessDate));
+        Assert.Equal(1, store.Calls.Count(call => call == "finalize"));
+    }
+
+    [Fact]
+    public async Task An_unreadable_finance_acceptance_stops_the_finalisation_before_any_offer()
+    {
+        var port = new FinancePort(SalesCustomerReturnFinanceOutcomeV1.Admitted)
+        {
+            Accepted = new(SalesCustomerReturnFinanceOutcomeV1.Unavailable, null, null),
+        };
+        var (service, store, _, _) = Build("SENTETIK-finalizer", port);
+        store.Stored = ApprovedReturn();
+
+        var refused = await Refused(() => service.FinalizeCustomerReturnAsync(ReturnId, new FinalizeSalesCustomerReturnRequest("3"), Metadata));
+
+        Assert.Equal(503, refused.Status);
+        Assert.Equal((0, 0), (port.Reads, port.Calls));
+        Assert.DoesNotContain("finalize", store.Calls);
     }
 
     [Fact]
@@ -596,6 +688,12 @@ public sealed partial class SalesCustomerReturnServiceTests
         public SalesCustomerReturnInstallmentAnswerV1 Installments { get; set; } = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null,
             false, "40.00", "0", [new SalesCustomerReturnFinanceInstallmentV1(FirstOpenItem, Day.AddDays(30), "40.00", "40.00", "40.00")]);
 
+        /// <summary>What Finance already holds for the return (AG-176.1).</summary>
+        public SalesCustomerReturnFinanceAcceptedV1 Accepted { get; set; } = new(SalesCustomerReturnFinanceOutcomeV1.Admitted, null, null);
+
+        public Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+            CancellationToken cancellationToken = default) => Task.FromResult(Accepted);
+
         public Task<SalesCustomerReturnFinanceAnswerV1> OfferAsync(SalesCustomerReturnFinanceOfferV1 offer,
             CancellationToken cancellationToken = default)
         {
@@ -620,6 +718,11 @@ public sealed partial class SalesCustomerReturnServiceTests
         public SalesCustomerReturn? Stored { get; set; }
         public bool DocumentExists { get; set; }
         public List<(string Command, SalesDraftTerminalRefusal Refusal)> Refusals { get; } = [];
+
+        public List<SalesCustomerReturn> EarlierApproved { get; } = [];
+
+        public Task<IReadOnlyList<SalesCustomerReturn>> ListApprovedCustomerReturnsAsync(Guid partyId,
+            CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<SalesCustomerReturn>>(EarlierApproved);
 
         public Task<SalesCustomerReturnReplay?> FindCustomerReturnReplayAsync(SalesDraftWriteEnvelope envelope, string requestHash,
             string commandName, CancellationToken cancellationToken = default)
@@ -680,12 +783,18 @@ public sealed partial class SalesCustomerReturnServiceTests
             return Task.FromResult(Stored is not null && Stored.Id == customerReturnId ? Stored : null);
         }
 
-        public Task<IReadOnlyList<SalesCustomerReturn>> ListCustomerReturnsAsync(Guid? originalInvoiceId, int limit,
+        public Task<SalesCustomerReturnPage> ListCustomerReturnPageAsync(Guid? originalInvoiceId, int pageSize, string? cursor,
+            RecordVisibilityV1 visibility,
             CancellationToken cancellationToken = default)
         {
             Calls.Add("list");
-            return Task.FromResult<IReadOnlyList<SalesCustomerReturn>>(Stored is null ? [] : [Stored]);
+            ListedPages.Add((pageSize, cursor));
+            return Task.FromResult(new SalesCustomerReturnPage(Stored is null ? [] : [Stored], NextCursor));
         }
+
+        public List<(int PageSize, string? Cursor)> ListedPages { get; } = [];
+
+        public string? NextCursor { get; set; }
 
         public Task<IReadOnlyList<SalesCustomerReturn>> ListFinalizedCustomerReturnsAsync(Guid originalInvoiceId,
             CancellationToken cancellationToken = default)

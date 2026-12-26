@@ -39,6 +39,27 @@ internal static class FinanceBusinessDay
         return true;
     }
 
+    /// <summary>The business day of <paramref name="instant"/>; throws when the zone cannot be resolved (no UTC fallback).</summary>
+    internal static DateOnly DateOf(DateTimeOffset instant) => TryDateOf(instant, out var day)
+        ? day
+        : throw new InvalidOperationException(BusinessDayUnavailable);
+
+    /// <summary>The instant <paramref name="day"/> starts on the business clock, or false when the zone cannot be resolved.</summary>
+    internal static bool TryStartOf(DateOnly day, out DateTimeOffset start)
+    {
+        if (Zone.Value is not { } zone)
+        {
+            start = default;
+            return false;
+        }
+
+        var midnight = day.ToDateTime(TimeOnly.MinValue);
+        var offset = zone.GetUtcOffset(midnight);
+        // The first representable day starts before the first representable instant.
+        start = midnight.Ticks < offset.Ticks ? DateTimeOffset.MinValue : new DateTimeOffset(midnight, offset).ToUniversalTime();
+        return true;
+    }
+
     /// <summary>Today's business day on the server clock, or false when the zone cannot be resolved.</summary>
     internal static bool TryToday(TimeProvider timeProvider, out DateOnly day)
     {

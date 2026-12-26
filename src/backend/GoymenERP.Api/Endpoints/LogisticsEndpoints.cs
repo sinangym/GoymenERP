@@ -1,7 +1,9 @@
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 using System.Text;
 using System.Text.Json;
 using GoymenERP.Api.Multitenancy;
 using GoymenERP.Api.OpenApi;
+using GoymenERP.BuildingBlocks.Concurrency;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
@@ -37,6 +39,7 @@ public static partial class LogisticsEndpoints
             .WithTags("Logistics")
             .RequireAuthorization()
             .RequireCompanyContext();
+        group.MapLoadingInstructionListExport();
 
         group.MapPost("/", async (HttpContext httpContext, [FromServices] ILogisticsInstructionService service, ICorrelationContext correlation,
             CancellationToken cancellationToken) =>
@@ -87,7 +90,8 @@ public static partial class LogisticsEndpoints
             .AllowsEmptyErpBadRequestBody()
             .ProducesErpUnsupportedMediaType()
             .ProducesErpConflict(LogisticsProblemCodesV1.AccountState, LogisticsProblemCodesV1.OrderLineState,
-                LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange)
+                LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange,
+                SalesOrderLineSerializationLockContractV1.BusyCode)
             .ProducesErpUnprocessableEntity("validation_failed", LogisticsProblemCodesV1.UnsupportedUnit)
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -183,7 +187,8 @@ public static partial class LogisticsEndpoints
             .ProducesErpUnsupportedMediaType()
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(LogisticsProblemCodesV1.VersionConflict, LogisticsProblemCodesV1.InstructionState,
-                LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange)
+                LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange,
+                LogisticsProblemCodesV1.OrderLineState, SalesOrderLineSerializationLockContractV1.BusyCode)
             .ProducesErpUnprocessableEntity("validation_failed")
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -287,6 +292,27 @@ public static partial class LogisticsEndpoints
             .ProducesErpCodeLessNotFound()
             .ProducesErpConflict(LogisticsProblemCodesV1.VersionConflict, LogisticsProblemCodesV1.InstructionState,
                 LogisticsProblemCodesV1.InstructionShipped, LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange)
+            .ProducesErpUnprocessableEntity("validation_failed")
+            .ProducesErpServiceUnavailable()
+            .ProducesErpAuthenticatedProblems();
+
+        // LOJ-D17: the manual unload weighing (indirme tartısı) of a cancelled instruction with loaded goods — one per instruction; the
+        // backend calculates the net and the signed difference to the kilograms loaded at the cancel. A difference is a warning in the
+        // response and the audit record, never a refusal; no stock movement is booked. No weighbridge hardware is integrated.
+        group.MapPost("/{id:guid}/close-remainder", (Guid id, HttpContext httpContext,
+                [FromServices] ILogisticsInstructionService service, ICorrelationContext correlation, CancellationToken cancellationToken) =>
+            MutateAsync(httpContext, correlation, LogisticsJson.ReadCancelInstruction,
+                (body, metadata) => service.CloseRemainderAsync(id, body, metadata, cancellationToken), cancellationToken))
+            .WithName("CloseLoadingInstructionRemainderV1")
+            .WithIdempotencyContract(LogisticsApiV1.MutationStatus, StatusCodes.Status409Conflict)
+            .Accepts<CancelInstructionRequest>("application/json")
+            .Produces<LoadingInstructionResponse>(LogisticsApiV1.MutationStatus)
+            .ProducesErpBadRequest("validation_failed", LogisticsProblemCodesV1.CommandMetadataInvalid)
+            .AllowsEmptyErpBadRequestBody()
+            .ProducesErpUnsupportedMediaType()
+            .ProducesErpCodeLessNotFound()
+            .ProducesErpConflict(LogisticsProblemCodesV1.VersionConflict, LogisticsProblemCodesV1.InstructionState,
+                LogisticsProblemCodesV1.SameKeyPayloadMismatch, LogisticsProblemCodesV1.ConcurrentChange)
             .ProducesErpUnprocessableEntity("validation_failed")
             .ProducesErpServiceUnavailable()
             .ProducesErpAuthenticatedProblems();
@@ -626,7 +652,8 @@ public static partial class LogisticsEndpoints
 /// is not the request's, NotFound when the party or the account is not the owner's in this company.
 /// </summary>
 public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext companyContext, ICurrentUser currentUser,
-    ICounterpartyReadService counterparties) : ILogisticsPartyAccountPortV1
+    ICounterpartyReadService counterparties, ICounterpartyPartyMergeService? merges = null,
+    ICounterpartyIdentityHistoryService? histories = null) : ILogisticsPartyAccountPortV1
 {
     public async Task<LogisticsPartyAccountAnswerV1> GetAuthorizedAsync(Guid partyId, Guid companyAccountId, CancellationToken cancellationToken = default)
     {
@@ -669,13 +696,62 @@ public sealed class CounterpartyLogisticsPartyAccountPortV1(ICompanyContext comp
         }
 
         var account = accounts[0];
+        string? successor = null;
+        if (!party.IsActive || !account.IsActive)
+        {
+            // SAT-D359: only a merge or a succession gives a passive card a successor; both are read by the same owner.
+            try
+            {
+                successor = merges is null ? null
+                    : (await merges.GetMergeAsync(party.Id, cancellationToken))?.MergedInto is { } target ? target.Code ?? "başka bir cari" : null;
+                successor ??= histories is null ? null
+                    : (await histories.GetIdentityHistoryAsync(party.Id, cancellationToken))?.Successor?.OtherPartyLegalName;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return new(LogisticsPartyAccountOutcomeV1.Denied, null);
+            }
+
+            if (!IsCurrent() || companyContext.CompanyId != companyId
+                || !string.Equals(currentUser.UserId, actorId, StringComparison.Ordinal))
+            {
+                return new(LogisticsPartyAccountOutcomeV1.Denied, null);
+            }
+        }
+
         // LOG-4b (Business 5745076917): the party's names travel with the answer so the loading screens show the customer by
         // name, never by a technical id; still nothing of price or finance.
         return new(LogisticsPartyAccountOutcomeV1.Found, new LogisticsPartyAccountV1(party.Id, account.Id, account.CompanyId,
-            party.IsActive, account.IsActive, party.Version, account.Version, party.LegalName, party.TradeName));
+            party.IsActive, account.IsActive, party.Version, account.Version, party.LegalName, party.TradeName, successor));
     }
 
     private bool IsCurrent() =>
         currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(currentUser.UserId) && companyContext.IsResolved
         && companyContext.CompanyId != Guid.Empty && currentUser.CanAccessCompany(companyContext.CompanyId);
+}
+
+/// <summary>SAT-D319: the Settings delivery tolerance in force on the date; anything unreadable means no tolerance.</summary>
+public sealed class SettingsLogisticsWeighingTolerancePortV1(ISettingsSalesPolicyProviderV1? settings = null) : ILogisticsWeighingTolerancePortV1
+{
+    public async Task<LogisticsWeighingToleranceV1?> ReadToleranceAsync(Guid companyId, DateOnly effectiveOn, CancellationToken cancellationToken = default)
+    {
+        if (settings is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var policy = await settings.GetSalesDeliveryToleranceAsync(effectiveOn, cancellationToken);
+            return policy is { IsActive: true } && policy.CompanyId == companyId && policy.EffectiveFrom <= effectiveOn
+                && (policy.EffectiveThrough is not { } through || through >= effectiveOn)
+                && policy.WarnPercent >= 0m && policy.WarnPercent <= policy.ApprovalPercent && policy.ApprovalPercent <= policy.BlockPercent
+                ? new(policy.WarnPercent, policy.ApprovalPercent, policy.BlockPercent)
+                : null;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
 }

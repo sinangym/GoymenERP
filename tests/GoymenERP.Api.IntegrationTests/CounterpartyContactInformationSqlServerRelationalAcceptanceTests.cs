@@ -686,6 +686,7 @@ public sealed class CounterpartyContactInformationSqlServerRelationalAcceptanceT
         await using var test = new ContactTest();
         using var client = test.Client();
         var party = await CreateAsync(client);
+        await CounterpartyDraftFixture.LeaveDraftAsync(test.Factory.DatabaseConnectionString);
         await using var scope = test.Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<CounterpartyDbContext>();
         var migrator = db.GetService<IMigrator>();

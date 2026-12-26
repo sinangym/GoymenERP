@@ -1,6 +1,6 @@
 /**
  * Ayarlar > Ana Veriler > Kurlar — F-025 / B-11 exchange rate days (UI-K03; KUR_GUNU, SAT-D55, SAT-D169…D172, SAT-D188),
- * on the read name `settings.exchange-rates.read` with three command controls (correct, half-day mark, import — the
+ * on the read name `settings.exchange-rates.read` with five command controls (correct, half-day mark, approve, approval duties, import — the
  * import name also runs a reverification). None is granted to a role here (a human gate).
  *
  *  - The days of a chosen range (at most 62): the TCMB bulletin state, the half-day state with its provenance, the
@@ -28,6 +28,7 @@ import type { CommandOutcome } from './discountLimitApi'
 import { isDateText } from './discountLimitContract'
 import {
   correctExchangeRate,
+  decideExchangeRate,
   fetchExchangeRateDays,
   fetchExchangeRateResolution,
   importExchangeRates,
@@ -51,11 +52,16 @@ import {
   type ExchangeRateResolution,
   type HalfDayMark,
   type CorrectRateBody,
+  type DecideRateBody,
+  type PendingHalfDay,
+  type PendingRateApproval,
   type MarkHalfDayBody,
   type ReverifyDayBody,
   type ImportRatesBody,
 } from './exchangeRateContract'
 import {
+  APPROVAL_DUTY_LABEL,
+  APPROVAL_STATE_LABEL,
   BULLETIN_STATE_LABEL,
   EXCHANGE_RATE_TEXT as T,
   HALF_DAY_STATE_LABEL,
@@ -68,6 +74,8 @@ import {
   recordStateLabel,
   unavailableReasonText,
 } from './exchangeRateText'
+import { ApprovalDutiesPanel, DecideFields, PendingApprovals, PendingHalfDayNote } from './ExchangeRateApprovals'
+import { DutiesSetupPanel } from './ExchangeRateDutiesSetup'
 import { hasCommandFields, useScopedCommandAttempt, type AttemptStatus, type ScopedCommandAttempt } from './useCommandAttempt'
 import styles from './settings.module.css'
 
@@ -81,6 +89,7 @@ interface Attempts {
   readonly correct: ScopedCommandAttempt<DayCommand<CorrectRateBody>, true>
   readonly mark: ScopedCommandAttempt<DayCommand<MarkHalfDayBody>, true>
   readonly reverify: ScopedCommandAttempt<DayCommand<ReverifyDayBody>, true>
+  readonly decide: ScopedCommandAttempt<DayCommand<DecideRateBody>, true>
   readonly import: ScopedCommandAttempt<ImportRatesBody, ExchangeRateImportSummary>
 }
 
@@ -100,6 +109,11 @@ function markPayload(value: unknown): value is DayCommand<MarkHalfDayBody> {
 function reverifyPayload(value: unknown): value is DayCommand<ReverifyDayBody> {
   return dayPayload(value) && hasCommandFields(value.body, { expectedVersion: 'string', reason: 'string' })
     && /^(0|[1-9][0-9]*)$/.test(value.body.expectedVersion as string)
+}
+function decidePayload(value: unknown): value is DayCommand<DecideRateBody> {
+  return dayPayload(value) && hasCommandFields(value.body, { expectedVersion: 'string', recordId: 'string', decision: 'string', reason: 'nullable-string' })
+    && /^(0|[1-9][0-9]*)$/.test(value.body.expectedVersion as string)
+    && (value.body.decision === 'Approved' || value.body.decision === 'Rejected')
 }
 function importPayload(value: unknown): value is ImportRatesBody {
   return hasCommandFields(value, { from: 'string', to: 'string' }) && isDateText(value.from) && isDateText(value.to)
@@ -136,12 +150,14 @@ function ExchangeRatesScreen({ namespace }: { readonly namespace: string | null 
     (payload, idempotencyKey) => markExchangeRateHalfDay({ companyId: companyId ?? '', idempotencyKey }, payload.date, payload.body), markPayload)
   const reverify = useScopedCommandAttempt<DayCommand<ReverifyDayBody>, true>('exchange-rate-reverify',
     (payload, idempotencyKey) => reverifyExchangeRateDay({ companyId: companyId ?? '', idempotencyKey }, payload.date, payload.body), reverifyPayload)
+  const decide = useScopedCommandAttempt<DayCommand<DecideRateBody>, true>('exchange-rate-decide',
+    (payload, idempotencyKey) => decideExchangeRate({ companyId: companyId ?? '', idempotencyKey }, payload.date, payload.body), decidePayload)
   const importing = useScopedCommandAttempt<ImportRatesBody, ExchangeRateImportSummary>('exchange-rate-import',
     (body, idempotencyKey) => importExchangeRates({ companyId: companyId ?? '', idempotencyKey }, body), importPayload)
-  const attempts: Attempts = { correct, mark, reverify, import: importing }
+  const attempts: Attempts = { correct, mark, reverify, decide, import: importing }
   const blocked = Object.values(attempts).some(attempt => attempt.hasPendingRetry)
   const [range, setRange] = useState<DayRange>(() => {
-    const date = correct.pendingPayload?.date ?? mark.pendingPayload?.date ?? reverify.pendingPayload?.date
+    const date = correct.pendingPayload?.date ?? mark.pendingPayload?.date ?? reverify.pendingPayload?.date ?? decide.pendingPayload?.date
     return date !== undefined && isDateText(date) ? { from: date, to: date } : defaultRange()
   })
   const list = useQuery({
@@ -175,6 +191,7 @@ function ExchangeRatesScreen({ namespace }: { readonly namespace: string | null 
     correct: hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.correct),
     markHalfDay: hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.markHalfDay),
     import: hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.import),
+    approve: hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.approve),
   }
   const state = (list.isPending
     ? { kind: 'initial-loading' }
@@ -187,6 +204,7 @@ function ExchangeRatesScreen({ namespace }: { readonly namespace: string | null 
           key={`${state.data.from}:${state.data.to}`}
           list={state.data}
           companyId={companyId}
+          namespace={namespace}
           controls={controls}
           attempts={attempts}
           blocked={blocked}
@@ -196,6 +214,12 @@ function ExchangeRatesScreen({ namespace }: { readonly namespace: string | null 
         <StateBlock state={state} subject={T.listSubject} onRetry={() => void list.refetch()} />
       )}
       <ResolutionPanel namespace={namespace} companyId={companyId} />
+      {hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.dutiesSetupStart) || hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.dutiesSetupApprove) ? (
+        <DutiesSetupPanel namespace={namespace} companyId={companyId} onChanged={() => void list.refetch()} />
+      ) : null}
+      {hasCapability(shell, SETTINGS_EXCHANGE_RATE_CONTROL.approvalDuties) ? (
+        <ApprovalDutiesPanel namespace={namespace} companyId={companyId} onPublished={() => void list.refetch()} />
+      ) : null}
     </Frame>
   )
 }
@@ -243,6 +267,7 @@ interface Controls {
   readonly correct: boolean
   readonly markHalfDay: boolean
   readonly import: boolean
+  readonly approve: boolean
 }
 
 type Editor =
@@ -250,6 +275,7 @@ type Editor =
   | { readonly kind: 'correct'; readonly day: ExchangeRateDay }
   | { readonly kind: 'mark'; readonly day: ExchangeRateDay }
   | { readonly kind: 'reverify'; readonly day: ExchangeRateDay }
+  | { readonly kind: 'decide'; readonly day: ExchangeRateDay; readonly pending: PendingRateApproval | PendingHalfDay }
 
 /** The official half-day answer is final once the source decided it; only then is a manual mark refused (409). */
 function halfDayDecidedOfficially(day: ExchangeRateDay): boolean {
@@ -259,6 +285,7 @@ function halfDayDecidedOfficially(day: ExchangeRateDay): boolean {
 function DaysView({
   list,
   companyId,
+  namespace,
   controls,
   attempts,
   blocked,
@@ -266,14 +293,17 @@ function DaysView({
 }: {
   readonly list: ExchangeRateDayList
   readonly companyId: string
+  readonly namespace: string
   readonly controls: Controls
   readonly attempts: Attempts
   readonly blocked: boolean
   readonly onChanged: () => void
 }) {
   const [selectedEditor, setEditor] = useState<Editor>({ kind: 'none' })
+  // A decision whose outcome is unknown is retried from the generic panel below: its record may already be decided.
   const pendingKind = attempts.correct.hasPendingRetry ? 'correct' : attempts.mark.hasPendingRetry ? 'mark'
     : attempts.reverify.hasPendingRetry ? 'reverify' : null
+  const decideRetry = attempts.decide.hasPendingRetry
   const pendingDay = pendingKind === null ? null
     : list.days.find(day => day.date === attempts[pendingKind].pendingPayload?.date) ?? null
   const editor: Editor = pendingKind !== null && pendingDay !== null ? { kind: pendingKind, day: pendingDay } : selectedEditor
@@ -336,6 +366,7 @@ function DaysView({
                       controls.import && list.bulletinSourceEnabled && FINAL_BULLETIN_STATES.includes(day.bulletinState),
                   }}
                   disabled={blocked}
+                  mayApprove={controls.approve}
                   onEdit={next => { if (!blocked) setEditor(next) }}
                 />
               ))}
@@ -350,6 +381,20 @@ function DaysView({
         attempt={attempts.mark} disabled={blocked && !attempts.mark.hasPendingRetry} /> : null}
       {editor.kind === 'reverify' && controls.import ? <ReverifyForm key={`r:${editor.day.date}`} {...formProps} day={editor.day}
         attempt={attempts.reverify} disabled={blocked && !attempts.reverify.hasPendingRetry} /> : null}
+      {editor.kind === 'decide' && controls.approve && !decideRetry ? (
+        <DecideFields key={`d:${editor.pending.recordId}:${editor.day.version}`} day={editor.day} pending={editor.pending} companyId={companyId} namespace={namespace}
+          locked={blocked || attempts.decide.status.kind === 'busy'}
+          onSubmit={body => void attempts.decide.run({ date: editor.day.date, body }).then(outcome => finish(outcome, formProps))}>
+          <Footer status={attempts.decide.status} hasPendingRetry={false} disabled={blocked} onCancel={() => close(null)} />
+        </DecideFields>
+      ) : null}
+      {decideRetry && controls.approve ? (
+        <div className={styles.form}>
+          <Outcome status={attempts.decide.status} />
+          <Button type="button" disabled={attempts.decide.status.kind === 'busy'}
+            onClick={() => void attempts.decide.retry().then(outcome => finish(outcome, formProps))}>{T.retrySame}</Button>
+        </div>
+      ) : null}
       {pendingKind !== null && pendingDay === null
         && (pendingKind === 'correct' ? controls.correct : pendingKind === 'mark' ? controls.markHalfDay : controls.import) ? (
         <div className={styles.form}>
@@ -370,11 +415,13 @@ function DayRow({
   day,
   actions,
   disabled,
+  mayApprove,
   onEdit,
 }: {
   readonly day: ExchangeRateDay
   readonly actions: { readonly correct: boolean; readonly mark: boolean; readonly reverify: boolean }
   readonly disabled: boolean
+  readonly mayApprove: boolean
   readonly onEdit: (editor: Editor) => void
 }) {
   const label = formatDate(day.date)
@@ -385,6 +432,7 @@ function DayRow({
       <td>
         {HALF_DAY_STATE_LABEL[day.halfDayState]}
         {day.halfDayProvenance === null ? null : ` ${T.provenanceOf(PROVENANCE_LABEL[day.halfDayProvenance])}`}
+        <PendingHalfDayNote day={day} mayApprove={mayApprove} disabled={disabled} onDecide={(pending) => onEdit({ kind: 'decide', day, pending })} />
       </td>
       <td>
         {day.rates.length === 0 ? (
@@ -399,6 +447,7 @@ function DayRow({
             ))}
           </ul>
         )}
+        <PendingApprovals day={day} mayApprove={mayApprove} disabled={disabled} onDecide={(pending) => onEdit({ kind: 'decide', day, pending })} />
         {day.records.length > 0 ? (
           <details>
             <summary>{T.historySummary(day.records.length)}</summary>
@@ -418,6 +467,15 @@ function DayRow({
                     <span>{record.rates.map((rate) => T.rateOf(rate.currencyCode, rate.sellingRate)).join(', ')}</span>
                   ) : null}
                   {record.reason === null ? null : <span>{T.historyReason(record.reason)}</span>}
+                  {record.approvalState === null ? null : <em> {APPROVAL_STATE_LABEL[record.approvalState]}</em>}
+                  {record.approval === null ? null : (
+                    <span>
+                      {T.historyApproval(APPROVAL_STATE_LABEL[record.approval.decision], APPROVAL_DUTY_LABEL[record.approval.duty],
+                        record.approval.decidedBy, formatInstant(record.approval.decidedAtUtc))}
+                      {record.kind === 'HalfDay' ? null : T.historyPreviousRate(record.approval.previousRate)}
+                      {record.approval.reason === null ? null : ` ${T.historyReason(record.approval.reason)}`}
+                    </span>
+                  )}
                   {record.sourceReference === null ? null : <span>{T.historySource(record.sourceReference)}</span>}
                 </li>
               ))}
@@ -604,6 +662,7 @@ function MarkForm(props: FormProps & { readonly day: ExchangeRateDay; readonly a
   return (
     <form className={styles.form} onSubmit={(event) => void submit(event)} aria-labelledby="exchange-rate-mark-heading">
       <h3 id="exchange-rate-mark-heading">{T.markHeading(props.day.date)}</h3>
+      <p>{T.markIntro}</p>
       <fieldset className={styles.commandFields} disabled={props.disabled || attempt.status.kind === 'busy' || attempt.hasPendingRetry}>
         <fieldset className={styles.fieldset}>
           <legend>{T.markStateLegend}</legend>

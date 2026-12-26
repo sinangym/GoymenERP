@@ -1,3 +1,4 @@
+import { isCertificateRequest } from '../ui/certificateRequest'
 import type { CreatePurchaseOrderRequest } from './contract'
 
 export interface PendingPurchaseOrderCreate {
@@ -24,10 +25,15 @@ function decode(value: unknown): PendingPurchaseOrderCreate | null {
     typeof candidate.idempotencyKey !== 'string' || !UUID.test(candidate.idempotencyKey) ||
     typeof payload !== 'object' || payload === null || Array.isArray(payload) ||
     !UUID.test(payload.supplierPartyId) || !UUID.test(payload.companyAccountId) || payload.sourceRequestId !== null ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(payload.effectiveOn) || !Array.isArray(payload.lines) || payload.lines.length !== 1) return null
-  const line = payload.lines[0]
-  if (!UUID.test(line.lineId) || !UUID.test(line.productId) || !VERSION.test(line.expectedProductVersion) ||
-    !UUID.test(line.unitId) || !QUANTITY.test(line.quantity) || !/[1-9]/.test(line.quantity) || line.sourceRequestLineId !== null) return null
+    !/^\d{4}-\d{2}-\d{2}$/.test(payload.effectiveOn) || !Array.isArray(payload.lines) ||
+    payload.lines.length < 1 || payload.lines.length > 500) return null
+  const ids = new Set<string>()
+  for (const line of payload.lines) {
+    if (!UUID.test(line.lineId) || ids.has(line.lineId) || !UUID.test(line.productId) || !VERSION.test(line.expectedProductVersion) ||
+      !UUID.test(line.unitId) || !QUANTITY.test(line.quantity) || !/[1-9]/.test(line.quantity) || line.sourceRequestLineId !== null ||
+      (line.certificateRequest !== undefined && !isCertificateRequest(line.certificateRequest))) return null
+    ids.add(line.lineId)
+  }
   return candidate as PendingPurchaseOrderCreate
 }
 

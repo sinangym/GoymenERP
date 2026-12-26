@@ -27,6 +27,7 @@ public sealed class WorkCollaborationPermissionRegistrationTests
         ErpPermissions.WorkAssistantMemoryOversee,
         ErpPermissions.WorkApprovalsEscalate,
         ErpPermissions.WorkDelegationsManage,
+        ErpPermissions.WorkOutboxRequeue,
     };
 
     [Fact]
@@ -38,6 +39,7 @@ public sealed class WorkCollaborationPermissionRegistrationTests
         Assert.Equal("work.assistant-memory.oversee", ErpPermissions.WorkAssistantMemoryOversee);
         Assert.Equal("work.approvals.escalate", ErpPermissions.WorkApprovalsEscalate);
         Assert.Equal("work.delegations.manage", ErpPermissions.WorkDelegationsManage);
+        Assert.Equal("work.outbox.requeue", ErpPermissions.WorkOutboxRequeue);
     }
 
     [Theory]

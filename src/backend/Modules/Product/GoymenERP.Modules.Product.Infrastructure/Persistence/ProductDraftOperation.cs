@@ -89,6 +89,7 @@ internal static class ProductDraftOperation
             // SINAN-CEVAP 2026-12-09 (#1189; KIM-D108, DEC-PRD-010): a card of a stockable group cannot be activated
             // without a family. The refusal is the activation's own 422 field error and changes nothing; the draft waits.
             RequireFamilyForActivation(product, row.GroupId);
+            await RequireNewFamilyCardAsync(context, beforeCard, cancellationToken);
             // PRODUCT-TECH-FAMILY-02 adds one exact activation prerequisite for the accepted cut-sheet/plate
             // family. The four legacy coil/slit families, and family-less cards outside the stockable groups, retain
             // DEC-PRD-010 activation semantics.
@@ -132,6 +133,7 @@ internal static class ProductDraftOperation
                 if (expectedVersion != product.Version)
                     throw new ProductVersionConflictException(expectedVersion, product.Version);
                 RequireFamilyForActivation(product, row.GroupId);
+                await RequireNewFamilyCardAsync(context, Card(before, string.Empty), cancellationToken);
                 product.Reactivate(expectedVersion, clock.GetUtcNow());
             }
             var after = ProductStoredRecord.Capture(product, before.RestoreReferences());
@@ -156,6 +158,35 @@ internal static class ProductDraftOperation
         {
             throw new ProductActivationValidationException(
                 [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.RequiredForActivation)]);
+        }
+    }
+
+    /// <summary>
+    /// KIM-D130: a card of a family added after the first five is made Active only when it is complete and no other active card
+    /// has the same family, measures, length, grade and finish. Both refusals are the activation's own 422 field errors and
+    /// change nothing. The first five families keep their accepted behaviour (a duplicate there stays a warning, URN-D25).
+    /// The family row is locked first, so two activations of the same product cannot both pass.
+    /// </summary>
+    private static async Task RequireNewFamilyCardAsync(ProductDbContext context, ProductCardView card, CancellationToken token)
+    {
+        if (card.Product.FamilyId is not { } familyId || ProductInitialTechnicalDefinitionV1.FamilyIds.Contains(familyId)) return;
+        var source = new SqlProductFamilyDefinitionSource(context);
+        var errors = await new ProductPurchaseFamilyRequirementPolicyV1(source).ValidateAsync(card, token);
+        if (errors.Count > 0) throw new ProductActivationValidationException(errors);
+        _ = await context.Families.FromSqlInterpolated(
+            $"SELECT * FROM [product].[Families] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {familyId}").AsNoTracking().ToListAsync(token);
+        var definition = await source.GetAsync(token);
+        var key = ProductTechnicalDuplicateKeyV1.Of(familyId, card.References, definition)
+            ?? throw new ProductOperationException(ProductFamilyDefinitionRulesV2.InvalidDefinitionCode, 503);
+        var active = (int)ProductLifecycle.Active;
+        var id = card.Product.Id;
+        await foreach (var other in context.Products.AsNoTracking()
+            .Where(row => row.FamilyId == familyId && row.Id != id && row.Lifecycle == active).AsAsyncEnumerable().WithCancellation(token))
+        {
+            var record = other.ToRecord();
+            if (ProductTechnicalDuplicateKeyV1.Of(record.FamilyId, record.RestoreReferences(), definition) == key)
+                throw new ProductActivationValidationException(
+                    [new(ProductFamilyDefinitionRulesV2.FamilyIdField, ProductFamilyPolicyCodesV1.TechnicalDuplicate)]);
         }
     }
 

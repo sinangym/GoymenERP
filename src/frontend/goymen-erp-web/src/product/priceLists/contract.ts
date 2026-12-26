@@ -1,3 +1,4 @@
+import { decimalFieldInput } from '../../ui/decimalInput'
 /**
  * AT-018 price lists (U-05 "Fiyatlar"), the wire shapes of `ProductPriceListContractsV1`:
  *
@@ -12,6 +13,7 @@
  * Money is exact decimal TEXT on the wire, never a JS number; the concurrency `version` is text too. The decoders
  * refuse anything off-contract (fail closed): a body we cannot read is never painted as data.
  */
+
 
 export type PriceListVersionState = 'Draft' | 'Published'
 export type PriceListVersionStatus = 'Draft' | 'Planned' | 'Active' | 'Ended'
@@ -305,29 +307,19 @@ export function decodeProblem(value: unknown): PriceListProblem {
 /* ── input ─────────────────────────────────────────────────────────────────────────── */
 
 /**
- * What a person types as a price → the exact wire text, or null. Digits with ONE decimal separator (comma or dot),
- * at most 15 integer and 4 decimal digits; no thousands separators (an ambiguous "42.000" is not guessed), never
- * rounded. "42000,5" → "42000.5".
+ * What a person types as a price → the exact wire text, or null: the shared reader (Turkish "42.000,5" is read as written,
+ * an ambiguous "42.000" is refused and never read as 42), at most 15 integer and 4 decimal digits, never rounded.
+ * "42000,5" → "42000.5".
  */
 export function parseMoneyInput(input: string): string | null {
-  const trimmed = input.trim()
-  if (!/^[0-9]+([.,][0-9]+)?$/.test(trimmed)) return null
-  const normalized = trimmed.replace(',', '.')
-  const [integer, fraction] = normalized.split('.')
-  const canonicalInteger = integer.replace(/^0+(?=[0-9])/, '')
-  const text = fraction === undefined ? canonicalInteger : `${canonicalInteger}.${fraction}`
-  return MONEY.test(text) ? text : null
+  const text = decimalFieldInput(input, { maxIntegerDigits: 15, maxFractionDigits: 4, allowZero: true })
+  return text !== null && MONEY.test(text) ? text : null
 }
 
-/** Quantity tier input uses the backend's decimal(18,3) wire scale. It is preserved as text; no conversion is inferred. */
+/** Quantity tier input uses the backend's decimal(18,3) wire scale, read by the same shared reader; no conversion is inferred. */
 export function parseQuantityInput(input: string): string | null {
-  const trimmed = input.trim()
-  if (!/^[0-9]+([.,][0-9]+)?$/.test(trimmed)) return null
-  const normalized = trimmed.replace(',', '.')
-  const [integer, fraction] = normalized.split('.')
-  const canonicalInteger = integer.replace(/^0+(?=[0-9])/, '')
-  const text = fraction === undefined ? canonicalInteger : `${canonicalInteger}.${fraction}`
-  return QUANTITY.test(text) ? text : null
+  const text = decimalFieldInput(input, { maxIntegerDigits: 15, maxFractionDigits: 3, allowZero: true })
+  return text !== null && QUANTITY.test(text) ? text : null
 }
 
 /** Exact decimal text shown the Turkish way: "42000.5" → "42.000,5". The digits are the server's, never recomputed. */

@@ -102,8 +102,17 @@ public enum SalesTaxState
 /// One line's input to the totals calculator: its identity, quantity in the order unit, commercial fields and (MOD-03 → Sales) the
 /// tax snapshot it carries — used by <see cref="SalesOrderTotalsCalculator.CalculateWithLineTax(IReadOnlyList{SalesTotalsLineInput}, Guid, int)"/>.
 /// </summary>
+/// <param name="PriceQuantity">
+/// SAT-D541 (a): the line's quantity in its PRICE unit when that differs from the order unit — a kg-priced piece line's kg
+/// (<see cref="SalesKilogramPricedPiece"/>). Null leaves such a line <see cref="SalesLineTotalState.PriceUnitNotOrderUnit"/>; the
+/// caller never guesses it.
+/// </param>
+/// <param name="PriceQuantityIsEstimate">
+/// ASSUMPTION-SATD541-1: the price quantity is the estimate (pieces × the recorded kg/piece) rather than the scale kg; the line
+/// total then says <see cref="SalesLineTotal.IsEstimate"/>.
+/// </param>
 public sealed record SalesTotalsLineInput(Guid LineId, int LineNo, Guid OrderUnitId, decimal Quantity, CommercialDraftFields Commercial,
-    SalesLineTaxSnapshot? Tax = null);
+    SalesLineTaxSnapshot? Tax = null, decimal? PriceQuantity = null, bool PriceQuantityIsEstimate = false);
 
 /// <summary>
 /// One line's totals. Every amount is <see cref="Money"/> in the document currency at the amount scale; each is null exactly when
@@ -128,7 +137,8 @@ public sealed record SalesLineTotal(
     Money? GrossAmount,
     Money? PayableAmount,
     string? TaxReason = null,
-    Money? NetAmountBeforeSurcharge = null);
+    Money? NetAmountBeforeSurcharge = null,
+    bool IsEstimate = false);
 
 /// <summary>
 /// The document totals: the sums of the line amounts (SAT-D11 "toplamlar satırlardan"), never recomputed from a document net.
@@ -158,7 +168,11 @@ public sealed record SalesOrderTotals(
     int AmountScale,
     SalesTaxState TaxState,
     IReadOnlyList<SalesLineTotal> Lines,
-    SalesDocumentTotal Document);
+    SalesDocumentTotal Document)
+{
+    /// <summary>ASSUMPTION-SATD541-1: the document carries an estimated (pieces × recorded kg/piece) line amount — shown "tahmini".</summary>
+    public bool IsEstimate => Lines.Any(line => line.IsEstimate);
+}
 
 /// <summary>
 /// API-03 / SAT-D11 / delegation No 15: the ONE deterministic calculator of the order's amounts; the API, the screens, the risk
@@ -211,8 +225,11 @@ public static class SalesOrderTotalsCalculator
     }
 
     private static IReadOnlyList<SalesTotalsLineInput> Inputs(SalesOrderDraft draft) =>
-        [.. draft.Lines.Select(line => new SalesTotalsLineInput(line.Id, line.LineNo, line.OrderUnit.UnitId, line.Quantity.Value,
-            line.Commercial, line.Tax))];
+        [.. draft.Lines.Select(line => draft.EstimatedKilograms(line, line.Quantity.Value) is { } kilograms
+            // SAT-D541 (a) / ASSUMPTION-SATD541-1: a kg-priced piece line is valued on its estimated kg ("tahmini").
+            ? new SalesTotalsLineInput(line.Id, line.LineNo, line.OrderUnit.UnitId, line.Quantity.Value, line.Commercial, line.Tax,
+                kilograms, PriceQuantityIsEstimate: true)
+            : new SalesTotalsLineInput(line.Id, line.LineNo, line.OrderUnit.UnitId, line.Quantity.Value, line.Commercial, line.Tax))];
 
     // A profile scale beyond System.Decimal's own 28 decimals allows nothing more than 28 does (SalesLineMoney's rule).
     private static int DraftScale(SalesOrderDraft draft) => Math.Min(draft.Money.Scale, Money.MaximumScale);
@@ -255,7 +272,20 @@ public static class SalesOrderTotalsCalculator
             return Uncomputed(line, SalesLineTotalState.Unpriced);
         }
 
-        if (commercial.PriceUnitId != line.OrderUnitId)
+        // SAT-D541 (a): a line priced in another unit has an amount only on its quantity in that unit (a kg-priced piece line's kg);
+        // without it the amount is not computed (no factor is guessed).
+        decimal priceQuantity;
+        var estimate = false;
+        if (commercial.PriceUnitId == line.OrderUnitId)
+        {
+            priceQuantity = line.Quantity;
+        }
+        else if (line.PriceQuantity is { } inPriceUnit)
+        {
+            priceQuantity = inPriceUnit;
+            estimate = line.PriceQuantityIsEstimate;
+        }
+        else
         {
             return Uncomputed(line, SalesLineTotalState.PriceUnitNotOrderUnit);
         }
@@ -263,14 +293,14 @@ public static class SalesOrderTotalsCalculator
         try
         {
             var netUnitPrice = SalesLinePriceCalculator.NetUnitPrice(commercial);
-            var net = Money.Of(SalesLinePriceCalculator.LineAmount(commercial, line.Quantity, scale)!.Value, currencyId, scale);
+            var net = Money.Of(SalesLinePriceCalculator.LineAmount(commercial, priceQuantity, scale)!.Value, currencyId, scale);
             // SAT-D275: the margin's net sale leaves the vade farkı out; the same calculator's steps 1–2, rounded the same way.
-            var beforeSurcharge = Money.Of(SalesLinePriceCalculator.LineAmountBeforeSurcharge(commercial, line.Quantity, scale)!.Value,
+            var beforeSurcharge = Money.Of(SalesLinePriceCalculator.LineAmountBeforeSurcharge(commercial, priceQuantity, scale)!.Value,
                 currencyId, scale);
             if (taxRates?.Invoke(line.LineId) is not { } rate)
             {
                 return new SalesLineTotal(line.LineId, line.LineNo, SalesLineTotalState.Computed, netUnitPrice, net,
-                    SalesTaxState.NoSource, null, null, null, null, null, taxReasons?.Invoke(line.LineId), beforeSurcharge);
+                    SalesTaxState.NoSource, null, null, null, null, null, taxReasons?.Invoke(line.LineId), beforeSurcharge, estimate);
             }
 
             var vat = Money.Of(SalesLinePriceCalculator.RoundedPercentOf(net.Amount, rate.VatPercent, scale), currencyId, scale);
@@ -281,7 +311,7 @@ public static class SalesOrderTotalsCalculator
             var gross = Money.Of(SalesLinePriceCalculator.ExactSum([net.Amount, vat.Amount]), currencyId, scale);
             var payable = Money.Of(SalesLinePriceCalculator.ExactSum([gross.Amount], [withheld.Amount]), currencyId, scale);
             return new SalesLineTotal(line.LineId, line.LineNo, SalesLineTotalState.Computed, netUnitPrice, net,
-                SalesTaxState.Computed, rate, vat, withheld, gross, payable, NetAmountBeforeSurcharge: beforeSurcharge);
+                SalesTaxState.Computed, rate, vat, withheld, gross, payable, NetAmountBeforeSurcharge: beforeSurcharge, IsEstimate: estimate);
         }
         catch (OverflowException)
         {

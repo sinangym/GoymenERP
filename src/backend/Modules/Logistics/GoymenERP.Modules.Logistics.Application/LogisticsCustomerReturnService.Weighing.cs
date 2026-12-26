@@ -17,6 +17,7 @@ public sealed partial class LogisticsCustomerReturnService
         const string permission = LogisticsPermissionManifestV1.WeighingsRecord;
         const string command = LogisticsCustomerReturnCommandsV1.RecordWeighing;
         var scope = await scopes.RequireAsync(permission, cancellationToken);
+        await RequireVisibleReturnAsync(scope, permission, customerReturnId, cancellationToken);
         var envelope = Envelope(scope, permission, metadata);
         var hash = LogisticsRequestHash.Compute(command, customerReturnId, request);
         try

@@ -4,6 +4,7 @@ using System.Text.Json;
 using GoymenERP.BuildingBlocks.Multitenancy;
 using GoymenERP.Modules.Accounting.Application;
 using GoymenERP.Modules.Accounting.Application.Contracts;
+using GoymenERP.Modules.Accounting.Application.Inbox;
 using GoymenERP.Modules.Audit.Application.Contracts;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -22,7 +23,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
     ICompanyContext companyContext,
     IAuditEventCollector auditEvents,
     TimeProvider timeProvider)
-    : IAccountingSourceDocumentAdmissionStoreV1
+    : IAccountingSourceDocumentAdmissionStoreV1, IAccountingWaitingSourceDocumentReadV1, IAccountingWaitingRetryAuditV1
 {
     private const int OpenPeriod = 1;
     private const int DraftStatus = 1;
@@ -112,6 +113,41 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
 
         var now = timeProvider.GetUtcNow();
         var companyId = companyContext.CompanyId;
+        // AG-078: read inside the Serializable write, so a rejection cannot slip in between and leave an approvable draft.
+        if (write.Draft is not null && AccountingEmployeeAdvanceRejectionV1.RejectionOf(request) is { } rejection
+            && await dbContext.SourceDocumentAdmissions.AsNoTracking()
+                .AnyAsync(row => row.CompanyId == companyId && row.SourceDocumentId == rejection, cancellationToken))
+        {
+            write = write with
+            {
+                Status = AccountingSourceDocumentAdmissionStatusV1.Waiting, Draft = null,
+                ReasonCode = AccountingSourceDocumentAdmissionReasonsV1.FinanceReversalPending,
+                WaitingRequestJson = AccountingWaitingSourceDocumentV1.Freeze(request),
+            };
+        }
+
+        // FNS-D249: the expense voucher was read before this transaction; a reversal proposed since then leaves nothing to close.
+        if (write.Draft is { } receivable && request.DocumentKind == AccountingSourceDocumentKindsV1.RejectedExpenseReceivable)
+        {
+            await AccountingRejectedExpenseReceivableGuardV1.LockAsync(dbContext, companyId, request.InvoiceId, cancellationToken);
+            var standing = await AccountingPostingAccountMappingStoreV1.ReadStandingExpenseAsync(dbContext, request.InvoiceId, cancellationToken);
+            if (!AccountingRejectedExpenseReceivableV1.StillCloses([.. receivable.Lines.Select(line =>
+                new AccountingPostedExpenseLineV1(line.MappingKey, line.Side, line.AccountId, line.Amount))], standing))
+            {
+                write = write with
+                {
+                    Status = AccountingSourceDocumentAdmissionStatusV1.Waiting, Draft = null,
+                    ReasonCode = AccountingSourceDocumentAdmissionReasonsV1.RejectedExpenseOriginalPending,
+                    WaitingRequestJson = AccountingWaitingSourceDocumentV1.Freeze(request),
+                };
+            }
+        }
+
+        if (AccountingEmployeeAdvanceRejectionV1.OriginalOf(request) is { } original)
+        {
+            await CloseRejectedDraftAsync(original, write.Metadata, now, cancellationToken);
+        }
+
         var existing = await dbContext.SourceDocumentAdmissions
             .SingleOrDefaultAsync(row => row.SourceDocumentId == request.SourceDocumentId, cancellationToken);
         // The same Serializable admission key is held by classification writers. A newly created revision cannot
@@ -147,6 +183,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
                 IdempotencyKeyHash = write.KeyHash,
                 RequestHash = write.RequestHash,
                 SourceActorId = request.SourceActorId,
+                RequestJson = write.WaitingRequestJson,
+                OwnerProfileId = request.Finance?.OwnerProfileId,
+                OwnerProfileVersion = request.Finance?.OwnerProfileVersion,
                 Version = 1,
                 AttemptCount = 1,
                 FirstAttemptedAtUtc = now,
@@ -167,7 +206,11 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
                     "The admission changed first; nothing was stored.");
             }
 
-            if (!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal)
+            if ((!string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal)
+                    && (row.ReasonCode is not (AccountingSourceDocumentAdmissionReasonsV1.ReturnLinesPending
+                            or AccountingSourceDocumentAdmissionReasonsV1.FinanceTlPending
+                            or AccountingSourceDocumentAdmissionReasonsV1.FinanceRatePending)
+                        || !string.Equals(row.RequestHash, write.ReplacedRequestHash, StringComparison.Ordinal)))
                 || !string.Equals(row.IdempotencyKeyHash, write.KeyHash, StringComparison.Ordinal))
             {
                 throw new AccountingStoreException(AccountingSourceDocumentStoreCodesV1.ContentConflict,
@@ -176,6 +219,14 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
 
             before = AuditJson(row);
             versionBefore = row.Version;
+            // A row that waited before its content was stored takes it from the next offer: the same hash proves the same content.
+            if ((row.RequestJson is null || !string.Equals(row.RequestHash, write.RequestHash, StringComparison.Ordinal))
+                && write.WaitingRequestJson is not null)
+            {
+                row.RequestJson = write.WaitingRequestJson;
+            }
+
+            row.RequestHash = write.RequestHash;
             row.Version += 1;
             row.AttemptCount = checked(row.AttemptCount + 1);
         }
@@ -189,6 +240,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
         {
             row.VoucherDraftId = draft.DraftId;
             await AddDraftAsync(request, draft, now, cancellationToken);
+            AddPreparation(row, write.Preparation, now);
         }
 
         var (eventType, operation, reason) = write.Status switch
@@ -202,6 +254,69 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
         Audit(write.Metadata, row, eventType, operation, versionBefore, before, AuditJson(row), reason);
         await SaveAsync(cancellationToken);
         return Restore(row);
+    }
+
+    /// <summary>A posted voucher stays as it is; only an open draft of the rejected movement is closed, once, by the system: Finance's event closes it.</summary>
+    private async Task CloseRejectedDraftAsync(Guid original, AccountingCommandMetadata metadata, DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var companyId = companyContext.CompanyId;
+        var draft = await dbContext.SourceDocumentVoucherDrafts.SingleOrDefaultAsync(
+            row => row.CompanyId == companyId && row.SourceDocumentId == original && row.Status == DraftStatus, cancellationToken);
+        if (draft is null)
+        {
+            return;
+        }
+
+        // The reversal path may have stored the rejection first; with its only draft closed and no other voucher there is nothing to turn around.
+        var movement = draft.InvoiceId;
+        var kind = draft.DocumentKind;
+        if (!await dbContext.SourceDocumentVoucherDrafts.AnyAsync(row => row.CompanyId == companyId && row.DocumentKind == kind
+            && row.InvoiceId == movement && row.Id != draft.Id && row.Status != AccountingSourceVoucherDraftStatusV1.Closed, cancellationToken))
+        {
+            var waiting = await dbContext.FinanceRejectionReversals.Where(row => row.CompanyId == companyId && row.SourceKind == kind
+                && row.SourceId == movement && row.Status == (int)AccountingFinanceRejectionReversalStatusV1.WaitingOriginal).ToListAsync(cancellationToken);
+            RequireCompany();
+            AccountingStore.FinishClosedAdvanceRejections(waiting, auditEvents, metadata, now);
+        }
+
+        var version = draft.Version;
+        draft.Status = AccountingSourceVoucherDraftStatusV1.Closed;
+        draft.Version = checked(version + 1);
+        draft.UpdatedAtUtc = now;
+        auditEvents.Enqueue(new AuditEventDraft(companyId, "accounting.source-voucher.source-rejected.v1", "Accounting.SourceVoucher",
+            draft.Id.ToString("D"), "CloseRejectedSource", version, draft.Version, AuditActorTypes.System, metadata.ActorId,
+            metadata.PermissionCode, metadata.RoleCodes, JsonSerializer.Serialize(new { status = DraftStatus }, Json),
+            JsonSerializer.Serialize(new { status = AccountingSourceVoucherDraftStatusV1.Closed, sourceDocumentId = original }, Json),
+            AccountingEmployeeAdvanceRejectionV1.ClosedReasonOf(draft.DocumentKind), null, AuditAiInvolvement.None, null, metadata.SourceChannel,
+            metadata.ClientIpAddress, metadata.UserAgent, metadata.CorrelationId, metadata.CausationId, metadata.IdempotencyKey));
+    }
+
+    /// <summary>The person's command records and audit event share the draft's transaction: no draft exists without its preparer, or the reverse.</summary>
+    private void AddPreparation(AccountingSourceDocumentAdmissionRow row, AccountingSourceDocumentPreparationV1? preparation, DateTimeOffset now)
+    {
+        if (preparation is null)
+        {
+            return;
+        }
+
+        RequireMetadata(preparation.Person);
+        dbContext.Commands.AddRange(preparation.Commands.Select(record => new AccountingCommandRow
+        {
+            CompanyId = row.CompanyId,
+            CommandName = record.CommandName,
+            IdempotencyKeyHash = record.IdempotencyKeyHash,
+            ActorId = record.ActorId,
+            PayloadHash = record.RequestHash,
+            ResultJson = record.ResultJson,
+            CorrelationId = record.OriginalCorrelationId,
+            RecordedAtUtc = now,
+        }));
+        var person = preparation.Person;
+        auditEvents.Enqueue(new AuditEventDraft(row.CompanyId, preparation.EventType, "Accounting.SourceVoucher", row.VoucherDraftId!.Value.ToString("D"),
+            preparation.Operation, null, 1, AuditActorTypes.User, person.ActorId, person.PermissionCode, person.RoleCodes, "{}",
+            preparation.ContentJson, preparation.Reason, null, AuditAiInvolvement.None, null, person.SourceChannel, person.ClientIpAddress,
+            person.UserAgent, person.CorrelationId, person.CausationId, person.IdempotencyKey));
     }
 
     private async Task AddDraftAsync(
@@ -233,7 +348,8 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             InvoiceId = request.InvoiceId,
             FinalizedVersion = request.FinalizedVersion,
             SourceActorId = request.SourceActorId,
-            PartyId = request.PartyId,
+            PartyId = request.PartyId == Guid.Empty ? null : request.PartyId,
+            EmployeeId = request.Finance?.EmployeeId,
             CurrencyId = request.CurrencyId,
             ExchangeRate = request.ExchangeRate,
             DocumentDate = request.DocumentDate,
@@ -248,6 +364,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             DocumentVat = documentVat,
             DocumentWithholding = documentWithholding,
             DocumentPayable = documentPayable,
+            AdvanceAmount = request.Finance?.AdvanceAmount is { } advance ? decimal.Parse(advance, CultureInfo.InvariantCulture) : null,
             FunctionalNet = functionalNet,
             FunctionalVat = functionalVat,
             FunctionalWithholding = functionalWithholding,
@@ -256,8 +373,9 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             CreatedAtUtc = now,
             UpdatedAtUtc = now,
         });
-        dbContext.SourceDocumentVoucherDraftLines.AddRange(draft.Lines.Select(line =>
-            new AccountingSourceDocumentVoucherDraftLineRow
+        foreach (var line in draft.Lines)
+        {
+            var row = new AccountingSourceDocumentVoucherDraftLineRow
             {
                 CompanyId = companyId,
                 DraftId = draft.DraftId,
@@ -268,7 +386,10 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
                 Amount = line.Amount,
                 SourceLineNumber = line.SourceLineNumber,
                 VatRateCode = line.VatRateCode,
-            }));
+            };
+            AccountingForeignLines.Write(row, line.Foreign);
+            dbContext.SourceDocumentVoucherDraftLines.Add(row);
+        }
     }
 
     private async Task SaveAsync(CancellationToken cancellationToken)
@@ -323,6 +444,58 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
             metadata.CausationId,
             metadata.IdempotencyKey));
 
+    public async Task<bool> RecordRequestAsync(Guid sourceDocumentId, AccountingCommandMetadata person, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(person);
+        var companyId = companyContext.CompanyId;
+        RequireCompany();
+        var row = await dbContext.SourceDocumentAdmissions.AsNoTracking()
+            .Where(x => x.SourceDocumentId == sourceDocumentId && x.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
+            .StillWaiting(dbContext.InventoryCostSources).NotCancelled(dbContext.SourceInvoiceCancellations)
+            .WithoutPostedFinanceReversal(dbContext, companyId)
+            .Select(x => new { x.DocumentKind, x.Version }).SingleOrDefaultAsync(cancellationToken);
+        RequireCompany();
+        if (row is null)
+        {
+            return false;
+        }
+
+        auditEvents.Enqueue(new AuditEventDraft(companyId, "accounting.source-voucher.waiting-retry-requested.v1", EntityType,
+            sourceDocumentId.ToString("D"), "RetryRequested", row.Version, row.Version, AuditActorTypes.User, person.ActorId, person.PermissionCode,
+            person.RoleCodes, "{}", JsonSerializer.Serialize(new { row.DocumentKind }, Json),
+            "Bekleyen belgenin yeniden denenmesi istendi; sonucu belgenin kendi kaydındadır.", null, AuditAiInvolvement.None, null,
+            person.SourceChannel, person.ClientIpAddress, person.UserAgent, person.CorrelationId, person.CausationId, person.IdempotencyKey));
+        await SaveAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<string?> ReadHeldRequestAsync(Guid sourceDocumentId, CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        return await dbContext.SourceDocumentAdmissions.AsNoTracking()
+            .Where(row => row.SourceDocumentId == sourceDocumentId && row.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting)
+            // AG-078: a taken back movement whose reversal journal is posted is not offered again (no new attempt is written).
+            .WithoutPostedFinanceReversal(dbContext, companyContext.CompanyId)
+            .NotCancelled(dbContext.SourceInvoiceCancellations).Select(row => row.RequestJson).SingleOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        return await dbContext.SourceDocumentAdmissions.AsNoTracking()
+            .Where(row => row.Status == (int)AccountingSourceDocumentAdmissionStatusV1.Waiting && row.RequestJson != null
+                // A held sales cost is offered to the cost queue by its own events, never to the voucher admission.
+                && row.DocumentKind != AccountingWaitingInventoryCostV1.DocumentKind
+                // A held stock event has no voucher rule yet, so a new mapping offers it to nobody.
+                && row.ReasonCode != AccountingStockEventHoldV1.WeighingDifferencePending && row.ReasonCode != AccountingStockEventHoldV1.ReturnSendBackPending
+                // M-01: a new mapping changes nothing for a document whose voucher is made in Mikro.
+                && row.ReasonCode != AccountingSourceDocumentAdmissionReasonsV1.VoucherOwnerMikro)
+            .NotCancelled(dbContext.SourceInvoiceCancellations)
+            .WithoutPostedFinanceReversal(dbContext, companyContext.CompanyId)
+            .OrderBy(row => row.FirstAttemptedAtUtc).ThenBy(row => row.SourceDocumentId)
+            .Select(row => row.SourceDocumentId).ToListAsync(cancellationToken);
+    }
+
     private void RequireCompany()
     {
         if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty)
@@ -347,7 +520,7 @@ public sealed class AccountingSourceDocumentAdmissionStoreV1(
     private static AccountingSourceDocumentAdmissionRecordV1 Restore(AccountingSourceDocumentAdmissionRow row) =>
         new AccountingSourceDocumentAdmissionRecordV1(row.SourceDocumentId, row.DocumentKind, row.InvoiceId, row.FinalizedVersion, row.IdempotencyKeyHash,
             row.RequestHash, (AccountingSourceDocumentAdmissionStatusV1)row.Status, row.ReasonCode, row.VoucherDraftId,
-            row.AttemptCount, row.Version, row.CorrelationId);
+            row.AttemptCount, row.Version, row.CorrelationId, row.RequestJson is not null);
 
     private static string AuditJson(AccountingSourceDocumentAdmissionRow row) =>
         JsonSerializer.Serialize(new

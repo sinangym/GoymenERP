@@ -19,6 +19,11 @@ describe('subcontract delivery strict source frames', () => {
     expect(subcontractKg('0.001')).toBe(true); expect(subcontractKg('1.000')).toBe(false)
     expect(subcontractVersion('9223372036854775807')).toBe(true); expect(subcontractVersion('9223372036854775808')).toBe(false)
   })
+  it('keeps the pieces of a piece-tracked label and refuses a malformed count', () => {
+    const tracked = { ...view(), lines: [{ ...view().lines[0], labelPieces: 8 }] }
+    expect(decodeSubcontractInstruction(tracked, company, instruction)).toEqual(tracked)
+    for (const labelPieces of [-1, 1.5, '8']) expect(decodeSubcontractInstruction({ ...view(), lines: [{ ...view().lines[0], labelPieces }] }, company, instruction)).toBeNull()
+  })
   it.each([ { ...view(), companyId: id(20) }, { ...view(), lines: [{ ...view().lines[0], source: { ...source(), companyId: id(20) } }] },
     { ...view(), lines: [{ ...view().lines[0], source: { ...source(), customerPartyId: id(20) } }] },
     { ...view(), version: 2 }, { ...view(), version: '02' }, { ...view(), lines: [...view().lines, ...view().lines] },

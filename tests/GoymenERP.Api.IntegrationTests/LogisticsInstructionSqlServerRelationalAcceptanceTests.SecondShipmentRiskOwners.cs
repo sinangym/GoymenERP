@@ -323,6 +323,11 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
         var inputs = new SecondRiskFinanceInputs(fixture, run.Actor); await using var db = SecondRiskFinanceContext(run, company, audit);
         var owner = new FinancePartyCreditLimitService(db, company, inputs, inputs, inputs, inputs, audit,
             new(new("synthetic.limit.propose", [], "Web"), new("synthetic.limit.approve", [], "Web")), TimeProvider.System);
+        if (!await db.PartyWorkingTerms.AnyAsync(terms => terms.CompanyId == CompanyA && terms.CompanyAccountId == fixture.Owners.Account))
+        {
+            await FinanceWorkingTermsTestSeed.CreditAsync(db, CompanyA, fixture.Owners.Party, fixture.Owners.Account);
+        }
+
         var result = await owner.SetAsync(new(CompanyA, run.Actor, "SYN-limit", null), new("second-risk-limit"),
             new(fixture.Owners.Party, fixture.Owners.Account, SecondRiskCurrency, "800.00", "0"), default);
         Assert.Equal(CommandOutcome.Succeeded, result.Outcome);
@@ -337,8 +342,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
             invoice.Match!.OfficialNo, invoice.Match.Ettn);
         var company = new CompanyContext(); company.Set(CompanyA); var audit = new AuditEventCollector();
         var inputs = new SecondRiskFinanceInputs(fixture, run.Actor); await using var db = SecondRiskFinanceContext(run, company, audit);
-        var owner = new FinanceInvoiceOpenItemAdmissionService(db, company, inputs, inputs, inputs, audit,
-            new("synthetic.invoice.admit", [], "Web"), TimeProvider.System);
+        var owner = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(db, company, inputs, inputs, inputs, audit,
+            new("synthetic.invoice.admit", [], "Web"), TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
         var result = await owner.AdmitAsync(new(CompanyA, run.Actor, "SYN-admit", null), new("second-risk-admit"), source, default);
         Assert.Equal(CommandOutcome.Succeeded, result.Outcome); Assert.Equal(source.Installments.Select(x => x.OpenItemId).Order(), result.OpenItemIds.Order());
         return source;

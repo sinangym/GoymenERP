@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Application.Contracts;
 using GoymenERP.Modules.Sales.Domain;
 using GoymenERP.Modules.Sales.Domain.Invoices;
@@ -67,7 +68,7 @@ public sealed partial class SalesDraftServiceTests
         /// <summary>The cursors the service passed (the in-memory page cursor is the next index as text).</summary>
         public List<string?> ServiceLineCursors { get; } = [];
 
-        public Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
+        public Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor, RecordVisibilityV1 visibility,
             CancellationToken cancellationToken = default)
         {
             ServiceLineCursors.Add(cursor);

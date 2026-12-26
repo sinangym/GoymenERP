@@ -163,6 +163,9 @@ internal static class InventoryGoodsReceiptSourceProjection
             throw Unavailable();
         }
 
+        // The class the goods came in with; the label's own may have been changed since.
+        var costClass = await context.MovementCostStamps.AsNoTracking().Where(row => row.MovementId == movement.Id && row.LineNumber == 1)
+            .Select(row => (int?)row.CostClass).FirstOrDefaultAsync(cancellationToken) ?? InventoryCostClasses.NotChosen;
         var request = new InventoryGoodsReceiptRequestV1(
             companyId,
             acceptanceId,
@@ -191,6 +194,7 @@ internal static class InventoryGoodsReceiptSourceProjection
             // KLN-D119 (AK-2): the received pieces of a piece-tracking receipt are the immutable movement line's own; a
             // reader (the invoice kg share, a replay, a reversal) sees the receipt as it was staged, never a kg-only copy.
             PieceCount = line.PieceCount,
+            CostClass = InventoryCostClasses.NameOf(costClass),
         };
         if (line.PieceCount is <= 0)
         {

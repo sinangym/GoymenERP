@@ -42,6 +42,27 @@ public sealed class InventoryPhysicalAllocationReadHttpAcceptanceTests(GoymenErp
     }
 
     [Fact]
+    public async Task Active_only_paging_reaches_the_owner_and_malformed_paging_values_are_refused()
+    {
+        var owner = new StubReads(Reads());
+        using var host = CreateHost(new ControlledAuthority(), owner);
+        using var client = CreateClient(host);
+
+        using var response = await client.GetAsync($"{Query()}&activeOnly=true&after={AllocationId:D}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(new InventoryPhysicalAllocationReadQueryV1(SalesOrderId, SalesOrderLineId, 100, true, AllocationId),
+            Assert.Single(owner.Queries));
+        foreach (var extra in new[] { "&activeOnly=1", "&activeOnly=True", "&after=x", $"&after={Guid.Empty:D}" })
+        {
+            using var refused = await client.GetAsync(Query() + extra);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        Assert.Single(owner.Queries);
+    }
+
+    [Fact]
     public async Task Missing_write_permission_refuses_before_owner_read()
     {
         var authority = new ControlledAuthority { MissingPermission = ErpPermissions.InventoryPhysicalAllocationWrite };
@@ -218,6 +239,12 @@ public sealed class InventoryPhysicalAllocationReadHttpAcceptanceTests(GoymenErp
 
             return Task.FromResult(answer);
         }
+
+        public Task<InventoryPhysicalAllocationReadItemV1?> FindAsync(
+            Guid salesOrderId,
+            Guid salesOrderLineId,
+            Guid allocationId,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<InventoryLabelPhysicalAllocationsV1> ReadLabelAsync(
             Guid labelId,

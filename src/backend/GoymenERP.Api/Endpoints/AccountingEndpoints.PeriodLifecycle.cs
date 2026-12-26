@@ -17,6 +17,16 @@ public static partial class AccountingEndpoints
             .WithName("GetAccountingPeriodLifecycleV1").Produces<AccountingPeriodLifecycleViewV1>(StatusCodes.Status200OK)
             .WithReadProblems(notFound: true);
 
+        // Information before the close; it neither stops nor allows it.
+        group.MapGet("/periods/{periodId:guid}/waits", async (Guid periodId, AccountingPeriodWaitsServiceV1 service,
+            HttpContext httpContext, CancellationToken cancellationToken) =>
+        {
+            SetPrivateNoStore(httpContext.Response.Headers);
+            return ToHttpResult(httpContext, await service.ReadAsync(periodId, cancellationToken), null);
+        }).RequireCompanyContext().RequireAuthorization(AccountingPermissionManifestV1.PeriodsRead)
+            .WithName("ReadAccountingPeriodWaitsV1").Produces<AccountingPeriodWaitsViewV1>(StatusCodes.Status200OK)
+            .WithReadProblems(notFound: true);
+
         group.MapPost("/periods/{periodId:guid}/reopening-proposals", async (Guid periodId,
             ProposeAccountingPeriodReopeningV1 request, AccountingApiService service, HttpContext httpContext,
             CancellationToken cancellationToken) => await WriteAsync(httpContext,

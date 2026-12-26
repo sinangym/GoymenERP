@@ -489,10 +489,29 @@ public sealed partial class PurchasingServiceTests
 
     private static CreatePurchaseOrderRequest OrderOf(Guid? sourceRequestId, Guid? sourceRequestLineId, string quantity, Guid? productId = null, Guid? unitId = null) =>
         new(Party, Account, sourceRequestId, Day,
-            [new PurchaseOrderLineRequest(Guid.NewGuid(), productId ?? Product, "7", unitId ?? KgUnit, quantity, sourceRequestLineId)]);
+            [new PurchaseOrderLineRequest(Guid.NewGuid(), productId ?? Product, "7", unitId ?? KgUnit, quantity, sourceRequestLineId, PriceLater: true)]);
 
     private static PurchasingCommandMetadata Metadata(string key, string correlation = "synthetic-correlation") =>
         new(key, correlation, null, DateTimeOffset.UtcNow);
+
+    private sealed class FixedOverdeliveryPolicies(decimal? warning, decimal approval = 0m, long version = 3) : ISettingsGoodsReceiptOverdeliveryPolicyProviderV1
+    {
+        public int Reads { get; private set; }
+
+        public Task<SettingsGoodsReceiptOverdeliveryPolicyV1?> GetAsync(Guid companyId, CancellationToken cancellationToken = default)
+        {
+            Reads++;
+            return Task.FromResult(warning is { } percent
+                ? new SettingsGoodsReceiptOverdeliveryPolicyV1(companyId, Guid.Parse("a6177000-0000-4000-8000-000000000001"), version, percent, approval) : null);
+        }
+    }
+
+    private sealed class FixedPieceUnits(PurchaseProductPieceUnitAnswerV1 answer) : IPurchaseProductPieceUnitPortV1
+    {
+        public PurchaseProductPieceUnitAnswerV1 Answer { get; set; } = answer;
+
+        public Task<PurchaseProductPieceUnitAnswerV1> ReadAsync(Guid productId, CancellationToken cancellationToken = default) => Task.FromResult(Answer);
+    }
 
     private sealed class World
     {
@@ -523,12 +542,21 @@ public sealed partial class PurchasingServiceTests
         /// <summary>AK-3 (SAT-D437): the Product theoretical kg/piece port the service is composed with (null: not composed).</summary>
         public IPurchaseTheoreticalKilogramsPerUnitPortV1? TheoreticalKilograms { get; set; }
 
+        /// <summary>KIM-D128: whether the product card has the ADET unit (null: not composed, a kilogram delivery is 503).</summary>
+        public IPurchaseProductPieceUnitPortV1? ProductPieceUnits { get; set; } = new FixedPieceUnits(PurchaseProductPieceUnitAnswerV1.NotOnCard);
+
         /// <summary>KLN-D45: the Ayarlar receipt policy the service is composed with (null: not composed, every tolerance NotSet).</summary>
         public IPurchaseGoodsReceiptPolicyReadPortV1? ReceiptPolicy { get; set; }
+
+        /// <summary>AG-177 (ALS-D114): the Settings overdelivery thresholds; a kilogram delivery needs them (null: not composed).</summary>
+        public ISettingsGoodsReceiptOverdeliveryPolicyProviderV1? OverdeliveryPolicies { get; set; } = new FixedOverdeliveryPolicies(2m, 5m);
 
         /// <summary>ALC-S16 / AK-3b: the bulk receipt store and transaction host the service is composed with (null: not composed).</summary>
         public IPurchaseGoodsReceiptBatchStore? BatchStore { get; set; }
         public IPurchaseGoodsReceiptBatchTransactionV1? BatchTransactions { get; set; }
+
+        /// <summary>AG-031: the company's line approval setting (null: not composed, the order keeps its one approval).</summary>
+        public LineApprovalSetting? LineApprovals { get; set; }
 
         public PurchasingServiceBindings Bindings { get; set; } = new(CreatePermission, ReadPermission, ApprovePermission, RevisePermission: RevisePermission);
 
@@ -545,7 +573,8 @@ public sealed partial class PurchasingServiceTests
                 allocationLinks: AllocationLinks, receiptReversals: reversals, returnStore: returns, returnInvoiceCosts: returnCosts,
                 receiptReversalBatches: reversalBatches, returnCostSources: returnSources, theoreticalKilograms: TheoreticalKilograms,
                 receiptPolicy: ReceiptPolicy, returnLineage: returnLineage, returnPolicy: returnPolicy, returnTransactions: returnExits,
-                batchStore: BatchStore, batchTransactions: BatchTransactions);
+                batchStore: BatchStore, batchTransactions: BatchTransactions,
+                overdeliveryPolicies: OverdeliveryPolicies, productPieceUnits: ProductPieceUnits, lineApprovalPolicies: LineApprovals);
         }
 
         /// <summary>Runs one call as the synthetic approver (not the request's preparer or submitter) and switches back.</summary>
@@ -661,6 +690,9 @@ public sealed partial class PurchasingServiceTests
         public string Fault { get; set; } = "";
         public int Calls { get; set; }
 
+        /// <summary>AG-031: the one card the owner answers as a service or expense card.</summary>
+        public Guid? ServiceProduct { get; set; }
+
         public Task<ProductPurchaseEligibilityAnswerV1> EvaluateAsync(ProductPurchaseSelectionV1 selection, CancellationToken cancellationToken = default)
         {
             Calls++;
@@ -675,7 +707,8 @@ public sealed partial class PurchasingServiceTests
                     [new PurchasingFieldError("expectedProductVersion", "version_conflict")])),
                 "empty-refusal" => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Refused, null, [])),
                 "blank-version" => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Eligible, " ", [])),
-                _ => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Eligible, selection.ExpectedProductVersion, [])),
+                _ => Task.FromResult(new ProductPurchaseEligibilityAnswerV1(ProductPurchaseEligibilityOutcomeV1.Eligible, selection.ExpectedProductVersion, [],
+                    IsService: selection.ProductId == ServiceProduct)),
             };
         }
     }
@@ -817,8 +850,19 @@ public sealed partial class PurchasingServiceTests
         public Task<StoredPurchaseRequest?> FindRequestAsync(Guid requestId, CancellationToken cancellationToken = default) =>
             Task.FromResult(_requests.SingleOrDefault(candidate => candidate.Request.Id == requestId));
 
-        public Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, PurchaseRequestStatus? status = null, CancellationToken cancellationToken = default) =>
-            Task.FromResult(new PurchasingRequestPage([.. _requests.Where(stored => status is null || stored.Request.Status == status)], null));
+        public Task<PurchasingRequestPage> ListRequestsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseRequestStatus? status = null, CancellationToken cancellationToken = default)
+        {
+            LastRequestVisibility = visibility;
+            DuringRequestList?.Invoke();
+            return Task.FromResult(new PurchasingRequestPage([.. _requests.Where(stored => (status is null || stored.Request.Status == status)
+                && visibility.Sees(stored.Request.PreparedBy))], null));
+        }
+
+        /// <summary>AG-006: the scope the last request list was read under, and what happens while it is read.</summary>
+        public RecordVisibilityV1? LastRequestVisibility { get; private set; }
+        public Action? DuringRequestList { get; set; }
+
+        public string? NumberRefusal { get; set; }
 
         public Task<PurchasingOrderStoreResult> StoreOrderAsync(PurchasingWriteEnvelope envelope, string requestHash, Guid companyAccountId, DateOnly effectiveOn,
             Func<PurchaseOrder> build, IReadOnlyDictionary<Guid, string> productVersionsByLineId, CancellationToken cancellationToken = default)
@@ -829,6 +873,7 @@ public sealed partial class PurchasingServiceTests
                 return Task.FromResult(new PurchasingOrderStoreResult(attempt.Order!, PurchasingWriteOutcome.Replayed, attempt.Correlation));
             }
 
+            if (NumberRefusal is { } refusal) throw new PurchasingStoreException(refusal, "synthetic number refusal");
             var stored = new StoredPurchaseOrder(build(), companyAccountId, effectiveOn, productVersionsByLineId);
             _orders.Add(stored);
             _attempts[(PurchasingCommands.OrderCreateV1, envelope.IdempotencyKey)] = new Attempt(envelope.ActorId, requestHash, null, stored, null, envelope.CorrelationId);
@@ -890,7 +935,9 @@ public sealed partial class PurchasingServiceTests
                 if (freshDecisionFence is not null)
                 {
                     typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.Status))!.SetValue(stored.Order, snapshot.Status);
-                    typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.Version))!.SetValue(stored.Order, snapshot.Version);
+                    // AG-031: assigning the version voids the current line decisions, so an unmoved one is left alone.
+                    if (stored.Order.Version != snapshot.Version)
+                        typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.Version))!.SetValue(stored.Order, snapshot.Version);
                     typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.Approval))!.SetValue(stored.Order, snapshot.Approval);
                     typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.ApprovalVersion))!.SetValue(stored.Order, snapshot.ApprovalVersion);
                     typeof(PurchaseOrder).GetProperty(nameof(PurchaseOrder.UpdatedAtUtc))!.SetValue(stored.Order, snapshot.UpdatedAtUtc);
@@ -996,7 +1043,7 @@ public sealed partial class PurchasingServiceTests
                     .OrderBy(revision => revision.OrderVersionAfter)]);
         }
 
-        public Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
+        public Task<PurchasingOrderPage> ListOrdersAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, PurchaseOrderStatus? status = null, Guid? supplierPartyId = null,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(new PurchasingOrderPage([.. _orders.Where(stored =>
                 (status is null || stored.Order.Status == status)

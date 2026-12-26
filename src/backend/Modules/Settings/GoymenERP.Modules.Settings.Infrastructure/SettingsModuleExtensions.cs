@@ -40,6 +40,9 @@ public static class SettingsModuleExtensions
         services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.SettingsCollateralRatePolicyWorkInboxSourceV1>();
         services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.SettingsManufacturingParameterProfileWorkInboxSourceV1>();
         services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.SettingsManufacturingToleranceProfileWorkInboxSourceV1>();
+        // The independent second approval of a manual exchange rate: the approver's items and the second manager's notice.
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.SettingsExchangeRateApprovalPendingWorkInboxSourceV1>();
+        services.AddScoped<GoymenERP.BuildingBlocks.Work.IWorkInboxSourceV1, WorkInbox.SettingsExchangeRateApproverMissingWorkInboxSourceV1>();
         services.AddScoped<SettingsDocumentNumberSeriesV1>();
         services.AddScoped<ISettingsDocumentNumberSeriesV1>(sp => sp.GetRequiredService<SettingsDocumentNumberSeriesV1>());
         services.AddScoped<ISettingsDocumentNumberSeriesAdministrationV1>(sp => sp.GetRequiredService<SettingsDocumentNumberSeriesV1>());
@@ -89,6 +92,18 @@ public static class SettingsModuleExtensions
         services.AddScoped<SettingsPurchaseInvoiceVariancePolicy>();
         services.AddScoped<ISettingsPurchaseInvoiceVariancePolicyProviderV1>(sp => sp.GetRequiredService<SettingsPurchaseInvoiceVariancePolicy>());
         services.AddScoped<ISettingsPurchaseInvoiceVariancePolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsPurchaseInvoiceVariancePolicy>());
+        // ALS-D114 (AG-177): the overdelivery thresholds; explicit publication only, no seeded value.
+        services.AddScoped<SettingsGoodsReceiptOverdeliveryPolicy>();
+        services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyProviderV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
+        services.AddScoped<ISettingsGoodsReceiptOverdeliveryPolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsGoodsReceiptOverdeliveryPolicy>());
+        // SAT-D344 (AG-058-19): the sales weighing-difference rate; explicit publication only, no seeded value.
+        services.AddScoped<SettingsWeighingDifferencePolicy>();
+        services.AddScoped<ISettingsWeighingDifferencePolicyProviderV1>(sp => sp.GetRequiredService<SettingsWeighingDifferencePolicy>());
+        services.AddScoped<ISettingsWeighingDifferencePolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsWeighingDifferencePolicy>());
+        // AG-031 (ALS-D136, ALS-D140): the purchase order line approval rule; nothing published = the order keeps its one approval.
+        services.AddScoped<SettingsPurchaseOrderLineApprovalPolicy>();
+        services.AddScoped<ISettingsPurchaseOrderLineApprovalPolicyProviderV1>(sp => sp.GetRequiredService<SettingsPurchaseOrderLineApprovalPolicy>());
+        services.AddScoped<ISettingsPurchaseOrderLineApprovalPolicyAdministrationV1>(sp => sp.GetRequiredService<SettingsPurchaseOrderLineApprovalPolicy>());
         services.AddScoped<SettingsWarehouseTransferScalePolicy>();
         services.AddScoped<ISettingsWarehouseTransferScaleProviderV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());
         services.AddScoped<ISettingsWarehouseTransferScaleAdministrationV1>(sp => sp.GetRequiredService<SettingsWarehouseTransferScalePolicy>());
@@ -110,6 +125,8 @@ public static class SettingsModuleExtensions
         // Nothing is seeded: every list starts empty; the operation type list is not opened.
         services.AddScoped<ISettingsReferenceListAdministrationV1, SettingsReferenceListAdministration>();
         services.AddScoped<ISettingsReferenceListReaderV1, SettingsReferenceListReaderV1>();
+        services.AddScoped<ISettingsCostCenterAdministrationV1, SettingsCostCenterAdministration>();
+        services.AddScoped<ISettingsCostCenterReaderV1, SettingsCostCenterReaderV1>();
         services.AddScoped<ISettingsCollateralTypeAdministrationV1, SettingsCollateralTypeAdministration>();
         services.AddScoped<ISettingsCollateralTypeCatalogV1, SettingsCollateralTypeCatalogV1>();
         // B-13 (ADR-SET-002): the company policy registry. One provider answers every read port of the registry; the number
@@ -117,7 +134,11 @@ public static class SettingsModuleExtensions
         services.AddScoped<SettingsCompanyPolicyAdministration>();
         services.AddScoped<ISettingsCompanyPolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<ISettingsSalesContractDiscountLimitAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        // FNS-D136 (S26a): the accounting journal General Manager approval limit; nothing seeded, the manage name granted to no role.
+        services.AddScoped<ISettingsAccountingJournalGmApprovalLimitAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<ISettingsOperationalPolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        services.AddScoped<ISettingsEmployeeAdvancePolicyAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        services.AddScoped<ISettingsWeighingToleranceAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         // WP-A1: the versioned AI gateway policy (K3 record path) and the gateway's read port + usage ledger.
         services.AddScoped<ISettingsAiGatewayAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<ISettingsAiScheduledAutomationV1, SettingsAiScheduledAutomationV1>();
@@ -125,9 +146,12 @@ public static class SettingsModuleExtensions
         services.AddScoped<ISettingsAiGatewayPolicyProviderV1>(provider => provider.GetRequiredService<SettingsAiGatewayStoreV1>());
         services.AddScoped<ISettingsAiBudgetLedgerV1>(provider => provider.GetRequiredService<SettingsAiGatewayStoreV1>());
         services.AddScoped<ISettingsLegalDeadlineCalendarAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
+        services.AddScoped<ISettingsFinanceOpeningLateTransferAdministrationV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyAdministration>());
         services.AddScoped<SettingsCompanyPolicyProviderV1>();
         services.AddScoped<ISettingsManufacturingScrapCostPolicyProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
+        services.AddScoped<ISettingsWeighingToleranceProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsNotificationRetentionPolicyProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
+        services.AddScoped<ISettingsEmployeeAdvancePolicyProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsWorkApprovalDurationPolicyProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsWorkHolidayCalendarProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsLegalDeadlineCalendarProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
@@ -146,6 +170,10 @@ public static class SettingsModuleExtensions
         services.AddScoped<ISettingsFinanceCreditAccountMappingProviderV1>(provider =>
             provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsSalesContractDiscountLimitProviderV1>(provider => provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
+        services.AddScoped<ISettingsAccountingJournalGmApprovalLimitProviderV1>(provider =>
+            provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
+        services.AddScoped<ISettingsFinanceOpeningLateTransferDeadlineProviderV1>(provider =>
+            provider.GetRequiredService<SettingsCompanyPolicyProviderV1>());
         services.AddScoped<ISettingsBankCsvMappingAdministrationV1, SettingsBankCsvMappingAdministration>();
         services.AddScoped<ISettingsBankCsvMappingProviderV1, SettingsBankCsvMappingProviderV1>();
         // DEC-FIN-010 / SAT-D54/D55/D169…D172: the exchange-rate record, its administration and the rate-day read port. Both

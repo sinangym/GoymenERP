@@ -7,6 +7,9 @@ import type {
   InstrumentOpeningLineState,
   InstrumentOpeningStatus,
 } from './InstrumentOpeningBatchContract'
+import { NUMBER_ENTRY_TEXT } from '../shared/number/numberEntryText'
+import { LATE_TRANSFER_ISSUE_TEXT } from './OpeningLateTransferText'
+import { OPENING_LEDGER_WAITING_TEXT } from './OpeningLateLedgerText'
 
 export const INSTRUMENT_OPENING_TEXT = {
   title: 'Açılış çek/senet dosyası',
@@ -113,6 +116,8 @@ export const INSTRUMENT_OPENING_TEXT = {
   subjectBatch: 'çek/senet açılış dosyası',
   subjectLines: 'dosya satırları',
   subjectPending: 'bekleyen satırlar',
+  approveReasonLabel: 'Gerekçe (ret için ve ek partinin onayı için zorunlu)',
+  awaitingResult: 'Dosya onaylandı ama açılış fişinin dönemi kapalı: hiçbir çek/senet yazılmadı, parti dönem kararı bekliyor.',
 } as const
 
 export const INSTRUMENT_OPENING_DIRECTION_TEXT: Readonly<Record<InstrumentOpeningDirection, string>> = {
@@ -138,6 +143,7 @@ export const INSTRUMENT_OPENING_STATUS_TEXT: Readonly<Record<InstrumentOpeningBa
   Submitted: 'Onay bekliyor',
   Approved: 'Onaylandı',
   Rejected: 'Reddedildi',
+  AwaitingPeriodDecision: 'Dönem kararı bekliyor',
 }
 
 export const INSTRUMENT_OPENING_LINE_STATE_TEXT: Readonly<Record<InstrumentOpeningLineState, string>> = {
@@ -146,6 +152,7 @@ export const INSTRUMENT_OPENING_LINE_STATE_TEXT: Readonly<Record<InstrumentOpeni
   Excluded: 'Çıkarıldı',
   Released: 'Serbest (dosya reddedildi)',
   Reversed: 'Ters kaydedildi',
+  AwaitingPeriodDecision: 'Dönem kararı bekliyor',
 }
 
 const FIELD_TEXT: Readonly<Record<string, string>> = {
@@ -162,6 +169,7 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
   issuedOrReceivedOn: 'Alış / veriliş tarihi',
   asOfDate: 'Açılış tarihi',
   dueOn: 'Vade',
+  ledgerOn: 'Defter günü',
   currencyCode: 'Para birimi',
   amount: 'Tutar',
   kur: 'Kur',
@@ -175,13 +183,16 @@ const FIELD_TEXT: Readonly<Record<string, string>> = {
 
 /** Every line issue and warning code of `FinanceInstrumentOpeningBatchCodesV1`. */
 const ISSUE_TEXT: Readonly<Record<string, string>> = {
+  ...OPENING_LEDGER_WAITING_TEXT,
   required: 'Zorunlu alan boş.',
   too_long: 'Değer çok uzun veya geçersiz karakter içeriyor.',
+  source_system_not_ascii: 'Kaynak sistem adında Türkçe harf olamaz (ör. MİKRO değil, MIKRO yazın).',
   value_invalid: 'Değer listede yok.',
   duplicate_in_file: 'Aynı kaynak kaydı dosyada birden çok satırda.',
   source_already_loaded: 'Bu kaynak kaydı daha önce yüklenmiş.',
   date_invalid: 'Tarih YYYY-AA-GG biçiminde gerçek bir gün olmalı.',
   amount_invalid: 'Tutar pozitif, nokta ayıraçlı bir sayı olmalı.',
+  amount_ambiguous: NUMBER_ENTRY_TEXT.ambiguous,
   lira_value_not_allowed: 'TL çek/senette kur ve TL karşılığı boş bırakılır.',
   status_not_allowed: 'Durum bu yöne ve türe uymuyor (karşılıksız yalnız alınan çek, protestolu yalnız alınan senet; verilen yalnız Issued).',
   field_not_allowed: 'Bu kolon bu yönde veya durumda boş bırakılır.',
@@ -210,6 +221,8 @@ const ISSUE_TEXT: Readonly<Record<string, string>> = {
   matched_by_sales_code: 'Cari, Mikro satış koduyla eşleşti.',
   matched_by_purchase_code: 'Cari, Mikro alış koduyla eşleşti.',
   functional_amount_differs: 'Mikro TL karşılığı ERP hesabından farklı (tutar × kur, kuruşa yarım yukarı); yalnız karşılaştırma içindir.',
+  // kural + YOL-D264: the late (ek) batch line codes, shared with the open item batch.
+  ...LATE_TRANSFER_ISSUE_TEXT,
 }
 
 /** Every batch-level problem code of `FinanceInstrumentOpeningBatchCodesV1`. */
@@ -237,6 +250,10 @@ const PROBLEM_TEXT: Readonly<Record<string, string>> = {
   instrument_opening_batch_period_not_open: 'Açılış dönemi açık değil; dosya gönderilemez, onaylanamaz ve ters kaydedilemez.',
   instrument_opening_batch_owner_unavailable: 'Hizmet şu an kullanılamıyor; biraz sonra yeniden deneyin.',
   instrument_opening_batch_permission_unregistered: 'Hizmet şu an kullanılamıyor; biraz sonra yeniden deneyin.',
+  instrument_opening_batch_late_gate_unavailable: 'Açılış fişinin durumu okunamadı; bunun geç (ek) parti olup olmadığı bilinmiyor. Hiçbir şey kaydedilmedi.',
+  instrument_opening_batch_late_last_day_unavailable: 'Geç devir son günü Ayarlar\'dan okunamadı; ek parti onaylanamaz.',
+  instrument_opening_batch_late_reason_required: 'Bu dosya açılış fişinden sonra gelen ek parti; onay için gerekçe zorunlu.',
+  instrument_opening_batch_period_decision_pending: 'Açılış fişinin dönemi hâlâ kapalı; parti dönem kararı bekliyor.',
 }
 
 export function instrumentOpeningFieldText(field: string): string {

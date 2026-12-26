@@ -65,8 +65,12 @@ public sealed class FinanceShellRegistrationTests
         // Finance permission afresh.
         // All current Finance declarations, including the independently staged bank purpose; E-18 (Finance 1.35) adds
         // the cash account master route and its three proposal controls; H-2 (Finance 1.36) the treasury desk route; E-35
-        // (Finance 1.37) the cash receipt Onaylarım purpose; FNS-D208 (Finance 1.38) the recorded expense payment purpose.
-        Assert.Equal(77, finance.Length);
+        // (Finance 1.37) the cash receipt Onaylarım purpose; FNS-D208 (Finance 1.38) the recorded expense payment purpose;
+        // FNS-D208 (Finance 1.39) the virman Onaylarım purpose; İP-15 (Finance 1.40) the two expense claim routes;
+        // İP-15 3a-2 (Finance 1.41) the expense claim Onaylarım purpose; İP-15 3b-2 (Finance 1.42) the work advance page's
+        // three routes; DBS-2 (Finance 1.43) the DBS workspace route and its propose/approve controls; KK-2 (Finance 1.44)
+        // the company card workspace route and its propose/approve/record controls.
+        Assert.Equal(94, finance.Length);
         Assert.All(finance, item => Assert.Equal(
             !FinanceShellCapabilityRegistryTests.TrainStagedCapabilities.Contains(item.Declaration.CapabilityId),
             item.Declaration.ImplementationAvailable));
@@ -83,6 +87,14 @@ public sealed class FinanceShellRegistrationTests
             [
                 // Sales 1.25 (UI-70b; SAT-D290): the S-10 customer return screens and the controls of the return detail.
                 (SalesShellCapabilityProvider.ContractDiscountWorkDecisionCapabilityId, null, SalesPermissionManifestV1.ContractsDiscountApprove),
+                // Sales 1.39 (AG-079 / AG-108): the S-11 contract screen on the contract read and its three controls.
+                (SalesShellCapabilityProvider.ContractIncreaseApproveCapabilityId, SalesShellCapabilityProvider.ContractListCapabilityId,
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsCommitmentIncreaseApprove}"),
+                (SalesShellCapabilityProvider.ContractCreateCapabilityId, SalesShellCapabilityProvider.ContractListCapabilityId,
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsWrite}"),
+                (SalesShellCapabilityProvider.ContractDiscountApproveCapabilityId, SalesShellCapabilityProvider.ContractListCapabilityId,
+                    $"{SalesPermissionManifestV1.ContractsRead}+{SalesPermissionManifestV1.ContractsDiscountApprove}"),
+                (SalesShellCapabilityProvider.ContractListCapabilityId, null, SalesPermissionManifestV1.ContractsRead),
                 (SalesShellCapabilityProvider.CustomerReturnWorkDecisionCapabilityId, null, $"{SalesPermissionManifestV1.ReturnsApprove}+{SalesPermissionManifestV1.OrdersPriceRead}"),
                 (SalesShellCapabilityProvider.CustomerReturnApproveCapabilityId, SalesShellCapabilityProvider.CustomerReturnDetailCapabilityId,
                     $"{SalesPermissionManifestV1.ReturnsRead}+{SalesPermissionManifestV1.OrdersPriceRead}+{SalesPermissionManifestV1.ReturnsApprove}"),
@@ -149,6 +161,8 @@ public sealed class FinanceShellRegistrationTests
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersRiskExceptionApprove}"),
                 (SalesShellCapabilityProvider.RiskExceptionRequestCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId,
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersRiskExceptionRequest}"),
+                // Sales 1.39 (AG-109): the shipment request control of the detail on the order read alone.
+                (SalesShellCapabilityProvider.ShipmentRequestsCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId, SalesPermissionManifestV1.DraftsRead),
                 // Sales 1.22 (S-2 API-11): the source-plan control of the detail.
                 (SalesShellCapabilityProvider.SourcePlanWriteCapabilityId, SalesShellCapabilityProvider.DetailCapabilityId,
                     $"{SalesPermissionManifestV1.DraftsRead}+{SalesPermissionManifestV1.OrdersSourcePlanWrite}"),

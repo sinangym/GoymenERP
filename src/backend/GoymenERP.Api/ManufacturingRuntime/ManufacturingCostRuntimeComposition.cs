@@ -1,3 +1,5 @@
+using GoymenERP.Api.InventoryRuntime;
+using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Infrastructure.Persistence;
 using GoymenERP.Modules.Manufacturing.Application;
 
@@ -21,6 +23,7 @@ public static class ManufacturingCostRuntimeComposition
             (connection, transaction, companyId, audit, writer, cancellationToken) =>
                 InventoryManufacturingCostGenerationParticipant.EnlistAsync(connection, transaction, companyId,
                     audit, writer, cancellationToken, provider.GetRequiredService<TimeProvider>()));
+        services.AddScoped<IInventorySubcontractCostCalculatorV1, InventorySubcontractCostCalculator>();
         // The plan-allocation host receives this same scoped host for its physical-close callback.
         services.AddScoped<ManufacturingCostGenerationHost>();
         services.AddScoped<IManufacturingClosedOrderCostRecognitionPortV1>(provider =>

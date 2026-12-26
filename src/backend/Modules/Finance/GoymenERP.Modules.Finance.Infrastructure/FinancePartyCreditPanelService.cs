@@ -22,6 +22,8 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// Held and weighted collateral: under the collateral read. Documentary risk: under the collateral read and the
 /// customer instrument read and amount read (as on the collateral account). Utilization: under the open receivables'
 /// and the collateral's authorities. A figure the caller may not read is Withheld and discloses no amount.</item>
+/// <item>Pending cash receipts: what the account's cash receipts waiting for their
+/// second person would have given; the limit does not count it. Under the open receivables' authority.</item>
 /// <item>Gross risk and limit headroom are NOT answered: they are the Sales risk calculator's (F018 §L3).</item>
 /// </list>
 /// </summary>
@@ -31,6 +33,8 @@ public sealed class FinancePartyCreditPanelService : IFinancePartyCreditPanelRea
     public const string OpenReceivablesWithheld = "finance_open_receivables_withheld";
     public const string CollateralWithheld = "finance_collateral_withheld";
     public const string UtilizationWithheld = "finance_collateral_utilization_withheld";
+    public const string WorkingTermsWithheld = "finance_working_terms_withheld";
+    public const string PendingCashReceiptsWithheld = "finance_pending_cash_receipts_withheld";
 
     private readonly FinanceDbContext dbContext;
     private readonly ICompanyContext companyContext;
@@ -92,6 +96,10 @@ public sealed class FinancePartyCreditPanelService : IFinancePartyCreditPanelRea
         var mayReadInstruments = mayReadCollateral && await AllowedAsync(context, cancellationToken,
             FinanceAction.ReadCustomerInstruments, FinanceAction.ReadCustomerInstrumentAmount);
 
+        // Peşin müşteri kuralı: the working terms beside the limit, under the same read authority.
+        var workingTerms = mayReadLimit
+            ? await WorkingTermsAsync(companyAccountId, cancellationToken)
+            : new PartyCreditPanelWorkingTermsView(PartyCreditPanelFigureState.Withheld, null, null, WorkingTermsWithheld);
         var creditLimit = mayReadLimit
             ? LimitView(await risk.CreditLimitAsync(context.CompanyId, partyId, companyAccountId, cancellationToken))
             : Withheld(CreditLimitWithheld);
@@ -99,6 +107,11 @@ public sealed class FinancePartyCreditPanelService : IFinancePartyCreditPanelRea
             ? ReceivablesFigure(await risk.OpenReceivablesAsync(context.CompanyId, partyId, companyAccountId,
                 cancellationToken))
             : null;
+        // 2A: shown apart — "Onay bekleyen tahsilat: X; limit hesabına girmedi".
+        var pendingCash = mayReadReceivables
+            ? View(ReceivablesFigure(await risk.PendingCashReceiptsAsync(context.CompanyId, partyId, companyAccountId,
+                cancellationToken)))
+            : Withheld(PendingCashReceiptsWithheld);
 
         // FNS-D75: the panel is dated on the company business day; without it nothing is dated by a UTC guess.
         if (FinancePartyCollateralService.ReadDate(timeProvider) is not { } asOf)
@@ -134,7 +147,20 @@ public sealed class FinancePartyCreditPanelService : IFinancePartyCreditPanelRea
             held is { } gross ? View(gross) : Withheld(CollateralWithheld),
             weighted is { } count ? View(count) : Withheld(CollateralWithheld),
             utilization,
-            documentary));
+            documentary,
+            workingTerms,
+            pendingCash));
+    }
+
+    /// <summary>The account's working terms: NotSelected (revision "0") while nothing was approved, never a default.</summary>
+    private async Task<PartyCreditPanelWorkingTermsView> WorkingTermsAsync(Guid companyAccountId,
+        CancellationToken cancellationToken)
+    {
+        var effective = await FinancePartyWorkingTermsStore.EffectiveAsync(dbContext, companyAccountId, track: false,
+            cancellationToken);
+        var revision = await FinancePartyWorkingTermsStore.RevisionAsync(dbContext, companyAccountId, cancellationToken);
+        return new PartyCreditPanelWorkingTermsView(PartyCreditPanelFigureState.Available,
+            FinancePartyWorkingTermsStore.TermsOf(effective?.Terms), revision.ToString(CultureInfo.InvariantCulture), null);
     }
 
     /// <summary>

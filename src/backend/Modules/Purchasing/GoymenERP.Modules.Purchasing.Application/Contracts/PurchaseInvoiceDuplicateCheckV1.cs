@@ -18,9 +18,12 @@ public static class PurchaseInvoiceDuplicateBehaviorV1
     public const int MaximumReasonLength = 500;
 }
 
-/// <summary>One recorded invoice that looks like the checked one, with the rule code (<c>purchasing.invoice-duplicate.*</c>).</summary>
-public sealed record PurchaseInvoiceDuplicateWarningV1(Guid InvoiceId, string Code, string OfficialNumber, DateOnly? InvoiceDate,
-    string Link);
+/// <summary>
+/// One recorded invoice that looks like the checked one, with the rule code (<c>purchasing.invoice-duplicate.*</c>). ROL-D60: an invoice
+/// the reader does not see still warns, by its rule code only; its id, number, date and link are null together.
+/// </summary>
+public sealed record PurchaseInvoiceDuplicateWarningV1(Guid? InvoiceId, string Code, string? OfficialNumber, DateOnly? InvoiceDate,
+    string? Link);
 
 /// <summary><see cref="Truncated"/> is true when more matches exist than were returned.</summary>
 public sealed record PurchaseInvoiceDuplicateCheckResponseV1(string Behavior, IReadOnlyList<PurchaseInvoiceDuplicateWarningV1> Warnings,

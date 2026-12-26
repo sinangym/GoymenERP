@@ -362,6 +362,10 @@ namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(512)");
 
+                    b.Property<decimal?>("OutputWidthMm")
+                        .HasPrecision(18, 3)
+                        .HasColumnType("decimal(18,3)");
+
                     b.Property<Guid>("ParentRollId")
                         .HasColumnType("uniqueidentifier");
 
@@ -379,9 +383,25 @@ namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.Migrations
                         .HasMaxLength(128)
                         .HasColumnType("nvarchar(128)");
 
+                    b.Property<long?>("ShiftCalendarVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateOnly?>("ShiftDay")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly?>("ShiftEnd")
+                        .HasPrecision(0)
+                        .HasColumnType("time(0)");
+
+                    b.Property<TimeOnly?>("ShiftStart")
+                        .HasPrecision(0)
+                        .HasColumnType("time(0)");
+
                     b.HasKey("CompanyId", "Kind", "Id");
 
                     b.HasIndex("CompanyId", "OrderId");
+
+                    b.HasIndex("CompanyId", "ShiftDay");
 
                     b.ToTable("Facts", "manufacturing", t =>
                         {
@@ -395,7 +415,11 @@ namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Facts_OutputLine", "([OutputLineKind] IS NULL AND [OutputLineSequence] IS NULL AND [OutputLineId] IS NULL) OR ([Kind] = 3 AND (([OutputLineKind] = 1 AND [OutputClass] = 1 AND [OutputLineSequence] >= 1 AND [OutputLineId] IS NULL) OR ([OutputLineKind] = 2 AND [OutputClass] = 1 AND [OutputLineSequence] IS NULL AND [OutputLineId] IS NOT NULL AND [OutputLineId] <> '00000000-0000-0000-0000-000000000000') OR ([OutputLineKind] = 3 AND [OutputLineSequence] IS NULL AND [OutputLineId] IS NULL)))");
 
-                            t.HasCheckConstraint("CK_Facts_OutputPieces", "([OutputPieceCount] IS NULL AND [OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) OR ([OutputPieceCount] IS NOT NULL AND [OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)");
+                            t.HasCheckConstraint("CK_Facts_OutputPieces", "([OutputPieceCount] IS NULL AND [OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) OR ([OutputPieceCount] IS NOT NULL AND [Kind] = 3 AND [OutputClass] IN (1, 2, 3, 4) AND [OutputPieceCount] > 0 AND (([OutputTheoreticalKgPerPiece] IS NULL AND [OutputTheoreticalKgPerPieceSource] IS NULL) OR ([OutputTheoreticalKgPerPiece] IS NOT NULL AND [OutputTheoreticalKgPerPieceSource] IS NOT NULL AND [OutputTheoreticalKgPerPiece] > 0 AND LEN([OutputTheoreticalKgPerPieceSource]) > 0)))");
+
+                            t.HasCheckConstraint("CK_Facts_OutputWidth", "[OutputWidthMm] IS NULL OR ([Kind] = 3 AND [OutputClass] IN (1, 2, 3) AND [OutputWidthMm] > 0)");
+
+                            t.HasCheckConstraint("CK_Facts_Shift", "([ShiftCalendarVersion] IS NULL AND [ShiftDay] IS NULL AND [ShiftStart] IS NULL AND [ShiftEnd] IS NULL) OR ([ShiftCalendarVersion] IS NOT NULL AND [ShiftCalendarVersion] >= 0 AND [ShiftDay] IS NOT NULL AND (([ShiftStart] IS NULL AND [ShiftEnd] IS NULL) OR ([ShiftStart] IS NOT NULL AND [ShiftEnd] IS NOT NULL AND [ShiftStart] <> [ShiftEnd])))");
 
                             t.HasCheckConstraint("CK_Facts_Text", "LEN([RecordedBy]) > 0 AND LEN([CorrelationId]) > 0");
                         });
@@ -1974,6 +1998,64 @@ namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.SalesCancellationRow", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CancelledAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CancelledBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CorrelationId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<DateTimeOffset?>("DecidedAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("DecidedBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<int?>("Decision")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SalesOrderId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SalesOrderLineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "CancelledAtUtc")
+                        .HasFilter("[Decision] IS NULL");
+
+                    b.HasIndex("CompanyId", "PlanId")
+                        .IsUnique()
+                        .HasFilter("[Decision] IS NULL");
+
+                    b.ToTable("SalesCancellations", "manufacturing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SalesCancellations_Decision", "([Decision] IS NULL AND [DecidedAtUtc] IS NULL AND [DecidedBy] IS NULL) OR ([Decision] BETWEEN 1 AND 3 AND [DecidedAtUtc] IS NOT NULL AND [DecidedAtUtc] >= [CancelledAtUtc] AND [DecidedBy] IS NOT NULL AND LEN([DecidedBy]) > 0)");
+
+                            t.HasCheckConstraint("CK_SalesCancellations_Identity", "[Id] <> '00000000-0000-0000-0000-000000000000' AND [SalesOrderId] <> '00000000-0000-0000-0000-000000000000' AND [SalesOrderLineId] <> '00000000-0000-0000-0000-000000000000' AND LEN([CancelledBy]) > 0 AND LEN([CorrelationId]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.WorkCenterQueueEntryRow", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -2329,6 +2411,16 @@ namespace GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.PlanSlitLineRow", b =>
+                {
+                    b.HasOne("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.PlanRow", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PlanId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.SalesCancellationRow", b =>
                 {
                     b.HasOne("GoymenERP.Modules.Manufacturing.Infrastructure.Persistence.PlanRow", null)
                         .WithMany()

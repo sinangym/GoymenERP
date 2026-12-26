@@ -24,7 +24,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            var revised = await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            var revised = await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollB, Kg(4_000m), 5)], null, " Sadece B rulosu ", Metadata(run));
             Assert.Equal((2L, 1), (revised.Version, revised.RevisionCount));
         }
@@ -64,7 +64,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         {
             Assert.Null(await b.Revisions.ListPlanRevisionsAsync(plan.Id));
             var error = await Assert.ThrowsAsync<ManufacturingStoreException>(() => b.Revisions.RevisePlanAsync(plan.Id, 3,
-                workCenter, ManufacturingProcess.Slitting, [new PlannedInput(RollA, Kg(1m), 1)], null, "yabancı", Metadata(run)));
+                workCenter, ManufacturingProcess.ColdRolling, [new PlannedInput(RollA, Kg(1m), 1)], null, "yabancı", Metadata(run)));
             Assert.Equal(ManufacturingStoreCodes.PlanNotFound, error.Code);
         }
     }
@@ -86,7 +86,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
             await using var store = run.Store(CompanyA, new BarrierInterceptor(barrier));
             try
             {
-                await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+                await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                     [new PlannedInput(RollA, Kg(kg), 2)], null, $"editör {kg}", Metadata(run));
                 return null;
             }
@@ -123,7 +123,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             var error = await Assert.ThrowsAsync<ManufacturingRuleException>(() => store.Revisions.RevisePlanAsync(plan.Id, 1,
-                plan.WorkCenterId, ManufacturingProcess.Slitting, [new PlannedInput(RollA, Kg(1m), 1)], null, "emirden sonra",
+                plan.WorkCenterId, ManufacturingProcess.ColdRolling, [new PlannedInput(RollA, Kg(1m), 1)], null, "emirden sonra",
                 Metadata(run)));
             // U2-a: the rebuilt plan carries the order it opened (URT-D1), and a Draft cannot own an order — the tampered
             // record is refused as invalid before any revision rule runs.
@@ -155,7 +155,7 @@ public sealed partial class ManufacturingSqlServerRelationalAcceptanceTests
         await using (var store = run.Store(CompanyA))
         {
             await store.Plans.SavePlanAsync(plan, Metadata(run));
-            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.Slitting,
+            await store.Revisions.RevisePlanAsync(plan.Id, 1, workCenter, ManufacturingProcess.ColdRolling,
                 [new PlannedInput(RollA, Kg(9_000m), 3)], null, "geri alma sınaması", Metadata(run));
         }
 

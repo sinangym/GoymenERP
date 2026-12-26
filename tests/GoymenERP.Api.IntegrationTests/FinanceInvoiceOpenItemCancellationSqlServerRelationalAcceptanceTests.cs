@@ -229,12 +229,16 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
         // With no cancellation stored, the Down runs and the reapply restores the tables.
         const string Tables = "SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'finance') "
             + "AND name IN (N'InvoiceCancellations', N'InvoiceCancellationItems')";
+        // YOL-D259: receipts made bare (as before AddInvoiceAdmissionDocumentIdentity) so the rollback reaches this guard.
+        await run.ScalarAsync<int>("UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT");
         await run.MigrateFinanceAsync(BeforeCancellations);
         Assert.Equal(0, await run.ScalarAsync<int>(Tables));
         await run.MigrateFinanceAsync(null);
         Assert.Equal(2, await run.ScalarAsync<int>(Tables));
 
         Assert.Equal(CommandOutcome.Succeeded, (await run.CancelAsync("rollback-1", Cancellation(invoice))).Outcome);
+        // YOL-D259: receipts made bare (as before AddInvoiceAdmissionDocumentIdentity) so the rollback reaches this guard.
+        await run.ScalarAsync<int>("UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT");
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.MigrateFinanceAsync(BeforeCancellations));
         Assert.Equal(51051, refused.Number);
         Assert.Equal(2, await run.ScalarAsync<int>(Tables));
@@ -358,6 +362,8 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
             "UPDATE finance.OpenItems SET Status = 3, OutstandingAmountText = '0' WHERE Id = @id; SELECT @@ROWCOUNT",
             ("@id", invoice.Installments[0].OpenItemId)));
 
+        // YOL-D259: receipts made bare (as before AddInvoiceAdmissionDocumentIdentity) so the rollback reaches this guard.
+        await run.ScalarAsync<int>("UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT");
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.MigrateFinanceAsync(BeforeCancellations));
         Assert.Equal(51051, refused.Number);
         Assert.Equal(2, await run.ScalarAsync<int>(
@@ -405,10 +411,10 @@ public sealed partial class FinanceInvoiceOpenItemCancellationSqlServerRelationa
         {
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             return await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"f2b-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"f2b-admit-{key}"), invoice, CancellationToken.None);
         }

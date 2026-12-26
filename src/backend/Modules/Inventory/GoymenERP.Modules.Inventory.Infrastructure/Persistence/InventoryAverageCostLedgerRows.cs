@@ -16,14 +16,29 @@ internal static class InventoryAverageCostLedgerRows
     /// resolved company) that the company itself holds (custodian = the resolved company), free and blocked alike (a block
     /// does not move goods). Goods a counterparty owns (consignment held for others) never had a purchase cost of this
     /// company, and the company's goods a counterparty holds (at a subcontractor or in consignment elsewhere) are not on
-    /// hand, so neither weighs (KLN-D84).
+    /// hand, so neither weighs (KLN-D84). Goods of another accounting class have their own average (URT-D128).
     /// </summary>
-    public static IQueryable<BalanceRow> CostedStock(InventoryDbContext dbContext, Guid companyId, Guid productId) =>
+    public static IQueryable<BalanceRow> CostedStock(InventoryDbContext dbContext, Guid companyId, Guid productId, int costClass) =>
+        Own(dbContext, companyId, productId).Where(balance => dbContext.Labels.Any(label => label.Id == balance.LabelId && label.CostClass == costClass));
+
+    private static IQueryable<BalanceRow> Own(InventoryDbContext dbContext, Guid companyId, Guid productId) =>
         dbContext.Balances.AsNoTracking()
             .Where(balance => balance.CompanyId == companyId && balance.ProductId == productId
                 && balance.OwnerKind == (int)StockPartyKind.Company && balance.OwnerId == companyId
                 && balance.CustodianKind == (int)StockPartyKind.Company && balance.CustodianId == companyId
                 && balance.QuantityKg > 0m);
+
+    internal sealed record ClassStock(Guid LocationId, int CostClass, decimal OnHandKg);
+
+    /// <summary>The same stock per location and class, ordered; only what is there.</summary>
+    internal static async Task<IReadOnlyList<ClassStock>> CostedStockByClassAsync(InventoryDbContext dbContext, Guid companyId, Guid productId,
+        CancellationToken cancellationToken) =>
+        [.. (await (from balance in Own(dbContext, companyId, productId)
+            join label in dbContext.Labels.AsNoTracking() on balance.LabelId equals label.Id
+            group balance.QuantityKg by new { balance.LocationId, label.CostClass } into goods
+            select new { goods.Key.LocationId, goods.Key.CostClass, OnHandKg = goods.Sum() }).ToListAsync(cancellationToken))
+            .Select(goods => new ClassStock(goods.LocationId, goods.CostClass, goods.OnHandKg))
+            .OrderBy(goods => goods.LocationId).ThenBy(goods => goods.CostClass)];
 
     /// <summary>A stored row as the cost core's position. A row the schema checks forbid fails closed, never a figure.</summary>
     public static AverageCostPosition PositionOf(AverageCostLedgerRow row) => (AverageCostStatus)row.Status switch

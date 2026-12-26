@@ -18,6 +18,9 @@ public enum GroupSharedMasterOperation
     Reactivate = 6,
     // SAT-D422: explicit card accounting classification; not an existing draft-edit or company-role grant.
     SetCogsClassification = 7,
+    // Z-01 (KIM-D152/D153): the card purpose profile, proposed by one person and decided by another; each its own grant.
+    ProposePurposeProfile = 8,
+    DecidePurposeProfile = 9,
 }
 
 // This is a trusted server service result, never an HTTP request contract.
@@ -87,7 +90,8 @@ public sealed record GroupSharedMasterCommandContext
             || expectedOperation is not (GroupSharedMasterOperation.DraftCreate
                 or GroupSharedMasterOperation.DraftBasicEdit or GroupSharedMasterOperation.Activate
                 or GroupSharedMasterOperation.Deactivate or GroupSharedMasterOperation.Reactivate
-                or GroupSharedMasterOperation.SetCogsClassification)
+                or GroupSharedMasterOperation.SetCogsClassification
+                or GroupSharedMasterOperation.ProposePurposeProfile or GroupSharedMasterOperation.DecidePurposeProfile)
             || snapshot.Operation != expectedOperation
             || snapshot.LocalActorId == Guid.Empty || snapshot.OriginCompanyId == Guid.Empty
             || string.IsNullOrWhiteSpace(snapshot.AuthorityRevision)

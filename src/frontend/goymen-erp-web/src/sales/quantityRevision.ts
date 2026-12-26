@@ -1,4 +1,5 @@
 import type { DraftDetail, DraftQuantityRevisionRequest } from './contract'
+import type { CertificateRequest } from '../ui/certificateRequest'
 
 /**
  * DEC-SAL-002 / AT-023: the editable rows of a quantity revision — one per current line, in line order, prefilled with the
@@ -12,6 +13,9 @@ export interface QuantityRevisionRow {
   readonly orderUnitId: string
   readonly current: string
   readonly quantity: string
+  /** SAT-D556: the line's certificate request as stored, and as chosen in this revision. */
+  readonly currentCertificate: CertificateRequest
+  readonly certificate: CertificateRequest
 }
 
 export type QuantityRevisionBuild =
@@ -28,6 +32,8 @@ export function quantityRowsFromDetail(detail: DraftDetail): readonly QuantityRe
     orderUnitId: line.orderUnitId,
     current: line.quantity,
     quantity: line.quantity,
+    currentCertificate: line.certificateRequest,
+    certificate: line.certificateRequest,
   }))
 }
 
@@ -54,9 +60,10 @@ export function buildQuantityRevisionRequest(
     if (!QUANTITY_RE.test(quantity) || !/[1-9]/.test(quantity)) {
       return { ok: false, lineNo: row.lineNo, reason: 'quantity-format' }
     }
-    lines.push({ lineId: row.lineId, quantity })
+    // SAT-D556: a changed certificate request travels with the revision; an unchanged one is omitted (= unchanged).
+    lines.push({ lineId: row.lineId, quantity, ...(row.certificate === row.currentCertificate ? {} : { certificateRequest: row.certificate }) })
   }
-  if (rows.every((row) => sameQuantity(row.quantity.trim(), row.current))) {
+  if (rows.every((row) => sameQuantity(row.quantity.trim(), row.current) && row.certificate === row.currentCertificate)) {
     return { ok: false, lineNo: null, reason: 'no-change' }
   }
   return { ok: true, payload: { expectedVersion, reason, lines } }

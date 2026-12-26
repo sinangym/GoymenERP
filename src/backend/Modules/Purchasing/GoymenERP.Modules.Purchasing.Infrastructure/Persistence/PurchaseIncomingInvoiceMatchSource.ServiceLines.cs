@@ -42,13 +42,14 @@ public sealed partial class PurchaseIncomingInvoiceMatchSource
             RequireScope(invoice.CompanyId);
             if (order is null || orderLine is null || order.CompanyId != invoice.CompanyId || orderLine.CompanyId != invoice.CompanyId
                 || order.Status != (int)PurchaseOrderStatus.Approved || order.SupplierPartyId != invoice.SupplierPartyId
-                || order.CompanyAccountId != invoice.CompanyAccountId || order.CurrencyId != invoice.CurrencyId
+                || order.CompanyAccountId != invoice.CompanyAccountId || (order.CurrencyId is not null && order.CurrencyId != invoice.CurrencyId)
                 || !orderLine.IsService || orderLine.Kind != (int)PurchaseOrderLineKind.General
                 || orderLine.ProductId != line.ProductId || orderLine.UnitId != line.UnitId) throw Mismatch();
             var price = await prices.GetAsync(invoice.CompanyId, item.PurchaseOrderId, item.PurchaseOrderLineId, cancellationToken);
             RequireScope(invoice.CompanyId);
             if (price.CompanyId != invoice.CompanyId || price.PurchaseOrderId != item.PurchaseOrderId
                 || price.PurchaseOrderLineId != item.PurchaseOrderLineId) throw Mismatch();
+            RequirePriced(price);
             if (price.Outcome != PurchaseOrderLineCostOutcomeV1.Known || price.Price is not { } value
                 || price.OrderVersion != order.Version) throw Unavailable();
             if (value.ProductId != line.ProductId || value.LineUnitId != line.UnitId || value.PriceUnitId != line.UnitId

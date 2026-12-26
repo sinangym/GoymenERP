@@ -333,7 +333,8 @@ public sealed partial class InventoryGoodsReceiptReversalParticipant : IInventor
 
         var answerResult = new InventoryGoodsReceiptReversalResultV1(companyId, request.ReversalId, request.AcceptanceId,
             request.InventoryMovementId, original.MovementId, original.LabelId, labelVersion, request.QuantityKg,
-            results, false, metadata.CorrelationId);
+            results, false, metadata.CorrelationId,
+            InventoryCostClasses.NameOf((await InventoryCostClasses.ReadAsync(context, companyId, [original.LabelId], cancellationToken))[original.LabelId]));
         context.GoodsReceiptReversals.Add(new GoodsReceiptReversalRow() { CompanyId = companyId, Id = request.ReversalId, AcceptanceId = request.AcceptanceId,
             LabelId = original.LabelId, OriginalMovementId = original.MovementId, MovementId = request.InventoryMovementId,
             Kind = (int)request.Kind, QuantityKg = undoKg, Reason = request.Reason, RecordedBy = metadata.ActorId,
@@ -525,6 +526,7 @@ public sealed partial class InventoryGoodsReceiptReversalParticipant : IInventor
         InventoryStoreCodes.MovementIdConflict or InventoryStoreCodes.DuplicateSource or InventoryStoreCodes.SourceGrainMismatch
             => Error(409, Codes.IdempotencyConflict, inner),
         InventoryStoreCodes.ConcurrentChange => Error(409, Codes.ConcurrentChange, inner),
+        InventoryCustomerReturnStockCodesV1.Held => Error(409, Codes.StockNotAvailable, inner),
         InventoryScaleCodes.ProfileUnusable => Error(503, Codes.QuantityProfileUnavailable, inner),
         _ when code.StartsWith("settings_", StringComparison.Ordinal) => Error(503, Codes.QuantityProfileUnavailable, inner),
         _ => Error(503, Codes.Unavailable, inner),

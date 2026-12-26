@@ -40,6 +40,13 @@ public readonly record struct PieceCount : IComparable<PieceCount>
             : count;
     }
 
+    /// <summary>
+    /// SAT-D320 (3): the last pieces of a label left by a definite shipment weighed below the book, so kilograms stay without a
+    /// piece ("artık kg"). Only a definite shipment makes it and only a stock count to zero or the shipment's own cancellation
+    /// ends it; every other movement keeps the KLN-D119 rule that pieces and kilograms are zero together or positive together.
+    /// </summary>
+    public static bool IsWeightResidue(int pieces, decimal kilograms) => pieces == 0 && kilograms > 0m;
+
     public static PieceCount operator +(PieceCount left, PieceCount right) => new(checked(left.Value + right.Value));
 
     public int CompareTo(PieceCount other) => Value.CompareTo(other.Value);

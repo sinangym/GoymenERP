@@ -13,7 +13,8 @@ import {
   sendJournalReversalCommand,
   type JournalReversalSnapshot,
 } from './journalReversalApi'
-import { reversalFailureText } from './accountingText'
+import { NORMAL_JOURNAL_PERIOD_CODES, normalJournalApprovalFailureText, reversalFailureText } from './accountingText'
+import { gmDecisionFailureText } from './gmReversalText'
 import {
   APPROVER,
   COMPANY_A,
@@ -89,6 +90,9 @@ describe('journal reversal contract', () => {
   })
 })
 
+/** A receivable that closes the expense stops the proposal as well as an older proposal's approval. */
+const BOTH_ROUTES = 'accounting_journal_reversal_closed_by_receivable'
+
 describe('journal reversal transport', () => {
   it('sends the frozen snapshot with its key and company, and reads a replay header', async () => {
     const fetchMock = vi.fn(async () => json(reversalProposal(), 201, { 'Idempotency-Replayed': 'true' }))
@@ -120,11 +124,11 @@ describe('journal reversal transport', () => {
   it('classifies route-exact 422 codes and definite refusals', () => {
     for (const code of PROPOSE_RULE_CODES) {
       expect(classifyJournalReversalFailure('propose', 422, { code })).toEqual({ kind: 'rule', code })
-      expect(classifyJournalReversalFailure('approve', 422, { code })).toBeNull()
+      expect(classifyJournalReversalFailure('approve', 422, { code })).toEqual(code === BOTH_ROUTES ? { kind: 'rule', code } : null)
     }
     for (const code of APPROVE_RULE_CODES) {
       expect(classifyJournalReversalFailure('approve', 422, { code })).toEqual({ kind: 'rule', code })
-      expect(classifyJournalReversalFailure('propose', 422, { code })).toBeNull()
+      expect(classifyJournalReversalFailure('propose', 422, { code })).toEqual(code === BOTH_ROUTES ? { kind: 'rule', code } : null)
     }
     expect(classifyJournalReversalFailure('approve', 403, { code: 'forbidden' })).toEqual({ kind: 'forbidden' })
     expect(classifyJournalReversalFailure('approve', 404, null)).toEqual({ kind: 'not-found' })
@@ -137,10 +141,12 @@ describe('journal reversal transport', () => {
   })
 
   it('mirrors the owner catalogs exactly, including approval into a period that is not open (#485)', () => {
-    // AccountingJournalReversalUnprocessableCodesV1.Propose / .Approve, route-exact and disjoint.
+    // AccountingJournalReversalUnprocessableCodesV1.Propose / .Approve, route-exact; only the receivable refusal is in both.
     expect([...PROPOSE_RULE_CODES]).toEqual([
       'accounting_journal_reversal_source_journal_not_found',
       'accounting_journal_reversal_period_not_found',
+      'accounting_journal_reversal_closed_by_receivable',
+      'accounting_journal_reversal_opening_journal_closed',
     ])
     expect([...APPROVE_RULE_CODES]).toEqual([
       'accounting_invalid_reference',
@@ -149,8 +155,24 @@ describe('journal reversal transport', () => {
       'accounting_period_does_not_cover_date',
       'accounting_period_not_open',
       'accounting_period_not_found',
+      'accounting_journal_reversal_closed_by_receivable',
+      'accounting_journal_tl_equivalent_missing',
     ])
-    expect([...APPROVE_RULE_CODES].filter((code) => PROPOSE_RULE_CODES.has(code))).toEqual([])
+    expect([...APPROVE_RULE_CODES].filter((code) => PROPOSE_RULE_CODES.has(code))).toEqual([BOTH_ROUTES])
+  })
+
+  it('says what is missing when a foreign journal has no rate or TL equivalent, without blaming the period', () => {
+    const missing = { kind: 'rule', code: 'accounting_journal_tl_equivalent_missing' } as const
+    expect(classifyJournalReversalFailure('approve', 422, { code: missing.code })).toEqual(missing)
+    for (const [text, reason] of [
+      [reversalFailureText(missing), 'geçerli kur ve TL karşılığı yok'],
+      [normalJournalApprovalFailureText(missing), 'geçerli kur yok ya da TL tutarı döviz × kur ile aynı değil'],
+      [gmDecisionFailureText(missing), 'geçerli kur ve TL karşılığı yok'],
+    ] as const) {
+      expect(text).toContain(reason)
+      expect(text).not.toContain(missing.code)
+    }
+    expect(NORMAL_JOURNAL_PERIOD_CODES.has(missing.code)).toBe(false)
   })
 
   it('reads an approval into a not-yet-open period as the definite 422 rule, not UNKNOWN', async () => {
@@ -166,6 +188,14 @@ describe('journal reversal transport', () => {
     expect(reversalFailureText({ kind: 'rule', code: 'accounting_period_not_open' })).not.toMatch(/^Kural reddetti/)
   })
 
+  it('names why an opening journal is not reversed here (OPEN-ACF-1) and points to a correction journal', () => {
+    const closed = { code: 'accounting_journal_reversal_opening_journal_closed' }
+    expect(classifyJournalReversalFailure('propose', 422, closed)).toEqual({ kind: 'rule', code: closed.code })
+    expect(classifyJournalReversalFailure('approve', 422, closed)).toBeNull()
+    expect(reversalFailureText({ kind: 'rule', code: closed.code }))
+      .toBe('Açılış fişinin ters kaydı karar bekliyor (OPEN-ACF-1). Düzeltme fişiyle düzeltin.')
+  })
+
   it('approves with only the expected version in the body', async () => {
     const fetchMock = vi.fn(async () => json(approvedReversalProposal(), 200))
     vi.stubGlobal('fetch', fetchMock)
@@ -176,6 +206,49 @@ describe('journal reversal transport', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toMatch(new RegExp(`/journal-reversal-proposals/${PROPOSAL}/approval$`))
     expect(JSON.parse(init.body as string)).toEqual({ expectedVersion: 1 })
+  })
+
+  it('rejects with the expected version and the reason, and accepts only THIS rejection (#1441 update 802305bf)', async () => {
+    const REJECT: JournalReversalSnapshot = {
+      operation: 'reject', idempotencyKey: 'SENTETIK-reject', proposalId: PROPOSAL, expectedVersion: 1, reason: 'SENTETIK ret',
+    }
+    const rejected = (overrides: Record<string, unknown> = {}) =>
+      reversalProposal({ status: 'Rejected', version: 2, decidedBy: APPROVER, decidedAtUtc: '2026-09-24T10:00:00+00:00', decisionReason: 'SENTETIK ret', ...overrides })
+    const fetchMock = vi.fn(async () => json(rejected(), 200))
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await sendJournalReversalCommand(COMPANY_A, REJECT)).toMatchObject({ type: 'applied', proposal: { status: 'Rejected', decisionReason: 'SENTETIK ret' } })
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toMatch(new RegExp(`/journal-reversal-proposals/${PROPOSAL}/rejection$`))
+    expect(JSON.parse(init.body as string)).toEqual({ expectedVersion: 1, reason: 'SENTETIK ret' })
+    expect((init.headers as Record<string, string>)['Idempotency-Key']).toBe('SENTETIK-reject')
+
+    for (const answer of [
+      approvedReversalProposal(),
+      rejected({ decisionReason: 'SENTETIK başka gerekçe' }),
+      rejected({ version: 1 }),
+      reversalProposal({ version: 2 }),
+      rejected({ proposalId: JOURNAL }),
+    ]) {
+      vi.stubGlobal('fetch', vi.fn(async () => json(answer, 200)))
+      expect(await sendJournalReversalCommand(COMPANY_A, REJECT)).toEqual({ type: 'unknown', reason: 'malformed' })
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => problem(503)))
+    expect(await sendJournalReversalCommand(COMPANY_A, REJECT)).toEqual({ type: 'unknown', reason: 'service' })
+  })
+
+  it('classifies the rejection refusals; the General Manager wait is a refusal only on the rejection route', () => {
+    expect(classifyJournalReversalFailure('reject', 403, { code: 'forbidden' })).toEqual({ kind: 'forbidden' })
+    expect(classifyJournalReversalFailure('reject', 404, null)).toEqual({ kind: 'not-found' })
+    expect(classifyJournalReversalFailure('reject', 409, { code: 'accounting_journal_reversal_awaiting_general_manager' }))
+      .toEqual({ kind: 'awaiting-general-manager' })
+    expect(classifyJournalReversalFailure('approve', 409, { code: 'accounting_journal_reversal_awaiting_general_manager' })).toBeNull()
+    expect(classifyJournalReversalFailure('reject', 409, { code: 'accounting_journal_reversal_not_pending' })).toEqual({ kind: 'not-pending' })
+    expect(classifyJournalReversalFailure('reject', 409, { code: 'accounting_concurrent_change' })).toEqual({ kind: 'concurrent-change' })
+    expect(classifyJournalReversalFailure('reject', 409, { code: 'idempotency_conflict' })).toEqual({ kind: 'idempotency-conflict' })
+    expect(classifyJournalReversalFailure('reject', 409, { code: 'accounting_version_conflict', expectedVersion: '1', currentVersion: '2' }))
+      .toEqual({ kind: 'version-conflict', expectedVersion: 1, currentVersion: 2 })
+    // No 422 is published for the rejection: never guessed.
+    expect(classifyJournalReversalFailure('reject', 422, { code: 'accounting_period_closed' })).toBeNull()
   })
 
   it('reads one proposal as exactly 200 of the bound company', async () => {

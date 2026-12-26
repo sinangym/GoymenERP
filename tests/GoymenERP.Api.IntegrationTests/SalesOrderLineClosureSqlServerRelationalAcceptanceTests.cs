@@ -419,7 +419,8 @@ public sealed class SalesOrderLineClosureSqlServerRelationalAcceptanceTests
             var dbContext = new SalesDbContext(new DbContextOptionsBuilder<SalesDbContext>()
                 .UseSqlServer(Factory.DatabaseConnectionString, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", SalesDbContext.Schema))
                 .AddInterceptors(new AuditSaveChangesInterceptor(collector, companyContext)).Options, companyContext);
-            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System));
+            return new SalesScope(dbContext, new SalesStore(dbContext, companyContext, collector, TimeProvider.System,
+                salesLineLocks: new GoymenERP.Api.Endpoints.SalesOrderLineSerializationLockHostBinder(companyContext)));
         }
 
         public async Task<T> ScalarAsync<T>(string sql, params (string Name, object Value)[] parameters)

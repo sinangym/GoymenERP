@@ -49,6 +49,7 @@ public sealed partial class SalesDraftService
         const string commandName = SalesDraftCommands.ApproveOverDeliveryV1;
         var requestHash = SalesDraftRequestHash.Compute(commandName, draftId, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -214,28 +215,9 @@ public sealed partial class SalesDraftService
         return new OverDeliveryApprovalInput(line.Id, basis.RevisionNo, basisText, shipped.Value, shippers);
     }
 
-    /// <summary>
-    /// SAT-D216: the actors the delivery owner names for the line's definite shipments (every entry with a shipped total), or null
-    /// when any such entry names none (the owner does not tell), names a blank actor or one longer than an actor id can be
-    /// (<see cref="SalesOrderDraft.MaximumActorLength"/>) — fail-closed (the recorded 409), never "nobody shipped" and never a 400.
-    /// The comparison with the approver is ordinal on the trimmed id: the owner must name shippers in the Sales actor id format.
-    /// </summary>
-    private static IReadOnlyCollection<string>? Shippers(SalesOrderDeliveryReadAnswerV1 answer, Guid lineId)
-    {
-        var shippers = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in answer.Lines.Where(entry => entry.OrderLineId == lineId && entry.ShippedQuantity > 0m))
-        {
-            if (entry.ShippedBy is not { Count: > 0 } named
-                || named.Any(shipper => string.IsNullOrWhiteSpace(shipper) || shipper.Trim().Length > SalesOrderDraft.MaximumActorLength))
-            {
-                return null;
-            }
-
-            shippers.UnionWith(named.Select(shipper => shipper.Trim()));
-        }
-
-        return shippers.Count == 0 ? null : shippers;
-    }
+    /// <summary>SAT-D216: the line's shippers (<see cref="SalesOrderShippersV1"/>); an approval needs at least one named.</summary>
+    private static IReadOnlyCollection<string>? Shippers(SalesOrderDeliveryReadAnswerV1 answer, Guid lineId) =>
+        SalesOrderShippersV1.Of(answer, lineId) is { Count: > 0 } named ? named : null;
 
     /// <summary>A recorded (terminal) refusal of the over-delivery approval: its stable code and the field it names.</summary>
     private sealed class OverDeliveryRefused(string code, string field) : Exception

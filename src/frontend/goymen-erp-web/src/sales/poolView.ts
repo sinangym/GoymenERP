@@ -1,6 +1,7 @@
 /** Presentation helpers of the S-01 screens shared across files (kept out of the component modules). */
 
 import { POOL_TEXT, poolProblemText } from './poolText'
+import { createFieldErrorText } from './salesText'
 import { poolFieldForServerPath } from './poolForm'
 import { QUOTE_STATE, REQUEST_STATE, type QuoteState, type RequestState } from './poolContract'
 import type { StatusTone } from '../ui/StatusIndicator'
@@ -31,7 +32,8 @@ export function serverFieldErrors(
 ): Record<string, string> {
   const errors: Record<string, string> = {}
   problem?.errors.forEach((entry, index) => {
-    const message = poolProblemText(entry.code) ?? POOL_TEXT.form.serverFieldError
+    // A line price rule (e.g. SAT-D541 sales_price_unit_not_order_unit) reads in the order form's own words.
+    const message = poolProblemText(entry.code) ?? createFieldErrorText(entry.code) ?? POOL_TEXT.form.serverFieldError
     const field = poolFieldForServerPath(entry.field, sentLines) ?? `server.${index}`
     if (errors[field] === undefined) errors[field] = message
   })

@@ -1,3 +1,4 @@
+import { decimalInputText } from '../ui/decimalInput'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import type { PurchaseOrderLine, PurchaseOrderSummary } from './contract'
 import { setPurchaseOrderLineSchedule, type LineScheduleFieldProblem, type LineScheduleOutcome } from './lineScheduleApi'
@@ -63,14 +64,14 @@ function rowsOf(line: PurchaseOrderLine): Row[] {
   const current = line.deliverySchedule ?? []
   return current.length > 0
     ? current.map((slice) => ({
-      sliceId: slice.sliceId, quantity: slice.quantity, deliveryDate: slice.deliveryDate, serverQuantity: slice.quantity,
+      sliceId: slice.sliceId, quantity: decimalInputText(slice.quantity), deliveryDate: slice.deliveryDate, serverQuantity: slice.quantity,
     }))
-    : [{ sliceId: newId(), quantity: line.ordered, deliveryDate: '', serverQuantity: line.ordered }]
+    : [{ sliceId: newId(), quantity: decimalInputText(line.ordered), deliveryDate: '', serverQuantity: line.ordered }]
 }
 
 function rowsOfSnapshot(snapshot: PendingLineSchedule): Row[] {
   return snapshot.slices.map((slice) => ({
-    sliceId: slice.sliceId, quantity: slice.quantity, deliveryDate: slice.deliveryDate, serverQuantity: slice.quantity,
+    sliceId: slice.sliceId, quantity: decimalInputText(slice.quantity), deliveryDate: slice.deliveryDate, serverQuantity: slice.quantity,
   }))
 }
 
@@ -80,7 +81,7 @@ function checkRows(rows: readonly Row[]): { readonly slices: PendingLineSchedule
   const slices: PendingLineScheduleSlice[] = []
   rows.forEach((row, index) => {
     const position = index + 1
-    const quantity = row.serverQuantity !== null && row.quantity === row.serverQuantity
+    const quantity = row.serverQuantity !== null && row.quantity === decimalInputText(row.serverQuantity)
       ? { ok: true as const, value: row.serverQuantity }
       : parseQuantityInput(row.quantity)
     if (!quantity.ok) {

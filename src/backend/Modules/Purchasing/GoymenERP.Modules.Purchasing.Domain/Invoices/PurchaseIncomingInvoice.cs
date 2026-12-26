@@ -36,7 +36,12 @@ public sealed record PurchaseInvoiceReceiptMatch(Guid CompanyId, Guid InvoiceLin
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GoymenERP.Modules.Purchasing.Domain.Services.PurchaseServiceTax? SubcontractTax = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcceptedQuantity = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PurchaseInvoiceReceiptAdjustment>? ReceiptAdjustments = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceMatchKilograms? Kilograms = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseInvoiceMatchKilograms? Kilograms = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? ReturnedOnOrderLine = null)
+{
+    /// <summary>ALS-D162: the weight decision in force, read beside the invoice and never stored in it. Null while nothing is decided.</summary>
+    [JsonIgnore] public PurchaseInvoiceWeightDecision? Weight { get; init; }
+}
 
 /// <summary>
 /// AK-3b (ALS-D121, SAT-D436/SAT-D437): the kilogram facts of one goods receipt share, read from Purchasing's own rows under the
@@ -51,7 +56,15 @@ public sealed record PurchaseInvoiceMatchKilograms(bool UnitIsKilogram,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? TheoreticalKilogramsPerUnit = null);
 
 /// <summary>Immutable Purchasing undo facts observed under the match's order lock. Null on old matches is not an empty proof.</summary>
-public sealed record PurchaseInvoiceReceiptAdjustment(Guid AdjustmentId, decimal UndoQuantity, bool IsSupplierReturn);
+public sealed record PurchaseInvoiceReceiptAdjustment(Guid AdjustmentId, decimal UndoQuantity, bool IsSupplierReturn)
+{
+    /// <summary>The recorded weight of the supplier return this step is; read from that return when needed, never stored on the invoice.
+    /// Without a record it is the documented weight another person approved (ALS-D159).</summary>
+    [JsonIgnore] public decimal? ReturnedKg { get; init; }
+
+    /// <summary><see cref="ReturnedKg"/> was entered and approved by hand; the return itself recorded none.</summary>
+    [JsonIgnore] public bool WeightEntered { get; init; }
+}
 
 /// <summary>The actual Settings version used for comparison. Null policy means unavailable, never zero tolerance.</summary>
 public sealed record PurchaseInvoiceVariancePolicy(Guid Id, long Version, decimal AmountTolerance, decimal RateTolerance);
@@ -61,7 +74,7 @@ public sealed record PurchaseInvoiceVarianceDecision(string ApprovedBy, string R
 public sealed record PurchaseInvoiceInstallment(Guid Id, Guid OpenItemId, int Sequence, DateOnly DueOn,
     decimal Amount, decimal? FunctionalAmount);
 
-public enum PurchaseIncomingInvoiceStatus { Recorded = 1, Matched = 2, FinancePending = 3, FinanceAccepted = 4 }
+public enum PurchaseIncomingInvoiceStatus { Recorded = 1, Matched = 2, FinancePending = 3, FinanceAccepted = 4, Closed = 5, AwaitingCorrection = 6 }
 
 /// <summary>ALS-D8/D14/D15/D41/D59/D64. Finalisation freezes one admission and one event; Finance acknowledges in a separate step.</summary>
 public sealed partial class PurchaseIncomingInvoice
@@ -72,6 +85,8 @@ public sealed partial class PurchaseIncomingInvoice
     public const string MatchRequired = "purchasing_invoice_match_required";
     public const string VarianceApprovalRequired = "purchasing_invoice_variance_approval_required";
     public const string SourceMismatch = "purchasing_invoice_source_mismatch";
+    /// <summary>The order line has no price yet (ALS-D18): the invoice waits until one is entered and approved as a revision.</summary>
+    public const string OrderPricePending = "purchasing_invoice_order_price_pending";
     public const string StateConflict = "purchasing_invoice_state_conflict";
     public const string PolicyUnavailable = "purchasing_invoice_policy_unavailable";
     public const string MakerChecker = "purchasing_invoice_maker_checker";
@@ -281,6 +296,7 @@ public sealed partial class PurchaseIncomingInvoice
             // ALS-D8: compare the whole invoice line, not independently rounded receipt shares.
             var expectedNet = Money.Round(CommercialLinePriceCalculator.ExactSum(shares.Select(item => item.ExpectedNet)
                 .Concat(serviceShares.Select(item => item.ExpectedNet))), CurrencyId, MoneyScale).Amount;
+            RequireNoReturnedGoods(line, shares, quantity, policy);
             if (quantity != line.Quantity) differences.Add(new(line.Id, "Quantity", quantity, line.Quantity));
             if (Math.Abs(expectedNet - line.Amounts.Net) > policy.AmountTolerance)
                 differences.Add(new(line.Id, "Price", expectedNet, line.Amounts.Net));

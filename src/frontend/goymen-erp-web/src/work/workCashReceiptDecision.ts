@@ -10,6 +10,9 @@ export const CASH_RECEIPT_WORK_DECISION_CAPABILITY = 'finance.cash-receipt.work-
 export const CASH_RECEIPT_REASON_LIMIT = 1000
 const RULE = 'finance.cash-receipt-approval-required'
 const ROLES = ['manual-receipt', 'party', 'company-account', 'cash-account', 'currency'] as const
+/** FNS-D263: the chosen purpose (its label is who chose it) and the account's open supplier advances; each at most once. */
+const PURPOSE_ROLES: readonly unknown[] = ['receipt-purpose-customer', 'receipt-purpose-advance-refund', 'receipt-purpose-return-refund']
+export const OPEN_ADVANCE_ROLE = 'open-supplier-advance'
 const MAX_INT64 = '9223372036854775807'
 
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -26,7 +29,9 @@ export const isCashReceiptWorkRequest = (value: Record<string, unknown>): boolea
 /** The owner's preview: one amount rule, the receipt itself and its party, account, cash account and currency. */
 export const validCashReceiptPreview = (value: Record<string, unknown>, id: string): boolean => {
   if (!version(value.sourceVersion) || value.rejectionSupported !== true || !Array.isArray(value.rules) || value.rules.length !== 1
-    || !Array.isArray(value.references) || value.references.length !== ROLES.length) return false
+    || !Array.isArray(value.references) || value.references.filter(ref => !record(ref) || !PURPOSE_ROLES.includes(ref.role) && ref.role !== OPEN_ADVANCE_ROLE).length !== ROLES.length
+    || value.references.filter(ref => record(ref) && PURPOSE_ROLES.includes(ref.role)).length > 1
+    || value.references.filter(ref => record(ref) && ref.role === OPEN_ADVANCE_ROLE).length > 1) return false
   const rule: unknown = value.rules[0]
   if (!record(rule) || rule.ruleCode !== RULE || rule.threshold !== null || rule.deviation !== null || rule.unit !== null
     || typeof rule.actual !== 'string' || !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(rule.actual) || !/[1-9]/.test(rule.actual)) return false

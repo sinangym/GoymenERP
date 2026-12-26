@@ -474,6 +474,64 @@ public sealed class FinanceInvoiceAcceptanceTests
     }
 
     [Fact]
+    public void AG080_a_purchasing_supplier_return_is_supported_and_every_other_pair_is_not()
+    {
+        var supplier = Acceptance() with
+        {
+            Producer = FinanceInvoiceProducerV1.Purchasing, Kind = FinanceInvoiceAcceptanceKindV2.SupplierReturn,
+        };
+        Assert.Empty(FinanceInvoiceAcceptanceService.Validate(supplier));
+        Assert.Contains(FinanceInvoiceAcceptanceService.Validate(supplier with { Producer = FinanceInvoiceProducerV1.Sales }),
+            issue => issue.Code == FinanceInvoiceAcceptanceService.KindUnsupportedCode);
+        Assert.Contains(FinanceInvoiceAcceptanceService.Validate(supplier with { Kind = FinanceInvoiceAcceptanceKindV2.CustomerReturn }),
+            issue => issue.Code == FinanceInvoiceAcceptanceService.KindUnsupportedCode);
+        Assert.Equal(FinanceOpenItemDirectionCodes.Payable,
+            FinanceInvoiceAcceptanceService.Direction(FinanceInvoiceAcceptanceKindV2.SupplierReturn));
+    }
+
+    [Theory]
+    // AG-080 §6 (SENTETIK): a 480,000.00 TL purchase invoice, a 96,000.00 TL return reported by Purchasing (never computed here).
+    [InlineData("480000.00", "96000.00", "0")]
+    [InlineData("180000.00", "96000.00", "0")]
+    [InlineData("50000.00", "50000.00", "46000.00")]
+    [InlineData("0", "0", "96000.00")]
+    public void AG080_a_supplier_return_reduces_the_payable_first_and_the_rest_is_due_from_the_supplier(
+        string outstanding, string applied, string dueFromSupplier)
+    {
+        var item = Item("480000.00", outstanding, outstanding == "0" ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open);
+        item.Direction = FinanceOpenItemDirectionCodes.Payable;
+
+        var plan = FinanceInvoiceAcceptanceService.Plan([item], "96000.00", null, FinanceOpenItemDirectionCodes.Payable);
+
+        Assert.Null(plan.Issue);
+        Assert.True(FinanceExactDecimalText.Equal(applied, plan.Applied.Text));
+        Assert.True(FinanceExactDecimalText.Equal(dueFromSupplier, plan.Advance.Text));
+        // A receivable item is never read as a supplier's invoice.
+        var receivable = Item("480000.00", "480000.00");
+        Assert.Equal(FinanceInvoiceAcceptanceService.StoredStateNotUnderstoodCode,
+            FinanceInvoiceAcceptanceService.Plan([receivable], "96000.00", null, FinanceOpenItemDirectionCodes.Payable).Issue?.Code);
+    }
+
+    [Fact]
+    public void AG080_a_payable_closed_before_the_return_leaves_the_whole_return_due_from_the_supplier()
+    {
+        // SENTETIK: a card closing or an offset (no supplier-return cap) closed 400,000.00 of a 480,000.00 invoice and a
+        // payment the remaining 80,000.00 before the 96,000.00 return invoice was accepted. Nothing is lost: the accepted
+        // return finds nothing open, so all of it is due from the supplier; and with 30,000.00 still open, 30,000.00 closes and
+        // 66,000.00 is due. The amounts always add up to the reported return.
+        foreach (var (outstanding, applied, due) in new[] { ("0", "0", "96000.00"), ("30000.00", "30000.00", "66000.00") })
+        {
+            var item = Item("480000.00", outstanding, outstanding == "0" ? FinanceOpenItemStatuses.Closed : FinanceOpenItemStatuses.Open);
+            item.Direction = FinanceOpenItemDirectionCodes.Payable;
+            var plan = FinanceInvoiceAcceptanceService.Plan([item], "96000.00", null, FinanceOpenItemDirectionCodes.Payable);
+            Assert.Null(plan.Issue);
+            Assert.True(FinanceExactDecimalText.Equal(applied, plan.Applied.Text));
+            Assert.True(FinanceExactDecimalText.Equal(due, plan.Advance.Text));
+            Assert.True(FinanceExactDecimalText.Equal("96000.00", plan.Applied.Add(plan.Advance).Text));
+        }
+    }
+
+    [Fact]
     public void A_payable_item_is_not_understood_as_a_customer_invoice()
     {
         var item = Item("100.00", "100.00");

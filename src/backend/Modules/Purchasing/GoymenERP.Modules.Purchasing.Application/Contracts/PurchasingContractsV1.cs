@@ -1,7 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using GoymenERP.BuildingBlocks.Certificates;
+using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
@@ -18,9 +21,12 @@ public sealed record CreatePurchaseRequestRequest(DateOnly EffectiveOn, IReadOnl
 /// <summary>
 /// One request line. A1-2 (plan API-02): <paramref name="Source"/> is optional; absent or null is a manual line. It is never
 /// written when null, so the content hash of a manual line — and every ADR-011 attempt recorded before A1-2 — is unchanged.
+/// ALS-D169: <paramref name="CertificateRequest"/> is one of <see cref="MaterialCertificateRequestsV1"/>; absent is <c>NotSpecified</c>,
+/// and it too is never written when null.
 /// </summary>
 public sealed record PurchaseRequestLineRequest(Guid LineId, Guid ProductId, string ExpectedProductVersion, Guid UnitId, string Quantity,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseRequestLineSourceRequest? Source = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseRequestLineSourceRequest? Source = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CertificateRequest = null);
 
 /// <summary>
 /// A1-2 (plan API-02; Üretim A-2, Satış S-A1): the line's source — <paramref name="Kind"/> is exactly <c>Stock</c>,
@@ -74,10 +80,17 @@ public sealed record CreatePurchaseOrderRequest(
     IReadOnlyList<PurchaseOrderLineRequest> Lines,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? CurrencyId = null);
 
-/// <summary>One general line; A2a-1: <paramref name="Price"/> is the optional manual price (absent: "fiyat bekliyor", ALS-D18).</summary>
+/// <summary>
+/// One general line; A2a-1: <paramref name="Price"/> is the manual price. ALS-D172: without a price the line needs <paramref name="PriceLater"/>
+/// true ("Fiyatı sonra gireceğim", the line then waits for its price, ALS-D18); a price of zero is a price. ALS-D169:
+/// <paramref name="CertificateRequest"/> is one of <see cref="MaterialCertificateRequestsV1"/>; absent, a line bound to a request line
+/// takes that line's request (so a 3.1 asked in the request is not lost silently) and any other line is <c>NotSpecified</c>.
+/// </summary>
 public sealed record PurchaseOrderLineRequest(Guid LineId, Guid ProductId, string ExpectedProductVersion, Guid UnitId, string Quantity,
     Guid? SourceRequestLineId,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseOrderLinePriceRequest? Price = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PurchaseOrderLinePriceRequest? Price = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? CertificateRequest = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? PriceLater = null);
 
 /// <summary>
 /// A2a-1 (ALS-D5 "elle, iskontolu"; ALS-D51/D60): a line's manual price as exact decimal text — <paramref name="UnitPrice"/>
@@ -130,7 +143,7 @@ public sealed record CancelPurchaseOrderRequest(string ExpectedVersion, string R
 /// currency; at most 10 decimals, never rounded); <paramref name="RateDate"/> is the rate day (when omitted, the order's creation
 /// business day, FNS-D83); <paramref name="Reason"/> is optional (at most 4000 characters, never cut) and goes to the audit with the
 /// old and the new rate (FNS-D91). The kind is the TCMB forex selling rate (DEC-FIN-010 admits no other kind yet). After approval
-/// the rate is locked (FNS-D80): a change needs a revision with a new approval, which is not built, so it is refused.
+/// the rate is locked (FNS-D80): a change needs a revision with a new approval (<c>/revisions</c>), so it is refused here.
 /// </summary>
 public sealed record ChangePurchaseOrderExchangeRateRequest(
     string ExpectedVersion,
@@ -238,6 +251,9 @@ public sealed record PurchaseRequestSummaryView(
 public sealed record PurchaseRequestLineView(Guid LineId, int LineNo, Guid ProductId, string ProductVersion, Guid UnitId, string Quantity)
 {
     public PurchaseRequestLineSourceView? Source { get; init; }
+
+    /// <summary>ALS-D169: the material certificate asked for, one of <see cref="MaterialCertificateRequestsV1"/>; a line older than the field reads <c>NotSpecified</c>.</summary>
+    public string CertificateRequest { get; init; } = MaterialCertificateRequestsV1.NotSpecified;
 }
 
 /// <summary>A1-2 (plan API-02): a line's recorded source — the kind (<c>Stock</c> | <c>Sales</c> | <c>Production</c>) and the opaque source identity.</summary>
@@ -362,6 +378,16 @@ public sealed record PurchaseOrderLineView(
 
     /// <summary>API-11: the general line's current closure (who, when, why), or null while it is open (always null on a technical line).</summary>
     public PurchaseOrderLineClosureView? Closure { get; init; }
+
+    /// <summary>
+    /// ALS-D169: the material certificate asked of the supplier, one of <see cref="MaterialCertificateRequestsV1"/> (a technical line
+    /// has its general line's; a line older than the field reads <c>NotSpecified</c>). What arrived is a separate record.
+    /// </summary>
+    public string CertificateRequest { get; init; } = MaterialCertificateRequestsV1.NotSpecified;
+
+    /// <summary>ALS-D169: true when the choice was taken from the bound request line; absent when it was made on the order, or not at all.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CertificateFromRequest { get; init; }
 
     /// <summary>
     /// A2a-1: the line's price, or null — "fiyat bekliyor" (ALS-D18) when the order's <c>PriceDisclosure</c> is <c>Visible</c>,
@@ -575,7 +601,12 @@ public sealed record PurchaseOrderExchangeRateEntryView(
 
 /// <summary>One immutable goods-acceptance share in the persisted order sequence; quantity is exact text in the order line's unit.</summary>
 public sealed record PurchaseOrderAcceptanceHistoryView(
-    Guid AcceptanceId, Guid LineId, string Quantity, DateTimeOffset RecordedAtUtc);
+    Guid AcceptanceId, Guid LineId, string Quantity, DateTimeOffset RecordedAtUtc)
+{
+    /// <summary>kural: the certificate request these goods came under; written only when a revision changed the line's request, so that both can be told apart.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CertificateRequest { get; init; }
+}
 
 public sealed record PurchaseOrderDetailView(PurchaseOrderSummaryView Order, IReadOnlyList<PurchaseOrderLineView> Lines)
 {
@@ -742,6 +773,10 @@ public static class PurchasingProblemCodesV1
 
     public const string InvalidCursor = "invalid_cursor";
 
+    /// <summary>409: the company has recorded no document number format yet (Settings' own code). Nothing is stored under the key, so the
+    /// same request passes once the format is recorded. An unreachable number source stays 503.</summary>
+    public const string DocumentNumberFormatMissing = SettingsDocumentNumberSeriesProblemCodesV1.FormatMissing;
+
     /// <summary>409: the supplier account is not the party's, not this company's, not active, or has no Supplier role (the Sales/Logistics pattern).</summary>
     public const string AccountState = "account_state";
 
@@ -812,6 +847,46 @@ public static class PurchasingProblemCodesV1
 
     /// <summary>422 (KLN-D130): the order rejection reason is longer than 4000 characters (refused, never cut).</summary>
     public const string OrderRejectionReasonTooLong = "purchasing_order_rejection_reason_too_long";
+
+    /// <summary>409 (AG-031, ALS-D140): the company decides its orders line by line, so the order has no whole approval.</summary>
+    public const string OrderLineApprovalRequired = "purchasing_order_line_approval_required";
+
+    /// <summary>409 (AG-031, ALS-D129): the company does not decide its orders line by line; the whole order has one approval.</summary>
+    public const string OrderLineApprovalDisabled = "purchasing_order_line_approval_disabled";
+
+    /// <summary>409 (AG-031): the setting names no responsible person for the line's department, or no second manager.</summary>
+    public const string OrderLineApproverUndefined = "purchasing_order_line_approver_undefined";
+
+    /// <summary>409 (ALS-D155, ALS-D160): everybody who may take the step prepared the document or approved the line already. The line is not in
+    /// error, it waits; this code is the reason, in the line's view and to whoever tries the decision.</summary>
+    public const string OrderLineNoOtherApprover = "purchasing_order_line_no_other_approver";
+
+    /// <summary>409 (ALS-D158): the service document was approved once or has an acceptance; a line refusal does not drop it.</summary>
+    public const string OrderLineServiceStarted = PurchasingRuleCodes.LineServiceStarted;
+
+    /// <summary>503 (AG-031): the line approval setting could not be read; it never reads as disabled.</summary>
+    public const string OrderLineApprovalPolicyUnavailable = "purchasing_order_line_approval_policy_unavailable";
+
+    /// <summary>409: the preparer has not said what the service or expense line buys (field <c>kind</c>).</summary>
+    public const string OrderLineApprovalKindRequired = PurchasingRuleCodes.LineApprovalKindRequired;
+
+    /// <summary>422: the kind and the department do not fit the line (field <c>kind</c>).</summary>
+    public const string OrderLineApprovalKindInvalid = PurchasingRuleCodes.LineApprovalKindInvalid;
+
+    /// <summary>409: the company's limits are not entered; a missing limit never means "no limit" (field <c>limit</c>).</summary>
+    public const string OrderLineApprovalLimitMissing = PurchasingRuleCodes.LineApprovalLimitMissing;
+
+    /// <summary>409: the line has no price or rate, so its amount cannot be compared with the limit (field <c>limit</c>).</summary>
+    public const string OrderLineApprovalAmountUnknown = PurchasingRuleCodes.LineApprovalAmountUnknown;
+
+    /// <summary>409, terminal (§7): the line is of another kind or waits for another step (field <c>step</c>).</summary>
+    public const string OrderLineApprovalStepMismatch = PurchasingRuleCodes.LineApprovalStepMismatch;
+
+    /// <summary>409, terminal (§7): the actor took the line's earlier step (field <c>actor</c>).</summary>
+    public const string OrderLineApprovalSameActor = PurchasingRuleCodes.LineApprovalSameActor;
+
+    /// <summary>409, terminal (§7): the line is already decided (field <c>step</c>).</summary>
+    public const string OrderLineAlreadyDecided = PurchasingRuleCodes.LineAlreadyDecided;
 
     /// <summary>409, terminal (§7): the expected version is stale.</summary>
     public const string VersionConflict = "version_conflict";
@@ -971,7 +1046,16 @@ public sealed record PurchasingServiceBindings(
     string? OrderClosePermission = PurchasingPermissionManifestV1.OrdersClose,
     string? GoodsReceiptVarianceApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance,
     string? FutureAllocationReleasePermission = PurchasingPermissionManifestV1.FutureAllocationRelease,
-    string? SupplierReturnPermission = PurchasingPermissionManifestV1.SupplierReturnsRecord);
+    string? SupplierReturnPermission = PurchasingPermissionManifestV1.SupplierReturnsRecord,
+    string? GoodsReceiptOverdeliveryApprovePermission = PurchasingPermissionManifestV1.GoodsReceiptsApproveOverdelivery,
+    string? LineApproveDepartmentPermission = PurchaseOrderLineApprovalPermissionNamesV1.ApproveDepartment,
+    string? LineApproveInvestmentPermission = PurchaseOrderLineApprovalPermissionNamesV1.ApproveInvestment,
+    // AG-006 / ROL-D60: the "all purchasing records" name. A reader without it sees only the records they own. Proposed, not yet
+    // catalogued: until ErpPermissions knows it the separation is not in force (RecordVisibilityV1.NotActivated).
+    string? RecordsAllReadPermission = PurchasingServiceBindings.ProposedRecordsAllRead)
+{
+    public const string ProposedRecordsAllRead = "purchasing.records.all.read";
+}
 
 /// <summary>Constructed by the server, never bound from the request body.</summary>
 public sealed record PurchasingCommandMetadata(string IdempotencyKey, string CorrelationId, string? CausationId, DateTimeOffset RequestedAtUtc);
@@ -980,6 +1064,7 @@ public static class PurchasingApiV1
 {
     public const string RequestsPath = "/api/v1/purchasing/requests";
     public const string RequestDetailPath = "/api/v1/purchasing/requests/{id}";
+    public const string RequestSourcingPath = "/api/v1/purchasing/requests/{id}/sourcing";
     public const string RequestSubmissionPath = "/api/v1/purchasing/requests/{id}/submission";
     public const string RequestApprovalPath = "/api/v1/purchasing/requests/{id}/approval";
     public const string RequestRejectionPath = "/api/v1/purchasing/requests/{id}/rejection";
@@ -988,6 +1073,9 @@ public static class PurchasingApiV1
     public const string OrderDetailPath = "/api/v1/purchasing/orders/{id}";
     public const string OrderApprovalPath = "/api/v1/purchasing/orders/{id}/approval";
     public const string OrderRejectionPath = "/api/v1/purchasing/orders/{id}/rejection";
+    public const string OrderLineApprovalsPath = "/api/v1/purchasing/orders/{id}/line-approvals";
+    public const string OrderLineApprovalKindPath = "/api/v1/purchasing/orders/{id}/lines/{lineId}/approval-kind";
+    public const string OrderLineDecisionPath = "/api/v1/purchasing/orders/{id}/lines/{lineId}/decision";
     public const string OrderResubmissionPath = "/api/v1/purchasing/orders/{id}/resubmission";
     public const string OrderCancelImpactPath = "/api/v1/purchasing/orders/{id}/cancel-impact";
     public const string OrderTotalsPath = "/api/v1/purchasing/orders/{id}/totals";
@@ -1059,9 +1147,20 @@ public static class PurchasingJson
             {
                 throw new JsonException("Invalid line source.");
             }
+
+            RequireCertificateRequest(line.CertificateRequest);
         }
 
         return request;
+    }
+
+    /// <summary>ALS-D169: absent, or exactly one of the shared codes; an unknown code is refused, never read as "Belirtilmedi".</summary>
+    private static void RequireCertificateRequest(string? code)
+    {
+        if (code is not null && !MaterialCertificateRequestsV1.IsKnown(code))
+        {
+            throw new JsonException("Invalid certificate request.");
+        }
     }
 
     public static SubmitPurchaseRequestRequest ReadSubmit(string json)
@@ -1131,6 +1230,7 @@ public static class PurchasingJson
 
             RequireProductVersionShape(line.ExpectedProductVersion);
             RequireDecimalShape(line.Quantity);
+            RequireCertificateRequest(line.CertificateRequest);
             if (line.Price is { } price)
             {
                 // A2a-1: the shape only — exact decimal text (an explicit 0 is a price), a non-empty price unit. Whether the
@@ -1353,7 +1453,7 @@ public static class PurchasingJson
         return request;
     }
 
-    private static void RequireVersionShape(string? text)
+    internal static void RequireVersionShape(string? text)
     {
         if (string.IsNullOrEmpty(text) || text.Length > 19 || !VersionText.IsMatch(text))
         {

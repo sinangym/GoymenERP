@@ -74,6 +74,22 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     }
 
     [SqlServerFact]
+    public async Task Receipt_reversal_names_the_class_of_the_goods_for_their_replacement_and_nothing_when_nobody_chose_one()
+    {
+        foreach (var costClass in new[] { InventoryAccountClassV1.Production, null })
+        {
+            await using var run = await Run.StartAsync();
+            var seed = await SeedReceiptReversalAsync(run, costClass: costClass);
+            var metadata = SupplierReturnMetadata(run);
+            var request = ReceiptReversalRequest(seed.Receipt);
+            var first = await StageReceiptReversalAsync(run, seed, request, metadata, commit: true);
+            var replay = await StageReceiptReversalAsync(run, seed, request, metadata, commit: true);
+            Assert.True(replay.IsReplay);
+            Assert.Equal((costClass, costClass), (first.CostClass, replay.CostClass));
+        }
+    }
+
+    [SqlServerFact]
     public async Task Receipt_reversal_reopens_only_the_fitting_share_keeps_prior_releases_and_original_links_and_replays_once()
     {
         await using var run = await Run.StartAsync();
@@ -177,9 +193,9 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Guid ConversionId, Guid PhysicalId, Guid SalesOrder, Guid SalesLine);
 
     private static async Task<ReceiptReversalSeed> SeedReceiptReversalAsync(Run run, char conversionKey = 'a', int? pieces = null,
-        int? heldPieces = null)
+        int? heldPieces = null, string? costClass = null)
     {
-        var receipt = await ReceiveForSupplierReturnAsync(run, BlockState.Free, pieces: pieces);
+        var receipt = await ReceiveForSupplierReturnAsync(run, BlockState.Free, pieces: pieces, costClass: costClass);
         var seed = new ReceiptReversalSeed(receipt, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
         await using var context = run.Context(CompanyA);
         context.FutureSupplyLines.Add(new() { CompanyId = CompanyA, PurchaseOrderId = receipt.PurchaseOrderId,

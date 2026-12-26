@@ -1,3 +1,5 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../ui/numberInputText'
+import { decimalFieldInput, decimalInputText } from '../ui/decimalInput'
 import type { ProductReferenceWrite } from './api'
 import type { ProductReferenceOptions, ProductReferences } from './contract'
 import type { TemplateField } from './technicalContract'
@@ -5,7 +7,7 @@ import type { TemplateField } from './technicalContract'
 export const TECHNICAL_TEXT = {
   heading: 'Teknik özellikler', unavailable: 'Bu aile için yayımlanmış teknik şablon okunamıyor.',
   choose: 'Seçiniz', candidate: 'Aday', stock: 'Stok birimi (kg)', purchase: 'Alış birimi', sales: 'Satış birimi',
-  unitUnavailable: 'Birim kataloğu okunamıyor.', invalidMeasure: 'Sıfırdan büyük, en fazla üç ondalıklı mm değeri giriniz.',
+  unitUnavailable: 'Birim kataloğu okunamıyor.', invalidMeasure: `Sıfırdan büyük, en fazla üç ondalıklı mm değeri giriniz. ${AMBIGUOUS_NUMBER_HINT}`,
   invalidChoice: 'Yayımlanmış listeden geçerli bir değer seçiniz.', candidateRequired: 'Aday değer zorunlu alanı karşılamaz.',
   kilogram: 'Stok birimi kilogram olmalıdır.',
   familyFacts: 'Ailenin sabit sınıflandırması', cins: 'Cins', tur: 'Tür', tip: 'Tip',
@@ -37,12 +39,31 @@ export interface TechnicalDraft {
   /** A closed role that already holds a value on the stored card: shown as a mismatch, kept, never written. */
   readonly closedUnits: Readonly<Partial<Record<ClosedUnitRole, string>>>
 }
+/**
+ * A millimetre attribute as its field shows it: a stored number the Turkish way (1.125 → "1,125"), so it reads as written and
+ * saved unchanged gives the same value; a typed text as typed.
+ */
+export function measureFieldText(value: unknown): string {
+  if (typeof value === 'number') return decimalInputText(String(value))
+  return typeof value === 'string' ? value : ''
+}
+
 export function technicalDraft(references?: ProductReferences): TechnicalDraft {
   return { attributes: references?.attributes ?? {}, stock: references?.units.stock ?? '',
     sourceTemplateId: references?.templateId ?? null, sourceTemplateVersion: references?.templateVersion ?? null,
     purchase: references?.units.purchase ?? '', sales: references?.units.sales ?? '',
     attributesChanged: false, stockChanged: false, purchaseChanged: false, salesChanged: false,
     closedUnits: closedUnitsOf(references) }
+}
+/**
+ * KIM-D94: a NEW card's sales unit is prefilled with the kilogram the unit catalogue offers, once its family is chosen; a
+ * product sold by the piece gets "adet" by hand. A unit the person already chose or cleared stays, a stored card is never
+ * defaulted, and without exactly one readable kilogram unit nothing is prefilled.
+ */
+export function withDefaultSalesUnit(draft: TechnicalDraft, options: ProductReferenceOptions | null): TechnicalDraft {
+  if (draft.salesChanged || draft.sales !== '' || options === null || options.unavailableCatalogs.includes('units')) return draft
+  const kilograms = options.technical?.units.filter(unit => unit.isKilogram) ?? []
+  return kilograms.length === 1 ? { ...draft, sales: kilograms[0].id, salesChanged: true } : draft
 }
 function closedUnitsOf(references?: ProductReferences): Partial<Record<ClosedUnitRole, string>> {
   const stored: Partial<Record<ClosedUnitRole, string>> = {}
@@ -97,8 +118,10 @@ export function technicalWrite(draft: TechnicalDraft, options: ProductReferenceO
         if (raw === undefined || raw === '') continue
         const path = `references.attributes.${field.key}`
         if (field.kind === 'measureMillimetre') {
-          const value = String(raw).trim().replace(',', '.')
-          if (!/^\d+(\.\d{1,3})?$/.test(value) || !Number.isFinite(Number(value)) || Number(value) <= 0
+          // The shared reader: an ambiguous "1.250" mm is refused, never read as 1,25 mm; "0,125" is a measure below one. A
+          // stored number left as it is is read as its Turkish field text, so it keeps its value.
+          const value = decimalFieldInput(measureFieldText(raw), { maxIntegerDigits: 15, maxFractionDigits: 3, allowZero: false }) ?? ''
+          if (value === '' || !Number.isFinite(Number(value)) || Number(value) <= 0
             || !Number.isSafeInteger(Math.round(Number(value) * 1000))) errors[path] = TECHNICAL_TEXT.invalidMeasure
           else references.attributes[field.key] = Number(value)
         } else {

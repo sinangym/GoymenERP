@@ -39,7 +39,7 @@ public sealed partial class LogisticsCustomerReturnSqlServerRelationalAcceptance
                 else frame.User.Actor = "SYNTHETIC-late-actor";
             };
             Task<CustomerReturnResponseV1> Command() => rejecting
-                ? frame.Service.RejectAsync(id, new("1", "SYNTHETIC final note"), metadata)
+                ? frame.Service.RejectAsync(id, new("1", "SYNTHETIC final note", "SYNTHETIC rack", "SYNTHETIC keeper"), metadata)
                 : frame.Service.RequestAsync(source.InstructionId, source.LineId, request, metadata);
             void Restore()
             {

@@ -66,5 +66,19 @@ public sealed record SalesOrderDeliveryReadAnswerV1(Guid CompanyId, Guid OrderId
 /// column existed has no actor and leaves it <c>null</c> (never back-filled), so those orders also refuse fail-closed.
 /// </para>
 /// </summary>
+/// <para>
+/// <paramref name="ShippedByRequest"/>: the part of <paramref name="ShippedQuantity"/>
+/// shipped on instruction lines opened for each Sales shipment request (same unit); <c>null</c> = the owner does not name links, and
+/// Sales then counts the whole shipped quantity as independent (no request is served, so no share is released on a guess).
+/// <paramref name="UnmarkedShippedQuantity"/>: the part shipped on lines recorded with neither a link nor the independent declaration
+/// (lines older than the link); <c>null</c> = not told. Both only add to the answer; the totals stay as they were.
+/// </para>
 public sealed record SalesOrderLineDeliveryV1(Guid OrderLineId, Guid UnitId, decimal ShippedQuantity, decimal DeliveredQuantity,
-    IReadOnlyList<string>? ShippedBy = null);
+    IReadOnlyList<string>? ShippedBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<SalesShipmentRequestShippedV1>? ShippedByRequest = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    decimal? UnmarkedShippedQuantity = null);
+
+/// <summary>S29: the definitely shipped quantity of the lines linked to one Sales shipment request (the order line's unit row).</summary>
+public sealed record SalesShipmentRequestShippedV1(Guid RequestId, decimal ShippedQuantity);

@@ -23,7 +23,10 @@ import { StateBlock } from '../shell/StateBlock'
 import { classifyOutcome, type RemoteViewState, type ViewOutcome } from '../shell/uiState'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
+import { useInRouterContext, useSearchParams } from 'react-router'
 import { CreditLimitOpeningBatchPanel } from './CreditLimitOpeningBatchPanel'
+import { WORKING_TERMS_QUERY } from './capabilities'
+import { WorkingTermsPanel } from './WorkingTermsPanel'
 import { isBoundUuid } from './contract'
 import { formatDecimalTextTr, parseAmountInput } from './decimalText'
 import type {
@@ -124,6 +127,21 @@ function PendingValue({ account, names }: { readonly account: CreditLimitAccount
   </>
 }
 
+/** The working terms panel of the account the query names (both identities bound UUIDs), else nothing. */
+function WorkingTermsFromQuery({ companyId, namespace, canPropose, canApprove }: {
+  readonly companyId: string
+  readonly namespace: string
+  readonly canPropose: boolean
+  readonly canApprove: boolean
+}) {
+  const [searchParams] = useSearchParams()
+  const party = searchParams.get(WORKING_TERMS_QUERY.party)
+  const account = searchParams.get(WORKING_TERMS_QUERY.account)
+  if (!isBoundUuid(party) || !isBoundUuid(account)) return null
+  return <WorkingTermsPanel key={`${party}:${account}`} companyId={companyId} namespace={namespace} partyId={party}
+    companyAccountId={account} canPropose={canPropose} canApprove={canApprove} />
+}
+
 function useQueryScope(namespace: string | null, generation: number) {
   return [namespace ?? 'no-context', generation, 'finance-credit-limits'] as const
 }
@@ -145,6 +163,7 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
   const reported = useReporter()
   const [selected, setSelected] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const inRouter = useInRouterContext()
 
   const list = useQuery({
     queryKey: [...scope, 'list'],
@@ -165,6 +184,10 @@ function CreditLimitScreen({ canPropose, canApprove }: CreditLimitPageProps) {
     <section className={styles.list} aria-labelledby={HEADING_ID} data-testid="finance-credit-limits">
       <h1 id={HEADING_ID}>{T.title}</h1>
       <p className={styles.notice}>{T.notice}</p>
+      {/* Peşin müşteri kuralı (22.12.2026): the "Çalışma şeklini seç" shortcut opens this account's working terms here. */}
+      {inRouter && companyId !== null && namespace !== null
+        ? <WorkingTermsFromQuery companyId={companyId} namespace={namespace} canPropose={canPropose} canApprove={canApprove} />
+        : null}
       {body}
       {companyId === null || namespace === null ? null
         : <CreditLimitOpeningBatchPanel companyId={companyId} namespace={namespace} canPrepare={canPropose} canApprove={canApprove} />}

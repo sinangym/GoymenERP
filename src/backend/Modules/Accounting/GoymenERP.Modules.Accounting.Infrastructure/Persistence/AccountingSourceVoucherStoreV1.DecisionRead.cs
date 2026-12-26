@@ -26,7 +26,9 @@ public sealed partial class AccountingSourceVoucherStoreV1 : IAccountingSourceVo
         var reversals = await Read(() => db.JournalReversalProposals.AsNoTracking()
             .Where(x => x.CompanyId == captured && x.SourceJournalId == row.JournalId).ToListAsync(token));
         var periodOpen = await Read(() => db.Periods.AsNoTracking().AnyAsync(x => x.CompanyId == captured
-            && x.Status == 1 && x.StartsOn <= row.DocumentDate && x.EndsOn >= row.DocumentDate, token));
+            && x.Status == 1 && x.StartsOn <= row.DocumentDate && x.EndsOn >= row.DocumentDate
+            // FNS-D264 A2 (safe hold): a closed-then-reopened period keeps the voucher waiting (PeriodWaiting).
+            && !db.PeriodReopenings.Any(r => r.PeriodId == x.Id && r.ApprovedBy != null), token));
         var effective = await Read(() => AccountingFiscalEffectiveVoucherLinesV1.ReadAsync(db, row, lines, token));
         lines = effective.Lines.ToList();
         var stored = View(row, lines, null);

@@ -4,6 +4,7 @@ import { classifyOutcome, type RemoteViewState } from '../shell/uiState'
 import { StateBlock } from '../shell/StateBlock'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { Button } from '../ui/Button'
+import { CostScopeNote } from './CostScope'
 import { clearCostAttempt, costQuantityText, fetchCostGenerations, persistCostAttempt, readCostAttempt, recognizeCost, type CostGeneration, type CostGenerationHistory, type CostRecognitionAttempt } from './costGenerationApi'
 import { COST_GENERATION_TEXT as T } from './costGenerationText'
 import { newCommandId } from './commandId'
@@ -41,6 +42,7 @@ export function CostGenerationPanel({ namespace, routeEntryGeneration, companyId
   return <section className={styles.section} aria-label={T.heading}><h2>{T.heading}</h2><p>{T.help}</p>
     {state.kind !== 'ready' ? <StateBlock state={state} subject={T.subject} onRetry={() => void query.refetch()} />
       : <>{state.data.generations.length === 0 ? <p>{T.empty}</p> : <ol>{state.data.generations.map(row => <li key={`${row.generationId}:${row.revision}`}><Generation row={row} /></li>)}</ol>}
+        {state.data.generations.some(row => row.state === 'Recognized') ? <CostScopeNote /> : null}
         {(closed || attempt !== null) && canRecognize ? <form onSubmit={event => { event.preventDefault(); if (attempt === null && reason.trim()) void send({ idempotencyKey: newCommandId(), expectedVersion: orderVersion,
           expectedGenerationRevision: state.data.generations.filter(row => row.closedOrderVersion === orderVersion).at(-1)?.revision ?? 0, reason: reason.trim() }) }}>
           <label>{T.reason}<textarea value={reason} maxLength={256} disabled={sending || attempt !== null} onChange={event => setReason(event.target.value)} /></label>

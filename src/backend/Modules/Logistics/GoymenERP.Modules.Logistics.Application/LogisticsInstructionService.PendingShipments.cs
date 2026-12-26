@@ -31,16 +31,7 @@ public sealed partial class LogisticsInstructionService : ILogisticsPendingShipm
             throw new LogisticsInstructionServiceException(400, "validation_failed", [new("status", "validation_failed")]);
         }
 
-        LogisticsInstructionPage page;
-        try
-        {
-            page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListInstructionsAsync(pageSize, query.Cursor, status, cancellationToken), cancellationToken);
-        }
-        catch (LogisticsStoreException exception)
-        {
-            throw Store(exception);
-        }
+        var page = await ReadVisibleInstructionsAsync(scope, pageSize, query.Cursor, status, cancellationToken);
 
         return new LogisticsPendingShipmentPageV1([.. page.Items.Select(PendingShipmentRow)], page.NextCursor);
     }

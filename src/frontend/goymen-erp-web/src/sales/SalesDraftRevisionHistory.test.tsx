@@ -64,6 +64,8 @@ describe('SalesDraftRevisionHistory in the detail', () => {
       // DEC-SAL-002: the quantity of the revision that followed; this archived line id is not a line of the current
       // detail, so nothing is shown as its successor (never an assumed value).
       '1000.000', T.unknown, '12.500000', r.lines[0].priceUnitId, '0',
+      // SAT-D556: an archive without the member reads "Belirtilmedi".
+      'Belirtilmedi',
     ])
     expect(within(revision).queryByRole('button')).toBeNull()
   })
@@ -239,7 +241,10 @@ describe('fetchDraftRevisions transport', () => {
   it('strictly decodes a response and sends only a company-bound read', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => json(history()))
     vi.stubGlobal('fetch', fetch)
-    expect(await fetchDraftRevisions(DRAFT, COMPANY_A)).toEqual({ type: 'ok-single', data: history() })
+    const expected = history() as { items: Array<{ lines: Array<Record<string, unknown>> }> }
+    expect(await fetchDraftRevisions(DRAFT, COMPANY_A)).toEqual({ type: 'ok-single', data: {
+      items: expected.items.map((item) => ({ ...item, lines: item.lines.map((line) => ({ certificateRequest: 'NotSpecified', ...line })) })),
+    } })
     expect(fetch.mock.calls[0][0]).toBe(`/api/v1/sales/drafts/${DRAFT}/revisions`)
     const init = fetch.mock.calls[0][1] as RequestInit
     expect(init.headers).toMatchObject({ 'X-Company-Id': COMPANY_A })

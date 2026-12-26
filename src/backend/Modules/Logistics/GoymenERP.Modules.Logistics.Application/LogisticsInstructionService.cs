@@ -40,7 +40,12 @@ public sealed partial class LogisticsInstructionService(
     TimeProvider timeProvider,
     ILogisticsRealizationTransactionRunnerV1? realization = null,
     ISalesShipmentRiskGateReadPortV1? shipmentRiskGate = null,
-    ISalesOverDeliveryGatePortV1? overDeliveryGate = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
+    ISalesOverDeliveryGatePortV1? overDeliveryGate = null,
+    ISalesShipmentRequestReadPortV1? shipmentRequests = null,
+    LogisticsRecordVisibilityV1? recordVisibility = null,
+    ILogisticsWeighingTolerancePortV1? weighingTolerance = null,
+    ILogisticsSalesOverDeliveryApproverPortV1? overDeliveryApprovers = null,
+    ISalesOrderDeliveryReadPortV1? orderDeliveries = null) : ILogisticsInstructionService, ILogisticsRealizationServiceV1,
     IApprovedDispatchInvoiceSourceV1
 {
     private const int DefaultPageSize = 50;
@@ -86,19 +91,25 @@ public sealed partial class LogisticsInstructionService(
             lines.Add(new PreparedInstructionLine(line, owner, quantity, limit));
         }
 
-        // Replay answered before every owner read. A new attempt re-reads each Sales line immediately before the
-        // one Logistics save, so a revision or policy-source switch cannot silently cross this command boundary.
-        for (var index = 0; index < lines.Count; index++)
+        // Replay answered before every owner read. A new attempt re-reads each Sales line under its lock, immediately before
+        // the one Logistics save, so a change that committed while the lock was awaited never crosses this command boundary.
+        async Task RequireSourcesUnchangedAsync(CancellationToken token)
         {
-            var current = await ReadOrderLineAsync(scope, request, index, cancellationToken);
-            var prepared = lines[index].Owner;
-            if (current.Source != prepared.Source || current.ProductId != prepared.ProductId
-                || current.SalesOrderVersion != prepared.SalesOrderVersion || current.LoadingLimit != prepared.LoadingLimit)
+            for (var index = 0; index < lines.Count; index++)
             {
-                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState,
-                    [new($"lines[{index}].sourceOrderLineId", "source_changed")]);
+                var current = await ReadOrderLineAsync(scope, request, index, token);
+                var prepared = lines[index].Owner;
+                if (current.Source != prepared.Source || current.ProductId != prepared.ProductId
+                    || current.SalesOrderVersion != prepared.SalesOrderVersion || current.LoadingLimit != prepared.LoadingLimit)
+                {
+                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState,
+                        [new($"lines[{index}].sourceOrderLineId", "source_changed")]);
+                }
             }
         }
+
+        // S29: every line's recorded request link (or the explicit independent declaration) is decided before the save.
+        var requestLinks = await ResolveRequestLinksAsync(scope, request, cancellationToken);
 
         // The last fence that can still prevent the write; none after the commit.
         await RequireStillAsync(scope, bindings.CreatePermission, cancellationToken);
@@ -106,18 +117,20 @@ public sealed partial class LogisticsInstructionService(
         LogisticsStoreResult stored;
         try
         {
-            stored = await store.StoreInstructionAsync(envelope, requestHash, request.EffectiveOn, () =>
+            stored = await UnderOrderLineLocksAsync(scope, [.. lines.Select(line => line.Owner.Source.LineId)],
+                lines.Any(line => line.AggregateLimit is not null), RequireSourcesUnchangedAsync, ct => store.StoreInstructionAsync(envelope, requestHash, request.EffectiveOn, () =>
             {
                 var instruction = LoadingInstruction.Create(Guid.NewGuid(), scope.CompanyId, request.CustomerPartyId, request.CompanyAccountId, now);
-                foreach (var prepared in lines)
+                for (var index = 0; index < lines.Count; index++)
                 {
+                    var prepared = lines[index];
                     var line = prepared.Request;
                     instruction.AddLine(instruction.Version, line.LineId, prepared.Owner.Source, prepared.Owner.ProductId,
-                        line.UnitId, null, prepared.Quantity, now);
+                        line.UnitId, null, prepared.Quantity, now, requestLinks[index]);
                 }
 
                 return instruction;
-            }, cancellationToken, [.. lines.Where(line => line.AggregateLimit is not null).Select(line => line.AggregateLimit!)]);
+            }, ct, [.. lines.Where(line => line.AggregateLimit is not null).Select(line => line.AggregateLimit!)]), cancellationToken);
         }
         catch (LogisticsRuleException exception)
         {
@@ -146,6 +159,93 @@ public sealed partial class LogisticsInstructionService(
         return Response(stored.Instruction, stored.Outcome == LogisticsWriteOutcome.Replayed, stored.OriginalCorrelationId);
     }
 
+    /// <summary>
+    /// F-017 / SAT-D547: creating and issuing an instruction hold the lock of every order line it names, in one order, until the
+    /// commit, and read the order again under it, so an order change that takes the same lock (cancellation, conversion to
+    /// cash) and the instruction never interleave. A busy or changed line is a 409 that records nothing. The aggregate-limit
+    /// write keeps its serializable isolation.
+    /// </summary>
+    private async Task<T> UnderOrderLineLocksAsync<T>(Scope scope, IReadOnlyCollection<Guid> orderLineIds, bool serializable,
+        Func<CancellationToken, Task> requireUnchanged, Func<CancellationToken, Task<T>> write, CancellationToken cancellationToken)
+    {
+        if (realization is null)
+        {
+            await requireUnchanged(cancellationToken);
+            return await write(cancellationToken);
+        }
+
+        async Task<T> Locked(ILogisticsShipmentStockV1 stock, CancellationToken token)
+        {
+            foreach (var orderLineId in orderLineIds.Distinct().Order())
+            {
+                await stock.LockSalesOrderLineAsync(orderLineId, token);
+            }
+
+            await requireUnchanged(token);
+            return await write(token);
+        }
+
+        Task Fence(CancellationToken token) => RequireStillAsync(scope, bindings.CreatePermission, token);
+        return await (serializable
+            ? realization.ExecutePlanExcessShipmentAsync(scope.CompanyId, Locked, Fence, cancellationToken)
+            : realization.ExecuteShipmentAsync(scope.CompanyId, Locked, Fence, cancellationToken));
+    }
+
+    /// <summary>
+    /// SAT-D547: the order of a draft being issued, read under the line locks. The line must still be an approved demand of the
+    /// revision the draft was prepared from; a higher order version alone (conversion to cash, a note) does not stop it. A
+    /// subcontract line names the made product, not the ordered service, so product and unit are compared on a sale only.
+    /// </summary>
+    private async Task RequireOrderStillIssuableAsync(Scope scope, StoredLoadingInstruction stored, CancellationToken cancellationToken)
+    {
+        var sale = !stored.Instruction.IsContractProcessingDelivery;
+        for (var index = 0; index < stored.Instruction.Lines.Count; index++)
+        {
+            var line = stored.Instruction.Lines[index];
+            var field = $"lines[{index}].sourceOrderLineId";
+            SalesOrderLineReferenceAnswerV1 answer;
+            try
+            {
+                answer = await GuardedAsync(scope, bindings.CreatePermission,
+                    () => orderLines.GetApprovedLineForLoadingAsync(line.Source.OrderId, line.Source.LineId, stored.EffectiveOn, cancellationToken),
+                    cancellationToken);
+            }
+            catch (LogisticsInstructionServiceException)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.SalesProviderUnavailable);
+            }
+
+            if (answer.Outcome != SalesOrderLineReferenceOutcomeV1.Approved || answer.Line is not { } approved)
+            {
+                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState, [new(field,
+                    answer.Outcome == SalesOrderLineReferenceOutcomeV1.NotApproved ? "not_approved" : "invalid_reference")]);
+            }
+
+            if (approved.CompanyId != scope.CompanyId || approved.OrderId != line.Source.OrderId || approved.LineId != line.Source.LineId
+                || approved.Revision < 0)
+            {
+                throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+            }
+
+            RequireKnownRemainderState(approved.RemainderState);
+            if (approved.RemainderState == SalesRemainderChangeNamesV1.Cancelled)
+            {
+                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState, [new(field, "remainder_cancelled")]);
+            }
+
+            if (approved.Revision != line.Source.Revision || approved.PartyId != stored.Instruction.CustomerPartyId
+                || approved.CompanyAccountId != stored.Instruction.CompanyAccountId
+                || sale && (approved.ProductId != line.ProductId || approved.OrderUnitId != line.UnitId))
+            {
+                throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState, [new(field, "source_changed")]);
+            }
+        }
+    }
+
     public Task<LoadingInstructionResponse> IssueInstructionAsync(Guid instructionId, IssueLoadingInstructionRequest request,
         LogisticsCommandMetadata metadata, CancellationToken cancellationToken = default)
     {
@@ -153,7 +253,7 @@ public sealed partial class LogisticsInstructionService(
         return MutateAsync(instructionId, request, request.ExpectedVersion, metadata, LogisticsCommands.IssueV1, bindings.CreatePermission,
             (instruction, expected, now, _, _) => instruction.Issue(expected, now),
             new LogisticsMutationAudit("logistics.loading-instruction.issued.v1", "Issue", "Yükleme talimatı yayımlandı"),
-            prepare: null, cancellationToken);
+            prepare: null, cancellationToken, underOrderLineLocks: true);
     }
 
     public Task<LoadingInstructionResponse> RecordLoadAsync(Guid instructionId, Guid lineId, RecordLoadRequest request,
@@ -167,14 +267,16 @@ public sealed partial class LogisticsInstructionService(
             _ => throw new LogisticsInstructionServiceException(400, "validation_failed", [new("measurement", "validation_failed")]),
         };
         LogisticsOrderLineAggregateLoadLimit? aggregateLoadLimit = null;
+        decimal? weighingApprovalPercent = null;
+        var loadAudit = new LogisticsMutationAudit("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "Yükleme payı kaydedildi");
         // AK-4 (KLN-D119): a piece line's physical kg, exact text (≤ 3 decimals); the domain requires it there and refuses it on a kg line.
         Quantity? kilograms = request.QuantityKg is null ? null
             : Quantity.Positive(ReadWeighingKg(request.QuantityKg, "quantityKg"), QuantityUnit.Kilogram);
         return MutateAsync(instructionId, new { lineId, request }, request.ExpectedVersion, metadata, LogisticsCommands.RecordLoadV1,
             bindings.RecordPermission,
             (instruction, expected, now, quantity, _) => instruction.RecordLoad(expected, request.LoadId, lineId, quantity!.Value, measurement, now,
-                kilograms),
-            new LogisticsMutationAudit("logistics.loading-instruction.load-recorded.v1", "RecordLoad", "Yükleme payı kaydedildi"),
+                kilograms, weighingApprovalPercent),
+            loadAudit,
             // The line's unit is re-verified against the Settings profile on the instruction's date (the
             // verifier-before-share contract): the loaded quantity's scale is the owner's, never guessed.
             prepare: async (scope, stored) =>
@@ -183,7 +285,18 @@ public sealed partial class LogisticsInstructionService(
                     ?? throw new LogisticsInstructionServiceException(404, "not_found");
                 var quantity = await VerifyUnitAsync(scope, bindings.RecordPermission, line.UnitId, request.Quantity, stored.EffectiveOn, "load",
                     cancellationToken);
-                if (line.LoadedQuantity.Value + quantity.Value > line.InstructedQuantity.Value && request.PlanExcessUses is null)
+                var over = line.LoadedQuantity.Value + quantity.Value - line.InstructedQuantity.Value;
+                LogisticsWeighingToleranceV1? tolerance = null;
+                if (line.InstructedQuantity.Unit == QuantityUnit.Kilogram && !stored.Instruction.IsContractProcessingDelivery
+                    && weighingTolerance is not null)
+                {
+                    tolerance = await GuardedAsync(scope, bindings.RecordPermission,
+                        () => weighingTolerance.ReadToleranceAsync(scope.CompanyId, stored.EffectiveOn, cancellationToken), cancellationToken);
+                }
+
+                var tolerated = over > 0m && tolerance is not null && line.ApprovedPlanExcessQuantity.IsZero
+                    && over * 100m < tolerance.ApprovalPercent * line.InstructedQuantity.Value;
+                if (over > line.ToleratedWeighingExcessQuantity.Value && !tolerated && request.PlanExcessUses is null)
                     throw new LogisticsInstructionServiceException(409, LogisticsPlanExcessV1.ApprovalRequired);
                 var resolved = await RequireCurrentOrderLineAllowsLoadAsync(scope, stored, line, cancellationToken);
                 if (resolved is not null)
@@ -191,11 +304,17 @@ public sealed partial class LogisticsInstructionService(
                     aggregateLoadLimit = new LogisticsOrderLineAggregateLoadLimit(line.Id, scope.CompanyId, line.Source.OrderId,
                         line.Source.LineId, line.UnitId, resolved.SalesOrderVersion,
                         SalesLineQuantity(resolved.MaximumAggregateQuantityText), resolved.MaximumAggregateQuantityText,
-                        quantity.Value, request.Quantity, resolved.SourceOwner, resolved.SourceId, resolved.SourceVersion, resolved.EffectiveOn);
+                        quantity.Value, request.Quantity, resolved.SourceOwner, resolved.SourceId, resolved.SourceVersion, resolved.EffectiveOn,
+                        tolerance?.BlockPercent);
+                    // Both measures are needed: without the order line's limit (b) cannot be checked, so nothing is tolerated.
+                    weighingApprovalPercent = tolerance?.ApprovalPercent;
+                    if (tolerated && over * 100m >= tolerance!.WarnPercent * line.InstructedQuantity.Value)
+                        loadAudit = loadAudit with { WarningReason = "Kantar farkı uyarı eşiğinde: yüklenen miktar talimatı aşıyor" };
                 }
                 return quantity;
             }, cancellationToken, () => aggregateLoadLimit, () => request.PlanExcessUses is null ? null
-                : new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses });
+                : new Dictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?> { [lineId] = request.PlanExcessUses },
+            () => loadAudit);
     }
 
     /// <summary>
@@ -287,6 +406,7 @@ public sealed partial class LogisticsInstructionService(
             throw new LogisticsInstructionServiceException(404, "not_found");
         }
 
+        await RequireVisibleInstructionAsync(scope, instructionId, cancellationToken);
         StoredLoadingInstruction? stored;
         try
         {
@@ -325,16 +445,7 @@ public sealed partial class LogisticsInstructionService(
             status = parsed;
         }
 
-        LogisticsInstructionPage page;
-        try
-        {
-            page = await GuardedAsync(scope, bindings.ReadPermission,
-                () => store.ListInstructionsAsync(pageSize, query.Cursor, status, cancellationToken), cancellationToken);
-        }
-        catch (LogisticsStoreException exception)
-        {
-            throw Store(exception);
-        }
+        var page = await ReadVisibleInstructionsAsync(scope, pageSize, query.Cursor, status, cancellationToken);
 
         return new LoadingInstructionListResponse([.. page.Items.Select(Summary)], page.NextCursor);
     }
@@ -360,8 +471,14 @@ public sealed partial class LogisticsInstructionService(
         SalesApprovedLinePageV1 page;
         try
         {
-            page = await GuardedAsync(scope, bindings.CreatePermission,
-                () => orderLines.ListApprovedLinesAsync(pageSize, query.Cursor, cancellationToken), cancellationToken);
+            var read = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, pageSize, query.Cursor, async (size, cursor) =>
+            {
+                var lines = await GuardedAsync(scope, bindings.CreatePermission,
+                    () => orderLines.ListApprovedLinesAsync(size, cursor, cancellationToken), cancellationToken);
+                RequireApprovedLinePage(scope, lines, size);
+                return (lines.Items, lines.NextCursor);
+            }, item => item.OrderId, records.VisibleSalesOrdersAsync, cancellationToken);
+            page = new SalesApprovedLinePageV1(read.Items, read.NextCursor);
         }
         catch (LogisticsInstructionServiceException)
         {
@@ -375,15 +492,6 @@ public sealed partial class LogisticsInstructionService(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.SalesProviderUnavailable);
-        }
-
-        // FİNANS #358 P2: the page is a LINE page — the Sales owner caps the lines it answers at pageSize; an answer over the
-        // cap is the provider contradicting the contract (503), so the customer reads below stay bounded by the cap too.
-        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
-                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.OrderUnitId == Guid.Empty
-                || string.IsNullOrWhiteSpace(item.QuantityText) || string.IsNullOrWhiteSpace(item.DocumentNo)))
-        {
-            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
         }
 
         // Business 5745076917: the customer is shown by NAME (the Cari owner's, through the party-account port), never by an id.
@@ -421,12 +529,31 @@ public sealed partial class LogisticsInstructionService(
             }
         }
 
+        // S29: the open shipment requests of the page's lines, read once per order (fail-closed like the create's own check).
+        var open = await ReadOpenRequestsAsync(scope, [.. page.Items.Select(item => item.OrderId).Distinct()], cancellationToken);
         return new LogisticsApprovedOrderLinePage(
             [.. page.Items
                 .Select(item => new LogisticsApprovedOrderLineView(item.OrderId, item.DocumentNo, item.LineId, item.LineNo, item.PartyId,
                     item.CompanyAccountId, names[(item.PartyId, item.CompanyAccountId)], item.ProductId, item.ProductVersion, item.ProductCode,
-                    item.ProductName, item.OrderUnitId, item.UnitCode, item.QuantityText, item.RequestedDeliveryDate, item.Revision))],
+                    item.ProductName, item.OrderUnitId, item.UnitCode, item.QuantityText, item.RequestedDeliveryDate, item.Revision,
+                    open is null ? null : [.. open.Where(request => request.Item.OrderId == item.OrderId && request.Item.OrderLineId == item.LineId)
+                        .Select(request => new LogisticsOpenShipmentRequestView(request.Item.RequestId, request.Item.Revision,
+                            OpenText(request.Open), request.Item.RequestedDate, request.Item.DeliveryAddress))]))],
             page.NextCursor);
+    }
+
+    /// <summary>
+    /// FİNANS #358 P2: the page is a LINE page — the Sales owner caps the lines it answers at the asked size; an answer over the cap is
+    /// the provider contradicting the contract (503), so the customer reads stay bounded by the cap too.
+    /// </summary>
+    private static void RequireApprovedLinePage(Scope scope, SalesApprovedLinePageV1? page, int pageSize)
+    {
+        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
+                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.OrderUnitId == Guid.Empty
+                || string.IsNullOrWhiteSpace(item.QuantityText) || string.IsNullOrWhiteSpace(item.DocumentNo)))
+        {
+            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+        }
     }
 
     /// <summary>The labelled technical reference shown in place of a customer name the Cari owner did not answer: never mistakable for a title.</summary>
@@ -439,11 +566,13 @@ public sealed partial class LogisticsInstructionService(
         Action<LoadingInstruction, long, DateTimeOffset, Quantity?, string> transition, LogisticsMutationAudit audit,
         Func<Scope, StoredLoadingInstruction, Task<Quantity>>? prepare, CancellationToken cancellationToken,
         Func<LogisticsOrderLineAggregateLoadLimit?>? aggregateLoadLimit = null,
-        Func<IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>?>? planExcessUses = null)
+        Func<IReadOnlyDictionary<Guid, IReadOnlyList<LogisticsPlanExcessUseV1>?>?>? planExcessUses = null,
+        Func<LogisticsMutationAudit>? currentAudit = null, bool underOrderLineLocks = false)
     {
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleInstructionAsync(scope, instructionId, cancellationToken);
         if (!long.TryParse(expectedVersionText, NumberStyles.None, CultureInfo.InvariantCulture, out var expectedVersion) || expectedVersion < 1)
         {
             throw new LogisticsInstructionServiceException(400, "validation_failed", [new("expectedVersion", "validation_failed")]);
@@ -463,9 +592,9 @@ public sealed partial class LogisticsInstructionService(
         }
 
         Quantity? prepared = null;
-        if (prepare is not null)
+        StoredLoadingInstruction? current = null;
+        if (prepare is not null || underOrderLineLocks)
         {
-            StoredLoadingInstruction? current;
             try
             {
                 current = await GuardedAsync(scope, permission, () => store.FindInstructionAsync(instructionId, cancellationToken), cancellationToken);
@@ -482,7 +611,7 @@ public sealed partial class LogisticsInstructionService(
 
             try
             {
-                prepared = await prepare(scope, current);
+                prepared = prepare is null ? null : await prepare(scope, current);
             }
             catch (LogisticsInstructionServiceException exception) when (exception.Status == 409
                 && exception.Code is LogisticsPlanExcessV1.ApprovalRequired or LogisticsPlanExcessV1.Conflict)
@@ -499,6 +628,7 @@ public sealed partial class LogisticsInstructionService(
         {
             var limit = aggregateLoadLimit?.Invoke();
             var excess = planExcessUses?.Invoke();
+            audit = currentAudit?.Invoke() ?? audit;
             result = excess is not null
                 ? store is ILogisticsPlanExcessMutationStoreV1 excessStore && realization is { } transaction
                     ? await transaction.ExecutePlanExcessAsync(scope.CompanyId,
@@ -506,6 +636,12 @@ public sealed partial class LogisticsInstructionService(
                             (instruction, now) => transition(instruction, expectedVersion, now, prepared, scope.ActorId), audit, limit, null, excess, ct),
                         ct => RequireStillAsync(scope, permission, ct), cancellationToken)
                     : throw new LogisticsInstructionServiceException(503, LogisticsPlanExcessV1.Unavailable)
+                // A stale version or an instruction that is no longer a draft is the transition's own recorded refusal.
+                : underOrderLineLocks && current is { Instruction: { Status: LoadingInstructionStatus.Draft } draft } && draft.Version == expectedVersion
+                ? await UnderOrderLineLocksAsync(scope, [.. draft.Lines.Select(line => line.Source.LineId)], serializable: false,
+                    token => RequireOrderStillIssuableAsync(scope, current, token),
+                    token => store.MutateInstructionAsync(envelope, requestHash, commandName, instructionId,
+                        (instruction, now) => transition(instruction, expectedVersion, now, prepared, scope.ActorId), audit, token), cancellationToken)
                 : limit is null
                 ? await store.MutateInstructionAsync(envelope, requestHash, commandName, instructionId,
                     (instruction, now) => transition(instruction, expectedVersion, now, prepared, scope.ActorId), audit, cancellationToken)
@@ -526,7 +662,8 @@ public sealed partial class LogisticsInstructionService(
                 new LogisticsTerminalRefusal(409, LogisticsProblemCodesV1.VersionConflict, [new("expectedVersion", "version_conflict")]), cancellationToken);
         }
         catch (LogisticsRuleException exception) when (exception.Code is LogisticsRuleCodes.InstructionNotDraft or LogisticsRuleCodes.InstructionNotIssued
-            or LogisticsRuleCodes.InstructionCancelled or LogisticsRuleCodes.InstructionNotCancelled or LogisticsRuleCodes.UnloadNothingLoaded)
+            or LogisticsRuleCodes.InstructionCancelled or LogisticsRuleCodes.InstructionNotCancelled or LogisticsRuleCodes.UnloadNothingLoaded
+            or LogisticsRuleCodes.InstructionClosed or LogisticsRuleCodes.InstructionNothingToClose)
         {
             return await TerminalAsync(scope, permission, envelope, requestHash, commandName,
                 new LogisticsTerminalRefusal(409, LogisticsProblemCodesV1.InstructionState, [new("status", exception.Code)]), cancellationToken);
@@ -672,10 +809,15 @@ public sealed partial class LogisticsInstructionService(
                     throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "company_mismatch")]);
                 }
 
-                if (!account.PartyIsActive || !account.AccountIsActive)
+                // ALS-D99 (3): a passive party's open documents still close: every instruction line is an approved sales order line
+                // (read below) and Sales opens none for a passive party. SAT-D359: a card with a successor cannot be invoiced, so
+                // nothing leaves on it.
+                if (account.SuccessorLabel is { } successor)
                 {
-                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState, [new("companyAccountId", "passive_company_account")]);
+                    throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.AccountState,
+                        [new("companyAccountId", LogisticsSucceededAccountV1.ErrorCode)], detail: LogisticsSucceededAccountV1.Detail(successor));
                 }
+
 
                 return;
             case LogisticsPartyAccountOutcomeV1.NotFound:
@@ -695,6 +837,12 @@ public sealed partial class LogisticsInstructionService(
     {
         var line = request.Lines[index];
         var field = $"lines[{index}].sourceOrderLineId";
+        if (!await records.SeesSalesOrdersAsync(scope.CompanyId, scope.ActorId, [line.SourceOrderId], cancellationToken))
+        {
+            // AG-006: an order the actor does not see answers like one that does not exist.
+            throw new LogisticsInstructionServiceException(409, LogisticsProblemCodesV1.OrderLineState, [new(field, "invalid_reference")]);
+        }
+
         SalesOrderLineReferenceAnswerV1 answer;
         try
         {
@@ -1055,7 +1203,8 @@ public sealed partial class LogisticsInstructionService(
         return new LoadingInstructionSummaryView(instruction.Id, instruction.CompanyId, instruction.Status.ToString(),
             instruction.Version.ToString(CultureInfo.InvariantCulture), instruction.CustomerPartyId, instruction.CompanyAccountId,
             stored.EffectiveOn, instruction.CreatedAtUtc, instruction.UpdatedAtUtc, instruction.Lines.Count,
-            instruction.CancelledBy, instruction.CancelledAtUtc, instruction.CancelReason, instruction.UnloadRecord.ToString());
+            instruction.CancelledBy, instruction.CancelledAtUtc, instruction.CancelReason, instruction.UnloadRecord.ToString(),
+            instruction.ClosedBy, instruction.ClosedAtUtc, instruction.CloseReason);
     }
 
     private static LoadingInstructionDetailView Detail(StoredLoadingInstruction stored)
@@ -1064,14 +1213,17 @@ public sealed partial class LogisticsInstructionService(
         return new LoadingInstructionDetailView(Summary(stored),
             [.. instruction.Lines.Select((line, index) => new LoadingInstructionLineView(line.Id, index + 1, line.Source.OrderId, line.Source.LineId,
                 line.Source.Revision, line.ProductId, line.UnitId, Text(line.InstructedQuantity), Text(line.LoadedQuantity),
-                Text(line.ShippedQuantity), Text(line.DeliveredQuantity), Text(line.RemainingToLoad), Text(line.LoadedNotShipped),
+                Text(line.ShippedQuantity), Text(line.DeliveredQuantity),
+                Text(instruction.ClosedAtUtc is null ? line.RemainingToLoad : Quantity.Of(0m, line.InstructedQuantity.Unit)), Text(line.LoadedNotShipped),
                 Text(line.ShippedNotDelivered), line.IsBlocked,
                 line.ApprovedPlanExcessQuantity.IsZero ? null : Text(line.ApprovedPlanExcessQuantity),
                 line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Loaded)),
-                line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Shipped))))],
+                    line.InstructedQuantity.Unit == QuantityUnit.Kilogram ? null : Text(instruction.PhysicalKilograms(line.Id, LoadingShareKind.Shipped)),
+                    line.RequestLink.SalesShipmentRequestId, line.RequestLink.IsIndependentShipment ? true : null,
+                    line.ToleratedWeighingExcessQuantity.IsZero ? null : Text(line.ToleratedWeighingExcessQuantity)))],
             [.. instruction.Shares.Select(share => new LoadingShareView(share.ShareId, share.LineId, share.Kind.ToString(), Text(share.Quantity),
                 share.Measurement?.ToString(), share.SourceShipmentId, share.RecordedAtUtc, stored.ShareRecordedBy?.GetValueOrDefault(share.ShareId),
-                share.Kilograms is { } kilograms ? Text(kilograms) : null))],
+                share.Kilograms is { } kilograms ? Text(kilograms) : null, share.PieceCount))],
             instruction.Weighing is { } weighing ? WeighingView(weighing) : null,
             [.. instruction.DispatchNotes.Select(note => DispatchNoteView(instruction, note))],
             instruction.UnloadWeighing is { } unload ? UnloadWeighingView(unload) : null);

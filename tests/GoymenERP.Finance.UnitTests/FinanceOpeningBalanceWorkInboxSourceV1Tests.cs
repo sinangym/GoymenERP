@@ -19,6 +19,19 @@ public sealed class FinanceOpeningBalanceWorkInboxSourceV1Tests : FinanceWorkInb
 
     private protected override string ExpectedPermission => ErpPermissions.FinanceOpeningBalancesApprove;
 
+    private protected override bool ExpectsFollowUp => true;
+
+    private protected override (Guid Id, string Decision, DateTimeOffset DecidedAtUtc) AddDecided(FinanceDbContext db, Guid company,
+        DateTimeOffset at)
+    {
+        // Approved, then reversed: the opening keeps its approval's decider and time.
+        var row = Opening(company, at, Maker, FinanceOpeningBalanceService.Reversed);
+        row.DecidedBy = Caller;
+        row.DecidedAtUtc = at.AddHours(2);
+        db.OpeningBalances.Add(row);
+        return (row.Id, WorkInboxDecisionsV1.Approved, at.AddHours(2).ToUniversalTime());
+    }
+
     private protected override IWorkInboxSourceV1 Create(FinanceDbContext db, FinanceWorkInboxFence fence) =>
         new FinanceOpeningBalanceWorkInboxSourceV1(db, fence);
 

@@ -73,7 +73,7 @@ public sealed partial class InventoryBaseUnitPhysicalModelTests
         using var context = Context(); var model = context.GetService<IDesignTimeModel>().Model;
         var pool = model.FindEntityType(typeof(ExactCostPoolRow))!;
         Assert.Equal("ExactCostPools", pool.GetTableName());
-        Assert.Equal(["CompanyId", "LocationId", "ProductId", "CurrencyId"], pool.FindPrimaryKey()!.Properties.Select(property => property.Name));
+        Assert.Equal(["CompanyId", "LocationId", "ProductId", "CurrencyId", "CostClass"], pool.FindPrimaryKey()!.Properties.Select(property => property.Name));
         Assert.Equal(1, pool.FindProperty(nameof(ExactCostPoolRow.QuantityKind))!.GetDefaultValue());
         Assert.Equal(18, pool.FindProperty(nameof(ExactCostPoolRow.AverageCostPerBaseUnit))!.GetPrecision());
         Assert.Equal(4, pool.FindProperty(nameof(ExactCostPoolRow.AverageCostPerBaseUnit))!.GetScale());

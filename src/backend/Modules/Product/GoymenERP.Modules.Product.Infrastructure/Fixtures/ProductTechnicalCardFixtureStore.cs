@@ -69,7 +69,7 @@ internal sealed class ProductTechnicalCardFixtureStore(ProductDbContext context)
         var actual = await new SqlProductFamilyDefinitionSource(context).GetAsync(cancellationToken);
         if (Matches(actual, expected)) return;
 
-        var genuine = ProductInitialTechnicalDefinitionV1.Definition();
+        var genuine = ProductReleasedTechnicalDefinitionV1.Definition();
         if (Matches(actual, genuine))
         {
             await context.AddTechnicalCardFixtureAsync(cancellationToken);

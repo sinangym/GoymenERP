@@ -70,6 +70,39 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Commands WHERE TargetId = @id", ("@id", request.ReceiptId)));
     }
 
+    [SqlServerFact]
+    public async Task Unordered_native_receipt_enters_the_class_its_receiver_confirmed_and_replays_only_with_it()
+    {
+        await using var run = await Run.StartAsync();
+        var request = await UnorderedPhysicalRequestAsync(run) with { CostClass = InventoryAccountClassV1.Production };
+        var metadata = ReceiptMetadata(run, "unordered-class-key", "unordered-class");
+        Assert.False((await InReceiptAsync(inventory => inventory.StageAsync(request, metadata))).IsReplay);
+        Assert.Equal(InventoryCostClasses.Production, await run.ScalarAsync<int>("SELECT CostClass FROM inventory.Labels WHERE Id = @id", ("@id", request.LabelId)));
+        Assert.Equal(InventoryCostClasses.Production, await run.ScalarAsync<int>("SELECT CostClass FROM inventory.MovementCostStamps WHERE MovementId = @id",
+            ("@id", request.MovementId)));
+
+        var saved = await InReceiptAsync(inventory => inventory.ReadUnorderedReplayAsync(request.ReceiptId, metadata));
+        Assert.Equal(InventoryAccountClassV1.Production, saved!.OriginalRequest.CostClass);
+        Assert.True((await InReceiptAsync(inventory => inventory.StageAsync(request, metadata))).IsReplay);
+        foreach (var other in new[] { InventoryAccountClassV1.Trade, null })
+        {
+            var refused = await Assert.ThrowsAsync<InventoryGoodsReceiptException>(() =>
+                InReceiptAsync(inventory => inventory.StageAsync(request with { CostClass = other }, metadata)));
+            Assert.Equal((409, InventoryGoodsReceiptCodesV1.IdempotencyConflict), (refused.Status, refused.Code));
+        }
+
+        async Task<T> InReceiptAsync<T>(Func<InventoryGoodsReceiptParticipant, Task<T>> act)
+        {
+            await using var connection = new SqlConnection(run.Factory.DatabaseConnectionString);
+            await connection.OpenAsync();
+            await using var transaction = (DbTransaction)await connection.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var inventory = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA, GoodsReceiptSettings(run));
+            var result = await act(inventory);
+            await transaction.CommitAsync();
+            return result;
+        }
+    }
+
     private static async Task<InventoryUnorderedGoodsReceiptRequestV2> UnorderedPhysicalRequestAsync(Run run)
     {
         var day = new DateOnly(2026, 9, 23);

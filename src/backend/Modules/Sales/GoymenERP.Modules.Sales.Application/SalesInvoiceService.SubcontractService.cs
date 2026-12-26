@@ -52,7 +52,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
 
         // Another company's order is null under the tenant filter: 404, and no weighing is read for it.
         var order = await StoreAsync(scope, () => orders.FindDraftAsync(request.SalesOrderId, cancellationToken), cancellationToken);
-        if (order is null || order.CompanyId != scope.CompanyId)
+        if (order is null || order.CompanyId != scope.CompanyId || await VisibleOrderAsync(scope, order, cancellationToken) is null)
         {
             throw new SalesDraftServiceException(404, "not_found");
         }
@@ -224,6 +224,7 @@ public sealed partial class SalesInvoiceService : ISalesSubcontractServiceInvoic
         }
 
         var store = subcontractInvoices ?? throw new SalesDraftServiceException(503, "service_unavailable");
+        await RequireVisibleSubcontractInvoiceAsync(scope, ReadPermission, invoiceId, cancellationToken);
         var invoice = await StoreAsync(scope, () => store.FindSubcontractServiceInvoiceAsync(invoiceId, cancellationToken),
             cancellationToken, ReadPermission) ?? throw new SalesDraftServiceException(404, "not_found");
         await RequirePriceReadAsync(scope, cancellationToken);

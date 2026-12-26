@@ -1,3 +1,4 @@
+import { fetchFinancePendingInvoices } from './incomingInvoiceApi'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchIncomingInvoice, fetchIncomingInvoices, submitInvoiceCommand } from './incomingInvoiceApi'
 import { incomingInvoiceFixture, invoiceTestId as id } from './incomingInvoiceFixtures.testSupport'
@@ -39,4 +40,15 @@ describe('Incoming invoice transport (synthetic, NOT_ENV)', () => {
     expect(await fetchIncomingInvoice(id(2), id(1), new AbortController().signal)).toEqual({ type: 'malformed' })
   })
 
+})
+describe('YOL-D259 invoices waiting for Finance (synthetic)', () => {
+  it('asks only for the waiting ones and refuses a page that holds another invoice', async () => {
+    const waiting = { ...incomingInvoiceFixture(), status: 'FinancePending' as const, version: '3', finalizedVersion: '3' }
+    const fetch = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ pageIndex: 1, hasNext: false, items: [waiting] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const read = () => fetchFinancePendingInvoices(waiting.companyId, 1, new AbortController().signal)
+    expect((await read()).type).toBe('ok-single'); expect(String(fetch.mock.calls[0][0])).toMatch(/\/purchasing\/invoices\?financePending=true&pageIndex=1$/)
+    fetch.mockImplementation(async () => new Response(JSON.stringify({ pageIndex: 1, hasNext: false, items: [incomingInvoiceFixture()] }), { status: 200 }))
+    expect((await read()).type).toBe('malformed')
+  })
 })

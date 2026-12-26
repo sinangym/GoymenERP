@@ -11,6 +11,12 @@ import { NormalJournalApprovalPeriod } from './NormalJournalApprovalPeriod'
 import { COST_DIFFERENCE_TEXT as T } from './manufacturingCostDifferenceText'
 import { fetchCostDifferences, sendCostDifference, type CostAttempt, type CostCommandOutcome, type CostDifference } from './manufacturingCostDifferenceApi'
 import styles from './Accounting.module.css'
+import { COST_VOUCHER_OWNER_CODE, COST_VOUCHER_OWNER_TEXT } from './accountingText'
+import { INVENTORY_COST_TEXT as OWNER } from './inventoryCostText'
+
+/** The ERP makes no official voucher for it: nothing is awaited here, so neither preparation nor approval is offered. */
+const isHeld = (row: CostDifference) => row.mikroOwned === true || row.ownerUnknown === true
+const statusText = (row: CostDifference) => row.mikroOwned ? OWNER.mikroOwned : row.ownerUnknown ? OWNER.ownerUnknown : T.statuses[row.status]
 
 export function ManufacturingCostDifferencesPage({ mode }: { readonly mode: 'prepare' | 'approve' }) {
   const shell = useShellState()
@@ -67,12 +73,12 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
           {state.data.length === 0 ? <p>{T.empty}</p> : <div className={styles.tableWrap}><table aria-labelledby="manufacturing-cost-title" className={styles.table}>
             <thead><tr><th scope="col">{T.source}</th><th scope="col">{T.amount}</th><th scope="col">{T.status}</th><th scope="col">{T.select}</th></tr></thead>
             <tbody>{state.data.map(item => <tr key={item.proposalId}>
-              <td className={styles.mono}>{item.manufacturingOrderId}</td><td>{item.signedTlDifference} TL</td><td>{T.statuses[item.status]}</td>
+              <td className={styles.mono}>{item.manufacturingOrderId}</td><td>{item.signedTlDifference} TL</td><td>{statusText(item)}</td>
               <td><button type="button" disabled={frozen} onClick={() => { setSelected(item.proposalId); setOutcome(null); setAttempt(null) }}>{T.select}</button></td>
             </tr>)}</tbody></table></div>}
           {selected !== null && row === undefined ? <StateBlock state={{ kind: 'not-found' }} subject={T.subject} /> : null}
           {row !== undefined ? <>
-            <h2>{T.statuses[row.status]}</h2>
+            <h2>{statusText(row)}</h2>{row.ownerUnknown ? <p role="note">{OWNER.ownerUnknownNote}</p> : null}
             <p className={styles.mono}>{row.proposalId}</p><p>{T.amount}: {row.signedTlDifference} TL</p>
             {row.signedTlDifference.startsWith('-') ? <p role="note">{T.warning}</p> : null}
             <div className={styles.tableWrap}><table aria-label={T.output} className={styles.table}><thead><tr><th scope="col">{T.output}</th><th scope="col">{T.kg}</th><th scope="col">{T.original}</th><th scope="col">{T.amount}</th></tr></thead>
@@ -82,16 +88,16 @@ function Page({ namespace, mode }: { readonly namespace: string | null; readonly
               <dt>{T.debit}</dt><dd>{row.accountPlan?.debit.code} · {row.accountPlan?.debit.name}</dd>
               <dt>{T.credit}</dt><dd>{row.accountPlan?.credit.code} · {row.accountPlan?.credit.name}</dd><dt>{T.reason}</dt><dd>{row.reason}</dd>
               <dt>{T.planSource}</dt><dd>{row.accountPlan?.sourceVersion} · {row.accountPlan?.sha256}</dd></dl> : null}
-            {mode === 'prepare' && ['AwaitingPreparation', 'Prepared'].includes(row.status)
+            {mode === 'prepare' && !isHeld(row) && ['AwaitingPreparation', 'Prepared'].includes(row.status)
               ? <Preparation key={`${row.proposalId}:${row.version}`} row={row} company={company} namespace={namespace!} frozen={frozen} send={next => void send(next)} /> : null}
-            {mode === 'approve' && row.status === 'Prepared' ? row.preparedBy?.toLowerCase() === actor.toLowerCase()
+            {mode === 'approve' && !isHeld(row) && row.status === 'Prepared' ? row.preparedBy?.toLowerCase() === actor.toLowerCase()
               ? <p>{T.own}</p> : <button type="button" disabled={frozen} onClick={() => void send({ operation: 'approve', id: row.proposalId,
                 key: crypto.randomUUID(), request: { expectedVersion: row.version } })}>{T.approve}</button> : null}
           </> : null}
         </>}
     {outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><button type="button" disabled={sending || attempt === null}
       onClick={() => attempt !== null && void send(attempt, true)}>{T.resend}</button></div> : null}
-    {outcome?.type === 'refused' ? <p role="alert">{T.refused} ({outcome.status}{outcome.code ? ` · ${outcome.code}` : ''})</p> : null}
+    {outcome?.type === 'refused' ? <p role="alert">{outcome.code === COST_VOUCHER_OWNER_CODE ? COST_VOUCHER_OWNER_TEXT : outcome.code !== null && T.codes[outcome.code] || T.refused} ({outcome.status}{outcome.code ? ` · ${outcome.code}` : ''})</p> : null}
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

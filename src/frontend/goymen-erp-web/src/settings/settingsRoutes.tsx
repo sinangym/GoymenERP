@@ -14,6 +14,8 @@ import { SETTINGS_CAPABILITY, SETTINGS_ROUTE } from './capabilities'
 import { ExchangeRatesPage } from './ExchangeRatesPage'
 import { LoginRateLimitPage } from './LoginRateLimitPage'
 import { ReferenceListPage } from './ReferenceListPage'
+import { CostCenterPage } from './CostCenterPage'
+import { EmployeeAdvancePolicyPage } from './EmployeeAdvancePolicyPage'
 import { SalesDiscountLimitsPage } from './SalesDiscountLimitsPage'
 import { SalesPolicyApprovalThresholdsPage } from './SalesPolicyApprovalThresholdsPage'
 import { SalesPolicyDeliveryTolerancePage } from './SalesPolicyDeliveryTolerancePage'
@@ -27,6 +29,8 @@ import { FinanceOpeningPeriodPage } from './FinanceOpeningPeriodPage'
 import { OperationalPolicyPage } from './OperationalPolicyPage'
 import { DocumentNumberSeriesPage } from './DocumentNumberSeriesPage'
 import { PurchaseInvoiceVariancePolicyPage } from './PurchaseInvoiceVariancePolicyPage'
+import { GoodsReceiptOverdeliveryPolicyPage } from './GoodsReceiptOverdeliveryPolicyPage'
+import { WeighingDifferencePolicyPage } from './WeighingDifferencePolicyPage'
 import { WarehouseTransferScalePage } from './WarehouseTransferScalePage'
 import { SubcontractTaxDefaultPage } from './SubcontractTaxDefaultPage'
 import { WorkApprovalDurationPage } from './WorkApprovalDurationPage'
@@ -43,6 +47,8 @@ export const settingsRoutes: RouteObject[] = [
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.purchasingSubcontractTax].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.purchasingSubcontractTax}><SubcontractTaxDefaultPage side="purchasing" /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.warehouseTransferScale].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.warehouseTransferScale}><WarehouseTransferScalePage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.purchaseInvoiceVariance].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.purchaseInvoiceVariance}><PurchaseInvoiceVariancePolicyPage /></CapabilityRoute> },
+  { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.goodsReceiptOverdelivery].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.goodsReceiptOverdelivery}><GoodsReceiptOverdeliveryPolicyPage /></CapabilityRoute> },
+  { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.weighingDifference].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.weighingDifference}><WeighingDifferencePolicyPage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.documentNumberSeries].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.documentNumberSeries}><DocumentNumberSeriesPage /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.manufacturingScrapCost].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.manufacturingScrapCost}><OperationalPolicyPage kind="scrap-cost" /></CapabilityRoute> },
   { path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.notificationRetention].slice(1), element: <CapabilityRoute capability={SETTINGS_CAPABILITY.notificationRetention}><OperationalPolicyPage kind="notification-retention" /></CapabilityRoute> },
@@ -159,6 +165,30 @@ export const settingsRoutes: RouteObject[] = [
     element: (
       <CapabilityRoute capability={SETTINGS_CAPABILITY.productionReferenceLists}>
         <ReferenceListPage group="production" />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.costCenters].slice(1),
+    element: (
+      <CapabilityRoute capability={SETTINGS_CAPABILITY.costCenters}>
+        <CostCenterPage />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.employeeAdvancePolicy].slice(1),
+    element: (
+      <CapabilityRoute capability={SETTINGS_CAPABILITY.employeeAdvancePolicy}>
+        <EmployeeAdvancePolicyPage />
+      </CapabilityRoute>
+    ),
+  },
+  {
+    path: SETTINGS_ROUTE[SETTINGS_CAPABILITY.fixedAssetClasses].slice(1),
+    element: (
+      <CapabilityRoute capability={SETTINGS_CAPABILITY.fixedAssetClasses}>
+        <ReferenceListPage group="fixedAssets" />
       </CapabilityRoute>
     ),
   },

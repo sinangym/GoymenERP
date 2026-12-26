@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Purchasing.Application.Contracts;
 using GoymenERP.Modules.Purchasing.Domain;
 using GoymenERP.Modules.Purchasing.Domain.Requests;
@@ -75,7 +76,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
                 (found.Lines[0].Source!.Kind, found.Lines[0].Source!.DocumentId, found.Lines[0].Source!.DocumentLineId));
             Assert.Null(found.Lines[1].Source);
             Assert.Equal(SourcePlanLine, found.Lines[2].Source!.DocumentLineId);
-            var listed = Assert.Single((await a.Store.ListRequestsAsync(10, null)).Items).Request;
+            var listed = Assert.Single((await a.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All)).Items).Request;
             Assert.Equal(PurchaseRequestSourceKind.Production, listed.Lines[2].Source!.Kind);
             var submitted = await a.Store.MutateRequestAsync(run.Envelope("k-sourced-submit"), Hash("sourced-submit"), PurchasingCommands.RequestSubmitV1,
                 requestId, (r, _, now) => r.Submit(4, run.Actor, now), Submitted);
@@ -85,7 +86,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await using (StoreScope b = run.Store(CompanyB))
         {
             Assert.Null(await b.Store.FindRequestAsync(requestId));
-            Assert.Empty((await b.Store.ListRequestsAsync(10, null)).Items);
+            Assert.Empty((await b.Store.ListRequestsAsync(10, null, RecordVisibilityV1.All)).Items);
         }
 
         // CK_PurchaseRequestLines_Source on a direct write (547): an undefined kind, a kind without its identities, identities

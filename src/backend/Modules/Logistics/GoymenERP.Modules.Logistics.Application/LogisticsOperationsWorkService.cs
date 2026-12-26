@@ -31,8 +31,10 @@ public sealed class LogisticsOperationsWorkService(
     IPurchaseOpenLineReadPortV1 purchaseLines,
     ILogisticsOrderLineProgressReader progress,
     ILogisticsPartyAccountPortV1 accounts,
-    LogisticsOperationsWorkBindings bindings) : ILogisticsOperationsWorkService
+    LogisticsOperationsWorkBindings bindings,
+    LogisticsRecordVisibilityV1? recordVisibility = null) : ILogisticsOperationsWorkService
 {
+    private readonly LogisticsRecordVisibilityV1 records = recordVisibility ?? new LogisticsRecordVisibilityV1(authority);
     private const int DefaultPageSize = 50;
     private const int MaximumPageSize = 100;
     private const int MaximumCursorLength = 8192;
@@ -48,7 +50,14 @@ public sealed class LogisticsOperationsWorkService(
         SalesApprovedLinePageV1 page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => salesLines.ListApprovedLinesAsync(pageSize, query.Cursor, cancellationToken), cancellationToken);
+            // AG-006: the actor sees the lines of the orders they see; the Sales owner answers which.
+            var read = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, pageSize, query.Cursor, async (size, cursor) =>
+            {
+                var lines = await GuardedAsync(scope, permission, () => salesLines.ListApprovedLinesAsync(size, cursor, cancellationToken), cancellationToken);
+                RequireSalesPage(scope, lines, size);
+                return (lines.Items, lines.NextCursor);
+            }, item => item.OrderId, records.VisibleSalesOrdersAsync, cancellationToken);
+            page = new SalesApprovedLinePageV1(read.Items, read.NextCursor);
         }
         catch (LogisticsInstructionServiceException)
         {
@@ -62,14 +71,6 @@ public sealed class LogisticsOperationsWorkService(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.SalesProviderUnavailable);
-        }
-
-        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
-                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.OrderUnitId == Guid.Empty
-                || item.PartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty || string.IsNullOrWhiteSpace(item.QuantityText)
-                || string.IsNullOrWhiteSpace(item.DocumentNo)) || page.Items.Select(item => item!.LineId).Distinct().Count() != page.Items.Count)
-        {
-            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
         }
 
         // Logistics's OWN totals for exactly these order lines (its company-filtered lines; never another module's table).
@@ -116,7 +117,8 @@ public sealed class LogisticsOperationsWorkService(
                 names[(item.PartyId, item.CompanyAccountId)], item.ProductId, item.ProductCode, item.ProductName, item.OrderUnitId, item.UnitCode,
                 item.QuantityText, Text(inUnit?.Instructed ?? 0m), Text(inUnit?.Loaded ?? 0m), Text(inUnit?.Shipped ?? 0m),
                 Text(inUnit?.Delivered ?? 0m), item.RequestedDeliveryDate,
-                inUnit?.ApprovedPlanExcess is { } extra && extra != 0m ? Text(extra) : null));
+                // The progress total is the permitted excess; the screen column names only what was approved.
+                inUnit?.ApprovedPlanExcess - (inUnit?.ToleratedWeighingExcess ?? 0m) is { } extra && extra != 0m ? Text(extra) : null));
         }
 
         return new LogisticsSalesWorkPage(LogisticsOperationsWorkSectionsV1.Sales, items, page.NextCursor);
@@ -133,8 +135,14 @@ public sealed class LogisticsOperationsWorkService(
         PurchaseOpenLinePageV1 page;
         try
         {
-            page = await GuardedAsync(scope, permission, () => purchaseLines.ListOpenApprovedLinesAsync(pageSize, query.Cursor, cancellationToken),
-                cancellationToken);
+            var read = await records.ReadPageAsync(scope.CompanyId, scope.ActorId, pageSize, query.Cursor, async (size, cursor) =>
+            {
+                var lines = await GuardedAsync(scope, permission, () => purchaseLines.ListOpenApprovedLinesAsync(size, cursor, cancellationToken),
+                    cancellationToken);
+                RequirePurchasePage(scope, lines, size);
+                return (lines.Items, lines.NextCursor);
+            }, item => item.OrderId, records.VisiblePurchaseOrdersAsync, cancellationToken);
+            page = new PurchaseOpenLinePageV1(read.Items, read.NextCursor);
         }
         catch (LogisticsInstructionServiceException)
         {
@@ -147,16 +155,6 @@ public sealed class LogisticsOperationsWorkService(
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.PurchasingProviderUnavailable);
-        }
-
-        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
-                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.UnitId == Guid.Empty
-                || item.SupplierPartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty || item.LineNo < 1 || string.IsNullOrWhiteSpace(item.Kind)
-                || !IsQuantityText(item.CommittedText) || !IsQuantityText(item.AcceptedText) || !IsPositiveQuantityText(item.RemainingText))
-            || page.Items.Select(item => item!.LineId).Distinct().Count() != page.Items.Count)
-        {
-            // A line with nothing left to receive is not purchase work: the owner contradicted its own contract.
-            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
         }
 
         var names = await NamesAsync(scope, permission, page.Items.Select(item => (item.SupplierPartyId, item.CompanyAccountId)), cancellationToken);
@@ -214,6 +212,30 @@ public sealed class LogisticsOperationsWorkService(
         }
 
         return names;
+    }
+
+    private static void RequireSalesPage(Scope scope, SalesApprovedLinePageV1? page, int pageSize)
+    {
+        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
+                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.OrderUnitId == Guid.Empty
+                || item.PartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty || string.IsNullOrWhiteSpace(item.QuantityText)
+                || string.IsNullOrWhiteSpace(item.DocumentNo)) || page.Items.Select(item => item!.LineId).Distinct().Count() != page.Items.Count)
+        {
+            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+        }
+    }
+
+    private static void RequirePurchasePage(Scope scope, PurchaseOpenLinePageV1? page, int pageSize)
+    {
+        if (page is null || page.Items is null || page.Items.Count > pageSize || page.Items.Any(item => item is null || item.CompanyId != scope.CompanyId
+                || item.OrderId == Guid.Empty || item.LineId == Guid.Empty || item.ProductId == Guid.Empty || item.UnitId == Guid.Empty
+                || item.SupplierPartyId == Guid.Empty || item.CompanyAccountId == Guid.Empty || item.LineNo < 1 || string.IsNullOrWhiteSpace(item.Kind)
+                || !IsQuantityText(item.CommittedText) || !IsQuantityText(item.AcceptedText) || !IsPositiveQuantityText(item.RemainingText))
+            || page.Items.Select(item => item!.LineId).Distinct().Count() != page.Items.Count)
+        {
+            // A line with nothing left to receive is not purchase work: the owner contradicted its own contract.
+            throw new LogisticsInstructionServiceException(503, LogisticsProblemCodesV1.ReferenceProviderInvalid);
+        }
     }
 
     private static int ValidatedPageSize(LogisticsOperationsWorkQuery query)

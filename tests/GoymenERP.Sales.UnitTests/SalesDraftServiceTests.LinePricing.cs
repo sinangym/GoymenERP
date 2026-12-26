@@ -202,11 +202,12 @@ public sealed partial class SalesDraftServiceTests
         var revised = await world.Service().ReviseCommercialAsync(created.Draft.Id,
             Revision(created.Draft.Version, new SalesDraftLineCommercialV1(lineId, "12.50", KgUnit, "10",
                 new SalesDraftPriceReferenceRequestV1(PriceList, 1))), Metadata("k-own-revise"));
-        world.User.Id = Actor;
+        // SAT-D553 / ASSUMPTION-SATD553-1: neither the preparer nor the pricer decides; another person approves and replays the key.
+        world.User.Id = IndependentApprover;
         var approved = await world.Service().ApprovePriceFloorExceptionsAsync(created.Draft.Id,
             new SalesDraftPriceFloorExceptionApprovalRequest(revised.Detail.Draft.Version,
                 [new SalesDraftPriceFloorExceptionApprovalLineV1(lineId, "SENTETIK own sözleşmesi")]), Metadata("k-own-floor"));
-        Assert.Equal((true, false), (approved.Detail.IsOwnDraft, approved.Detail.IsOwnDecisionRestricted));
+        Assert.False(approved.Detail.IsOwnDraft);
 
         world.ActiveRoleCodes.Codes.Add(GoymenERP.BuildingBlocks.Security.ErpPersonaRoleCodes.SalesSupport);
         world.Authority.Denied.Add(PriceReadPermission);
@@ -214,8 +215,7 @@ public sealed partial class SalesDraftServiceTests
             new SalesDraftPriceFloorExceptionApprovalRequest(revised.Detail.Draft.Version,
                 [new SalesDraftPriceFloorExceptionApprovalLineV1(lineId, "SENTETIK own sözleşmesi")]), Metadata("k-own-floor"));
 
-        Assert.Equal((true, true, true),
-            (replay.IsReplay, replay.Detail.IsOwnDraft, replay.Detail.IsOwnDecisionRestricted));
+        Assert.Equal((true, false), (replay.IsReplay, replay.Detail.IsOwnDraft));
         Assert.All(replay.Detail.Lines, line =>
         {
             Assert.Equal(SalesPriceDisclosure.Withheld, line.PriceDisclosure);

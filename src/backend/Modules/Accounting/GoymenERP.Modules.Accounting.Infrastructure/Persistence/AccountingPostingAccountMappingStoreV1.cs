@@ -97,12 +97,14 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             var companyId = companyContext.CompanyId;
             var mappingVersion = checked(latest + 1);
             var entries = new List<AccountingPostingAccountMappingEntryRow>(rows.Count);
+            var closed = await ClosedAccountsAsync(dbContext, [.. rows.Select(row => row.AccountId)], cancellationToken);
             for (var index = 0; index < rows.Count; index++)
             {
                 var draft = rows[index];
                 var account = plan.Lookup(new AccountRef(companyId, draft.AccountId))
                     ?? throw new AccountingPostingAccountMappingRefusalException(
                         AccountingPostingAccountMappingCodesV1.AccountUnknown, $"rows[{index}].accountId");
+                RequireUsable(plan, closed, draft.Purpose, draft.MappingKey, draft.AccountId, index);
                 entries.Add(new AccountingPostingAccountMappingEntryRow
                 {
                     CompanyId = companyId,
@@ -116,6 +118,10 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                     AccountId = draft.AccountId,
                     AccountCode = account.Code,
                     VatRateCode = draft.VatRateCode,
+                    TreasuryAccountId = draft.TreasuryAccountId,
+                    ExpenseItemId = draft.ExpenseItemId,
+                    CostCenterDepartmentId = draft.CostCenterDepartmentId,
+                    ProductFamilyId = draft.ProductFamilyId,
                 });
             }
 
@@ -216,13 +222,23 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             var plan = await ActivePlanAsync(cancellationToken, owned ? MappingActivationFenceAsync : null)
                 ?? throw new AccountingPostingAccountMappingRefusalException(
                     AccountingPostingAccountMappingCodesV1.AccountPlanUnavailable);
+            await MappingActivationFenceAsync(cancellationToken);
+            var closed = await ClosedAccountsAsync(dbContext, [.. entries.Select(entry => entry.AccountId)], cancellationToken);
             for (var index = 0; index < entries.Count; index++)
             {
+                if (entries[index] is { Purpose: AccountingPostingAccountMappingPurposesV1.SalesInvoice, IsExport: not null })
+                {
+                    throw new AccountingPostingAccountMappingRefusalException(
+                        AccountingPostingAccountMappingCodesV1.ExportScenarioNotPublished, $"rows[{index}].isExport");
+                }
+
                 if (plan.Lookup(new AccountRef(row.CompanyId, entries[index].AccountId)) is null)
                 {
                     throw new AccountingPostingAccountMappingRefusalException(
                         AccountingPostingAccountMappingCodesV1.AccountNotInActivePlan, $"rows[{index}].accountId");
                 }
+
+                RequireUsable(plan, closed, entries[index].Purpose, entries[index].MappingKey, entries[index].AccountId, index);
             }
 
             await freshAuthorityFence(cancellationToken);
@@ -272,7 +288,7 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
         }
     }
 
-    public async Task<AccountingPostingAccountMappingResolutionV1> ResolveAsync(
+    public Task<AccountingPostingAccountMappingResolutionV1> ResolveAsync(
         Guid companyId,
         string purpose,
         DateOnly businessDate,
@@ -281,7 +297,37 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
         string? linePurpose = null,
         bool? isExport = null,
         string? vatRateCode = null,
+        CancellationToken cancellationToken = default) =>
+        ResolveCoreAsync(companyId, purpose, businessDate, mappingKey, itemType, linePurpose, isExport, vatRateCode,
+            onlyRowsNamingLinePurpose: false, cancellationToken);
+
+    public Task<AccountingPostingAccountMappingResolutionV1> ResolveForLinePurposeAsync(
+        Guid companyId,
+        string purpose,
+        DateOnly businessDate,
+        string mappingKey,
+        string linePurpose,
+        string? itemType,
+        bool? isExport,
+        string? vatRateCode,
         CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(linePurpose);
+        return ResolveCoreAsync(companyId, purpose, businessDate, mappingKey, itemType, linePurpose, isExport, vatRateCode,
+            onlyRowsNamingLinePurpose: true, cancellationToken);
+    }
+
+    private async Task<AccountingPostingAccountMappingResolutionV1> ResolveCoreAsync(
+        Guid companyId,
+        string purpose,
+        DateOnly businessDate,
+        string mappingKey,
+        string? itemType,
+        string? linePurpose,
+        bool? isExport,
+        string? vatRateCode,
+        bool onlyRowsNamingLinePurpose,
+        CancellationToken cancellationToken)
     {
         if (!companyContext.IsResolved || companyContext.CompanyId == Guid.Empty
             || companyId != companyContext.CompanyId)
@@ -296,7 +342,9 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             || !AccountingPostingAccountMappingPayloadV1.IsSelector(linePurpose)
             || !AccountingPostingAccountMappingPayloadV1.IsSelector(vatRateCode)
             || purpose == AccountingPostingAccountMappingPurposesV1.CostOfGoodsSold
-                && (itemType is not null || linePurpose is not null || isExport is not null || vatRateCode is not null))
+                && (itemType is not null || linePurpose is not null || isExport is not null || vatRateCode is not null)
+            // A Finance purpose is answered by FinanceNormalJournalAccountReaderV1, which asks for the exact account or item.
+            || AccountingPostingAccountMappingPurposesV1.IsFinance(purpose))
         {
             return AccountingPostingAccountMappingResolutionV1.Unavailable(
                 AccountingPostingAccountMappingUnavailableReasonsV1.QueryInvalid);
@@ -320,8 +368,35 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
             .Where(candidate => candidate.MappingVersion == active.MappingVersion
                 && candidate.Purpose == purpose && candidate.MappingKey == mappingKey)
             .ToListAsync(cancellationToken);
+        // A return line whose item type is unknown never falls to the general return account while the company maps a type separately:
+        // it waits. The receivable and VAT keys carry no item type.
+        if (onlyRowsNamingLinePurpose && mappingKey == AccountingPostingAccountMappingKeysV1.Revenue
+            && itemType is null && candidates.Any(row => row.LinePurpose == linePurpose && row.ItemType is not null))
+        {
+            return AccountingPostingAccountMappingResolutionV1.Unmapped(active.MappingVersion);
+        }
+
+        // Sales revenue whose export scenario is unknown never falls to the general (domestic) row while a row for the same line names export.
+        var salesRevenue = purpose == AccountingPostingAccountMappingPurposesV1.SalesInvoice
+            && mappingKey == AccountingPostingAccountMappingKeysV1.Revenue;
+        if (salesRevenue && isExport is null && candidates.Any(row => row.IsExport is not null
+            && (row.LinePurpose == linePurpose || row.LinePurpose is null && !onlyRowsNamingLinePurpose)
+            && (row.ItemType is null || itemType is null || row.ItemType == itemType)
+            && (row.VatRateCode is null || row.VatRateCode == vatRateCode)))
+        {
+            return AccountingPostingAccountMappingResolutionV1.ExportUnknown(active.MappingVersion);
+        }
+
         var (kind, entry) = AccountingPostingAccountMappingMatcherV1.Match(
-            candidates.Select(Entry), purpose, mappingKey, itemType, linePurpose, isExport, vatRateCode);
+            candidates.Select(Entry).Where(row => !onlyRowsNamingLinePurpose || row.LinePurpose is not null),
+            purpose, mappingKey, itemType, linePurpose, isExport, vatRateCode);
+        // An export is answered only by a row that names export; the general (domestic) account never answers it.
+        if (salesRevenue && isExport is true
+            && kind == AccountingPostingAccountMappingMatchKindV1.Mapped && entry!.IsExport is null)
+        {
+            return AccountingPostingAccountMappingResolutionV1.Unmapped(active.MappingVersion);
+        }
+
         switch (kind)
         {
             case AccountingPostingAccountMappingMatchKindV1.Unmapped:
@@ -338,6 +413,7 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
         }
 
         return plan.Lookup(new AccountRef(companyId, entry!.AccountId)) is null
+            || (await ClosedAccountsAsync(dbContext, [entry.AccountId], cancellationToken)).Count > 0
             ? AccountingPostingAccountMappingResolutionV1.Unavailable(
                 AccountingPostingAccountMappingUnavailableReasonsV1.AccountNotInActivePlan, active.MappingVersion)
             : AccountingPostingAccountMappingResolutionV1.Mapped(entry.AccountId, active.MappingVersion);
@@ -393,7 +469,8 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
 
     private static AccountingPostingAccountMappingEntryV1 Entry(AccountingPostingAccountMappingEntryRow row) =>
         new AccountingPostingAccountMappingEntryV1(row.LineNumber, row.Purpose, row.MappingKey, row.ItemType, row.LinePurpose, row.IsExport, row.AccountId,
-            row.AccountCode, row.VatRateCode);
+            row.AccountCode, row.VatRateCode, row.TreasuryAccountId, row.ExpenseItemId, row.CostCenterDepartmentId,
+            row.ProductFamilyId);
 
     private void Complete(AccountingCommandMetadata metadata, AccountingPostingAccountMappingRecordV1 record)
     {
@@ -529,6 +606,10 @@ public sealed partial class AccountingPostingAccountMappingStoreV1(
                 entry.AccountId,
                 entry.AccountCode,
                 entry.VatRateCode,
+                entry.TreasuryAccountId,
+                entry.ExpenseItemId,
+                entry.CostCenterDepartmentId,
+                entry.ProductFamilyId,
             }),
         }, Json);
 }

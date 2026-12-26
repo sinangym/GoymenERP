@@ -6,7 +6,10 @@
 
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
+import type { PartyDisplay } from './contract'
+import { partyDisplayText } from './salesText'
 import type { OrderDraftOptions } from './orderDraftForm'
+import { pieceUnitNote } from './pieceUnitText'
 import { poolLineFieldId, poolLineRowId, priceUnitChoices, withProduct, type PoolFormErrors, type PoolLineValues } from './poolForm'
 import { POOL_TEXT } from './poolText'
 import { cssId } from './poolView'
@@ -20,6 +23,8 @@ import { StateBlock } from '../shell/StateBlock'
 import type { RemoteViewState } from '../shell/uiState'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
+import { CertificateRequestSelect } from '../ui/CertificateRequest'
+import { CERTIFICATE_REQUEST_LABEL } from '../ui/certificateRequest'
 import { ACCOUNT_SEARCH_MAX_LENGTH } from './referenceSource'
 import { SearchPicker, type SearchPickerOption } from '../ui/SearchPicker'
 import styles from './SalesPool.module.css'
@@ -59,19 +64,31 @@ export function PoolTabs() {
  * The record's party: the request and quote reads carry only its id (no record-bound display), so the id is shown as it
  * is — linked to the Cari card only with that card's own capability. Nothing is looked up elsewhere or guessed.
  */
-export function PoolPartyCell({ partyId }: { readonly partyId: string }) {
+/** The Cari presentation a decoded list row carries (D list finding), or null for a row without one. */
+export function rowParty(row: object): PartyDisplay | null {
+  return 'partyDisplay' in row && row.partyDisplay !== undefined ? (row.partyDisplay as PartyDisplay | null) : null
+}
+
+/**
+ * The row's customer: its Cari presentation (code — legal name (trade name)) when the server read it for this caller, otherwise
+ * the party identity (D list finding). The link to the Cari card follows the caller's own Cari capability either way.
+ */
+export function PoolPartyCell({ partyId, party = null }: { readonly partyId: string; readonly party?: PartyDisplay | null }) {
   const shell = useShellState()
   const canOpen = hasCapability(shell, CAPABILITY.cariPartiesDetail)
+  const text = party === null ? partyId : partyDisplayText(party)
+  const className = party === null ? styles.identifier : undefined
   return canOpen ? (
     <Link
-      className={`${styles.link} ${styles.identifier}`}
+      className={className === undefined ? styles.link : `${styles.link} ${className}`}
       to={CAPABILITY_ROUTE[CAPABILITY.cariPartiesDetail].replace(':partyId', encodeURIComponent(partyId))}
-      aria-label={`${C.partyCard}: ${partyId}`}
+      aria-label={`${C.partyCard}: ${text}`}
+      data-party-id={partyId}
     >
-      {partyId}
+      {text}
     </Link>
   ) : (
-    <span className={styles.identifier}>{partyId}</span>
+    <span className={className} data-party-id={partyId}>{text}</span>
   )
 }
 
@@ -252,7 +269,8 @@ function LineEditor({
             )}
           </Field>
         )}
-        <Field id={id('orderUnitId')} label={F.unit} error={error('orderUnitId')}>
+        <Field id={id('orderUnitId')} label={F.unit} help={!line.fixedProduct ? pieceUnitNote(line.units) : null}
+          error={error('orderUnitId')}>
           {(control) => (
             <select
               {...control}
@@ -333,6 +351,20 @@ function LineEditor({
               )}
             </Field>
           </>
+        ) : null}
+        {withPrices ? (
+          // SAT-D556: a quote line's certificate choice (the shared ui/CertificateRequest), carried to the order line.
+          <Field id={id('certificateRequest')} label={CERTIFICATE_REQUEST_LABEL} error={error('certificateRequest')}>
+            {(control) => (
+              <CertificateRequestSelect
+                control={control}
+                className={styles.control}
+                value={line.certificateRequest}
+                disabled={disabled}
+                onChange={(next) => onChange({ ...line, certificateRequest: next })}
+              />
+            )}
+          </Field>
         ) : null}
         <Field id={id('requestedDeliveryDate')} label={F.lineDeliveryDate} error={error('requestedDeliveryDate')}>
           {(control) => (

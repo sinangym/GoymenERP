@@ -23,7 +23,7 @@ namespace GoymenERP.Modules.Finance.Infrastructure;
 /// outstanding installment (FNS-D81: the user chooses, no automatic order). Both splits and the screen's prefill (<see cref="IFinanceCustomerReturnInstallmentReadPortV2"/>) come from
 /// <see cref="FinanceCustomerReturnInstallmentCalculator"/>; the submitted selection is never replaced by the prefill.
 /// </summary>
-public sealed class FinanceInvoiceAcceptanceService(
+public sealed partial class FinanceInvoiceAcceptanceService(
     FinanceDbContext dbContext,
     ICompanyContext companyContext,
     ICurrentUser currentUser,
@@ -64,9 +64,30 @@ public sealed class FinanceInvoiceAcceptanceService(
     internal const string StoredStateNotUnderstoodCode = "finance_customer_return_state_not_understood";
     private const int TokenMaximumLength = 128;
     private const string EntityType = "Finance.CustomerReturnCredit";
+    private const string SupplierEntityType = "Finance.SupplierReturnCredit";
     private static readonly JsonSerializerOptions Json = FinanceJson.CreateOptions();
 
     public async Task<FinanceInvoiceAcceptanceResultV2> AcceptAsync(
+        FinanceContext context,
+        CommandMetadata metadata,
+        FinanceInvoiceAcceptanceV2 acceptance,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(acceptance);
+        // AG-080 bridge: a supplier return lowers the
+        // same payable those paths measure, so it takes the same supplier account lock before it reads anything. A payment and
+        // the acceptance are then measured one after the other instead of deadlocking on each other's reads. The lock lives in
+        // the acceptance's own transaction (read committed, as before) and is released with it.
+        // KT-16: a customer return is accepted or refused under its own lock, which lives in the same transaction.
+        if (!dbContext.Database.IsRelational() || dbContext.Database.CurrentTransaction is not null)
+            return await AcceptCoreAsync(context, metadata, acceptance, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var result = await AcceptCoreAsync(context, metadata, acceptance, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<FinanceInvoiceAcceptanceResultV2> AcceptCoreAsync(
         FinanceContext context,
         CommandMetadata metadata,
         FinanceInvoiceAcceptanceV2 acceptance,
@@ -96,36 +117,59 @@ public sealed class FinanceInvoiceAcceptanceService(
             return fenced;
         }
 
+        // Before the stored answer is looked up: the second of two equal offers then replays the first one's answer.
+        if (acceptance.Kind == FinanceInvoiceAcceptanceKindV2.CustomerReturn && !await FinanceInvoiceDocumentLock.AcquireAsync(
+                dbContext, [ReturnLockResource(context.CompanyId, acceptance.DocumentId)], cancellationToken))
+        {
+            return Refused(context, CommandOutcome.Unavailable, new ValidationIssue("documentId", ReturnLockUnavailableCode));
+        }
+
         var payloadHash = PayloadHash(acceptance);
         if (await PriorAsync(context, metadata, acceptance.AcceptanceId, payloadHash, cancellationToken) is { } prior)
         {
             return prior;
         }
 
+        if (acceptance.Kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn
+            && !await FinanceSupplierReturnPaymentCap.LockAccountAsync(dbContext, context.CompanyId,
+                acceptance.CompanyAccountId, acceptance.CurrencyId, cancellationToken))
+        {
+            return Refused(context, CommandOutcome.Unavailable,
+                new ValidationIssue("companyAccountId", FinanceSupplierReturnPaymentCap.UnavailableCode));
+        }
+
         // The return document was accepted already, by another acceptance id: one return is credited once.
         var documentId = acceptance.DocumentId;
+        var creditKind = FinanceCustomerReturnCreditRules.For(acceptance.Kind);
         if (await dbContext.CustomerReturnCredits.AsNoTracking()
-            .AnyAsync(row => row.SourceKind == FinanceCustomerReturnCreditRules.SourceKind && row.DocumentId == documentId,
+            .AnyAsync(row => row.SourceKind == creditKind && row.DocumentId == documentId,
                 cancellationToken))
         {
             return Refused(context, CommandOutcome.ValidationFailed, new ValidationIssue("documentId", AlreadyAcceptedCode));
         }
 
+        // KT-16: Sales may already have closed the return on a permanent refusal; that version is never accepted afterwards.
+        if (acceptance.Kind == FinanceInvoiceAcceptanceKindV2.CustomerReturn
+            && await PermanentRefusalCodeAsync(acceptance, cancellationToken) is { } permanent)
+        {
+            return Refused(context, CommandOutcome.ValidationFailed, new ValidationIssue("originalInvoiceId", permanent));
+        }
+
         var invoiceId = acceptance.OriginalInvoiceId;
-        var items = await InvoiceItemsAsync(invoiceId, tracked: true, cancellationToken);
+        var items = await InvoiceItemsAsync(acceptance.Kind, invoiceId, tracked: true, cancellationToken);
         if (Admission(items, acceptance.OriginalInvoiceVersion) is { } admission)
         {
-            return Refused(context, CommandOutcome.ValidationFailed, admission);
+            return await RefuseReturnAsync(context, metadata, acceptance, admission, cancellationToken);
         }
         if (Mismatch(items, acceptance) is { } mismatch)
         {
-            return Refused(context, CommandOutcome.ValidationFailed, mismatch);
+            return await RefuseReturnAsync(context, metadata, acceptance, mismatch, cancellationToken);
         }
 
-        var plan = Plan(items, acceptance.Amount, acceptance.Allocations);
+        var plan = Plan(items, acceptance.Amount, acceptance.Allocations, Direction(acceptance.Kind));
         if (plan.Issue is { } planIssue)
         {
-            return Refused(context, CommandOutcome.ValidationFailed, planIssue);
+            return await RefuseReturnAsync(context, metadata, acceptance, planIssue, cancellationToken);
         }
 
         // The returned total of the invoice stays within its original total; the aggregate's version serialises returns.
@@ -133,19 +177,20 @@ public sealed class FinanceInvoiceAcceptanceService(
             .SingleOrDefaultAsync(row => row.OriginalInvoiceId == invoiceId, cancellationToken);
         if (!TryReturnedBefore(state, out var returnedBefore))
         {
-            return Refused(context, CommandOutcome.ValidationFailed,
-                new ValidationIssue("originalInvoiceId", StoredStateNotUnderstoodCode));
+            return await RefuseReturnAsync(context, metadata, acceptance,
+                new ValidationIssue("originalInvoiceId", StoredStateNotUnderstoodCode), cancellationToken);
         }
         var returnedAfter = returnedBefore.Add(plan.Amount);
         if (returnedAfter.CompareTo(plan.InvoiceTotal) > 0)
         {
-            return Refused(context, CommandOutcome.ValidationFailed, new ValidationIssue("amount", ExceedsInvoiceCode));
+            return await RefuseReturnAsync(context, metadata, acceptance,
+                new ValidationIssue("amount", ExceedsInvoiceCode), cancellationToken);
         }
 
         var transferred = await TransferredReductionsAsync(plan, cancellationToken);
         if (transferred.Issue is { } transferIssue)
         {
-            return Refused(context, CommandOutcome.ValidationFailed, transferIssue);
+            return await RefuseReturnAsync(context, metadata, acceptance, transferIssue, cancellationToken);
         }
 
         var now = timeProvider.GetUtcNow();
@@ -195,13 +240,15 @@ public sealed class FinanceInvoiceAcceptanceService(
         var reductions = plan.Reductions
             .Select(row => new FinanceInvoiceAcceptanceReductionV2(row.Item.Id, row.Reduced.Text))
             .ToArray();
+        var supplier = acceptance.Kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn;
         var result = new FinanceInvoiceAcceptanceResultV2(CommandOutcome.Succeeded, acceptance.AcceptanceId, reductions,
-            plan.Advance.Text, false, context.CorrelationId, []);
+            supplier ? null : plan.Advance.Text, false, context.CorrelationId, [],
+            supplier ? plan.Advance.Text : null);
         dbContext.CustomerReturnCredits.Add(new FinanceCustomerReturnCreditRow
         {
             Id = acceptance.AcceptanceId,
             CompanyId = context.CompanyId,
-            SourceKind = FinanceCustomerReturnCreditRules.SourceKind,
+            SourceKind = creditKind,
             DocumentId = acceptance.DocumentId,
             DocumentVersion = acceptance.DocumentVersion,
             OriginalInvoiceId = invoiceId,
@@ -331,7 +378,12 @@ public sealed class FinanceInvoiceAcceptanceService(
         return (result, null);
     }
 
-    /// <summary>The pure shape rules: only a Sales customer return is accepted; identities, tokens and exact amounts.</summary>
+    /// <summary>The producer / kind pairs version 2 accepts: Sales' customer return and (AG-080) Purchasing's supplier return.</summary>
+    internal static bool Supported(FinanceInvoiceProducerV1 producer, FinanceInvoiceAcceptanceKindV2 kind) =>
+        (producer, kind) is (FinanceInvoiceProducerV1.Sales, FinanceInvoiceAcceptanceKindV2.CustomerReturn)
+            or (FinanceInvoiceProducerV1.Purchasing, FinanceInvoiceAcceptanceKindV2.SupplierReturn);
+
+    /// <summary>The pure shape rules: a Sales customer return or a Purchasing supplier return; identities, tokens and exact amounts.</summary>
     internal static IReadOnlyList<ValidationIssue> Validate(FinanceInvoiceAcceptanceV2 acceptance)
     {
         var issues = new List<ValidationIssue>();
@@ -339,10 +391,9 @@ public sealed class FinanceInvoiceAcceptanceService(
         {
             issues.Add(new ValidationIssue("producer", "finance_invoice_producer_invalid"));
         }
-        else if (acceptance.Producer != FinanceInvoiceProducerV1.Sales
-            || acceptance.Kind != FinanceInvoiceAcceptanceKindV2.CustomerReturn)
+        else if (!Supported(acceptance.Producer, acceptance.Kind))
         {
-            // Our own returns to suppliers live in Purchasing (DEC-FIN-003 EK57); version 2 knows only the customer's.
+            // The customer's return comes from Sales; AG-080: our return invoice to a supplier comes from Purchasing.
             issues.Add(new ValidationIssue("kind", KindUnsupportedCode));
         }
         if (acceptance.AcceptanceId == Guid.Empty || acceptance.DocumentId == Guid.Empty
@@ -418,13 +469,13 @@ public sealed class FinanceInvoiceAcceptanceService(
         }
 
         var invoiceId = query.OriginalInvoiceId;
-        var items = await InvoiceItemsAsync(invoiceId, tracked: false, cancellationToken);
+        var items = await InvoiceItemsAsync(query.Kind, invoiceId, tracked: false, cancellationToken);
         if (Admission(items, query.OriginalInvoiceVersion) is { } admission)
         {
             return PrefillRefused(CommandOutcome.ValidationFailed, admission);
         }
 
-        var prefill = FinanceCustomerReturnInstallmentCalculator.Prefill(items, query.Amount);
+        var prefill = FinanceCustomerReturnInstallmentCalculator.Prefill(items, query.Amount, Direction(query.Kind));
         if (prefill.Issue is { } prefillIssue)
         {
             return PrefillRefused(CommandOutcome.ValidationFailed, prefillIssue);
@@ -450,6 +501,37 @@ public sealed class FinanceInvoiceAcceptanceService(
             prefill.SelectionAllowed, prefill.Applied.Text, prefill.Advance.Text, []);
     }
 
+    /// <summary>AG-176.1: the accepted return's business date, fenced like the acceptance; nothing is written.</summary>
+    public async Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(
+        FinanceContext context,
+        Guid documentId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!SameContext(context))
+        {
+            return new FinanceCustomerReturnAcceptedV2(CommandOutcome.Denied, null);
+        }
+
+        if (documentId == Guid.Empty)
+        {
+            return new FinanceCustomerReturnAcceptedV2(CommandOutcome.ValidationFailed, null);
+        }
+
+        if (await FenceCoreAsync(context, FinanceInvoiceProducerV1.Sales, FinanceInvoiceAcceptanceKindV2.CustomerReturn,
+                documentId, cancellationToken) is { } fenced)
+        {
+            return new FinanceCustomerReturnAcceptedV2(fenced.Outcome, null);
+        }
+
+        var date = await dbContext.CustomerReturnCredits.AsNoTracking()
+            .Where(row => row.SourceKind == FinanceCustomerReturnCreditRules.SourceKind && row.DocumentId == documentId)
+            .Select(row => (DateOnly?)row.BusinessDate)
+            .SingleOrDefaultAsync(cancellationToken);
+        return new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, date);
+    }
+
     /// <summary>The prefill question's shape: the same producer, kind, identity, version and amount rules as an acceptance.</summary>
     internal static IReadOnlyList<ValidationIssue> ValidateQuery(FinanceCustomerReturnInstallmentQueryV2 query)
     {
@@ -458,7 +540,7 @@ public sealed class FinanceInvoiceAcceptanceService(
         {
             issues.Add(new ValidationIssue("producer", "finance_invoice_producer_invalid"));
         }
-        else if (query.Producer != FinanceInvoiceProducerV1.Sales || query.Kind != FinanceInvoiceAcceptanceKindV2.CustomerReturn)
+        else if (!Supported(query.Producer, query.Kind))
         {
             issues.Add(new ValidationIssue("kind", KindUnsupportedCode));
         }
@@ -484,8 +566,14 @@ public sealed class FinanceInvoiceAcceptanceService(
     /// <see cref="FinanceCustomerReturnInstallmentCalculator"/>.
     /// </summary>
     internal static FinanceCustomerReturnPlan Plan(IReadOnlyList<FinanceOpenItemRow> items, string amountText,
-        IReadOnlyList<FinanceInvoiceAcceptanceAllocationV2>? allocations = null) =>
-        FinanceCustomerReturnInstallmentCalculator.Plan(items, amountText, allocations);
+        IReadOnlyList<FinanceInvoiceAcceptanceAllocationV2>? allocations = null,
+        int direction = FinanceOpenItemDirectionCodes.Receivable) =>
+        FinanceCustomerReturnInstallmentCalculator.Plan(items, amountText, allocations, direction);
+
+    /// <summary>AG-080: the side a kind's invoice stands on — receivables (customer return) or payables (supplier return).</summary>
+    internal static int Direction(FinanceInvoiceAcceptanceKindV2 kind) =>
+        kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn
+            ? FinanceOpenItemDirectionCodes.Payable : FinanceOpenItemDirectionCodes.Receivable;
 
     /// <summary>The original invoice must be admitted, not cancelled, and at the expected version.</summary>
     internal static ValidationIssue? Admission(IReadOnlyList<FinanceOpenItemRow> items, string expectedVersion)
@@ -503,12 +591,12 @@ public sealed class FinanceInvoiceAcceptanceService(
             : null;
     }
 
-    private async Task<List<FinanceOpenItemRow>> InvoiceItemsAsync(Guid invoiceId, bool tracked,
-        CancellationToken cancellationToken)
+    private async Task<List<FinanceOpenItemRow>> InvoiceItemsAsync(FinanceInvoiceAcceptanceKindV2 kind, Guid invoiceId,
+        bool tracked, CancellationToken cancellationToken)
     {
+        var itemKind = FinanceCustomerReturnCreditRules.InvoiceItemSourceKind(kind);
         var query = dbContext.OpenItems
-            .Where(row => row.SourceKind == FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment
-                && row.SourceId == invoiceId);
+            .Where(row => row.SourceKind == itemKind && row.SourceId == invoiceId);
         return await (tracked ? query : query.AsNoTracking())
             .OrderBy(row => row.DueOn).ThenBy(row => row.Id)
             .ToListAsync(cancellationToken);
@@ -619,9 +707,12 @@ public sealed class FinanceInvoiceAcceptanceService(
     private void Audit(FinanceContext context, CommandMetadata metadata, FinanceInvoiceAcceptanceV2 acceptance,
         FinanceCustomerReturnPlan plan, FinanceInvoiceAcceptanceReductionV2[] reductions) =>
         auditEvents.Enqueue(new AuditEventDraft(
-            context.CompanyId, "finance.customer-return-credits.accepted.v2", EntityType,
+            context.CompanyId, acceptance.Kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn
+                ? "finance.supplier-return-credits.accepted.v2" : "finance.customer-return-credits.accepted.v2",
+            acceptance.Kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn ? SupplierEntityType : EntityType,
             acceptance.AcceptanceId.ToString("D"), "Accept", null, 1, AuditActorTypes.User, context.ActorId,
-            envelope.PermissionCode, envelope.RoleCodes, "{}",
+            acceptance.Kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn
+                ? ErpPermissions.PurchasingSupplierReturnInvoicesFinalize : envelope.PermissionCode, envelope.RoleCodes, "{}",
             JsonSerializer.Serialize(new
             {
                 Producer = acceptance.Producer.ToString(),

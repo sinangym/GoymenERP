@@ -57,7 +57,8 @@ public sealed class ProductPaintMembershipTests
     public void The_generated_paint_migration_is_last_matches_the_model_and_refuses_Down_before_every_drop()
     {
         using var database = Context();
-        Assert.Equal("AddProductPaintMemberships", database.Database.GetMigrations().Last().Split('_', 2)[1]);
+        Assert.Equal(["AddProductPaintMemberships", "AddBarAngleRebarWeightRows"],
+            database.Database.GetMigrations().TakeLast(2).Select(name => name.Split('_', 2)[1]));
         Assert.False(database.Database.HasPendingModelChanges());
         var migration = new AddProductPaintMemberships();
         Assert.DoesNotContain(migration.UpOperations, operation => operation is SqlOperation);

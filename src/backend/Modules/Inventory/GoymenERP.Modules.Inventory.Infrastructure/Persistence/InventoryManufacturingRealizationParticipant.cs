@@ -68,6 +68,21 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         ArgumentNullException.ThrowIfNull(connection);
         ArgumentNullException.ThrowIfNull(transaction);
         ArgumentNullException.ThrowIfNull(settings);
+        return await EnlistAsync(connection, transaction, companyId, new InventoryKilogramScale(settings), cancellationToken, clock, onStaged);
+    }
+
+    /// <summary>
+    /// The goods were processed by a subcontractor and are born in our own place: the inputs are used up where the subcontractor keeps
+    /// them. Every other output stays where its input was.
+    /// </summary>
+    internal bool ProcessedBySubcontractor { get; init; }
+
+    internal static async Task<InventoryManufacturingRealizationParticipant> EnlistAsync(DbConnection connection, DbTransaction transaction,
+        Guid companyId, InventoryKilogramScale scale, CancellationToken cancellationToken, TimeProvider? clock,
+        Func<CancellationToken, Task>? onStaged, bool processedBySubcontractor = false)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(transaction);
         if (companyId == Guid.Empty || connection.State != ConnectionState.Open
             || !ReferenceEquals(transaction.Connection, connection))
         {
@@ -87,9 +102,12 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             await context.Database.UseTransactionAsync(transaction, cancellationToken);
             var effectiveClock = clock ?? TimeProvider.System;
             var store = new InventoryStore(context, company, audit,
-                new InventoryKilogramScale(settings), effectiveClock);
+                scale, effectiveClock);
             return new InventoryManufacturingRealizationParticipant(
-                context, store, connection, transaction, companyId, effectiveClock, onStaged);
+                context, store, connection, transaction, companyId, effectiveClock, onStaged)
+            {
+                ProcessedBySubcontractor = processedBySubcontractor,
+            };
         }
         catch
         {
@@ -130,16 +148,18 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         // One source for the movement and for any refusal that names it (SAT-D318).
         var source = new StockSourceReference(InventoryManufacturingRealizationContractV1.InputIssueSourceKind,
             request.ManufacturingOrderId, request.IssueId);
+        PieceCount? issuedPieces = request.PieceCount is { } pieces ? PieceCount.Of(pieces) : null;
         var position = request.AllocationId is { } allocationId
-            ? await ConsumePlanAllocationAsync(allocationId, request.PlanId!.Value, parent, quantity, source,
+            ? await ConsumePlanAllocationAsync(allocationId, request.PlanId!.Value, parent, quantity, issuedPieces, source,
                 metadata, cancellationToken)
-            : await CurrentFreePositionAsync(parent.Label, quantity, source, cancellationToken);
+            : await CurrentFreePositionAsync(parent.Label, quantity, issuedPieces, source, cancellationToken);
+        await RequireOrderOwnerAsync(request.ManufacturingOrderId, position, cancellationToken);
         var movement = new StockMovement(request.MovementId, companyId, StockMovementKind.Issue,
             request.OccurredAtUtc, source,
-            [new StockMovementLine(position, StockDirection.Out, quantity,
-                request.PieceCount is { } pieces ? PieceCount.Of(pieces) : null)], CostResult.NotCalculated);
+            [new StockMovementLine(position, StockDirection.Out, quantity, issuedPieces)], CostResult.NotCalculated);
         await RecordMovementAsync(movement, metadata, InventoryManufacturingRealizationCodesV1.PhysicalStockInsufficient,
             cancellationToken);
+        await InventoryProductionCostEvents.AddMaterialAsync(context, movement, metadata, clock.GetUtcNow(), cancellationToken);
 
         var result = new InventoryManufacturingInputIssueResultV1(companyId, request.ManufacturingOrderId,
             request.IssueId, request.ManufacturingOrderVersionAfter, parent.Label.Id,
@@ -148,6 +168,30 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         await SaveCommandAsync(InventoryManufacturingRealizationContractV1.InputIssueCommandName,
             keyHash, payloadHash, request.IssueId, result, metadata, cancellationToken);
         return result;
+    }
+
+    /// <summary>
+    /// URT-D122 (owner key of URT-D38): an order that holds a roll of one owner takes in no roll of another. A roll that went back
+    /// whole no longer counts. The order's own version serializes two issues of one order.
+    /// </summary>
+    private async Task RequireOrderOwnerAsync(Guid orderId, StockPosition position, CancellationToken cancellationToken)
+    {
+        var taken = await (from movement in context.Movements.AsNoTracking()
+            join line in context.MovementLines.AsNoTracking() on movement.Id equals line.MovementId
+            where movement.SourceId == orderId
+                && (movement.SourceKind == InventoryManufacturingRealizationContractV1.InputIssueSourceKind
+                    || movement.SourceKind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind)
+            group line by new { line.LabelId, line.OwnerKind, line.OwnerId } into roll
+            select new
+            {
+                roll.Key.OwnerKind,
+                roll.Key.OwnerId,
+                Kg = roll.Sum(line => line.Direction == (int)StockDirection.Out ? line.QuantityKg : -line.QuantityKg),
+            }).ToListAsync(cancellationToken);
+        if (taken.Any(roll => roll.Kg > 0m && (roll.OwnerKind != (int)position.Owner.Kind || roll.OwnerId != position.Owner.Id)))
+        {
+            throw Refused(409, InventoryManufacturingRealizationCodesV1.AllocationOwnerMismatch);
+        }
     }
 
     public async Task<InventoryManufacturingInputReturnResultV1> StageInputReturnAsync(
@@ -203,6 +247,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         store.UseReturnIssueCost(movement.Id, await ReturnIssueCostSourceAsync(request, quantity.Value, cancellationToken));
         await RecordMovementAsync(movement, metadata, InventoryManufacturingRealizationCodesV1.Unavailable,
             cancellationToken);
+        await InventoryProductionCostEvents.AddMaterialAsync(context, movement, metadata, clock.GetUtcNow(), cancellationToken);
 
         var result = new InventoryManufacturingInputReturnResultV1(companyId, request.ManufacturingOrderId,
             request.ReturnId, request.ManufacturingOrderVersionAfter, parent.Label.Id,
@@ -294,6 +339,9 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         var core = request.ToV1();
         var keyHash = Hash(metadata.IdempotencyKey);
         var payloadHash = OutputRequestHash(core, classification, productionStatus);
+        // The card may say something else by the time a request is sent again, so only a class somebody chose is part of the request.
+        if (request.AccountClass is { FromProductCard: false } chosen)
+            payloadHash = Hash(JsonSerializer.Serialize(new { Core = payloadHash, chosen.AccountClass }, Json));
         if (await FindCommandAsync(InventoryManufacturingRealizationContractV2.OutputCommandName,
                 keyHash, cancellationToken) is { } existing)
         {
@@ -303,8 +351,24 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             return replay with { IsReplay = true, OriginalCorrelationId = existing.CorrelationId };
         }
 
+        // Goods of a customer have no cost pool; scrap has no class.
+        if (request.AccountClass is { } born && request.OwnerKind == StockPartyKind.Company) store.UseCostClass(request.LabelId, InventoryCostClasses.Of(born.AccountClass));
         var staged = await StageOutputCoreAsync(core, quantity, classification, productionStatus, metadata,
             cancellationToken);
+        if (request.AccountClass is { } accountClass)
+        {
+            context.OutputAccountClasses.Add(new OutputAccountClassRow
+            {
+                CompanyId = companyId,
+                LabelId = staged.LabelId,
+                AccountClass = accountClass.AccountClass,
+                Basis = accountClass.FromProductCard ? OutputAccountClassRow.ProductCard : OutputAccountClassRow.Recorder,
+                RecordedBy = metadata.ActorId,
+                RecordedAtUtc = clock.GetUtcNow(),
+                CorrelationId = metadata.CorrelationId,
+            });
+        }
+
         var result = new InventoryManufacturingOutputResultV2(companyId, request.ManufacturingOrderId,
             request.OutputId, request.ManufacturingOrderVersionAfter, staged.ParentLabelId,
             staged.ParentLabelVersion, request.OutputClass, classification, productionStatus, request.ProductId,
@@ -330,8 +394,10 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         var trace = await InputTraceAsync(request.ManufacturingOrderId, parent.Label,
             InventoryManufacturingRealizationCodesV1.ParentInputNotIssued, cancellationToken);
         if (request.OwnerKind != trace.Position.Owner.Kind || request.OwnerId != trace.Position.Owner.Id
-            || request.CustodianKind != trace.Position.Custodian.Kind
-            || request.CustodianId != trace.Position.Custodian.Id)
+            || (ProcessedBySubcontractor
+                ? trace.Position.Custodian.Kind != StockPartyKind.Counterparty || request.CustodianKind != StockPartyKind.Company
+                    || request.CustodianId != companyId
+                : request.CustodianKind != trace.Position.Custodian.Kind || request.CustodianId != trace.Position.Custodian.Id))
         {
             throw Refused(409, InventoryManufacturingRealizationCodesV1.ParentLabelContextConflict);
         }
@@ -531,7 +597,7 @@ public sealed partial class InventoryManufacturingRealizationParticipant
     }
 
     private async Task<StockPosition> CurrentFreePositionAsync(MaterialLabel label, Kilograms quantity,
-        StockSourceReference source, CancellationToken cancellationToken)
+        PieceCount? pieces, StockSourceReference source, CancellationToken cancellationToken)
     {
         var rows = await context.Balances.Where(row => row.LabelId == label.Id).ToListAsync(cancellationToken);
         ValidateStoredPositions(label, rows);
@@ -558,17 +624,12 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         }
 
         var row = free[0];
-        // An active allocation (a Sales order line's physical reservation) holds its remaining kg of this exact
+        // An active allocation (a Sales order line's physical reservation) holds its remaining kg and pieces of this exact
         // Free position against every other consumer: the issue may take only the unreserved rest, the same
         // position predicate allocation creation deducts. The label version fence (LoadParentAsync, and the
         // version bump both writers save) serializes this read with a concurrent allocation.
-        var reservedKg = await context.Allocations.AsNoTracking()
-            .Where(allocation => allocation.LabelId == label.Id
-                && allocation.OwnerKind == row.OwnerKind && allocation.OwnerId == row.OwnerId
-                && allocation.CustodianKind == row.CustodianKind && allocation.CustodianId == row.CustodianId
-                && allocation.LocationId == row.LocationId && allocation.Block == (int)BlockState.Free
-                && allocation.Status == (int)StockAllocationStatus.Active)
-            .SumAsync(allocation => (decimal?)allocation.RemainingKg, cancellationToken) ?? 0m;
+        var (reservedKg, reservedPieces) = await OtherActiveAllocationsAsync(label.Id, row, ownAllocationId: null,
+            cancellationToken);
         Kilograms unreserved;
         try
         {
@@ -582,6 +643,11 @@ public sealed partial class InventoryManufacturingRealizationParticipant
         if (row.QuantityKg >= quantity.Value && unreserved < quantity)
         {
             throw InputIssueShortfall(source, label, row.LocationId, quantity, row.QuantityKg, reservedKg);
+        }
+
+        if (row.QuantityKg >= quantity.Value)
+        {
+            RequireIssueLeavesReservedPieces(row, quantity, pieces, reservedKg, reservedPieces);
         }
 
         return Position(row, label);
@@ -912,6 +978,8 @@ public sealed partial class InventoryManufacturingRealizationParticipant
             Refused(409, InventoryManufacturingRealizationCodesV1.IdempotencyConflict),
         InventoryStoreCodes.ConcurrentChange =>
             Refused(409, InventoryManufacturingRealizationCodesV1.ConcurrentChange),
+        // ALS-D174: goods of a waiting lot are here but not to be used, as other blocked goods.
+        InventoryLotTraceCodesV1.Hold => Refused(409, negativeStockCode),
         InventoryScaleCodes.ScaleExceeded =>
             Refused(400, InventoryManufacturingRealizationCodesV1.InvalidQuantity),
         InventoryScaleCodes.ProfileUnusable =>

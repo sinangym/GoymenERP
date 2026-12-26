@@ -135,6 +135,8 @@ public sealed record CorrectOutputRequestV1(
 /// is refused with any other output class, whose label classification follows the fixed mapping.
 /// AK-7 (URT-D112): <see cref="PieceCount"/> is the counted pieces of the output, with <see cref="Kg"/> the weighed kg;
 /// required when the product's card names the piece unit with a theoretical kg per piece, refused when it does not.
+/// <see cref="AccountClass"/> is optional: <c>SemiFinished</c> (151) or <c>FinishedProduced</c> (152). Without it the product card decides, and
+/// when the card does not, the output is recorded without a class. Refused for a customer's goods and for scrap.
 /// </summary>
 public sealed record DeclareInventoryOutputRequestV1(
     Guid OutputId, long ExpectedVersion, Guid ParentRollId, string? ExpectedParentLabelVersion,
@@ -142,7 +144,36 @@ public sealed record DeclareInventoryOutputRequestV1(
     string? LabelCode, string? HeatNumber, string? CoilNumber, IReadOnlyList<string>? RequiredDocuments,
     string? OwnerKind, Guid OwnerId, string? CustodianKind, Guid CustodianId, Guid LocationId,
     string? InitialBlock, Guid MovementId, string? Kg, DateTimeOffset? OccurredAtUtc,
-    string? RemnantClassification = null, ManufacturingOutputLineReferenceV1? OutputLine = null, int? PieceCount = null);
+    string? RemnantClassification = null, ManufacturingOutputLineReferenceV1? OutputLine = null, int? PieceCount = null,
+    string? AccountClass = null, string? WidthMm = null);
+
+/// <summary>
+/// The outputs of one order recorded together, in the order they are listed: all of them or none. <see cref="ExpectedVersion"/> is the order's
+/// version before the first one; each recorded output moves it by one. A refusal names the row it met as <c>outputs[2].labelCode</c>
+/// (counted from zero).
+/// </summary>
+public sealed record DeclareInventoryOutputsRequestV1(long ExpectedVersion, IReadOnlyList<DeclareInventoryOutputRowV1>? Outputs)
+{
+    /// <summary>A technical bound on one transaction, not a production rule.</summary>
+    public const int MaximumRows = 100;
+}
+
+/// <summary>One output of <see cref="DeclareInventoryOutputsRequestV1"/>; every field means what it means on
+/// <see cref="DeclareInventoryOutputRequestV1"/>.</summary>
+public sealed record DeclareInventoryOutputRowV1(
+    Guid OutputId, Guid ParentRollId, string? ExpectedParentLabelVersion,
+    string? OutputClass, Guid ProductId, string? ExpectedProductVersion, Guid LotId, Guid LabelId,
+    string? LabelCode, string? HeatNumber, string? CoilNumber, IReadOnlyList<string>? RequiredDocuments,
+    string? OwnerKind, Guid OwnerId, string? CustodianKind, Guid CustodianId, Guid LocationId,
+    string? InitialBlock, Guid MovementId, string? Kg, DateTimeOffset? OccurredAtUtc,
+    string? RemnantClassification = null, ManufacturingOutputLineReferenceV1? OutputLine = null, int? PieceCount = null,
+    string? AccountClass = null, string? WidthMm = null)
+{
+    internal DeclareInventoryOutputRequestV1 At(long expectedVersion) => new(OutputId, expectedVersion, ParentRollId,
+        ExpectedParentLabelVersion, OutputClass, ProductId, ExpectedProductVersion, LotId, LabelId, LabelCode, HeatNumber, CoilNumber,
+        RequiredDocuments, OwnerKind, OwnerId, CustodianKind, CustodianId, LocationId, InitialBlock, MovementId, Kg, OccurredAtUtc,
+        RemnantClassification, OutputLine, PieceCount, AccountClass, WidthMm);
+}
 
 /// <summary>URT-D30: the user's exact plan output line, or the class line for an unlined output class.</summary>
 public sealed record ManufacturingOutputLineReferenceV1(string Kind, int? SlitLineSequence, Guid? CutLineId);
@@ -254,7 +285,8 @@ public sealed record PlanViewV1(
     PlanProcessSpecViewV1? ProcessSpec = null, string? PreparedBy = null,
     PlanSalesOrderLinkViewV1? SalesOrderLink = null, long SalesOrderLinkRevision = 0,
     DateOnly? RequestedDueDate = null, long DueDateRevision = 0, bool RequiresReapproval = false,
-    IReadOnlyList<PlanReapprovalViewV1>? Reapprovals = null);
+    IReadOnlyList<PlanReapprovalViewV1>? Reapprovals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Operation = null);
 
 /// <summary>
 /// MFG-PLAN-EDIT: one planned parent roll of a history entry, with the Inventory label version accepted for it
@@ -312,7 +344,29 @@ public sealed record OrderViewV1(
     IReadOnlyList<ManufacturingOutputLineReferenceV1>? OutputLines = null,
     IReadOnlyList<OrderReopeningViewV1>? Reopenings = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<OutputPieceViewV1>? OutputPieces = null);
+    IReadOnlyList<OutputPieceViewV1>? OutputPieces = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Operation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<OutputWidthViewV1>? OutputWidths = null);
+
+/// <summary>
+/// URT-D124: the names of the operations that are a special case of a process. The process stays what it is
+/// (<c>Slitting</c>); a plan or order that is no special case has no operation name.
+/// </summary>
+public static class ManufacturingOperationNamesV1
+{
+    /// <summary>One narrower roll out of each parent roll (kenar dilme).</summary>
+    public const string EdgeTrim = "EdgeTrim";
+}
+
+/// <summary>
+/// URT-D124: the widths of one slit roll. <see cref="ParentWidthMm"/> and <see cref="PlannedWidthMm"/> are the plan's own figures
+/// (null when the plan has none); <see cref="MeasuredWidthMm"/> is what the declaration carried, null when nobody measured it;
+/// <see cref="DifferenceMm"/> is measured − planned. No tolerance is applied: none is decided.
+/// </summary>
+public sealed record OutputWidthViewV1(
+    Guid OutputId, Guid ParentRollId, string OutputClass, string NetKg, string? ParentWidthMm, string? PlannedWidthMm,
+    string? MeasuredWidthMm, string? DifferenceMm);
 
 /// <summary>
 /// One plan in the plan list (MFG-PLAN-LIST): its stored row only — the work center and process it was bound to,
@@ -323,7 +377,8 @@ public sealed record OrderViewV1(
 public sealed record PlanSummaryViewV1(
     Guid PlanId, Guid WorkCenterId, string Process, string Status, long Version, int PlannedRollCount,
     string PlannedInputKg, TargetViewV1? Target, DateTimeOffset CreatedAtUtc, DateTimeOffset? ApprovedAtUtc,
-    DateTimeOffset? CancelledAtUtc = null);
+    DateTimeOffset? CancelledAtUtc = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Operation = null);
 
 /// <summary>
 /// One page of the company's plans, newest first. <see cref="NextCursor"/> null is the end; the cursor is opaque
@@ -340,7 +395,8 @@ public sealed record PlanListViewV1(IReadOnlyList<PlanSummaryViewV1> Plans, stri
 public sealed record OrderSummaryViewV1(
     Guid OrderId, Guid PlanId, Guid WorkCenterId, string Process, string Status, long Version,
     int PlannedRollCount, string PlannedInputKg, TargetViewV1? Target, DateTimeOffset CreatedAtUtc,
-    DateTimeOffset? ClosedAtUtc);
+    DateTimeOffset? ClosedAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Operation = null);
 
 /// <summary>
 /// One page of the company's orders, newest first. <see cref="NextCursor"/> null is the end; the cursor is
@@ -471,6 +527,7 @@ public static class ManufacturingCommandNames
     /// <summary>F-009 D3 (API-25): corrects one output declaration with an append-only reversal.</summary>
     public const string CorrectOutput = "manufacturing.output.correct.v1";
     public const string DeclareOutput = "manufacturing.output.declare.v1";
+    public const string DeclareOutputs = "manufacturing.outputs.declare.v1";
     public const string DeclareProcessLoss = "manufacturing.process-loss.declare.v1";
     public const string RecordWorkInProgress = "manufacturing.wip.record.v1";
     public const string CloseOrder = "manufacturing.order.close.v1";
@@ -566,7 +623,9 @@ public sealed partial class ManufacturingCommandService(
     IManufacturingScrapCostDistributionSourceV1? costSource = null,
     IManufacturingNonKgInputStoreV1? nonKgInputs = null,
     IManufacturingPaintSelectionSourceV1? paintSelections = null,
-    IProductTheoreticalKilogramsPerUnitReadPortV1? productKilogramsPerPiece = null)
+    IProductTheoreticalKilogramsPerUnitReadPortV1? productKilogramsPerPiece = null,
+    IManufacturingSalesCancellationStoreV1? salesCancellations = null,
+    IManufacturingShiftRecordStoreV1? shiftRecords = null)
 {
     // These owner-provider codes stay inside the application result. The public endpoint continues to
     // collapse every unavailable answer to service_unavailable; the disposable MFG fixture may map the
@@ -1811,6 +1870,44 @@ public sealed partial class ManufacturingCommandService(
         string permission,
         CancellationToken cancellationToken)
     {
+        var output = ReadOutput(orderId, request);
+        if (output.InvalidField is { } invalid)
+        {
+            return Task.FromResult(Invalid<OrderViewV1>(invalid));
+        }
+
+        return RunAsync<OrderViewV1>(permission, idempotencyKey, ManufacturingCommandNames.DeclareOutput,
+            output.CanonicalRequest!, ManufacturingApiStatus.Ok, async (metadata, _, _) =>
+            {
+                if (inventoryReturnsAndOutputs is null)
+                {
+                    return new ManufacturingApiResult<OrderViewV1>(ManufacturingApiStatus.Unavailable, null, false,
+                        InventoryManufacturingRealizationCodesV1.Unavailable);
+                }
+
+                var (refusal, command) = await output.VerifyAsync!(cancellationToken);
+                if (refusal is not null)
+                {
+                    return refusal;
+                }
+
+                if (await FenceAsync<OrderViewV1>(permission, cancellationToken) is { } fenced)
+                {
+                    return fenced;
+                }
+
+                var outcome = await inventoryReturnsAndOutputs.DeclareOutputAsync(command!, metadata, cancellationToken);
+                return await OrderResultAsync(orderId, ManufacturingApiStatus.Ok, outcome.IsReplay, cancellationToken);
+            }, stored => OrderView((ProductionOrder)stored), cancellationToken);
+    }
+
+    /// <summary>One read output: the field that is wrong, or its canonical request and the owners' check that yields the port command.</summary>
+    private sealed record OutputRead(string? InvalidField, object? CanonicalRequest = null,
+        Func<CancellationToken, Task<(ManufacturingApiResult<OrderViewV1>? Refusal, ManufacturingInventoryOutputPortCommandV1? Command)>>?
+            VerifyAsync = null);
+
+    private OutputRead ReadOutput(Guid orderId, DeclareInventoryOutputRequestV1? request)
+    {
         if (orderId == Guid.Empty || request is null || request.OutputId == Guid.Empty
             || request.ParentRollId == Guid.Empty || request.ProductId == Guid.Empty
             || request.LotId == Guid.Empty || request.LabelId == Guid.Empty
@@ -1818,30 +1915,30 @@ public sealed partial class ManufacturingCommandService(
             || request.LocationId == Guid.Empty || request.MovementId == Guid.Empty
             || request.MovementId == request.OutputId || request.ExpectedVersion <= 0)
         {
-            return Task.FromResult(Invalid<OrderViewV1>("output"));
+            return new("output");
         }
 
         if (!IsPositiveCanonicalInt64(request.ExpectedParentLabelVersion))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("expectedParentLabelVersion"));
+            return new("expectedParentLabelVersion");
         }
 
         if (!IsPositiveCanonicalInt64(request.ExpectedProductVersion))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("expectedProductVersion"));
+            return new("expectedProductVersion");
         }
 
         if (!Enum.TryParse<OutputClass>(request.OutputClass, ignoreCase: false, out var outputClass)
             || !Enum.IsDefined(outputClass) || !IsName(request.OutputClass))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("outputClass"));
+            return new("outputClass");
         }
 
         // ProcessLoss is explicitly non-stock. It must never create an Inventory label or movement through this
         // stock-output command; RecordProcessLossAsync is the public fixed-class fact path.
         if (outputClass == OutputClass.ProcessLoss)
         {
-            return Task.FromResult(Invalid<OrderViewV1>("outputClass"));
+            return new("outputClass");
         }
 
         // URT-S16 (BS-14, URT-D43): only a usable remnant takes an operator-chosen label classification, and only
@@ -1850,7 +1947,7 @@ public sealed partial class ManufacturingCommandService(
                 out var remnantClassification)
             || !ManufacturingOutputClassMappingV1.TryMap(outputClass, remnantClassification, out _))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("remnantClassification"));
+            return new("remnantClassification");
         }
 
         // URT-S21 (URT-D62): the output label code is optional. Sent, it is the output label's own code and must be a
@@ -1858,44 +1955,56 @@ public sealed partial class ManufacturingCommandService(
         var enteredLabelCode = request.LabelCode?.Trim();
         if (request.LabelCode is not null && !ProductionOutputLabelCodes.IsValidCode(enteredLabelCode))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("labelCode"));
+            return new("labelCode");
         }
 
         if (request.RequiredDocuments is null
             || request.RequiredDocuments.Any(document => string.IsNullOrWhiteSpace(document)))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("requiredDocuments"));
+            return new("requiredDocuments");
         }
 
         if (request.OwnerKind is not ("Company" or "Counterparty"))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("ownerKind"));
+            return new("ownerKind");
         }
 
         if (request.CustodianKind is not ("Company" or "Counterparty"))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("custodianKind"));
+            return new("custodianKind");
         }
 
         if (request.InitialBlock is not ("Free" or "Blocked"))
         {
-            return Task.FromResult(Invalid<OrderViewV1>("initialBlock"));
+            return new("initialBlock");
         }
 
         if (ParseKg(request.Kg) is not { } kg)
         {
-            return Task.FromResult(Invalid<OrderViewV1>("kg"));
+            return new("kg");
         }
 
         // AK-7 (URT-D112): a declared output counts at least one piece.
         if (request.PieceCount is <= 0)
         {
-            return Task.FromResult(Invalid<OrderViewV1>("pieceCount"));
+            return new("pieceCount");
+        }
+
+        // URT-D124: the measured width of a slit roll, optional.
+        decimal? widthMm = null;
+        if (request.WidthMm is { } sentWidth)
+        {
+            if (ParsePositiveMillimetres(sentWidth) is not { } measured)
+            {
+                return new("widthMm");
+            }
+
+            widthMm = measured;
         }
 
         if (request.OccurredAtUtc is not { } occurredAt || occurredAt.Offset != TimeSpan.Zero)
         {
-            return Task.FromResult(Invalid<OrderViewV1>("occurredAtUtc"));
+            return new("occurredAtUtc");
         }
 
         var expectedParentLabelVersion = long.Parse(
@@ -1939,12 +2048,19 @@ public sealed partial class ManufacturingCommandService(
             {
                 if (!Enum.TryParse<PlanOutputLineKind>(selectedLine.Kind, ignoreCase: false, out var kind)
                     || !Enum.IsDefined(kind) || kind.ToString() != selectedLine.Kind)
-                    return Task.FromResult(Invalid<OrderViewV1>("outputLine"));
+                    return new("outputLine");
                 outputLine = PlanOutputLineReference.FromStored(kind, selectedLine.SlitLineSequence, selectedLine.CutLineId);
             }
-            catch (ArgumentException) { return Task.FromResult(Invalid<OrderViewV1>("outputLine")); }
+            catch (ArgumentException) { return new("outputLine"); }
             // Omitted on old commands: their canonical request and replay hashes remain unchanged.
             canonicalRequest = new { declaration = canonicalRequest, outputLine = selectedLine };
+        }
+
+        if (request.AccountClass is { } sentAccountClass)
+        {
+            if (!InventoryAccountClassV1.IsOutputClass(sentAccountClass) || request.OwnerKind != "Company" || outputClass == OutputClass.Scrap)
+                return new("accountClass");
+            canonicalRequest = new { declaration = canonicalRequest, accountClass = sentAccountClass };
         }
 
         // AK-7: the piece count joins the request hash only when it was sent (an uncounted output keeps its old hash).
@@ -1953,44 +2069,35 @@ public sealed partial class ManufacturingCommandService(
             canonicalRequest = new { declaration = canonicalRequest, pieceCount = sentPieceCount };
         }
 
-        return RunAsync<OrderViewV1>(permission, idempotencyKey, ManufacturingCommandNames.DeclareOutput,
-            canonicalRequest, ManufacturingApiStatus.Ok, async (metadata, _, _) =>
+        if (widthMm is { } sentMeasuredWidth)
+        {
+            canonicalRequest = new { declaration = canonicalRequest, widthMm = Text(sentMeasuredWidth) };
+        }
+
+        return new(null, canonicalRequest, async token =>
+        {
+            var mass = await VerifyAsync(kg, DateOnly.FromDateTime(occurredAt.UtcDateTime), "kg", token);
+            if (mass.Refusal is not null)
             {
-                if (inventoryReturnsAndOutputs is null)
-                {
-                    return new ManufacturingApiResult<OrderViewV1>(ManufacturingApiStatus.Unavailable, null, false,
-                        InventoryManufacturingRealizationCodesV1.Unavailable);
-                }
+                return (Refusal<OrderViewV1>(mass.Refusal), null);
+            }
 
-                var mass = await VerifyAsync(kg, DateOnly.FromDateTime(occurredAt.UtcDateTime), "kg", cancellationToken);
-                if (mass.Refusal is not null)
-                {
-                    return Refusal<OrderViewV1>(mass.Refusal);
-                }
+            var pieces = await ReadOutputPiecesAsync(request.ProductId, request.PieceCount,
+                DateOnly.FromDateTime(occurredAt.UtcDateTime), token);
+            if (pieces.Refusal is not null)
+            {
+                return (pieces.Refusal, null);
+            }
 
-                var pieces = await ReadOutputPiecesAsync(request.ProductId, request.PieceCount,
-                    DateOnly.FromDateTime(occurredAt.UtcDateTime), cancellationToken);
-                if (pieces.Refusal is not null)
-                {
-                    return pieces.Refusal;
-                }
-
-                if (await FenceAsync<OrderViewV1>(permission, cancellationToken) is { } fenced)
-                {
-                    return fenced;
-                }
-
-                var outcome = await inventoryReturnsAndOutputs.DeclareOutputAsync(
-                    new ManufacturingInventoryOutputPortCommandV1(
-                        orderId, request.ExpectedVersion, request.OutputId, request.ParentRollId,
-                        expectedParentLabelVersion, outputClass, request.ProductId, request.ExpectedProductVersion!,
-                        request.LotId, request.LabelId, enteredLabelCode, request.HeatNumber,
-                        request.CoilNumber, request.RequiredDocuments, request.OwnerKind, request.OwnerId,
-                        request.CustodianKind, request.CustodianId, request.LocationId, request.InitialBlock,
-                        request.MovementId, mass.Value, occurredAt, remnantClassification, outputLine, pieces.Pieces),
-                    metadata, cancellationToken);
-                return await OrderResultAsync(orderId, ManufacturingApiStatus.Ok, outcome.IsReplay, cancellationToken);
-            }, stored => OrderView((ProductionOrder)stored), cancellationToken);
+            return (null, new ManufacturingInventoryOutputPortCommandV1(
+                orderId, request.ExpectedVersion, request.OutputId, request.ParentRollId,
+                expectedParentLabelVersion, outputClass, request.ProductId, request.ExpectedProductVersion!,
+                request.LotId, request.LabelId, enteredLabelCode, request.HeatNumber,
+                request.CoilNumber, request.RequiredDocuments, request.OwnerKind, request.OwnerId,
+                request.CustodianKind, request.CustodianId, request.LocationId, request.InitialBlock,
+                request.MovementId, mass.Value, occurredAt, remnantClassification, outputLine, pieces.Pieces,
+                request.AccountClass, widthMm));
+        });
     }
 
     /// <summary>
@@ -2531,7 +2638,8 @@ public sealed partial class ManufacturingCommandService(
     private async Task<ManufacturingApiResult<T>> RunAsync<T>(string permission, string idempotencyKey, string commandName,
         object canonicalRequest, ManufacturingApiStatus successStatus,
         Func<ManufacturingCommandMetadata, Guid, Guid, Task<ManufacturingApiResult<T>>> write, Func<object, T> view,
-        CancellationToken cancellationToken, string? storedAnswerPermission = null, bool abortOnConcurrentChange = false, bool replayOnly = false)
+        CancellationToken cancellationToken, string? storedAnswerPermission = null, bool abortOnConcurrentChange = false, bool replayOnly = false,
+        Func<string?, string?>? refusedField = null)
         where T : class
     {
         if (!HasContext() || ActorGuid() is not { } actor)
@@ -2692,7 +2800,15 @@ public sealed partial class ManufacturingCommandService(
         catch (ArgumentException exception)
         {
             // A caller error the domain names (for example a zero mass where a positive one is needed).
-            return Invalid<T>(exception.ParamName ?? "request");
+            var parameter = exception.ParamName ?? "request";
+            return Invalid<T>(refusedField is null ? parameter : refusedField(parameter)!);
+        }
+
+        // Named before the refusal is recorded, so a replayed refusal names the same row. The order's own version is the request's, not a row's.
+        if (refusedField is not null && result.Code != ManufacturingRuleCodes.VersionConflict
+            && (result.Status is ManufacturingApiStatus.Invalid or ManufacturingApiStatus.Conflict or ManufacturingApiStatus.Unprocessable))
+        {
+            result = result with { Field = refusedField(result.Field) };
         }
 
         if (completed is not null && result.Status == successStatus)
@@ -3329,7 +3445,8 @@ public sealed partial class ManufacturingCommandService(
         plan.RequestedDueDate,
         plan.DueDateRevision, plan.RequiresReapproval,
         [.. plan.Reapprovals.Select(reapproval => new PlanReapprovalViewV1(reapproval.Number,
-            reapproval.ReapprovedByUserId, reapproval.ReapprovedAtUtc, reapproval.PlanVersion))]);
+            reapproval.ReapprovedByUserId, reapproval.ReapprovedAtUtc, reapproval.PlanVersion))],
+        OperationName(plan.Spec?.IsEdgeTrim == true));
 
     private static PlanParameterSnapshotViewV1? ParameterSnapshotView(PlanParameterSnapshotV1? snapshot) =>
         snapshot is null
@@ -3382,7 +3499,9 @@ public sealed partial class ManufacturingCommandService(
         summary is { TargetBasis: { } basis, TargetMass: { } targetMass }
             ? new TargetViewV1(basis.ToString(), Text(targetMass.Value))
             : null,
-        summary.CreatedAtUtc, summary.ApprovedAtUtc, summary.CancelledAtUtc);
+        summary.CreatedAtUtc, summary.ApprovedAtUtc, summary.CancelledAtUtc, OperationName(summary.IsEdgeTrim));
+
+    private static string? OperationName(bool isEdgeTrim) => isEdgeTrim ? ManufacturingOperationNamesV1.EdgeTrim : null;
 
     /// <summary>The stored summary as text: the same lossless kilogram text as every other mass here.</summary>
     internal static OrderSummaryViewV1 OrderSummaryView(ManufacturingOrderSummary summary) => new(
@@ -3391,7 +3510,7 @@ public sealed partial class ManufacturingCommandService(
         summary is { TargetBasis: { } basis, TargetMass: { } targetMass }
             ? new TargetViewV1(basis.ToString(), Text(targetMass.Value))
             : null,
-        summary.CreatedAtUtc, summary.ClosedAtUtc);
+        summary.CreatedAtUtc, summary.ClosedAtUtc, OperationName(summary.IsEdgeTrim));
 
     internal static OrderViewV1 OrderView(ProductionOrder order)
     {
@@ -3422,7 +3541,36 @@ public sealed partial class ManufacturingCommandService(
             [.. order.Reopenings.Select(reopening => new OrderReopeningViewV1(reopening.ClosedOrderVersion,
                 reopening.ClosedByUserId, reopening.ClosedAtUtc, reopening.ReopenedOrderVersion,
                 reopening.ReopenedByUserId, reopening.ReopenedAtUtc, reopening.Reason))],
-            OutputPieceViews(order));
+            OutputPieceViews(order),
+            OperationName(order.Slitting?.IsEdgeTrim == true),
+            OutputWidthViews(order));
+    }
+
+    /// <summary>
+    /// URT-D124: the rolls of a slitting order with the widths they were planned and measured at. An edge trim always lists its
+    /// rolls, so a roll nobody measured is seen; another slitting order lists them once one is measured.
+    /// </summary>
+    internal static IReadOnlyList<OutputWidthViewV1>? OutputWidthViews(ProductionOrder order)
+    {
+        var rolls = order.Outputs.Where(output => output.Class is not (OutputClass.Scrap or OutputClass.ProcessLoss)).ToList();
+        if (rolls.Count == 0 || (order.Slitting?.IsEdgeTrim != true && rolls.All(output => output.WidthMm is null)))
+        {
+            return null;
+        }
+
+        return
+        [
+            .. rolls.Select(output =>
+            {
+                var planned = order.Slitting?.PlannedWidthOf(output.OutputLine);
+                decimal? parent = order.Slitting?.ParentWidthsMm.TryGetValue(output.ParentRollId, out var width) == true ? width : null;
+                return new OutputWidthViewV1(output.OutputId, output.ParentRollId, output.Class.ToString(),
+                    Text(order.NetMassOf(output.OutputId).Value), Millimetres(parent), Millimetres(planned),
+                    Millimetres(output.WidthMm), Millimetres(output.WidthMm - planned));
+            }),
+        ];
+
+        static string? Millimetres(decimal? value) => value is { } millimetres ? Text(millimetres) : null;
     }
 
     /// <summary>

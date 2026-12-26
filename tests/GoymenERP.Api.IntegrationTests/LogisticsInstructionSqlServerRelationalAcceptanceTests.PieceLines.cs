@@ -16,6 +16,8 @@ public sealed partial class LogisticsInstructionSqlServerRelationalAcceptanceTes
 {
     private static readonly Guid PieceUnit = Guid.Parse("5e0cbe45-61cc-541a-834a-366355de36e5");
 
+    private static Quantity PieceCountOf(int count) => Quantity.Of(count, QuantityUnit.Piece);
+
     [SqlServerFact]
     public async Task AK4_piece_line_kilograms_are_stored_rebuilt_and_the_migrations_Down_refuses_while_they_exist()
     {

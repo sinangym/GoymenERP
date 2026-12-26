@@ -4,7 +4,7 @@ import type { LabelTraceLinkKind, LabelTraceStatus, LabelTraceStep } from './lab
 export const LABEL_TRACE_TEXT = {
   eyebrow: 'Etiket izi',
   title: 'Bağlantılı etiket izi',
-  scope: 'Bir etiketin tedarikçi kabulünden üretime ve sevke kadar kayıtlı izini gösterir. Bu ekran kayıt oluşturmaz ' +
+  scope: 'Bir etiketin tedarikçi kabulünden üretime, sevke ve satış faturasına kadar kayıtlı izini gösterir. Bu ekran kayıt oluşturmaz ' +
     'veya değiştirmez; üretim payları ve taraflar sahip modüllerin kendi cevaplarıdır, burada hesaplanmaz.',
   noCompany: 'Yetkili tek şirket bağlamı seçilmeden etiket izi görüntülenemez.',
   searchHeading: 'Etiket ara',
@@ -54,12 +54,15 @@ export const LABEL_TRACE_TEXT = {
   eventsEmpty: 'İzdeki etiketlerde tedarikçi kabulü, üretim veya sevk hareketi yok.',
   eventsHeaders: {
     time: 'Zaman (UTC)', step: 'Adım', label: 'Etiket', direction: 'Yön', quantity: 'Miktar', source: 'Kaynak',
-    party: 'Taraf', supplierNumber: 'Tedarikçi etiket no',
+    party: 'Taraf', supplierNumber: 'Tedarikçi etiket no', invoice: 'Satış faturası',
   },
   sourceLine: 'satır',
   sourceWhole: 'belgenin tamamı',
   partyUnknown: 'Bilinmiyor',
   partyUnnamed: (id: string) => `Adı gösterilemiyor (…${id.slice(-8)})`,
+  notInvoiced: 'Henüz faturalanmadı',
+  invoiceItem: (documentNo: string, businessDate: string, isFinal: boolean) =>
+    `${documentNo} · ${businessDate}${isFinal ? '' : ' (kesinleşmedi)'}`,
   notApplicable: '—',
   notAnsweredValue: 'Cevap yok',
   kg: (quantity: string) => `${quantity} kg`,
@@ -83,6 +86,13 @@ export const LABEL_TRACE_TEXT = {
     Partial: 'Bazı tarafların adı gösterilemiyor.',
     Denied: 'Taraf adlarını görüntüleme yetkiniz yok.',
     Unavailable: 'Taraf adları şu anda okunamadı.',
+  } satisfies Readonly<Record<LabelTraceStatus, string | null>>,
+  invoice: {
+    Answered: null,
+    NotAnswered: 'Satış faturası bilgisi şu anda sağlanmıyor; sevkler fatura bilgisi olmadan gösterilir.',
+    Partial: 'Bazı sevklerin satış faturası bilinmiyor.',
+    Denied: 'Satış faturası bilgisini görüntüleme yetkiniz yok.',
+    Unavailable: 'Satış faturası bilgisi şu anda okunamadı; sevkler fatura bilgisi olmadan gösterilir.',
   } satisfies Readonly<Record<LabelTraceStatus, string | null>>,
   entryForward: 'İleri izi aç',
   entryBackward: 'Geri izi aç',

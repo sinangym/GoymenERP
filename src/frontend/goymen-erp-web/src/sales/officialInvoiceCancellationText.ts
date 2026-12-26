@@ -8,10 +8,12 @@ export const OFFICIAL_CANCELLATION_TEXT = {
   empty: 'Bu türde kesinleşmiş veya resmî iptali kaydedilmiş fatura yok.', choose: 'Listeden bir fatura seçin.',
   noAuthority: 'Resmî iptal kaydı için satış faturası kesinleştirme yetkisi gerekir.',
   recorded: 'Resmî iptal ERP kaydına alındı. Eski fatura ve kesinleştirme kayıtları korunur.',
+  invoiceDateUnavailable: 'Resmî faturanın tarihi okunamadı; kayıt Finans’a gönderilmedi. Muhasebe bölümüne bildirin.',
+  cashUseExceeds: 'Finans iptali bekletiyor: bu faturaya bağlı mahsup çözülürse müşterinin gerçek parası aşılıyor.',
   pending: 'Finans iptal kabulü bekliyor.', cancelled: 'Finans açık kalemleri ters kayıtla kapatıldı.',
   confirmation: 'Finans bu faturada aktif tahsis olduğunu bildirdi. Bırakma onayı ayrı olarak verilmelidir.',
   release: 'Aktif tahsisleri bu iptal ile birlikte bırakmayı onaylıyorum.',
   retryFinance: 'Finans iptal teslimini yeniden dene', retrySame: 'Aynı isteği tekrar dene', leave: 'Bu girişimden ayrıl',
   proofUnavailable: 'Gerçek dış iptal durum kaynağı kullanılamıyor. İşlem sonucu doğrulanamadı; aynı isteği yeniden deneyebilirsiniz.',
-  notConfirmed: 'Kaynak, bu faturanın dışarıda resmen iptal edildiğini henüz doğrulamadı.',
+  notConfirmed: 'Bu faturanın resmen iptal edildiği henüz doğrulanmadı. Onaylı iptal beyanı gerekir: bir kişi girer, başka bir kişi onaylar.',
 } as const

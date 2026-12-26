@@ -19,6 +19,10 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
   it.each([
     [CAPABILITY.purchasingRequestWorkDecision, 'purchasing.request.v1'],
     [CAPABILITY.purchasingOrderWorkDecision, 'purchasing.order.v1'],
+    [CAPABILITY.purchasingOrderLineStockWorkDecision, 'purchasing.order-line-stock.v1'],
+    [CAPABILITY.purchasingOrderLineDepartmentWorkDecision, 'purchasing.order-line-department.v1'],
+    [CAPABILITY.purchasingOrderLineGeneralManagerWorkDecision, 'purchasing.order-line-general-manager.v1'],
+    [CAPABILITY.purchasingOrderLineSecondManagerWorkDecision, 'purchasing.order-line-second-manager.v1'],
     [CAPABILITY.purchasingSupplierReturnWorkDecision, 'purchasing.supplier-return-cost-exception.v1'],
     [CAPABILITY.purchasingGoodsReceiptBatchWorkDecision, 'purchasing.goods-receipt-batch.v1'],
     [CAPABILITY.purchasingInvoiceVarianceWorkDecision, 'purchasing.incoming-invoice-variance.v1'],
@@ -52,6 +56,10 @@ describe('shell ↔ Purchasing lane route catalogue', () => {
     expect([...shellIds].sort()).toEqual([
       CAPABILITY.purchasingRequestWorkDecision,
       CAPABILITY.purchasingOrderWorkDecision,
+      CAPABILITY.purchasingOrderLineStockWorkDecision,
+      CAPABILITY.purchasingOrderLineDepartmentWorkDecision,
+      CAPABILITY.purchasingOrderLineGeneralManagerWorkDecision,
+      CAPABILITY.purchasingOrderLineSecondManagerWorkDecision,
       CAPABILITY.purchasingSupplierReturnWorkDecision,
       CAPABILITY.purchasingGoodsReceiptBatchWorkDecision,
       CAPABILITY.purchasingInvoiceVarianceWorkDecision,

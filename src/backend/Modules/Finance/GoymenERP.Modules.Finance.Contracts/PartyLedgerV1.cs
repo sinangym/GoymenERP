@@ -38,7 +38,7 @@ public enum PartyLedgerEntryKind
 
     /// <summary>
     /// F2b (SAT-D96): the reversal of a RECEIVABLE open item whose sales invoice was cancelled — its own row on the
-    /// cancellation's UTC day, the original amount on the reverse side (credit); the open item's row stays as recorded.
+    /// cancellation's business day (Europe/Istanbul), the original amount on the reverse side (credit); the open item's row stays as recorded.
     /// </summary>
     OpenItemCancellation = 7,
 
@@ -136,6 +136,21 @@ public enum PartyLedgerEntryKind
     /// opening date (credit), closed at once by the instrument's issue row (<see cref="GivenInstrumentIssue"/>).
     /// </summary>
     OpeningGivenInstrumentDebt = 29,
+
+    /// <summary>
+    /// FNS-D249 (2a): a direct expense payment made to this party and rejected after its record — the amount did not come back
+    /// into the cash or bank account; the party owes it (debit), on the rejection day. The payment itself is not a party row.
+    /// </summary>
+    ExpensePaymentReceivable = 30,
+
+    /// <summary>
+    /// KK-1b (FNS-D201): the supplier's invoice paid by the company card — the
+    /// supplier's debt closes and becomes card debt (no money moves) — debit, on the card payment's day.
+    /// </summary>
+    CompanyCardPayment = 31,
+
+    /// <summary>KK-1b: a cancelled company card payment — the supplier's debt returns on the cancellation day — credit.</summary>
+    CompanyCardPaymentCancellation = 32,
 }
 
 /// <summary>The column a row is written in, from the company's view of the party's account: borç / alacak.</summary>
@@ -166,8 +181,12 @@ public enum PartyLedgerCarryForward
     PeriodClosureVoucher = 2,
 }
 
-/// <summary>One party account of the context company and an inclusive business-date range.</summary>
-public sealed record PartyLedgerRequest(Guid PartyId, Guid CompanyAccountId, DateOnly From, DateOnly To);
+/// <summary>
+/// One party account of the context company and an inclusive business-date range. AG-029 (FNS-D163, FNS-D189, FNS-D205):
+/// <paramref name="RateDay"/> is the day whose TCMB forex selling rate the informational TL equivalents use; null is the
+/// company's business day of the read.
+/// </summary>
+public sealed record PartyLedgerRequest(Guid PartyId, Guid CompanyAccountId, DateOnly From, DateOnly To, DateOnly? RateDay = null);
 
 /// <summary>
 /// A balance: its side and its non-negative amount. Without the ledger amount grant both are withheld — the side of a
@@ -180,11 +199,11 @@ public sealed record PartyLedgerBalanceView(PartyLedgerBalanceSide? Side, Amount
 /// <paramref name="SourceId"/> is what the row opens: the receipt source (receipt, reversal, collection), the payment,
 /// or the open item. <paramref name="ReversesSourceId"/> names the original of a reversal row; <paramref name="InstrumentId"/>
 /// the collected cheque / note; <paramref name="DocumentId"/> and <paramref name="DueOn"/> the open item's official
-/// document and installment due date. An open item's <paramref name="OccurredOn"/> is the UTC day Finance admitted it
+/// document and installment due date. An open item's <paramref name="OccurredOn"/> is the business day Finance admitted it
 /// (the source contract carries no document date yet — see the module README). F2b: a cancellation row's
 /// <paramref name="EntryId"/>, <paramref name="SourceId"/> and <paramref name="ReversesSourceId"/> are the reversed open
 /// item (one open item is reversed at most once, so kind and id name the row), its <paramref name="DocumentId"/> the
-/// cancelled invoice, its <paramref name="DueOn"/> null, its <paramref name="OccurredOn"/> the UTC day of the cancellation.
+/// cancelled invoice, its <paramref name="DueOn"/> null, its <paramref name="OccurredOn"/> the business day of the cancellation.
 /// </summary>
 public sealed record PartyLedgerEntry(
     PartyLedgerEntryKind Kind,
@@ -198,7 +217,10 @@ public sealed record PartyLedgerEntry(
     Guid? ReversesSourceId,
     Guid? InstrumentId,
     Guid? DocumentId,
-    DateOnly? DueOn);
+    DateOnly? DueOn,
+    // AG-029: the row's informational TL equivalent (its own amount at the currency block's rate, rounded to kuruş half away
+    // from zero, FNS-D164); present only when the block's TryEquivalent is Calculated. Never part of any balance.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TryAmount = null);
 
 /// <summary>One currency's rows in date order, their debit and credit totals, and the range's closing balance.</summary>
 public sealed record PartyLedgerCurrency(
@@ -207,7 +229,30 @@ public sealed record PartyLedgerCurrency(
     AmountView DebitTotal,
     AmountView CreditTotal,
     PartyLedgerBalanceView ClosingBalance,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PartyLedgerBalanceView? OpeningBalance = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PartyLedgerBalanceView? OpeningBalance = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PartyLedgerCurrencyTryV1? TryEquivalent = null);
+
+/// <summary>
+/// AG-029 (FNS-D163, FNS-D189, FNS-D205): the informational TL summary of one currency block of the statement, at the TCMB
+/// forex selling rate (FNS-D160) of <see cref="RateDay"/>. Balances stay in their currency and are never converted or added
+/// across currencies (FNS-D6); these figures are only information. <see cref="DebitTotal"/> and <see cref="CreditTotal"/> are
+/// the sums of the rows' rounded TL equivalents (FNS-D164: each item rounded on its own, then added); the opening and closing
+/// balances are each one item converted and rounded. A TRY block is its own TL equivalent (<see cref="Rate"/> null).
+/// <see cref="PartyTryEquivalentState.Unavailable"/> ("kur yok"): the day's rate was not found — no TL figure is given for the
+/// block or its rows, and nothing is taken from another day. <see cref="PartyTryEquivalentState.Withheld"/>: the amounts are
+/// not disclosed, so neither are their TL equivalents.
+/// </summary>
+public sealed record PartyLedgerCurrencyTryV1(
+    PartyTryEquivalentState State,
+    DateOnly? RateDay,
+    string? Rate,
+    string? DebitTotal,
+    string? CreditTotal,
+    PartyLedgerTryBalanceV1? OpeningBalance,
+    PartyLedgerTryBalanceV1? ClosingBalance);
+
+/// <summary>A balance's informational TL equivalent: its side and its non-negative TL amount.</summary>
+public sealed record PartyLedgerTryBalanceV1(PartyLedgerBalanceSide Side, string Amount);
 
 /// <summary>Immutable period boundary proof; no amounts or duplicated ledger movements are carried in this header.</summary>
 public sealed record PartyLedgerPeriodCarryV1(Guid VoucherId, Guid SourcePeriodId, DateOnly SourceEndsOn,

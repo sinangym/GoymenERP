@@ -6,6 +6,7 @@
  * nothing. Component evidence, NOT_ENV: the API answers here are the harness's.
  */
 
+import type { CertificateRequest } from '../ui/certificateRequest'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import detailResponseRaw from './examples/detail-response.json?raw'
@@ -244,7 +245,16 @@ describe('S-04 quantity revision (DEC-SAL-002, AT-023)', () => {
 })
 
 describe('quantity revision request', () => {
-  const row = (quantity: string) => ({ lineId: LINE, lineNo: 1, productName: 'x', orderUnitId: 'u', current: '1.25', quantity })
+  const row = (quantity: string, certificate: CertificateRequest = 'NotSpecified') => ({ lineId: LINE, lineNo: 1, productName: 'x',
+    orderUnitId: 'u', current: '1.25', quantity, currentCertificate: 'NotSpecified' as CertificateRequest, certificate })
+
+  it('SAT-D556: a changed certificate request alone is a change and travels with the line; an unchanged one is omitted', () => {
+    expect(buildQuantityRevisionRequest('7', 'müşteri 3.2 istedi', [row('1.25', 'Type32')])).toEqual({
+      ok: true, payload: { expectedVersion: '7', reason: 'müşteri 3.2 istedi', lines: [{ lineId: LINE, quantity: '1.25', certificateRequest: 'Type32' }] },
+    })
+    const unchanged = buildQuantityRevisionRequest('7', 'neden', [row('1.25')])
+    expect(unchanged.ok ? null : unchanged.reason).toBe('no-change')
+  })
 
   it('builds every line with its trimmed text and the reason as typed', () => {
     expect(buildQuantityRevisionRequest('7', ' neden ', [row(' 2.5 ')])).toEqual({

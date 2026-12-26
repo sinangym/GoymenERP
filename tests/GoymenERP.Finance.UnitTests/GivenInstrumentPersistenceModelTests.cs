@@ -61,7 +61,7 @@ public sealed class GivenInstrumentPersistenceModelTests
 
         Assert.Contains(design.FindEntityType(typeof(FinanceBankTransactionClaimRow))!.GetCheckConstraints(),
             check => check.Name == "CK_BankTransactionClaims_Facts" && check.Sql == FinanceDbContext.BankTransactionClaimFactsCheck
-                && check.Sql.Contains("[SourceKind] IN (1,2,3,4,5,6,7)", StringComparison.Ordinal));
+                && check.Sql.Contains("[SourceKind] IN (1,2,3,4,5,6,7,8)", StringComparison.Ordinal));
         Assert.Equal(7, (int)FinanceBankSourceV1.GivenInstrumentPayment);
     }
 

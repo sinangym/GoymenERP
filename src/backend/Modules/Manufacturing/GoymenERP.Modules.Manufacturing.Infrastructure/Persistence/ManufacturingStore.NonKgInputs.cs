@@ -29,6 +29,7 @@ public sealed partial class ManufacturingStore : IManufacturingNonKgInputStoreV1
             ?? throw Refused(ManufacturingStoreCodes.OrderNotFound, "Bu şirketin böyle bir emri yok.");
         if (row.Version != expectedVersion) throw new ManufacturingVersionConflictException(expectedVersion, row.Version);
         if (row.Status != (int)OrderStatus.Open) throw new ManufacturingRuleException(ManufacturingRuleCodes.OrderClosed, "Gerçek sarf yalnız açık emre kaydedilir.");
+        await RequireStartAllowedAsync(row, cancellationToken);
         var history = (await ReadNonKgInputsAsync(orderId, cancellationToken))!;
         if (history.Revision != expectedRevision || fact.Revision != expectedRevision + 1)
             throw Refused(ManufacturingStoreCodes.ConcurrentChange, "Gerçek sarf kayıtları değişti; yeniden okuyun.");

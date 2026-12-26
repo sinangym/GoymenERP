@@ -52,7 +52,7 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
             .Select(candidate => new
             {
                 candidate.Id, candidate.Version, candidate.Revision, candidate.State, candidate.ApprovalState,
-                candidate.CustomerAcceptanceRequired, candidate.CustomerAcceptedRevision,
+                candidate.CustomerAcceptanceRequired, candidate.CustomerAcceptedRevision, candidate.CreatedBy, candidate.SalesOwnerUserId,
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (row is null)
@@ -64,8 +64,8 @@ public sealed partial class SalesStore : ISalesOrderSignedApprovalStore
         var rejected = await dbContext.DraftCustomerRejections.AsNoTracking()
             .AnyAsync(rejection => rejection.DraftId == row.Id && rejection.Revision == row.Revision, cancellationToken);
         return new SalesOrderSignedApprovalOrderFactsV1(row.Id, row.Version, row.Revision, row.State == (int)SalesDraftState.Draft,
-            row.ApprovalState == (int)InternalApprovalState.Approved, row.CustomerAcceptanceRequired, row.CustomerAcceptedRevision,
-            rejected);
+            row.ApprovalState == (int)InternalApprovalState.Approved, row.CreatedBy, row.SalesOwnerUserId,
+            row.CustomerAcceptanceRequired, row.CustomerAcceptedRevision, rejected);
     }
 
     public async Task<SalesOrderSignedApprovalStoreResult> StoreSignedApprovalAsync(SalesDraftWriteEnvelope envelope, string requestHash,

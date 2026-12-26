@@ -1,4 +1,6 @@
+using GoymenERP.Api.OpenApi;
 using GoymenERP.BuildingBlocks.Observability;
+using GoymenERP.Modules.Finance.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,6 +11,8 @@ public static class ErpProblemDetailsExtensions
     public static IServiceCollection AddErpProblemDetails(
         this IServiceCollection services)
     {
+        // YOL-D259: before the generic handler, so a cut-off refusal is a 422/503 and never a 500.
+        services.AddExceptionHandler<FinanceOpeningCutoffExceptionHandler>();
         services.AddExceptionHandler<ErpUnhandledExceptionHandler>();
         services.AddSingleton<IProblemDetailsWriter, ErpPlatformProblemDetailsWriter>();
         services.AddProblemDetails(options =>
@@ -88,6 +92,37 @@ public static class ErpProblemDetailsExtensions
                     "İşlem tamamlanamadı. Destek için korelasyon kodunu paylaşın.",
                     "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.1");
                 break;
+            case StatusCodes.Status503ServiceUnavailable
+                when ErpUnhandledExceptionHandler.IsDeadlockVictim(context.Exception):
+                SetSafePlatformProblem(
+                    context.ProblemDetails,
+                    statusCode,
+                    ErpProblemCodes.TransientConflict,
+                    "Aynı kayıtta başka bir işlem sürüyordu.",
+                    "İşlem tamamlanamadı. Lütfen yeniden deneyin.",
+                    "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4");
+                break;
+            // K-117: the user is told that the opening cut-off waits for its approval; the code stays the platform's 503.
+            case StatusCodes.Status503ServiceUnavailable
+                when context.Exception is FinanceOpeningCutoffViolationException { IsCutoffNotConfigured: true }:
+                SetSafePlatformProblem(
+                    context.ProblemDetails,
+                    statusCode,
+                    ErpProblemCodes.ServiceUnavailable,
+                    ErpServiceUnavailableProblemCatalog.OpeningCutoffNotConfigured.Title,
+                    ErpServiceUnavailableProblemCatalog.OpeningCutoffNotConfigured.Detail,
+                    "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4");
+                break;
+            case StatusCodes.Status503ServiceUnavailable
+                when TryGetPublishedServiceUnavailable(context, out var knownCode, out var known):
+                SetSafePlatformProblem(
+                    context.ProblemDetails,
+                    statusCode,
+                    knownCode,
+                    known.Title,
+                    known.Detail,
+                    "https://www.rfc-editor.org/rfc/rfc9110#section-15.6.4");
+                break;
             case StatusCodes.Status503ServiceUnavailable:
                 SetSafePlatformProblem(
                     context.ProblemDetails,
@@ -108,6 +143,29 @@ public static class ErpProblemDetailsExtensions
             context.ProblemDetails.Extensions["correlationId"] =
                 correlationContext.CorrelationId;
         }
+    }
+
+    /// <summary>K-117: known in the catalog and published by this endpoint for 503; an exception's 503 never qualifies.</summary>
+    private static bool TryGetPublishedServiceUnavailable(
+        ProblemDetailsContext context,
+        out string code,
+        out ErpServiceUnavailableText text)
+    {
+        if (context.Exception is null
+            && context.ProblemDetails.Extensions.TryGetValue("code", out var value)
+            && value is string candidate
+            && ErpServiceUnavailableProblemCatalog.Texts.TryGetValue(candidate, out var known)
+            && ErpOpenApiContract.PublishesProblemCode(
+                context.HttpContext.GetEndpoint(), StatusCodes.Status503ServiceUnavailable, candidate))
+        {
+            code = candidate;
+            text = known;
+            return true;
+        }
+
+        code = string.Empty;
+        text = null!;
+        return false;
     }
 
     private static bool TryGetRequestMetadataCode(

@@ -98,7 +98,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
         var resolver = scope.ServiceProvider.GetRequiredService<IAccountingPostingAccountMappingResolverV1>();
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Export601, 2), await resolver.ResolveAsync(
             CompanyA, AccountingPostingAccountMappingPurposesV1.SalesInvoice, new DateOnly(2026, 11, 2),
-            AccountingPostingAccountMappingKeysV1.Revenue, "Steel", null, true));
+            AccountingPostingAccountMappingKeysV1.Revenue, "Scrap"));
         Assert.Equal(AccountingPostingAccountMappingResolutionV1.Mapped(Revenue600, 2), await resolver.ResolveAsync(
             CompanyA, AccountingPostingAccountMappingPurposesV1.SalesInvoice, new DateOnly(2026, 11, 2),
             AccountingPostingAccountMappingKeysV1.Revenue, "Steel", null, false));
@@ -279,7 +279,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
             {
                 new { purpose = "sales-invoice", mappingKey = "receivable", accountId = Receivable120 },
                 new { purpose = "sales-invoice", mappingKey = "revenue", accountId = Revenue600 },
-                new { purpose = "sales-invoice", mappingKey = "revenue", isExport = (bool?)true, accountId = Export601 },
+                new { purpose = "sales-invoice", mappingKey = "revenue", itemType = "Scrap", accountId = Export601 },
             },
         });
         return client.SendAsync(request);
@@ -323,7 +323,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
 
         public SqlServerRelationalApiFactory Factory { get; }
 
-        public static async Task<Run> StartAsync()
+        public static async Task<Run> StartAsync(string extraAccounts = "")
         {
             var baseConnectionString = Environment.GetEnvironmentVariable(
                 SqlServerRelationalAcceptanceTests.ConnectionStringEnvironmentVariable)!;
@@ -346,7 +346,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
                     await context.Database.MigrateAsync();
                 }
 
-                await run.ActivatePlanAsync();
+                await run.ActivatePlanAsync(extraAccounts);
                 return run;
             }
             catch
@@ -466,7 +466,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
             await command.ExecuteNonQueryAsync();
         }
 
-        private async Task ActivatePlanAsync()
+        private async Task ActivatePlanAsync(string extraAccounts)
         {
             const string planUser = TestUsers.GroupAdmin;
             await GrantAsync(planUser, ApprovedAccountingSourceCatalogPermissionNamesV1.Prepare,
@@ -477,7 +477,7 @@ public sealed partial class AccountingPostingAccountMappingSqlServerRelationalAc
                 + $"{Revenue600:D},600.01,SENTETIK yurt ici satislar\n"
                 + $"{Export601:D},601.01,SENTETIK yurt disi satislar\n"
                 + $"{CogsManufactured620:D},620,SENTETIK mamul maliyeti\n"
-                + $"{CogsTrade621:D},621,SENTETIK ticari mal maliyeti\n");
+                + $"{CogsTrade621:D},621,SENTETIK ticari mal maliyeti\n" + extraAccounts);
             var mappings = Encoding.UTF8.GetBytes(
                 ApprovedAccountingSourcePackageTemplateV1.MappingsHeader + "\n"
                 + $"30000000-0000-4000-8000-000000000001,{NormalJournalSourceKindsV1.RecordedManualReceipt},v1,profile,"

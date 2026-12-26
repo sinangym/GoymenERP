@@ -28,12 +28,15 @@ public sealed class WorkJournalReversalDecisionHostTests
     public async Task Full_human_native_sixteen_fields_and_private_actor_evidence_preserve_original_approval_and_replay(bool cancellationSource)
     {
         using var rig = new Rig(cancellationSource); var preview = await rig.Preview();
-        Assert.False(preview.RejectionSupported); Assert.False(preview.ApprovalReasonRequired);
+        // proje item G2: a pending proposal may be rejected through Onaylarım (the first approver's rejection, with a reason).
+        Assert.True(preview.RejectionSupported); Assert.False(preview.ApprovalReasonRequired);
         var human = Assert.IsType<WorkJournalReversalDecisionPreviewV1>(preview.AccountingJournalReversal);
         Assert.Equal(Id, human.Proposal.ProposalId); Assert.Equal(SourceJournal, human.Proposal.SourceJournalId);
         Assert.Equal(Period, human.Proposal.PeriodId); Assert.Equal("SENTETIK retained reversal reason", human.Proposal.Reason);
         var wire = JsonSerializer.SerializeToElement(human, Json);
-        Assert.Equal(3, wire.EnumerateObject().Count()); Assert.Equal(16, wire.GetProperty("proposal").EnumerateObject().Count());
+        // S9p lockout: a proposal that is no Finance-rejection reversal is decidable and carries no reason code.
+        Assert.Equal(6, wire.EnumerateObject().Count()); Assert.Equal(16, wire.GetProperty("proposal").EnumerateObject().Count());
+        Assert.Equal((true, (string?)null, (string?)null), (human.CanDecide, human.CannotDecideReason, human.LockoutReason));
         Assert.Equal(JsonValueKind.Number, wire.GetProperty("proposal").GetProperty("version").ValueKind);
         Assert.DoesNotContain("cancellationSourceActor", wire.GetRawText(), StringComparison.OrdinalIgnoreCase);
         var snapshot = await rig.Source.ReadDecisionAsync(new(Company, Actor.ToString("D"), Correlation, null), Id, default);
@@ -50,12 +53,13 @@ public sealed class WorkJournalReversalDecisionHostTests
         Assert.DoesNotContain("approvalReceipt", command.ResultJson, StringComparison.OrdinalIgnoreCase);
         Assert.Equal(4, JsonSerializer.SerializeToElement(rig.Request, Json).EnumerateObject().Count());
         var terminal = await rig.Preview(); Assert.False(terminal.Pending); Assert.Equal("2", terminal.SourceVersion);
+        Assert.False(terminal.RejectionSupported);
         Assert.Equal(2, terminal.AccountingJournalReversal!.Proposal.Version);
         var replay = await rig.Decide(); Assert.True(replay.Replayed); Assert.Equal(first.OriginalCorrelationId, replay.OriginalCorrelationId);
         Assert.Equal(1, rig.Port.Approvals); Assert.Single(rig.Port.Commands);
     }
 
-    [Theory] [InlineData(false, null, "1")] [InlineData(true, "", "1")] [InlineData(true, "note", "1")]
+    [Theory] [InlineData(false, null, "1")] [InlineData(false, "", "1")] [InlineData(false, " padded", "1")] [InlineData(true, "", "1")] [InlineData(true, "note", "1")]
     [InlineData(true, null, "0")] [InlineData(true, null, "01")] [InlineData(true, null, "1\n")]
     [InlineData(true, null, "+1")] [InlineData(true, null, "2147483647")] [InlineData(true, null, "2147483648")]
     public async Task Only_native_incrementable_canonical_Int32_approve_and_null_reason_reach_the_owner(bool approve, string? reason, string version)
@@ -218,6 +222,57 @@ public sealed class WorkJournalReversalDecisionHostTests
         Assert.True((await lost.Decide()).Replayed); Assert.Equal(1, lost.Port.Approvals);
     }
 
+    [Fact]
+    public async Task Manager_approval_that_waits_for_the_general_manager_is_a_saved_outcome_and_a_second_click_replays_it()
+    {
+        using var rig = new Rig(); rig.Port.Waiting = true;
+        var first = await rig.Decide();
+        Assert.Equal(("AwaitingGeneralManager", false, Correlation), (first.State, first.Replayed, first.OriginalCorrelationId));
+        Assert.Equal(1, rig.Port.Approvals); Assert.Single(rig.Port.Commands);
+        var terminal = await rig.Preview(); Assert.False(terminal.Pending); Assert.False(terminal.RejectionSupported);
+        Assert.Equal("2", terminal.SourceVersion);
+        var replay = await rig.Decide();
+        Assert.Equal(("AwaitingGeneralManager", true, Correlation), (replay.State, replay.Replayed, replay.OriginalCorrelationId));
+        Assert.Equal(1, rig.Port.Approvals); Assert.Single(rig.Port.Commands);
+    }
+
+    [Theory] [InlineData("no-step")] [InlineData("other-manager")] [InlineData("journal-bound")]
+    public async Task Waiting_outcome_without_its_own_waiting_step_fails_closed(string fault)
+    {
+        using var rig = new Rig(); rig.Port.Waiting = true;
+        rig.Port.ReadChange = (source, _) => fault switch
+        {
+            "no-step" => source with { WaitingStep = null },
+            "other-manager" => source with { WaitingStep = new(Guid.NewGuid(), At.AddMinutes(1)) },
+            _ => source with { ReversalJournalBound = true },
+        };
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Decide())).Status);
+        Assert.Equal(1, rig.Port.Approvals);
+    }
+
+    [Fact]
+    public async Task First_approver_rejection_through_onaylarim_records_one_rejection_with_its_reason_and_replays_it()
+    {
+        using var rig = new Rig(); var reject = rig.Request with { Approve = false, Reason = "SENTETIK onaylarim reddi" };
+        var first = await rig.Decide(reject);
+        Assert.Equal(("Rejected", false), (first.State, first.Replayed));
+        Assert.Equal((1, 0), (rig.Port.Rejections, rig.Port.Approvals));
+        Assert.Equal(("SENTETIK onaylarim reddi", (Guid?)Actor), (rig.Port.Record.DecisionReason, rig.Port.Record.DecidedBy));
+        Assert.Null(rig.Port.Record.ReversalJournalId);
+        var replay = await rig.Decide(reject);
+        Assert.Equal(("Rejected", true, first.OriginalCorrelationId), (replay.State, replay.Replayed, replay.OriginalCorrelationId));
+        Assert.Equal(1, rig.Port.Rejections);
+    }
+
+    [Fact]
+    public async Task Proposer_cannot_reject_through_onaylarim()
+    {
+        using var rig = new Rig(); rig.User.Actor = Maker;
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() =>
+            rig.Decide(rig.Request with { Approve = false, Reason = "SENTETIK kendi reddi" }))).Status);
+        Assert.Equal((0, 0), (rig.Port.Rejections, rig.Port.Approvals));
+    }
+
     [Theory] [InlineData(AccountingApiStatus.Denied, 403)] [InlineData(AccountingApiStatus.Unavailable, 503)]
     [InlineData(AccountingApiStatus.Conflict, 409)] [InlineData(AccountingApiStatus.NotFound, 404)]
     [InlineData(AccountingApiStatus.Invalid, 400)] [InlineData(AccountingApiStatus.Unprocessable, 422)]
@@ -256,6 +311,44 @@ public sealed class WorkJournalReversalDecisionHostTests
         Assert.Equal(0, rig.Port.Approvals);
     }
 
+    [Fact]
+    public async Task A_finance_rejection_reversals_excluded_caller_is_an_excluded_decider_and_never_reaches_the_owner_command()
+    {
+        // Onaylarım exclusions: the source lists the Finance people as excluded deciders, so an excluded caller is refused
+        // before any owner command (as for the maker and the KLN-D17 cancellation actor). The native screen still names the
+        // role code (excluded_actor:*), and the owner's command still refuses with 422 if it were reached.
+        using var rig = new Rig();
+        rig.Port.ReadChange = (source, _) => source with
+        {
+            FinanceDeciders = new(source.Proposal.ProposedBy, null, Actor, Guid.NewGuid(), null, null, null, null, null),
+        };
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Preview())).Status);
+        Assert.Equal(403, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Decide())).Status);
+        Assert.Equal(0, rig.Port.Approvals);
+    }
+
+    [Fact]
+    public async Task A_finance_rejection_reversal_preview_of_a_caller_it_does_not_exclude_stays_decidable()
+    {
+        using var rig = new Rig();
+        // Stable people: the source's item and the owner's fresh detail must name the same excluded deciders.
+        var rejecter = Guid.NewGuid(); var recorder = Guid.NewGuid();
+        rig.Port.ReadChange = (source, _) => source with
+        {
+            FinanceDeciders = new(source.Proposal.ProposedBy, null, rejecter, recorder, null, null, null, null, null),
+        };
+        var open = Assert.IsType<WorkJournalReversalDecisionPreviewV1>((await rig.Preview()).AccountingJournalReversal);
+        Assert.Equal((true, (string?)null), (open.CanDecide, open.CannotDecideReason));
+
+        // People that change between the source read and the owner's fresh read do not bind (fail closed, 503).
+        rig.Port.ReadChange = (source, read) => source with
+        {
+            FinanceDeciders = new(source.Proposal.ProposedBy, null, rejecter, read % 2 == 0 ? recorder : Guid.NewGuid(),
+                null, null, null, null, null),
+        };
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkDecisionException>(() => rig.Preview())).Status);
+    }
+
     private sealed class Rig : IDisposable
     {
         public MutableCompany Company { get; } = new(); public MutableUser User { get; } = new(); public Authority Authority { get; } = new();
@@ -278,8 +371,17 @@ public sealed class WorkJournalReversalDecisionHostTests
         public WorkDecisionHostV1 HostWith(IWorkInboxSourceV1 source) => new(Company, User, correlation, authority, [source], Delegations, execution, null!, null!, accountingJournalReversals: owner, delegationLeases: new SyntheticWorkDecisionDelegationLeaseFactoryV1(Delegations, () => Delegations.Live));
         public void Dispose() => db.Dispose();
     }
-    private sealed class ProtocolPort : IAccountingJournalReversalProposalStoreV1, IAccountingJournalReversalDecisionStoreV1, IAccountingCommandLog
+    private sealed class ProtocolPort : IAccountingJournalReversalProposalStoreV1, IAccountingJournalReversalDecisionStoreV1, IAccountingCommandLog,
+        IAccountingJournalReversalRejectionStoreV1
     {
+        public bool Waiting; public Guid? WaitingManager; public int Rejections;
+        public async Task<AccountingJournalReversalProposalV1> RejectAsync(Guid id, int version, string reason, Guid checker,
+            Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default)
+        {
+            await fence(token);
+            Record = AccountingJournalReversalPolicyV1.Reject(Record, new(id, version, reason), checker, At.AddMinutes(1));
+            Rejections++; Commands.Add(metadata.Completion!(Record)); return Record;
+        }
         public AccountingJournalReversalProposalV1 Record = AccountingJournalReversalPolicyV1.Propose(Company, Maker,
             new(Id, SourceJournal, Period, new(2026, 11, 27), new(2026, 11, 27), null, "SENTETIK retained reversal reason"), At);
         public List<AccountingCommandRecord> Commands { get; } = []; public int Approvals, Reads, Expected; public string? Key;
@@ -299,14 +401,16 @@ public sealed class WorkJournalReversalDecisionHostTests
         {
             await fence(token); Reads++;
             var source = new AccountingJournalReversalDecisionSourceV1(Record, true, Record.ReversalJournalId is not null,
-                Record.ReversalJournalId is null ? null : Correlation, cancellationActor);
+                Record.ReversalJournalId is null ? null : Correlation, cancellationActor)
+            { WaitingStep = WaitingManager is { } manager ? new(manager, At.AddMinutes(1)) : null };
             source = ReadChange?.Invoke(source, Reads) ?? source; await fence(token); return id == Id ? source : null;
         }
         public async Task<AccountingJournalReversalProposalV1> ApproveAndReverseAsync(Guid id, int version, Guid actor,
             Func<CancellationToken, Task> fence, AccountingCommandMetadata metadata, CancellationToken token = default)
         {
             BeforeApprove?.Invoke(); await fence(token); Expected = version; Key = metadata.IdempotencyKey;
-            Record = AccountingJournalReversalPolicyV1.Approve(Record, new(id, version), actor, Guid.NewGuid(), At.AddMinutes(1));
+            if (Waiting) { Record = AccountingJournalReversalPolicyV1.AwaitGeneralManager(Record, new(id, version), actor, At.AddMinutes(1)); WaitingManager = actor; }
+            else Record = AccountingJournalReversalPolicyV1.Approve(Record, new(id, version), actor, Guid.NewGuid(), At.AddMinutes(1));
             Approvals++; Commands.Add(metadata.Completion!(Record)); return Record;
         }
         public Task<AccountingCommandRecord?> FindCommandAsync(string name, string key, CancellationToken token = default) => Task.FromResult(Commands.SingleOrDefault(x => x.CommandName == name && x.IdempotencyKeyHash == key));

@@ -43,9 +43,9 @@ internal sealed partial class SalesDiscountExceptionWorkInboxSourceV1(
     protected override bool CarriesPriceFigures => true;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken)
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
-        var drafts = await store.ListOpenDraftsWithPricedLinesAsync(companyId, cancellationToken);
+        var drafts = await store.ListOpenDraftsWithPricedLinesAsync(companyId, visibility, cancellationToken);
         return Project(companyId, drafts, take, disclosePrices);
     }
 
@@ -61,14 +61,16 @@ internal sealed partial class SalesDiscountExceptionWorkInboxSourceV1(
                 continue;
             }
 
+            // finding: an over-limit line already approved and unchanged is not asked again; the item names the rest.
             var overLimit = draft.Lines
-                .Where(line => SalesOrderDraft.NeedsDiscountExceptionApproval(line.Commercial, line.IsServiceLine))
+                .Where(line => SalesOrderDraft.NeedsDiscountExceptionApproval(line.Commercial, line.IsServiceLine)
+                    && line.Commercial.DiscountCheck?.IsApproved != true)
                 .OrderBy(line => line.LineNo)
                 .ToArray();
             if (overLimit.Length == 0
                 || overLimit.Any(line => line.Commercial.DiscountCheck is not { IsApproved: false }))
             {
-                // Nothing over the limit, or a line the approval cannot take as it stands (unchecked / already approved).
+                // Nothing waiting, or a line the approval cannot take as it stands (unchecked).
                 continue;
             }
 
@@ -91,16 +93,17 @@ internal sealed partial class SalesDiscountExceptionWorkInboxSourceV1(
     {
         var documentNo = SalesWorkInboxItemsV1.RequireLabel(label);
         var first = lines.OrderBy(x => x.CheckedAtUtc).ThenBy(x => x.LineNo).First();
-        var listed = lines.Where(x => x.PriceListId is not null).OrderBy(x => x.CheckedAtUtc).ThenBy(x => x.LineNo).ToArray();
-        var maker = listed.FirstOrDefault()?.CheckedBy;
+        // SAT-D555: every writer of a waiting line is excluded (the SAT-D45 unlisted self-approval is gone). The inbox only hides
+        // the item from them; the domain decision (SalesOrderDraft.MayApproveDiscount) also excludes the preparer and earlier writers.
+        var maker = first.CheckedBy;
         var references = SalesWorkInboxItemsV1.References(new[] { SalesWorkInboxItemsV1.OrderReference(id, documentNo) }
             .Concat(lines.Select(x => SalesWorkInboxItemsV1.Reference(SalesWorkInboxItemsV1.PriceListRole, x.PriceListName, x.PriceListId)))
             .Concat(lines.Select(x => SalesWorkInboxItemsV1.Reference(SalesWorkInboxItemsV1.ProductRole,
                 SalesWorkInboxItemsV1.ProductLabel(x.ProductCode, x.ProductName), x.ProductId))));
-        // SAT-D37 excludes every listed writer. SAT-D45 intentionally excludes no unlisted-only writer.
+        // SAT-D37 / SAT-D555: every writer is excluded, listed or not.
         return new(SalesWorkInboxSourceBaseV1.ModuleName, KindName, id, documentNo, first.CheckedAtUtc.ToUniversalTime(),
             WorkDecisionPath + $"/{id:D}", maker, rules, references,
-            maker is null ? null : SalesWorkInboxItemsV1.Others(maker, listed.Select(x => x.CheckedBy).ToArray()));
+            maker is null ? null : SalesWorkInboxItemsV1.Others(maker, lines.Select(x => x.CheckedBy).ToArray()));
     }
 
     private static WorkApprovalRuleResultV1 Rule(DiscountLimitCheckSnapshot check, bool disclosePrices)

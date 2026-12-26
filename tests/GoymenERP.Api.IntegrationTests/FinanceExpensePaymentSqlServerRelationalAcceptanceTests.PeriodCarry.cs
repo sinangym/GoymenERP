@@ -193,9 +193,12 @@ public sealed partial class FinanceExpensePaymentSqlServerRelationalAcceptanceTe
         var company = services.GetRequiredService<ICompanyContext>(); company.Set(companyId ?? CompanyA);
         var db = services.GetRequiredService<AccountingDbContext>(); var audit = services.GetRequiredService<IAuditEventCollector>();
         var port = new FinancePeriodCarryForwardPortV1(db, company, new FixedCurrentUser(actor.ToString("D"), company.CompanyId),
-            new CarryAuthority(company.CompanyId), new SyntheticPermissions(), audit, services.GetRequiredService<IAuditTransactionWriterV1>());
+            new CarryAuthority(company.CompanyId), new SyntheticPermissions(), audit, services.GetRequiredService<IAuditTransactionWriterV1>(),
+            services);
         return new(scope, db, new(db, company, audit, TimeProvider.System,
-            new AccountingAmountScaleVerifier(new SyntheticSettings(company.CompanyId)), port));
+            new AccountingAmountScaleVerifier(new SyntheticSettings(company.CompanyId)), port,
+            generalManagerLimits: SyntheticJournalGeneralManagerLimit.Limits(),
+            generalManagerCurrencies: SyntheticJournalGeneralManagerLimit.Currencies(Currency)));
     }
     private sealed record CarryScope(AsyncServiceScope Scope, AccountingDbContext Db, AccountingStore Store) : IAsyncDisposable
     { public ValueTask DisposeAsync() => Scope.DisposeAsync(); }

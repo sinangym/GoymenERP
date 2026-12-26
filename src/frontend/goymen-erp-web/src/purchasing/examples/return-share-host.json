@@ -1,0 +1,67 @@
+{
+  "claimId": "10000000-0000-4000-8000-000000000041",
+  "order": {
+    "orderId": "10000000-0000-4000-8000-000000000001",
+    "orderVersion": "5",
+    "canRequest": true,
+    "returns": [
+      {
+        "supplierReturnId": "10000000-0000-4000-8000-000000000011",
+        "goodsAcceptanceId": "10000000-0000-4000-8000-000000000012",
+        "lineId": "10000000-0000-4000-8000-000000000013",
+        "lineNo": 1,
+        "productId": "10000000-0000-4000-8000-000000000031",
+        "unitId": "10000000-0000-4000-8000-000000000030",
+        "quantity": "2",
+        "returnedAtUtc": "2026-12-23T09:00:00\u002B00:00",
+        "state": "Waiting",
+        "maximumInvoiced": "2",
+        "maximumUninvoiced": "2",
+        "invoices": [
+          {
+            "invoiceId": "10000000-0000-4000-8000-000000000051",
+            "documentNo": "SENTETIK-F-1",
+            "invoiceDate": "2026-12-01",
+            "quantity": "8"
+          }
+        ],
+        "claims": [
+          {
+            "claimId": "10000000-0000-4000-8000-000000000040",
+            "state": "Refused",
+            "invoicedQuantity": "0",
+            "uninvoicedQuantity": "2",
+            "dispatchNo": "SENTETIK-IRS-0",
+            "invoiceIds": [],
+            "reason": "SENTETIK",
+            "requestedAtUtc": "2026-12-24T09:00:00\u002B00:00",
+            "decisionReason": "SENTETIK yanl\u0131\u015F irsaliye",
+            "decidedAtUtc": "2026-12-24T10:00:00\u002B00:00",
+            "changed": false,
+            "canApprove": false,
+            "canRefuse": false
+          },
+          {
+            "claimId": "10000000-0000-4000-8000-000000000041",
+            "state": "Requested",
+            "invoicedQuantity": "1",
+            "uninvoicedQuantity": "1",
+            "dispatchNo": "SENTETIK-IRS-1",
+            "invoiceIds": [
+              "10000000-0000-4000-8000-000000000051"
+            ],
+            "reason": "SENTETIK",
+            "requestedAtUtc": "2026-12-24T11:00:00\u002B00:00",
+            "decisionReason": null,
+            "decidedAtUtc": null,
+            "changed": false,
+            "canApprove": true,
+            "canRefuse": true
+          }
+        ]
+      }
+    ]
+  },
+  "isReplay": false,
+  "originalCorrelationId": "SENTETIK-original"
+}

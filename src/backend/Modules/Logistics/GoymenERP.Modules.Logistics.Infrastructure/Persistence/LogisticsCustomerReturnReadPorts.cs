@@ -54,9 +54,15 @@ public sealed class LogisticsCustomerReturnSourceReader(LogisticsDbContext dbCon
 
         var row = rows[0];
         var unit = row.UnitIsKilogram ? QuantityUnit.Kilogram : QuantityUnit.Piece;
+        // KIM-D66: the pieces the source shipment carried (null when it carried none).
+        var shippedPieces = await dbContext.Shares.AsNoTracking()
+            .Where(share => share.InstructionId == instructionId && share.ShareId == shipmentId
+                && share.Kind == (int)LoadingShareKind.Shipped)
+            .Select(share => share.PieceCount)
+            .SingleOrDefaultAsync(cancellationToken);
         return new LogisticsCustomerReturnSourceV1(row.CompanyId, instructionId, row.Version, lineId,
             deliveryId, shipmentId, row.SourceOrderId, row.SourceOrderLineId, row.UnitId,
-            Quantity.Positive(row.Quantity, unit));
+            Quantity.Positive(row.Quantity, unit), shippedPieces);
     }
 
     private void RequireCompany()
@@ -85,12 +91,21 @@ internal sealed class LogisticsSalesOrderCustomerReturnReadPort(LogisticsDbConte
             return new(companyId, salesOrderId, []);
         }
 
-        // Aggregated and ordered in SQL over translatable members; the contract record is built after the read (SQL Server
-        // cannot translate an ORDER BY over a constructor projection of a grouping).
-        var totals = await dbContext.CustomerReturns.AsNoTracking()
-            .Where(row => row.SourceOrderId == salesOrderId && row.Status == (int)CustomerReturnStatus.Approved)
+        // Entered goods that were sent back to the customer are with the customer again: they are deducted, and a cancelled
+        // send-back counts again. One statement, so a decision in between can never be read half; the contract record is built
+        // after it (SQL Server cannot translate an ORDER BY over a constructor projection of a grouping).
+        var approved = dbContext.CustomerReturns.AsNoTracking()
+            .Where(row => row.SourceOrderId == salesOrderId && row.Status == (int)CustomerReturnStatus.Approved);
+        var sentBack = from row in approved
+                       join document in dbContext.CustomerReturnSendBacks.AsNoTracking()
+                               .Where(item => item.Status == (int)CustomerReturnSendBackStatus.Recorded)
+                           on row.CustomerReturnId equals document.CustomerReturnId
+                       select new { row.SourceOrderLineId, row.UnitId, Quantity = -document.Quantity };
+        var totals = await approved.Select(row => new { row.SourceOrderLineId, row.UnitId, row.Quantity })
+            .Concat(sentBack)
             .GroupBy(row => new { row.SourceOrderLineId, row.UnitId })
             .Select(group => new { group.Key.SourceOrderLineId, group.Key.UnitId, Quantity = group.Sum(row => row.Quantity) })
+            .Where(row => row.Quantity != 0m)
             .OrderBy(row => row.SourceOrderLineId)
             .ThenBy(row => row.UnitId)
             .ToArrayAsync(cancellationToken);

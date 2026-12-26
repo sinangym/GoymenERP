@@ -70,6 +70,16 @@ export interface LabelTraceParty {
   readonly tradeName: string | null
 }
 
+/** A sales invoice that charges what one shipment line of the trace sent; Sales' own answer, without an amount. */
+export interface LabelTraceInvoice {
+  readonly movementId: string
+  readonly lineNumber: number
+  readonly invoiceId: string
+  readonly documentNo: string
+  readonly businessDate: string
+  readonly isFinal: boolean
+}
+
 export interface InventoryLabelTrace {
   readonly labelId: string
   readonly labelCode: string
@@ -82,6 +92,8 @@ export interface InventoryLabelTrace {
   readonly partyStatus: LabelTraceStatus
   readonly partyNameStatus: LabelTraceStatus
   readonly windowFull: boolean
+  readonly invoices: readonly LabelTraceInvoice[]
+  readonly invoiceStatus: LabelTraceStatus
 }
 
 export interface LabelTraceSearchItem {
@@ -107,6 +119,8 @@ const MAX_LABEL_CODE_LENGTH = 64
 const MAX_SUPPLIER_LABEL_NUMBER_LENGTH = 64
 const MAX_SOURCE_KIND_LENGTH = 64
 const MAX_OWNER_TEXT_LENGTH = 400
+/** Defensive bound of one answer, not an owner rule. */
+const MAX_INVOICES = 2000
 
 type JsonObject = Record<string, unknown>
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -250,6 +264,24 @@ function party(value: unknown): LabelTraceParty | null {
   }
 }
 
+function dateOnly(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const day = new Date(`${value}T00:00:00Z`)
+  return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === value
+}
+
+function invoice(value: unknown): LabelTraceInvoice | null {
+  const source = record(value)
+  if (source === null || !exact(source, ['movementId', 'lineNumber', 'invoiceId', 'documentNo', 'businessDate', 'isFinal']) ||
+    !guid(source.movementId) || !Number.isSafeInteger(source.lineNumber) || (source.lineNumber as number) < 1 ||
+    !guid(source.invoiceId) || !text(source.documentNo, MAX_OWNER_TEXT_LENGTH) || !dateOnly(source.businessDate) ||
+    typeof source.isFinal !== 'boolean') return null
+  return {
+    movementId: source.movementId, lineNumber: source.lineNumber as number, invoiceId: source.invoiceId,
+    documentNo: source.documentNo, businessDate: source.businessDate, isFinal: source.isFinal,
+  }
+}
+
 function list<T>(value: unknown, max: number, decode: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(value) || value.length > max) return null
   const items: T[] = []
@@ -276,10 +308,11 @@ export function decodeInventoryLabelTrace(
   const source = record(value)
   if (source === null || !exact(source, [
     'labelId', 'labelCode', 'direction', 'labels', 'links', 'events', 'parties', 'productionStatus', 'partyStatus',
-    'partyNameStatus', 'windowFull',
+    'partyNameStatus', 'windowFull', 'invoices', 'invoiceStatus',
   ]) || !guid(source.labelId) || !sameId(source.labelId, expectedLabelId) || !text(source.labelCode, MAX_LABEL_CODE_LENGTH) ||
     source.direction !== expectedDirection || !oneOf(LABEL_TRACE_STATUSES, source.productionStatus) ||
     !oneOf(LABEL_TRACE_STATUSES, source.partyStatus) || !oneOf(LABEL_TRACE_STATUSES, source.partyNameStatus) ||
+    !oneOf(LABEL_TRACE_STATUSES, source.invoiceStatus) ||
     typeof source.windowFull !== 'boolean') return null
 
   const labels = list(source.labels, LABEL_TRACE_MAX_LABELS, node)
@@ -287,7 +320,8 @@ export function decodeInventoryLabelTrace(
   const links = list(source.links, LABEL_TRACE_MAX_LABELS * LABEL_TRACE_MAX_LABELS, link)
   const events = list(source.events, LABEL_TRACE_MAX_EVENTS, event)
   const parties = list(source.parties, LABEL_TRACE_MAX_EVENTS, party)
-  if (labels === null || links === null || events === null || parties === null || labels.length === 0) return null
+  const invoices = list(source.invoices, MAX_INVOICES, invoice)
+  if (labels === null || links === null || events === null || parties === null || invoices === null || labels.length === 0) return null
 
   const root = labels[0]
   if (!sameId(root.labelId, source.labelId) || root.code !== source.labelCode || root.depth !== 0) return null
@@ -319,6 +353,15 @@ export function decodeInventoryLabelTrace(
       partyRoleOf(entry.step) === item.role)) return null
     partyKeys.add(key)
   }
+  if (invoices.length > 0 && source.invoiceStatus !== 'Answered') return null
+  const invoiceKeys = new Set<string>()
+  for (const item of invoices) {
+    const key = `${item.movementId}:${item.lineNumber}:${item.invoiceId}`.toLowerCase()
+    // An invoice belongs to a shipment line of this trace, once.
+    if (invoiceKeys.has(key) || !events.some((entry) => entry.step === 'Shipment' && sameId(entry.movementId, item.movementId) &&
+      entry.lineNumber === item.lineNumber)) return null
+    invoiceKeys.add(key)
+  }
 
   return {
     labelId: source.labelId,
@@ -332,6 +375,8 @@ export function decodeInventoryLabelTrace(
     partyStatus: source.partyStatus,
     partyNameStatus: source.partyNameStatus,
     windowFull: source.windowFull,
+    invoices,
+    invoiceStatus: source.invoiceStatus,
   }
 }
 

@@ -1,3 +1,4 @@
+using GoymenERP.Modules.Finance.Contracts;
 namespace GoymenERP.Modules.Finance.Infrastructure.Persistence;
 
 /// <summary>
@@ -64,4 +65,17 @@ internal static class FinanceCustomerReturnCreditRules
 {
     /// <summary>The credit's own source kind: a customer return invoice reported by Sales (API-40).</summary>
     public const string SourceKind = "official.customer-return-invoice.v1";
+
+    /// <summary>AG-080: the credit's source kind for our return invoice to a supplier, reported by Purchasing.</summary>
+    public const string SupplierSourceKind = "official.supplier-return-invoice.v1";
+
+    /// <summary>The credit's source kind for an acceptance kind.</summary>
+    public static string For(FinanceInvoiceAcceptanceKindV2 kind) =>
+        kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn ? SupplierSourceKind : SourceKind;
+
+    /// <summary>The admitted invoice installments a kind returns against.</summary>
+    public static string InvoiceItemSourceKind(FinanceInvoiceAcceptanceKindV2 kind) =>
+        kind == FinanceInvoiceAcceptanceKindV2.SupplierReturn
+            ? FinanceOpenItemSourceKinds.ApprovedOfficialIncomingInvoiceInstallment
+            : FinanceOpenItemSourceKinds.ApprovedOfficialInvoiceInstallment;
 }

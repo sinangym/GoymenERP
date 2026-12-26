@@ -1,3 +1,4 @@
+import { AMBIGUOUS_NUMBER_HINT } from '../../ui/numberInputText'
 /** U-05 Turkish texts (one source; the screens never build a sentence from a code). */
 
 import type { PriceListVersionStatus } from './contract'
@@ -93,11 +94,11 @@ export const PRICE_LIST_TEXT = {
     name: 'Liste adını girin.',
     currency: 'Para birimi üç büyük harfli koddur (ör. TRY).',
     validFrom: 'Geçerlilik başlangıcını seçin.',
-    price: (lineNo: number) => `${lineNo}. satır: liste fiyatı en fazla 4 ondalıklı bir tutar olmalıdır (ör. 42000,50).`,
-    floor: (lineNo: number) => `${lineNo}. satır: alt fiyat en fazla 4 ondalıklı bir tutar olmalıdır.`,
+    price: (lineNo: number) => `${lineNo}. satır: liste fiyatı en fazla 4 ondalıklı bir tutar olmalıdır (ör. 42000,50). ${AMBIGUOUS_NUMBER_HINT}`,
+    floor: (lineNo: number) => `${lineNo}. satır: alt fiyat en fazla 4 ondalıklı bir tutar olmalıdır. ${AMBIGUOUS_NUMBER_HINT}`,
     unit: (lineNo: number) => `${lineNo}. satır: fiyat birimini seçin.`,
-    lowerQuantity: (lineNo: number) => `${lineNo}. satır: alt miktar en fazla 3 ondalıklı, sıfır veya pozitif olmalıdır.`,
-    upperQuantity: (lineNo: number) => `${lineNo}. satır: üst miktar en fazla 3 ondalıklı, sıfır veya pozitif olmalıdır.`,
+    lowerQuantity: (lineNo: number) => `${lineNo}. satır: alt miktar en fazla 3 ondalıklı, sıfır veya pozitif olmalıdır. ${AMBIGUOUS_NUMBER_HINT}`,
+    upperQuantity: (lineNo: number) => `${lineNo}. satır: üst miktar en fazla 3 ondalıklı, sıfır veya pozitif olmalıdır. ${AMBIGUOUS_NUMBER_HINT}`,
   },
 } as const
 

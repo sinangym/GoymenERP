@@ -126,6 +126,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 SourceSha256 = hash, SourceJson = envelope.PayloadJson, ResultJson = resultJson, OccurredAtUtc = envelope.OccurredAtUtc,
                 RecordedAtUtc = clock.GetUtcNow(), CorrelationId = envelope.CorrelationId });
             RequireCompany(source.CompanyId); await db.SaveChangesAsync(token); RequireCompany(source.CompanyId);
+            await ReviseMaterialClassAsync(envelope, source.FinalizedBy, token); RequireCompany(source.CompanyId);
             var actor = "inbox." + InventoryPurchaseInvoiceCostInboxV1.ConsumerName;
             audit.Enqueue(new AuditEventDraft(source.CompanyId, InventoryPurchaseInvoiceCostInboxV1.ConsumerName,
                 InventoryPurchaseInvoiceCostDifferenceV1.AggregateType, source.InvoiceId.ToString("D"), "InitialBaseUnitInvoiceShare", null,

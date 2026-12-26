@@ -6,6 +6,7 @@ using GoymenERP.Modules.Audit.Application.Contracts;
 using GoymenERP.Modules.Audit.Domain.Events;
 using GoymenERP.Modules.Logistics.Application.Contracts;
 using GoymenERP.Modules.Logistics.Domain.Quantities;
+using GoymenERP.Modules.Logistics.Domain.Loading;
 using GoymenERP.Modules.Logistics.Domain.Returns;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -98,6 +99,60 @@ public sealed partial class LogisticsCustomerReturnStore(
             .OrderBy(item => item.RequestedAtUtc).ThenBy(item => item.CustomerReturnId)
             .ToListAsync(cancellationToken);
         return rows.Select(Restore).ToArray();
+    }
+
+    public async Task<IReadOnlyList<CustomerReturnEntryV1>> ListEnteredAsync(int take,
+        CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        var rows = await (
+                from item in dbContext.CustomerReturns.AsNoTracking()
+                join instruction in dbContext.Instructions.AsNoTracking()
+                    on new { item.CompanyId, Id = item.LoadingInstructionId } equals new { instruction.CompanyId, instruction.Id }
+                join line in dbContext.Lines.AsNoTracking()
+                    on new { item.CompanyId, Id = item.LoadingInstructionLineId } equals new { line.CompanyId, Id = line.LineId }
+                where item.Status == (int)CustomerReturnStatus.Approved
+                orderby item.DecidedAtUtc descending, item.CustomerReturnId
+                select new { item, instruction.CustomerPartyId, line.ProductId, instruction.ShipmentKind })
+            .Take(take)
+            .ToListAsync(cancellationToken);
+        return rows.Select(row => new CustomerReturnEntryV1(Restore(row.item), row.CustomerPartyId, row.ProductId,
+            row.ShipmentKind == (int)LoadingInstructionShipmentKind.ContractProcessingDelivery)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<CustomerReturn>> ListByShipmentsAsync(IReadOnlyCollection<Guid> sourceShipmentIds,
+        CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        var companyId = companyContext.CompanyId;
+        var ids = sourceShipmentIds.Distinct().ToArray();
+        var rows = await dbContext.CustomerReturns.AsNoTracking()
+            .Where(item => item.CompanyId == companyId && ids.Contains(item.SourceShipmentId))
+            .OrderBy(item => item.RequestedAtUtc).ThenBy(item => item.CustomerReturnId)
+            .ToListAsync(cancellationToken);
+        return rows.Select(Restore).ToArray();
+    }
+
+    public async Task<IReadOnlyList<CustomerReturnEntryV1>> ListHeldAsync(int take,
+        CancellationToken cancellationToken = default)
+    {
+        RequireCompany();
+        var rows = await (
+                from item in dbContext.CustomerReturns.AsNoTracking()
+                join instruction in dbContext.Instructions.AsNoTracking()
+                    on new { item.CompanyId, Id = item.LoadingInstructionId } equals new { instruction.CompanyId, instruction.Id }
+                join line in dbContext.Lines.AsNoTracking()
+                    on new { item.CompanyId, Id = item.LoadingInstructionLineId } equals new { line.CompanyId, Id = line.LineId }
+                // SAT-D546: refused goods that have all gone back to the customer no longer wait here.
+                where item.Status == (int)CustomerReturnStatus.Pending || item.Status == (int)CustomerReturnStatus.Rejected
+                    && (dbContext.CustomerReturnSendBacks
+                        .Where(sent => sent.CustomerReturnId == item.CustomerReturnId && sent.Status == 1)
+                        .Sum(sent => (decimal?)sent.Quantity) ?? 0m) < item.Quantity
+                orderby item.OccurredAtUtc, item.CustomerReturnId
+                select new { item, instruction.CustomerPartyId, line.ProductId })
+            .Take(take)
+            .ToListAsync(cancellationToken);
+        return rows.Select(row => new CustomerReturnEntryV1(Restore(row.item), row.CustomerPartyId, row.ProductId)).ToArray();
     }
 
     public async Task<Quantity> SumApprovedForDeliveryAsync(Guid sourceDeliveryId, QuantityUnit unit,
@@ -257,6 +312,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         QuantityUnit = (int)item.Quantity.Unit,
         Quantity = RequireFits(item.Quantity.Value),
         SourceDeliveredQuantity = RequireFits(item.SourceDeliveredQuantity.Value),
+        PieceCount = item.PieceCount,
         Reason = item.Reason,
         RequestedBy = item.RequestedBy,
         OccurredAtUtc = item.OccurredAtUtc,
@@ -272,6 +328,8 @@ public sealed partial class LogisticsCustomerReturnStore(
         row.DecidedBy = item.DecidedBy;
         row.DecidedAtUtc = item.DecidedAtUtc;
         row.DecisionNote = item.DecisionNote;
+        row.HeldLocation = item.HeldLocation;
+        row.HeldResponsible = item.HeldResponsible;
         row.InventoryMovementId = item.InventoryMovementId;
         row.OriginalLabelId = item.OriginalLabelId;
         row.OriginalShipmentMovementId = item.OriginalShipmentMovementId;
@@ -284,13 +342,13 @@ public sealed partial class LogisticsCustomerReturnStore(
             row.LoadingInstructionLineId, row.SourceDeliveryId, row.SourceShipmentId, row.SourceOrderId,
             row.SourceOrderLineId, row.UnitId, Quantity.Positive(row.Quantity, unit),
             Quantity.Positive(row.SourceDeliveredQuantity, unit), row.Reason, row.RequestedBy,
-            row.OccurredAtUtc, row.RequestedAtUtc);
+            row.OccurredAtUtc, row.RequestedAtUtc, row.PieceCount);
         RestoreWeighing(item, ReadWeighing(row));
         if (row.Status == (int)CustomerReturnStatus.Approved)
             item.Approve(item.Version, row.DecidedBy!, row.InventoryMovementId!.Value, row.OriginalLabelId!.Value,
                 row.OriginalShipmentMovementId!.Value, row.DecidedAtUtc!.Value, row.DecisionNote);
         else if (row.Status == (int)CustomerReturnStatus.Rejected)
-            item.Reject(item.Version, row.DecidedBy!, row.DecidedAtUtc!.Value, row.DecisionNote);
+            item.Reject(item.Version, row.DecidedBy!, row.DecidedAtUtc!.Value, row.DecisionNote, row.HeldLocation, row.HeldResponsible);
         if (item.Version != row.Version || (int)item.Status != row.Status)
             throw new InvalidOperationException("Kalici iade satiri domain gecisiyle yeniden kurulamadi.");
         return item;
@@ -302,7 +360,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         && left.SourceDeliveryId == right.SourceDeliveryId && left.SourceShipmentId == right.SourceShipmentId
         && left.SourceOrderId == right.SourceOrderId && left.SourceOrderLineId == right.SourceOrderLineId
         && left.UnitId == right.UnitId && left.Quantity == right.Quantity
-        && left.SourceDeliveredQuantity == right.SourceDeliveredQuantity
+        && left.SourceDeliveredQuantity == right.SourceDeliveredQuantity && left.PieceCount == right.PieceCount
         && string.Equals(left.RequestedBy, right.RequestedBy, StringComparison.Ordinal)
         && string.Equals(left.Reason, right.Reason, StringComparison.Ordinal)
         && left.OccurredAtUtc == right.OccurredAtUtc && left.RequestedAtUtc == right.RequestedAtUtc;
@@ -395,7 +453,7 @@ public sealed partial class LogisticsCustomerReturnStore(
         item.SourceDeliveredQuantity.Value.ToString(CultureInfo.InvariantCulture), item.Status.ToString(),
         item.Version.ToString(CultureInfo.InvariantCulture), item.Reason, item.RequestedBy, item.OccurredAtUtc,
         item.RequestedAtUtc, item.DecidedBy, item.DecidedAtUtc, item.DecisionNote, item.InventoryMovementId,
-        item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing));
+        item.OriginalLabelId, item.OriginalShipmentMovementId, WeighingView(item.Weighing), item.PieceCount, item.HeldLocation, item.HeldResponsible);
 
     private static CustomerReturn Restore(CustomerReturnResultSnapshot snapshot)
     {
@@ -410,13 +468,14 @@ public sealed partial class LogisticsCustomerReturnStore(
             snapshot.LoadingInstructionLineId, snapshot.SourceDeliveryId, snapshot.SourceShipmentId,
             snapshot.SourceOrderId, snapshot.SourceOrderLineId, snapshot.UnitId, Quantity.Positive(quantity, unit),
             Quantity.Positive(delivered, unit), snapshot.Reason, snapshot.RequestedBy, snapshot.OccurredAtUtc,
-            snapshot.RequestedAtUtc);
+            snapshot.RequestedAtUtc, snapshot.PieceCount);
         RestoreWeighing(item, snapshot.Weighing);
         if (status == CustomerReturnStatus.Approved)
             item.Approve(item.Version, snapshot.DecidedBy!, snapshot.InventoryMovementId!.Value, snapshot.OriginalLabelId!.Value,
                 snapshot.OriginalShipmentMovementId!.Value, snapshot.DecidedAtUtc!.Value, snapshot.DecisionNote);
         else if (status == CustomerReturnStatus.Rejected)
-            item.Reject(item.Version, snapshot.DecidedBy!, snapshot.DecidedAtUtc!.Value, snapshot.DecisionNote);
+            item.Reject(item.Version, snapshot.DecidedBy!, snapshot.DecidedAtUtc!.Value, snapshot.DecisionNote,
+                snapshot.HeldLocation, snapshot.HeldResponsible);
         if (item.Status != status || item.Version != version)
             throw new InvalidOperationException("Iade denemesinin durum veya surumu domain sonucu degil.");
         return item;
@@ -447,7 +506,10 @@ public sealed partial class LogisticsCustomerReturnStore(
         Guid? InventoryMovementId,
         Guid? OriginalLabelId,
         Guid? OriginalShipmentMovementId,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] CustomerReturnWeighingViewV1? Weighing = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? PieceCount = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? HeldLocation = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? HeldResponsible = null);
 
     private void Audit(LogisticsWriteEnvelope envelope, CustomerReturn item, string eventType, string operation,
         long? beforeVersion, long afterVersion, string reason) => auditEvents.Enqueue(new AuditEventDraft(

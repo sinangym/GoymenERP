@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Globalization;
 using GoymenERP.Api.PurchasingRuntime;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using GoymenERP.BuildingBlocks.Quantities;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Inventory.Application;
 using GoymenERP.Modules.Inventory.Domain.Stock;
@@ -18,6 +19,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
+using Quantity = GoymenERP.BuildingBlocks.Quantities.Quantity<GoymenERP.Modules.Purchasing.Domain.Quantities.PurchasingQuantityRefusals>;
 
 namespace GoymenERP.Api.IntegrationTests;
 
@@ -166,11 +168,77 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         await tx.RollbackAsync();
     }
 
-    private static async Task<ReturnCostReceipt> SeedReturnInvoiceCostReceiptAsync(Run run, decimal measuredKg, bool foreign = false)
+    /// <summary>ALS-D157: the order's price stands in only while NO invoice is bound; a bound one that cannot be read never falls back to it.</summary>
+    [SqlServerFact]
+    public async Task Supplier_return_before_any_invoice_answers_the_order_price_and_a_bound_invoice_ends_it()
+    {
+        await using var run = await Run.StartAsync();
+        var seeded = await SeedReturnInvoiceCostReceiptAsync(run, 5m, price: new(40m, AcceptanceUnit, DiscountPercent: 10m));
+        var receipt = seeded.Match;
+        var before = await ReturnCostSourceCountsAsync(run);
+        Assert.Equal(new(null, 36m), await ReadReturnInvoiceCostAsync(run, CompanyA, CompanyA, receipt.AcceptanceId));
+        Assert.Equal(before, await ReturnCostSourceCountsAsync(run));
+        Assert.Equal(PurchaseSupplierReturnInvoiceCostV1.Unavailable, await ReadReturnInvoiceCostAsync(run, CompanyB, CompanyB, receipt.AcceptanceId));
+        await StoreReturnCostInvoiceAsync(run, seeded, 2m, 72m, finalize: false);
+        Assert.Equal(PurchaseSupplierReturnInvoiceCostV1.Unavailable, await ReadReturnInvoiceCostAsync(run, CompanyA, CompanyA, receipt.AcceptanceId));
+
+        // 4 pieces at 40 weigh 9.8 kg: the price per weighed kilogram the goods entered stock with, never per piece.
+        var lira = SettingsCurrencyIdentitiesV1.TurkishLira;
+        Assert.Equal(new(null, 16.3265m), await ReadReturnInvoiceCostAsync(run, CompanyA, CompanyA, await PieceReceiptAsync(lira, "TRY", SettingsUnitIdentitiesV1.Piece)));
+        // Another currency has no rate before the invoice, and another unit has no weight per unit: neither is guessed.
+        Assert.Equal(PurchaseSupplierReturnInvoiceCostV1.Unavailable, await ReadReturnInvoiceCostAsync(run, CompanyA, CompanyA,
+            await PieceReceiptAsync(SettingsCurrencyIdentitiesV1.UnitedStatesDollar, "USD", SettingsUnitIdentitiesV1.Piece)));
+        Assert.Equal(PurchaseSupplierReturnInvoiceCostV1.Unavailable, await ReadReturnInvoiceCostAsync(run, CompanyA, CompanyA, await PieceReceiptAsync(lira, "TRY", AcceptanceUnit)));
+
+        async Task<Guid> PieceReceiptAsync(Guid currency, string code, Guid unit)
+        {
+            var (orderId, lineId, acceptance) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+            await using var scope = run.Store(CompanyA);
+            var order = PurchaseOrder.Create(orderId, CompanyA, AcceptanceSupplier, PurchaseOrderMoney.Of(currency, code, InvoiceCostRateProfile, 1, 2), AcceptanceTime);
+            order.AddLine(order.Version, lineId, AcceptanceProduct, unit, Quantity.Of(10m, QuantityUnit.Piece), sourceRequestLineId: null,
+                new PurchaseOrderLinePrice(40m, unit), AcceptanceTime);
+            var key = $"order-cost-create-{orderId:N}";
+            await scope.Store.StoreOrderAsync(run.Envelope(key), Hash(key), AcceptanceAccount, Day, () => order, new Dictionary<Guid, string> { [lineId] = "product-v1" });
+            key = $"order-cost-approve-{orderId:N}";
+            var approved = await scope.Store.MutateOrderAsync(run.Envelope(key), Hash(key), PurchasingCommands.OrderApproveV1, orderId,
+                (candidate, now) => candidate.Approve(candidate.Version, OrderApprover, now, currency,
+                    new Dictionary<Guid, PurchaseOrderLineTheoreticalKilograms> { [lineId] = new(2.5m, "product.kg-per-unit.v1/SENTETIK") }), Approved);
+            key = $"order-cost-accept-{orderId:N}";
+            await StageAndCommitAsync(run, CompanyA, AcceptanceRequest(new(orderId, lineId, unit, approved!.Order.Order.Version), acceptance, "4") with
+                { MeasuredQuantityKg = "9.8" }, Envelope(key, key));
+            return acceptance;
+        }
+    }
+
+    /// <summary>ALS-D157: the return at the order's price is recorded at once and undecided; the migration refuses to lose it.</summary>
+    [SqlServerFact]
+    public async Task A_return_at_the_order_price_is_stored_undecided_and_the_closure_migrations_Down_refuses_while_it_exists()
+    {
+        await using var run = await Run.StartAsync();
+        var guard = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            new GoymenERP.Modules.Purchasing.Infrastructure.Persistence.Migrations.AddPurchaseInvoiceClosure().DownOperations[0]).Sql;
+        var receipt = await InvoiceRateReceiptAsync(run, new PurchaseOrderLinePrice(40m, AcceptanceUnit));
+        await run.ExecuteAsync(guard);
+        await using var scope = run.Factory.Services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ICompanyContext>().Set(CompanyA);
+        var store = scope.ServiceProvider.GetRequiredService<IPurchaseSupplierReturnStore>();
+        var id = Guid.NewGuid(); var key = "order-price-return-" + id.ToString("N");
+        await store.SaveNewAsync(new(id, Guid.NewGuid(), receipt.OrderId, receipt.OrderLineId, receipt.AcceptanceId, Guid.NewGuid(),
+            GoymenERP.Modules.Purchasing.Domain.Returns.PurchaseSupplierReturnStatus.Recorded, "Free", 1m,
+            GoymenERP.Modules.Purchasing.Domain.Returns.PurchaseSupplierReturnCostBasis.OrderUnitCost, 40m, false, "SENTETIK iade", AcceptanceTime),
+            run.Envelope(key), Hash(key), PurchaseSupplierReturnCommandsV1.CreateV1);
+
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM purchasing.PurchaseSupplierReturns WHERE ReturnId=@id AND CostBasis=3 AND Status=2 AND DecidedBy IS NULL", ("@id", id)));
+        await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync("UPDATE purchasing.PurchaseSupplierReturns SET Status=1 WHERE ReturnId=@id", ("@id", id)));
+        Assert.Equal(52692, (await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard))).Number);
+    }
+
+    private static async Task<ReturnCostReceipt> SeedReturnInvoiceCostReceiptAsync(Run run, decimal measuredKg, bool foreign = false,
+        PurchaseOrderLinePrice? price = null, string accepted = "4")
     {
         var currency = foreign ? SettingsCurrencyIdentitiesV1.UnitedStatesDollar : SettingsCurrencyIdentitiesV1.TurkishLira;
         var (order, line, version) = await InvoiceCostRateOrderAsync(run,
-            PurchaseOrderMoney.Of(currency, foreign ? "USD" : "TRY", InvoiceCostRateProfile, 1, 2), Day);
+            PurchaseOrderMoney.Of(currency, foreign ? "USD" : "TRY", InvoiceCostRateProfile, 1, 2), Day, price);
         var company = new CompanyContext(); company.Set(CompanyA);
         var actor = new ReturnCostUser(run.Actor, CompanyA);
         await using (var inventory = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
@@ -185,9 +253,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
             await connection.OpenAsync();
             await using var transaction = (DbTransaction)await connection.BeginTransactionAsync();
             await using var purchase = await PurchaseAcceptanceParticipant.EnlistAsync(connection, transaction, CompanyA);
-            var accepted = await purchase.StageAsync(AcceptanceRequest(new AcceptanceSeed(order, line, AcceptanceUnit, version), acceptance, "4"),
+            var staged = await purchase.StageAsync(AcceptanceRequest(new AcceptanceSeed(order, line, AcceptanceUnit, version), acceptance, accepted),
                 run.Envelope(key));
-            stock = new(CompanyA, acceptance, order, line, accepted.PurchaseOrderVersion, AcceptanceProduct, "product-v1", AcceptanceUnit,
+            stock = new(CompanyA, acceptance, order, line, staged.PurchaseOrderVersion, AcceptanceProduct, "product-v1", AcceptanceUnit,
                 Guid.NewGuid(), Guid.NewGuid(), "SENTETIK-RET-" + acceptance.ToString("N"), null, null, [], StockPartyKind.Company, CompanyA,
                 StockPartyKind.Company, CompanyA, location, BlockState.Free, Guid.NewGuid(), measuredKg.ToString("0.###", CultureInfo.InvariantCulture), AcceptanceTime);
             await using var physical = await InventoryGoodsReceiptParticipant.EnlistAsync(connection, transaction, CompanyA,
@@ -201,12 +269,13 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
     }
 
     private static async Task<PurchaseIncomingInvoice> StoreReturnCostInvoiceAsync(Run run, ReturnCostReceipt receipt,
-        decimal quantity, decimal net, bool finalize = true, ReturnCostReceipt? extraAcceptance = null)
+        decimal quantity, decimal net, bool finalize = true, ReturnCostReceipt? extraAcceptance = null, decimal vat = 2m, decimal withholding = 1m,
+        DateTimeOffset? finalizedAt = null)
     {
         var id = Guid.NewGuid(); var lineId = Guid.NewGuid();
         var foreign = receipt.Match.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira;
-        var amounts = new PurchaseInvoiceAmounts(net, 2m, 1m);
-        var functional = foreign ? new PurchaseInvoiceAmounts(net * 35m, 70m, 35m) : null;
+        var amounts = new PurchaseInvoiceAmounts(net, vat, withholding);
+        var functional = foreign ? new PurchaseInvoiceAmounts(net * 35m, vat * 35m, withholding * 35m) : null;
         var invoice = PurchaseIncomingInvoice.Record(id, CompanyA, AcceptanceSupplier, AcceptanceAccount,
             receipt.Match.CurrencyId, SettingsCurrencyIdentitiesV1.TurkishLira, 2, 2, foreign ? 35m : null,
             new(Guid.NewGuid(), 1, new string('a', 64), "SENTETIK-RETURN-" + id.ToString("N"), Guid.NewGuid(), Day), amounts, functional,
@@ -227,7 +296,7 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         {
             key = "return-cost-finalize-" + id.ToString("N");
             await store.MutateIncomingInvoiceAsync(id, PurchaseIncomingInvoiceCommandsV1.Finalize, run.Envelope(key), Hash(key), [],
-                (value, _) => { value.Finalize(2, Guid.NewGuid(), run.Actor, AcceptanceTime); return Task.CompletedTask; }, _ => Task.CompletedTask);
+                (value, _) => { value.Finalize(2, Guid.NewGuid(), run.Actor, finalizedAt ?? AcceptanceTime); return Task.CompletedTask; }, _ => Task.CompletedTask);
         }
         return invoice;
     }

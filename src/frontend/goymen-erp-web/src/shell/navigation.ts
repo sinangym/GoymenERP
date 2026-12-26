@@ -30,6 +30,7 @@ import type { PriceListCapabilityId } from '../product/priceLists/capabilities'
 /** Exported for `navEntryPointInvariant.test.ts`: the nav list and the label table must agree. */
 export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'work.delegations.manage',
+  'work.outbox.stuck-deliveries',
   'finance.credits.workspace',
   'finance.official-sales-invoices.record',
   'finance.official-sales-invoices.approve',
@@ -61,6 +62,10 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    */
   'product.items.list',
   'finance.manual-bank-payments.list',
+  'finance.expense-claims.submit-own',
+  'finance.expense-claims.manage',
+  // İP-15 3b-2: one menu entry for the work advance page; any of its three routes' capabilities draws it.
+  'finance.employee-advances.manage',
   'finance.expense-payments.workspace',
   'finance.cash-transfers.workspace',
   'finance.cash-exchange-book-values.prepare',
@@ -108,6 +113,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   /** UI-20 S-01: the request and quote pools, each on its own grant; create and detail are reached from the list. */
   'sales.requests.list',
   'sales.quotes.list',
+  /** AG-079 / AG-108 S-11: the contracts with their bağlantı, on the contract read; create and decisions are its controls. */
+  'sales.contracts.list',
   /**
    * MFG-02, listed with the route that serves it (MFG-ORD). It renders only where the server's
    * snapshot carries the capability; the order detail is reached from a list row, never the sidebar.
@@ -133,6 +140,9 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'finance.bank-accounts.list',
   'finance.cash-accounts.list',
   'finance.treasury-desk.view',
+  'finance.dbs.workspace',
+  'finance.company-cards.workspace',
+  'finance.supplier-advances.workspace',
   /**
    * Listed together with the routes that serve them (ACC-V0b). Each renders only where the server's
    * snapshot carries the capability — staged until the acc01 acceptance — and the propose screen and
@@ -140,7 +150,10 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
    */
   'accounting.periods.list',
   'accounting.journals.list',
+  'accounting.finance-rejections.list',
+  'accounting.journal-reversals.general-manager',
   'accounting.posting-queues',
+  'accounting.subledger-reconciliation',
   'accounting.fiscal-classifications.manage',
   'accounting.source-vouchers.list',
   'accounting.posting-mappings.read',
@@ -152,10 +165,12 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'accounting.purchase-cost-differences.approve',
   'inventory.opening-stock.record',
   'inventory.opening-stock.approve',
+  'inventory.opening-cost-files.preview',
   // P2-c: the Cari opening file closes the same "İlk kurulum ve veri aktarımı" section as the opening stock.
   'cari.opening-batches.prepare',
   'cari.opening-batches.approve',
   'inventory.stock-positions.list',
+  'inventory.customer-goods-receipts.list',
   'inventory.subcontract-allocations.release-unused',
   'inventory.stock-transfer.write',
   'inventory.stock-transfer.overage-approve',
@@ -225,6 +240,8 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   'settings.bank-institutions.prepare',
   'settings.collateral-rate-policies.prepare',
   'settings.purchase-invoice-variance-policies.manage',
+  'settings.goods-receipt-overdelivery-policies.manage',
+  'settings.weighing-difference-policies.manage',
   'settings.warehouse-transfer-scale.manage',
   'settings.sales-subcontract-tax-default.manage',
   'settings.purchasing-subcontract-tax-default.manage',
@@ -239,12 +256,22 @@ export const NAV_CAPABILITIES: readonly CapabilityId[] = [
   /** API-98, KIM-D49: the Settings expense and service type lists, drawn only where the server granted its one name. */
   'settings.reference-lists.manage',
   /** B-14, KIM-D51: the Settings paint color and scrap kind lists, drawn only where the server granted its one name. */
-  'settings.production-reference-lists.manage',
+  'settings.production-reference-lists.manage',  /** İP-15, FNS-D145: the Settings cost centers, drawn only where the server granted its one name. */
+  'settings.cost-centers.manage',
+  /** İP-15 3b-1 (S28.2): the Settings employee advance policy, drawn only where the server granted its one name. */
+  'settings.employee-advance-policy.manage',
+  /** İP-15, FNS-D152: the Settings fixed asset class list, drawn only where the server granted its one name. */
+  'settings.fixed-asset-classes.manage',
+  /** İP-15, FNS-D146: the Organization fixed asset cards, drawn only where the server granted its one name. */
+  'organization.fixed-assets.manage',
+  /** İP-15, FNS-D142: the Organization employee list, drawn only where the server granted its one name. */
+  'organization.employees.manage',
 ]
 
 /** Nav label per capability. Only rendered when the server granted the capability. */
 export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'work.delegations.manage': 'İş kuralları ve vekâletler',
+  'work.outbox.stuck-deliveries': 'Takılan teslimler',
   'cari.parties.list': 'Cari kartlar',
   'cari.tax-identity-change.work-decision': '',
   'cari.legal-name-change.work-decision': '',
@@ -315,6 +342,7 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'sales.customer-returns.detail': '',
   'sales.requests.list': 'Satış talepleri',
   'sales.quotes.list': 'Satış teklifleri',
+  'sales.contracts.list': 'Satış bağlantıları',
   'manufacturing.orders.list': 'Üretim emirleri',
   // Nor this one: an order is opened from the list or by its id, never from the sidebar. So
   // `NAV_CAPABILITIES` gains exactly ONE Manufacturing entry.
@@ -349,6 +377,11 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.manual-bank-payments.list': 'Giden ödemeler',
   'finance.manual-bank-payments.create': '',
   'finance.manual-bank-payments.detail': '',
+  'finance.expense-claims.submit-own': 'Masraf beyanlarım',
+  'finance.expense-claims.manage': 'Masraf beyanları',
+  'finance.employee-advances.manage': 'İş avansları',
+  'finance.employee-advances.approve': '',
+  'finance.employee-advances.payment-approve': '',
   'finance.expense-payments.workspace': 'Masraf ödemeleri',
   'finance.cash-transfers.workspace': 'Virman ve döviz bozdurma',
   'finance.cash-exchange-book-values.prepare': 'Döviz defter değeri hazırla',
@@ -358,9 +391,14 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'finance.opening-balances.list': 'Açılış bakiyeleri',
   'finance.cash-accounts.list': 'Kasa hesapları',
   'finance.treasury-desk.view': 'Hazine masası',
+  'finance.dbs.workspace': 'DBS hatları',
+  'finance.company-cards.workspace': 'Şirket kartları',
+  'finance.supplier-advances.workspace': 'Tedarikçi avansları',
   'finance.manual-bank-payment.work-decision': '',
   'finance.cash-receipt.work-decision': '',
+  'finance.expense-claim.work-decision': '',
   'finance.recorded-expense-payment.work-decision': '',
+  'finance.cash-transfer.work-decision': '',
   'price-lists.price-list-version.work-decision': '',
   'price-lists.package-standard-version.work-decision': '',
   'finance.bank-account-iban-change.work-decision': '',
@@ -391,7 +429,11 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'paint-memberships.manage': 'Boya ürünleri',
   'accounting.periods.list': 'Muhasebe dönemleri',
   'accounting.journals.list': 'Muhasebe fişleri',
+  'accounting.finance-rejections.list': 'Finans retleri',
+  // S26b: a menu entry only — no Onaylarım item and no count.
+  'accounting.journal-reversals.general-manager': 'Ters kayıt onayları — Genel Müdür',
   'accounting.posting-queues': 'Muhasebe kontrol',
+  'accounting.subledger-reconciliation': 'Mutabakat',
   'accounting.fiscal-classifications.manage': 'Mali sınıflandırma',
   // Staged until the actual M-06 browser acceptance; no sidebar publication yet.
   'accounting.trial-balance': '',
@@ -412,9 +454,11 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'inventory.opening-cost.work-decision': '',
   'inventory.opening-stock.record': 'Açılış stokları',
   'inventory.opening-stock.approve': 'Açılış partisi onayları',
+  'inventory.opening-cost-files.preview': 'Açılış maliyeti dosyası',
   'cari.opening-batches.prepare': 'Cari açılış dosyası',
   'cari.opening-batches.approve': 'Cari açılış onayları',
   'inventory.stock-positions.list': 'Stok / malzeme pozisyonu',
+  'inventory.customer-goods-receipts.list': 'Müşteri malı',
   'inventory.subcontract-allocations.release-unused': 'Kullanılmayan fason ayırmayı bırak',
   'inventory.stock-transfer.write': 'Depo transferi planlama',
   'inventory.stock-transfer.overage-approve': 'Transfer fazla kabul onayları',
@@ -426,6 +470,8 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'identity.audit.list': 'Denetim kaydı',
   'settings.sales-discount-limits.manage': 'İskonto limitleri',
   'settings.purchase-invoice-variance-policies.manage': 'Alış faturası fark toleransı',
+  'settings.goods-receipt-overdelivery-policies.manage': 'Fazla teslim eşikleri',
+  'settings.weighing-difference-policies.manage': 'Satış kantar farkı oranı',
   'settings.warehouse-transfer-scale.manage': 'Depo transfer tartısı',
   'settings.sales-subcontract-tax-default.manage': 'Satış fason vergi varsayılanı',
   'settings.purchasing-subcontract-tax-default.manage': 'Alış fason vergi varsayılanı',
@@ -463,6 +509,11 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'settings.work-center-capacities.manage': 'İş merkezi kapasitesi',
   'settings.reference-lists.manage': 'Masraf ve hizmet tipleri',
   'settings.production-reference-lists.manage': 'Boya rengi ve hurda türü',
+  'settings.cost-centers.manage': 'Masraf merkezleri',
+  'settings.employee-advance-policy.manage': 'Çalışan avansı',
+  'settings.fixed-asset-classes.manage': 'Demirbaş sınıfları',
+  'organization.fixed-assets.manage': 'Demirbaş kartları',
+  'organization.employees.manage': 'Çalışanlar',
   // Not these two: a period is proposed from the M-07 list and a journal opened from a row.
   'accounting.periods.propose': '',
   'accounting.journals.detail': '',
@@ -506,6 +557,10 @@ export const CAPABILITY_NAV_LABEL: Record<CapabilityId, string> = {
   'logistics.transfer-departures.record': 'Transfer çıkışları',
   'purchasing.request.work-decision': '',
   'purchasing.order.work-decision': '',
+  'purchasing.order-line-stock.work-decision': '',
+  'purchasing.order-line-department.work-decision': '',
+  'purchasing.order-line-general-manager.work-decision': '',
+  'purchasing.order-line-second-manager.work-decision': '',
   'purchasing.supplier-return-cost-exception.work-decision': '',
   'purchasing.goods-receipt-batch.work-decision': '',
   'purchasing.invoice-variance.work-decision': '',
@@ -635,14 +690,14 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: 'sales-rules',
     path: settingsCategoryPath('sales-rules'),
     label: 'Satış kuralları',
-    entries: ['settings.sales-discount-limits.manage', 'settings.sales-contract-discount-limit.manage', 'settings.sales-delivery-tolerances.manage', 'settings.sales-approval-thresholds.manage'],
+    entries: ['settings.sales-discount-limits.manage', 'settings.sales-contract-discount-limit.manage', 'settings.sales-delivery-tolerances.manage', 'settings.sales-approval-thresholds.manage', 'settings.weighing-difference-policies.manage'],
   },
   {
     id: 'purchasing-warehouse',
     path: settingsCategoryPath('purchasing-warehouse'),
     label: 'Satın alma ve depo',
     // API-98 (KIM-D49): the company reference lists are the expense and service types.
-    entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
+    entries: ['settings.purchase-invoice-variance-policies.manage', 'settings.goods-receipt-overdelivery-policies.manage', 'settings.warehouse-transfer-scale.manage', 'settings.reference-lists.manage'],
   },
   {
     id: 'manufacturing',
@@ -655,7 +710,8 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     id: 'finance',
     path: settingsCategoryPath('finance'),
     label: 'Finans',
-    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage'],
+    // İP-15 (FNS-D145, FNS-D152, FNS-D146): cost centers, fixed asset classes and fixed asset cards close the Finance section.
+    entries: ['settings.finance-policies.prepare', 'settings.cash-count-difference-policies.prepare', 'settings.bank-institutions.prepare', 'settings.collateral-types.manage', 'settings.collateral-rate-policies.prepare', 'settings.finance-opening-period.manage', 'settings.cost-centers.manage', 'settings.employee-advance-policy.manage', 'settings.fixed-asset-classes.manage', 'organization.fixed-assets.manage', 'organization.employees.manage'],
   },
   {
     id: 'workflow-ai',
@@ -675,7 +731,7 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
     path: settingsCategoryPath('setup'),
     label: 'İlk kurulum ve veri aktarımı',
     // NAV-OPENING-01, P2-b/P2-c (YOL-D51), menü dilimi 6b: opening stock, the Cari opening file, the opening balances.
-    entries: ['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'],
+    entries: ['inventory.opening-stock.record', 'inventory.opening-stock.approve', 'inventory.opening-cost-files.preview', 'cari.opening-batches.prepare', 'cari.opening-batches.approve', 'finance.opening-balances.list'],
   },
 ]
 
@@ -690,7 +746,7 @@ export const WORK_AREA_HUBS: readonly NavHub[] = [
     id: 'accounting-control',
     label: 'Kontrol',
     path: '/muhasebe/kontroller',
-    entries: ['accounting.posting-queues', 'accounting.source-vouchers.list'],
+    entries: ['accounting.posting-queues', 'accounting.source-vouchers.list', 'accounting.subledger-reconciliation'],
   },
   {
     id: 'cost-corrections',
@@ -722,6 +778,12 @@ export const NAV_PURPOSE_CAPABILITIES: Readonly<Partial<Record<NavEntryId, reado
   'documents.templates.sales.prepare': ['documents.templates.sales.prepare', 'documents.templates.sales.publish'],
   'documents.templates.inventory.prepare': ['documents.templates.inventory.prepare', 'documents.templates.inventory.publish'],
   'documents.templates.logistics.prepare': ['documents.templates.logistics.prepare', 'documents.templates.logistics.publish'],
+  // İP-15 3b-2 (decision (a)): the preparer, the independent approver and the payment approver open the same page.
+  'finance.employee-advances.manage': [
+    'finance.employee-advances.manage',
+    'finance.employee-advances.approve',
+    'finance.employee-advances.payment-approve',
+  ],
 }
 
 export type NavGroupId =
@@ -797,6 +859,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'work.nav.notifications',
       'settings.legal-deadlines.read',
       'work.delegations.manage',
+      'work.outbox.stuck-deliveries',
     ],
     subheadings: {
       'finance.official-sales-invoices.approve': 'Modül onay listeleri',
@@ -807,7 +870,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     id: 'sales',
     label: 'Satış',
-    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.reports.view', 'price-lists.list'],
+    entries: ['sales.requests.list', 'sales.quotes.list', 'sales.contracts.list', 'sales.drafts.list', 'sales.dispatches.list', 'sales.invoice-candidates.list', 'sales.invoices.list', 'sales.invoices.official-cancellation', 'sales.reports.view', 'price-lists.list'],
   },
   { id: 'purchasing', label: 'Satın Alma', entries: ['purchasing.requests.list', 'purchasing.orders.list', 'purchasing.service-orders.list', 'purchasing.invoices.list'] },
   { id: 'manufacturing', label: 'Üretim', entries: ['manufacturing.orders.list'] },
@@ -820,6 +883,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Stok & Lojistik',
     entries: [
       'inventory.stock-positions.list',
+      'inventory.customer-goods-receipts.list',
       'inventory.subcontract-allocations.release-unused',
       'inventory.stock-transfer.write',
       'inventory.stock-transfer.loss-record',
@@ -853,11 +917,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       'finance.official-sales-invoices.record',
       'finance.receipts.list',
       'finance.manual-bank-payments.list',
+      'finance.expense-claims.manage',
+      'finance.employee-advances.manage',
+      'finance.expense-claims.submit-own',
       'finance.expense-payments.workspace',
       'finance.cash-transfers.workspace',
       'finance.bank-accounts.list',
       'finance.cash-accounts.list',
       'finance.treasury-desk.view',
+      'finance.dbs.workspace',
+      'finance.company-cards.workspace',
+      'finance.supplier-advances.workspace',
       'finance.customer-instruments.list',
       'finance.given-instruments.list',
       'finance.open-items.list',
@@ -874,7 +944,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
      * Menü dilimi 6e (UX report §2.2): Fişler · Dönemler · Kontrol · Maliyet düzeltmeleri · Cari hesaplar (KLN-D3) ·
      * Hesap tanımları. The three hubs open pages of their screens; every screen and capability is unchanged.
      */
-    entries: ['accounting.journals.list', 'accounting.periods.list', 'hub.accounting-control', 'hub.cost-corrections',
+    entries: ['accounting.journals.list', 'accounting.finance-rejections.list', 'accounting.journal-reversals.general-manager',
+      'accounting.periods.list', 'hub.accounting-control', 'hub.cost-corrections',
       'finance.party-ledger.accounting', 'hub.account-definitions'],
   },
   { id: 'reports', label: 'Raporlar', entries: ['reports.nav.center'] },
@@ -907,6 +978,9 @@ export const NAV_HOME = { label: 'Ana sayfa', path: '/' } as const
 
 /** The sidebar's own words, apart from the entry and group labels. */
 export const NAV_TEXT = {
+  /** Personel kullanımı (d): below 1024 px the toolbar's secondary commands sit behind this button. */
+  moreCommands: 'Diğer',
+  moreCommandsLabel: 'Diğer komutlar',
   /** The phone toolbar button that opens the menu drawer. */
   menuButton: 'Menü',
   /** The drawer's accessible name. Its navigation region keeps the name it has on the desktop. */

@@ -49,6 +49,32 @@ function baseProps() {
 }
 
 describe("CustomerReturnPanel", () => {
+  it("asks the returned pieces when the source shipment carried them and sends them beside the quantity", () => {
+    const submit = vi.fn();
+    const controller: CustomerReturnRequestController = {
+      state: { type: "idle" }, submit, retrySameAttempt: vi.fn(), abandonUnknownAttempt: vi.fn(),
+    };
+    const base = baseProps();
+    render(<CustomerReturnPanel
+      {...base}
+      visibility={{ canRead: true, canRequest: true, canApprove: false, canReject: false }}
+      readState={{ type: "ready", binding, returns: [{ ...pendingReturn, pieceCount: 3 }] }}
+      deliveryOptions={[{ ...base.deliveryOptions[0], shippedPieces: 6 }]}
+      requestController={controller}
+    />);
+    expect(screen.getByText(/\(3 adet\)/)).not.toBeNull();
+    fireEvent.change(screen.getByLabelText(RETURN_TEXT.quantity), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText(RETURN_TEXT.reason), { target: { value: "Sentetik" } });
+    fireEvent.change(screen.getByLabelText(RETURN_TEXT.occurredAt), { target: { value: "2026-12-22T10:00" } });
+    const form = screen.getByLabelText(RETURN_TEXT.pieces).closest("form")!;
+    fireEvent.change(screen.getByLabelText(RETURN_TEXT.pieces), { target: { value: "7" } });
+    fireEvent.submit(form);
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(RETURN_TEXT.pieces), { target: { value: "2" } });
+    fireEvent.submit(form);
+    expect(submit).toHaveBeenCalledWith(expect.objectContaining({ quantity: "1", pieceCount: 2 }));
+  });
+
   it("fails closed without a published central adapter", () => {
     render(<CustomerReturnPanel {...baseProps()} available={false} />);
     expect(screen.getByText(/henüz kullanıma hazır değil/i)).not.toBeNull();

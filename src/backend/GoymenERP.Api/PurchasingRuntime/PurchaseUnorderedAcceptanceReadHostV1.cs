@@ -7,7 +7,7 @@ namespace GoymenERP.Api.PurchasingRuntime;
 /// <summary>Exact Purchasing occurrence facts under the same company-wide OrdersRead permission as native
 /// goods-receipt detail. No general Documents/Inventory read, physical receipt certification or commercial effect.</summary>
 public sealed class PurchaseUnorderedAcceptanceReadHostV1(ICompanyContext company, ICurrentUser user,
-    IErpAuthorityRevalidationService authority, IPurchaseUnorderedAcceptanceSourceV1? source = null)
+    IErpAuthorityRevalidationService authority, IPurchaseUnorderedAcceptanceSourceV1? source = null, IPurchasingRecordGateV1? records = null)
 {
     public async Task<PurchaseUnorderedAcceptanceSourceV1> ReadAsync(Guid acceptanceId, Guid acceptanceLineId,
         CancellationToken token = default)
@@ -17,6 +17,7 @@ public sealed class PurchaseUnorderedAcceptanceReadHostV1(ICompanyContext compan
         var companyId = company.IsResolved ? company.CompanyId : Guid.Empty; var actor = user.UserId;
         await Fence();
         if (acceptanceId == Guid.Empty || acceptanceLineId == Guid.Empty) throw Failure(404);
+        await records.RequireVisibleAsync(PurchasingRecordKindV1.UnorderedAcceptance, companyId, actor, acceptanceId, token);
         if (source is null) throw Failure(503);
         PurchaseUnorderedAcceptanceSourceAnswerV1 answer;
         try { answer = await source.ReadAsync(companyId, acceptanceId, acceptanceLineId, token); }

@@ -15,6 +15,13 @@ namespace GoymenERP.Modules.Inventory.Infrastructure;
 /// is 403; no identity is 401. The writer is never reached in those cases. The same captured scope is measured
 /// after every owner read and after the transaction flush, before commit. Registering the names grants nothing.</item>
 /// <item><b>Metadata:</b> actor, permission and role codes come from the measured scope, never from the caller.</item>
+/// <item><b>Opening period:</b> a submission and an approval need the company's opening period open
+/// (<see cref="IInventoryOpeningPeriodReaderV1"/>, Settings' policy), read by the writer only for new work — after the
+/// key's and the submission's/decision's replay answered nothing, before any read or write of the new work: closed is 409
+/// <see cref="InventoryOpeningCostCodesV1.PeriodClosed"/>, unreadable or no reader 503
+/// <see cref="InventoryOpeningCostCodesV1.PeriodUnavailable"/>; nothing is written. A same-key retry replays its stored
+/// answer whatever the period. A period closed after the submission refuses the approval. A rejection writes no cost and
+/// is not gated.</item>
 /// <item><b>Writer answers:</b> passed through; a setup state reported as 400 is answered 503 with the same code.</item>
 /// </list>
 /// This service holds no database handle and performs no read of its own.
@@ -26,13 +33,15 @@ public sealed class InventoryOpeningCostCommandService : IInventoryOpeningCostCo
     private readonly IErpAuthorityRevalidationService authority;
     private readonly IInventoryOpeningCostWriterV1 writer;
     private readonly Func<string, bool> isKnownPermission;
+    private readonly IInventoryOpeningPeriodReaderV1? openingPeriod;
 
     public InventoryOpeningCostCommandService(
         ICompanyContext companyContext,
         ICurrentUser currentUser,
         IErpAuthorityRevalidationService authority,
-        IInventoryOpeningCostWriterV1 writer)
-        : this(companyContext, currentUser, authority, writer, ErpPermissions.IsKnown)
+        IInventoryOpeningCostWriterV1 writer,
+        IInventoryOpeningPeriodReaderV1? openingPeriod = null)
+        : this(companyContext, currentUser, authority, writer, ErpPermissions.IsKnown, openingPeriod)
     {
     }
 
@@ -42,13 +51,15 @@ public sealed class InventoryOpeningCostCommandService : IInventoryOpeningCostCo
         ICurrentUser currentUser,
         IErpAuthorityRevalidationService authority,
         IInventoryOpeningCostWriterV1 writer,
-        Func<string, bool> isKnownPermission)
+        Func<string, bool> isKnownPermission,
+        IInventoryOpeningPeriodReaderV1? openingPeriod = null)
     {
         this.companyContext = companyContext ?? throw new ArgumentNullException(nameof(companyContext));
         this.currentUser = currentUser ?? throw new ArgumentNullException(nameof(currentUser));
         this.authority = authority ?? throw new ArgumentNullException(nameof(authority));
         this.writer = writer ?? throw new ArgumentNullException(nameof(writer));
         this.isKnownPermission = isKnownPermission ?? throw new ArgumentNullException(nameof(isKnownPermission));
+        this.openingPeriod = openingPeriod;
     }
 
     public async Task<InventoryOpeningCostResultV1> SubmitAsync(
@@ -60,7 +71,8 @@ public sealed class InventoryOpeningCostCommandService : IInventoryOpeningCostCo
         const string permission = InventoryPermissionManifestV1.OpeningCostSubmit;
         var authorized = await AuthorizeAsync(permission, transport, cancellationToken);
         return await PassThroughAsync(() => writer.SubmitOpeningCostAsync(request, authorized.Metadata,
-            token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken));
+            token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken,
+            token => RequireOpenPeriodAsync(permission, authorized.Scope, token)));
     }
 
     public async Task<InventoryOpeningCostResultV1> DecideAsync(
@@ -73,7 +85,10 @@ public sealed class InventoryOpeningCostCommandService : IInventoryOpeningCostCo
         const string permission = InventoryPermissionManifestV1.OpeningCostApprove;
         var authorized = await AuthorizeAsync(permission, transport, cancellationToken);
         return await PassThroughAsync(() => writer.DecideOpeningCostAsync(openingCostId, request, authorized.Metadata,
-            token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken));
+            token => FreshAuthorityFenceAsync(permission, authorized.Scope, token), cancellationToken,
+            request.Decision == InventoryOpeningCostDecisionKindV1.Approve
+                ? token => RequireOpenPeriodAsync(permission, authorized.Scope, token)
+                : null));
     }
 
     private async Task<AuthorizedCommand> AuthorizeAsync(
@@ -97,6 +112,16 @@ public sealed class InventoryOpeningCostCommandService : IInventoryOpeningCostCo
             PermissionCode = permission,
             RoleCodes = finalScope.RoleCodes,
         }, scope);
+    }
+
+    /// <summary>The opening period gate (<see cref="InventoryOpeningPeriodGate"/>): a refusal is answered under fresh authority.</summary>
+    private async Task RequireOpenPeriodAsync(string permission, Scope scope, CancellationToken cancellationToken)
+    {
+        if (await InventoryOpeningPeriodGate.RefusalAsync(openingPeriod, scope.CompanyId, cancellationToken) is { } refusal)
+        {
+            _ = await RequireStillAsync(permission, scope, cancellationToken);
+            throw new InventoryOpeningCostException(refusal.Status, refusal.Code);
+        }
     }
 
     private static async Task<InventoryOpeningCostResultV1> PassThroughAsync(Func<Task<InventoryOpeningCostResultV1>> call)

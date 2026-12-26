@@ -63,7 +63,10 @@ export interface SupplierRevisionSeenAllocation { readonly allocationId: string;
 /** ALS-D126: an active future allocation refuses the unconfirmed revision; a confirmed set that is no longer the active set too. */
 export const SUPPLIER_REVISION_ALLOCATION_CODES = ['purchasing_line_has_allocations', 'purchasing_future_allocation_set_changed'] as const
 export interface SupplierRevisionAttempt { readonly actorId: string; readonly companyId: string; readonly orderId: string; readonly idempotencyKey: string; readonly command: SupplierRevisionCommand }
-export type SupplierRevisionOutcome = { readonly type: 'applied' } | { readonly type: 'failed'; readonly status: number; readonly code: string | null }
+export const SUPPLIER_REVISION_RECEIPT_PENDING = 'purchasing_supplier_revision_receipt_pending'
+export type SupplierRevisionOutcome = { readonly type: 'applied' } | { readonly type: 'failed'; readonly status: number; readonly code: string | null
+  /** Which receipt waits, as the server names it. */
+  readonly detail?: string }
   | { readonly type: 'unknown' }
 export async function sendSupplierRevision(attempt: SupplierRevisionAttempt): Promise<SupplierRevisionOutcome> {
   const command = attempt.command
@@ -89,7 +92,8 @@ export async function sendSupplierRevision(attempt: SupplierRevisionAttempt): Pr
       return { type: 'applied' }
     }
     return [400, 401, 403, 404, 409, 415, 422].includes(response.status)
-      ? { type: 'failed', status: response.status, code: object(answer) && text(answer.code) ? answer.code : null } : { type: 'unknown' }
+      ? { type: 'failed', status: response.status, code: object(answer) && text(answer.code) ? answer.code : null,
+        ...(object(answer) && answer.code === SUPPLIER_REVISION_RECEIPT_PENDING && text(answer.detail) && answer.detail.length <= 500 ? { detail: answer.detail } : {}) } : { type: 'unknown' }
   } catch { return { type: 'unknown' } }
 }
 

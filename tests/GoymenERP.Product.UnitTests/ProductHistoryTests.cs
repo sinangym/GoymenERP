@@ -396,6 +396,41 @@ public sealed class ProductHistoryTests
         new(ClassificationCompany,ProductId,productVersion.ToString(System.Globalization.CultureInfo.InvariantCulture),
             version.ToString(System.Globalization.CultureInfo.InvariantCulture),kind,version==0?null:ClassificationCompany,
             version==0?null:T0,ProductCogsClassificationContractsV1.SourceVersion);
+    [Fact]
+    public void A_purpose_proposal_and_its_approval_read_as_history_entries_with_the_roles_that_changed()
+    {
+        var company = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var none = new ProductPurposeRolesV1(null, null, null, null);
+        var proposed = new ProductPurposeRolesV1(true, true, false, false);
+        var proposal = new ProductPurposeProposalViewV1(Guid.NewGuid(), ProductPurposeProposalStatusV1.Pending, "0",
+            new ProductPurposeProfileV1(proposed, true, false, ProductDefaultPurchasePurposeV1.Trade, []), Guid.NewGuid(), company,
+            "SENTETIK öneri", T0.AddMinutes(2), null, null, null);
+        ProductPurposeProfileViewV1 View(string version, ProductPurposeRolesV1 roles, ProductPurposeProposalViewV1? pending, string profile) =>
+            new(company, ProductId, version, false, roles, [], profile, profile == "0" ? null : true, profile == "0" ? null : false,
+                profile == "0" ? null : ProductDefaultPurchasePurposeV1.Trade, [], ProductPurchaseClassesV1.Allowed(roles, profile != "0"),
+                profile == "0" ? null : T0.AddMinutes(3), pending, ProductPurposeProfileContractsV1.SourceVersion);
+        var unset = View("2", none, null, "0");
+        var waiting = View("2", none, proposal, "0");
+        var approved = View("3", proposed, null, "1");
+        ProductAuditRecordV1 Purpose(string operation, ProductPurposeProfileViewV1 before, ProductPurposeProfileViewV1 after, DateTimeOffset at) =>
+            new(Guid.NewGuid(), ProductId, operation, at, long.Parse(before.ProductVersion), long.Parse(after.ProductVersion), "SENTETIK",
+                JsonSerializer.Serialize(before, Web), JsonSerializer.Serialize(after, Web));
+        var active = Card(2, lifecycle: "Active");
+        var history = ProductHistoryProjector.Project(ProductId, [
+            Purpose(ProductHistoryApiV1.DecidePurposeProfile, waiting, approved, T0.AddMinutes(3)),
+            Purpose(ProductHistoryApiV1.ProposePurposeProfile, unset, waiting, T0.AddMinutes(2)),
+            Activate(Card(1), active, T0.AddMinutes(1)), Create(Card(1), T0)]);
+        Assert.Equal(new[] { "DecidePurposeProfile", "ProposePurposeProfile", "Activate", "DraftCreate" }, history.Entries.Select(x => x.Operation));
+        Assert.Equal(new[] { "purposeProfile", "roles.purchasable", "roles.sellable", "roles.productionInput", "roles.productionOutput" },
+            history.Entries[0].ChangedFields);
+        Assert.Equal(("2", "3"), (history.Entries[0].VersionBefore, history.Entries[0].VersionAfter));
+        Assert.Equal(new[] { "purposeProfile" }, history.Entries[1].ChangedFields);
+        // A proposal never moves the card's roles or version.
+        Assert.ThrowsAny<Exception>(() => ProductHistoryProjector.Project(ProductId, [
+            Purpose(ProductHistoryApiV1.ProposePurposeProfile, unset, approved, T0.AddMinutes(2)), Activate(Card(1), active, T0.AddMinutes(1)),
+            Create(Card(1), T0)]));
+    }
+
     private static ProductAuditRecordV1 ClassificationRecord(ProductCogsClassificationViewV1 before,ProductCogsClassificationViewV1 after,
         long productVersion,DateTimeOffset at)=>new(Guid.NewGuid(),ProductId,ProductHistoryApiV1.SetCogsClassification,at,
             productVersion,productVersion,"SENTETIK explicit class",JsonSerializer.Serialize(before,Web),JsonSerializer.Serialize(after,Web));

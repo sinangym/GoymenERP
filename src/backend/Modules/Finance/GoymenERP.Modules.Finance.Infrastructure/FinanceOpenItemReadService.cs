@@ -149,7 +149,14 @@ public sealed partial class FinanceOpenItemReadService(
                         offset.OccurredOn, dbContext.PartyOffsetReversals
                             .Where(reversal => reversal.CompanyId == offset.CompanyId && reversal.OffsetId == offset.Id
                                 && reversal.Status == FinancePartyOffsetStatuses.Approved)
-                            .Select(reversal => (DateOnly?)reversal.OccurredOn).SingleOrDefault())).ToList()))
+                            .Select(reversal => (DateOnly?)reversal.OccurredOn).SingleOrDefault())).ToList(),
+                // KK-1b: a supplier invoice paid by the company card (recorded or cancelled with its own day).
+                (from spend in dbContext.CompanyCardSpends.AsNoTracking()
+                 join card in dbContext.CompanyCards.AsNoTracking() on new { spend.CompanyId, Id = spend.CardId }
+                     equals new { card.CompanyId, card.Id }
+                 where spend.CompanyId == context.CompanyId && spend.PayableOpenItemId == row.Id
+                 select new HistoricalCardCharge(spend.Id, spend.CompanyId, card.CurrencyId, spend.AmountText, spend.SpentOn,
+                     spend.Status, spend.CancelledOn)).ToList()))
                 .ToListAsync(cancellationToken);
             rows = history.Select(item => item.Row).ToList();
         }

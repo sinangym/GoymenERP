@@ -22,7 +22,7 @@ namespace GoymenERP.Modules.Logistics.Infrastructure.WorkInbox;
 /// escalation and "şimdi" notification), and the note's own approval or cancellation time as its decision time (D10).
 /// </para>
 /// </summary>
-internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInboxFollowUpSourceV1, IWorkApprovalDecisionSourceV1
+internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInboxFollowUpVisibilitySourceV1, IWorkApprovalDecisionSourceV1
 {
     public const string ModuleName = "logistics";
     public const string KindName = "logistics.dispatch-note.v1";
@@ -64,8 +64,22 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
             return refused;
         }
 
-        var read = await ReadPendingAsync(context.CompanyId, maxCount, cancellationToken);
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
+        var read = await ReadPendingAsync(context.CompanyId, LogisticsWorkInboxFence.ReadLimit(visibility, maxCount), cancellationToken);
         if (read is null)
+        {
+            return await fence.UnavailableAsync(context, ApproverPermission, cancellationToken);
+        }
+
+        try
+        {
+            read = await fence.VisibleAsync(visibility, read, note => note.InstructionId, maxCount, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return await fence.UnavailableAsync(context, ApproverPermission, cancellationToken);
         }
@@ -73,6 +87,12 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
         if (await fence.CheckAsync(context, ApproverPermission, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         return Items(context.CompanyId, read, maxCount);
@@ -90,13 +110,41 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
             return WorkInboxSourceResultV1.Denied();
         }
 
-        var read = await ReadPendingAsync(companyId, maxCount, cancellationToken);
+        var read = await ReadPendingAsync(companyId, maxCount + 1, cancellationToken);
         if (!fence.SameCompany(companyId))
         {
             return WorkInboxSourceResultV1.Denied();
         }
 
         return read is null ? WorkInboxSourceResultV1.Unavailable() : Items(companyId, read, maxCount);
+    }
+
+    public string RecordsAllReadPermission => fence.RecordsAllReadPermission;
+
+    /// <summary>AG-006 (Q-14): the notes whose instruction the person prepared or whose order they see, as the decision read answers.</summary>
+    public async Task<IReadOnlySet<Guid>?> OwnItemsAsync(Guid companyId, Guid userId, IReadOnlyCollection<Guid> itemIds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(itemIds);
+        if (!fence.SameCompany(companyId) || userId == Guid.Empty)
+        {
+            return null;
+        }
+
+        try
+        {
+            var notes = await rows.ListAsync(rows.DispatchNotes
+                .Where(note => note.CompanyId == companyId && itemIds.Contains(note.DispatchNoteId))
+                .Select(note => new NoteInstruction(note.DispatchNoteId, note.InstructionId)), cancellationToken);
+            var seen = await fence.OwnInstructionsAsync(userId, [.. notes.Select(note => note.InstructionId).Distinct()], cancellationToken);
+            return fence.SameCompany(companyId)
+                ? notes.Where(note => seen.Contains(note.InstructionId)).Select(note => note.DispatchNoteId).ToHashSet()
+                : null;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     public async Task<WorkInboxDecisionAnswerV1> ReadDecisionAsync(
@@ -152,8 +200,8 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
         };
     }
 
-    /// <summary>The pending drafts of the company (at most one more than asked), or null when Logistics could not read them.</summary>
-    private async Task<List<PendingNote>?> ReadPendingAsync(Guid companyId, int maxCount, CancellationToken cancellationToken)
+    /// <summary>The pending drafts of the company (at most the limit), or null when Logistics could not read them.</summary>
+    private async Task<List<PendingNote>?> ReadPendingAsync(Guid companyId, int limit, CancellationToken cancellationToken)
     {
         const int draft = (int)DispatchNoteStatus.Draft;
         const int issued = (int)LoadingInstructionStatus.Issued;
@@ -167,7 +215,7 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
                      && note.Status == draft && instruction.Status == issued
                  orderby note.CreatedAtUtc, note.DispatchNoteId
                  select new { note.InstructionId, note.DispatchNoteId, note.CreatedBy, note.CreatedAtUtc })
-                .Take(maxCount + 1),
+                .Take(limit),
                 cancellationToken);
             return [.. read.Select(note => new PendingNote(note.InstructionId, note.DispatchNoteId, note.CreatedBy, note.CreatedAtUtc))];
         }
@@ -199,6 +247,8 @@ internal sealed partial class LogisticsDispatchNoteWorkInboxSourceV1 : IWorkInbo
 
     private sealed record NoteDecision(int NoteStatus, int InstructionStatus, DateTimeOffset CreatedAtUtc,
         DateTimeOffset? ApprovedAtUtc, DateTimeOffset? CancelledAtUtc);
+
+    private sealed record NoteInstruction(Guid DispatchNoteId, Guid InstructionId);
 
     private sealed record PendingNote(Guid InstructionId, Guid DispatchNoteId, string CreatedBy, DateTimeOffset CreatedAtUtc);
 }

@@ -23,7 +23,7 @@ namespace GoymenERP.Api.IntegrationTests;
 /// without a selection it is refused and writes nothing (the user chooses the installment); the prefill read comes from the same calculator, is
 /// fenced like the acceptance and writes nothing. Party, authority and grants are SENTETIK inputs.
 /// </summary>
-public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptanceTests
+public sealed partial class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptanceTests
 {
     private const string Actor = "SENTETIK-return-acceptor";
     private const string BeforeReturns = "20261114073527_AddOfficialSalesInvoiceRejectionAndWithdrawal";
@@ -100,6 +100,32 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
         Assert.Equal(2, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CustomerReturnCredits"));
         // No party-card movement and no money event are written (SAT-D291 (3)).
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.MoneyEvents"));
+    }
+
+    [SqlServerFact]
+    public async Task A_lost_producer_record_repeats_the_first_business_date_and_credits_the_return_once()
+    {
+        await using var run = await Run.StartAsync();
+        var invoice = Invoice(Installment(1, "100.00"));
+        Assert.Equal(CommandOutcome.Succeeded, (await run.AdmitAsync("ag176-1", invoice)).Outcome);
+        var acceptance = Return(invoice, "100.00");
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, null),
+            await run.ReadAcceptedAsync(acceptance.DocumentId));
+        Assert.Equal(CommandOutcome.Succeeded, (await run.AcceptAsync("ag176-1", acceptance)).Outcome);
+
+        var read = await run.ReadAcceptedAsync(acceptance.DocumentId);
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Succeeded, acceptance.BusinessDate), read);
+        // The next Istanbul day with today's date would be another payload; with the first day it is the same acceptance.
+        var nextDay = acceptance with { BusinessDate = acceptance.BusinessDate.AddDays(1) };
+        Assert.Contains((await run.AcceptAsync("ag176-1b", nextDay)).Issues,
+            issue => issue.Code == FinanceInvoiceAcceptanceService.AcceptanceIdentityConflictCode);
+        var replays = await Task.WhenAll(run.AcceptAsync("ag176-1", acceptance), run.AcceptAsync("ag176-1c", acceptance));
+        Assert.All(replays, replay => Assert.True(replay.IsReplay));
+        Assert.Equal(1, await run.ScalarAsync<int>("SELECT COUNT(*) FROM finance.CustomerReturnCredits"));
+
+        Assert.Null((await run.ReadAcceptedAsync(acceptance.DocumentId, company: CompanyB)).BusinessDate);
+        Assert.Equal(new FinanceCustomerReturnAcceptedV2(CommandOutcome.Denied, null),
+            await run.ReadAcceptedAsync(acceptance.DocumentId, PermissionDecision.Denied));
     }
 
     [SqlServerFact]
@@ -505,12 +531,16 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
         // With no credit stored, the Down runs and the reapply restores the tables.
         const string Tables = "SELECT COUNT(*) FROM sys.tables WHERE schema_id = SCHEMA_ID(N'finance') "
             + "AND name IN (N'CustomerReturnCredits', N'CustomerReturnCreditItems', N'CustomerReturnInvoiceStates')";
+        // YOL-D259: receipts made bare (as before AddInvoiceAdmissionDocumentIdentity) so the rollback reaches this guard.
+        await run.ScalarAsync<int>("UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT");
         await run.MigrateFinanceAsync(BeforeReturns);
         Assert.Equal(0, await run.ScalarAsync<int>(Tables));
         await run.MigrateFinanceAsync(null);
         Assert.Equal(3, await run.ScalarAsync<int>(Tables));
 
         Assert.Equal(CommandOutcome.Succeeded, (await run.AcceptAsync("rollback-1", Return(invoice, "5.00"))).Outcome);
+        // YOL-D259: receipts made bare (as before AddInvoiceAdmissionDocumentIdentity) so the rollback reaches this guard.
+        await run.ScalarAsync<int>("UPDATE finance.OpenItemSourceBatches SET DocumentDate = NULL, SourceDocumentNo = NULL; SELECT @@ROWCOUNT");
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.MigrateFinanceAsync(BeforeReturns));
         Assert.Equal(DownGuardNumber, refused.Number);
         Assert.Equal(3, await run.ScalarAsync<int>(Tables));
@@ -540,7 +570,7 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
         new(FinanceInvoiceProducerV1.Sales, FinanceInvoiceAcceptanceKindV2.CustomerReturn, Guid.NewGuid(), invoice.InvoiceId,
             invoice.InvoiceVersion, amount);
 
-    private sealed class Run : IAsyncDisposable
+    private sealed partial class Run : IAsyncDisposable
     {
         private readonly string baseConnectionString;
 
@@ -570,10 +600,10 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
         {
             var (companyContext, collector) = Scope(CompanyA);
             await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
-            var service = new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
+            var service = SyntheticFinanceOpeningCutoffDate.Dated(new FinanceInvoiceOpenItemAdmissionService(dbContext, companyContext,
                 new FixedCurrentUser(Actor, CompanyA), new SyntheticParty(), new SyntheticAdmissionAuthority(), collector,
                 new FinanceAuditEnvelope("synthetic.finance.invoice-open-items.admit", ["SENTETIK-FINANCE"], "Web"),
-                TimeProvider.System);
+                TimeProvider.System, SyntheticFinanceOpeningCutoffDate.Default));
             return await service.AdmitAsync(new FinanceContext(CompanyA, Actor, $"f019-{Guid.NewGuid():N}", null),
                 new CommandMetadata($"f019-admit-{key}"), invoice, CancellationToken.None);
         }
@@ -612,6 +642,20 @@ public sealed class FinanceCustomerReturnAcceptanceSqlServerRelationalAcceptance
             return await service.ReadAsync(
                 new FinanceContext(contextCompany ?? scopeCompany, Actor, $"f019-{Guid.NewGuid():N}", null), query,
                 CancellationToken.None);
+        }
+
+        public async Task<FinanceCustomerReturnAcceptedV2> ReadAcceptedAsync(Guid documentId,
+            PermissionDecision authority = PermissionDecision.Allowed, Guid? company = null)
+        {
+            var scopeCompany = company ?? CompanyA;
+            var (companyContext, collector) = Scope(scopeCompany);
+            await using var dbContext = new FinanceDbContext(Options(companyContext, collector), companyContext);
+            var service = new FinanceInvoiceAcceptanceService(dbContext, companyContext,
+                new FixedCurrentUser(Actor, scopeCompany), new SyntheticAcceptanceAuthority([authority]), collector,
+                new FinanceAuditEnvelope("synthetic.finance.invoice-acceptances.accept", ["SENTETIK-FINANCE"], "Web"),
+                TimeProvider.System);
+            return await service.ReadAcceptedAsync(
+                new FinanceContext(scopeCompany, Actor, $"f019-{Guid.NewGuid():N}", null), documentId, CancellationToken.None);
         }
 
         /// <summary>Moves Finance's schema to <paramref name="target"/> (null: the latest migration).</summary>

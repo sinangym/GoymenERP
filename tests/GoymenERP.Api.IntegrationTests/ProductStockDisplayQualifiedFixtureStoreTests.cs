@@ -20,7 +20,7 @@ public sealed class ProductStockDisplayQualifiedFixtureStoreTests
         var card = new ProductCardView(
             ProductDraftView.FromProduct(stored.RestoreProduct()),
             stored.RestoreReferences());
-        var definition = ProductInitialTechnicalDefinitionV1.Definition();
+        var definition = ProductReleasedTechnicalDefinitionV1.Definition();
         var family = definition.Families.Single(row =>
             row.Id == ProductInitialTechnicalDefinitionV1.HotRolledSlitCoilFamilyId);
         var template = Assert.IsType<ProductTemplateV2>(

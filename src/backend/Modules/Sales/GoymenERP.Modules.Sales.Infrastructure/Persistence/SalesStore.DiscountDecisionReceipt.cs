@@ -102,15 +102,18 @@ public sealed partial class SalesStore
                 // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no discount-exception control. It never carries a
                 // check and the decision does not name it; the domain refuses a goods line that waits without one, so a checkless,
                 // unchanged line in a recorded decision can only be such a line (the binding marks it the same way).
-                if (SalesOrderDraft.NeedsDiscountExceptionApproval(prior) && !(prior.DiscountCheck is null && current == prior))
+                // finding: an over-limit line approved before this decision and unchanged by it was not named either.
+                if (SalesOrderDraft.NeedsDiscountExceptionApproval(prior) && !(prior.DiscountCheck is null && current == prior)
+                    && !(prior.DiscountCheck is { IsApproved: true } && current == prior))
                 {
                     if (prior.DiscountCheck is not { IsApproved: false } check
-                        || prior.Reference is not null && check.CheckedBy == attempt.ActorId
+                        // SAT-D555: a writer never approved their own price, listed or not.
+                        || GoymenERP.BuildingBlocks.Security.IndependentPersonV1.IsSame(check.CheckedBy, attempt.ActorId)
                         || current.DiscountCheck is not { IsApproved: true } decided
                         || decided.ApprovedBy != attempt.ActorId || decided.ApprovedAtUtc != attempt.RecordedAtUtc
                         || string.IsNullOrWhiteSpace(decided.Reason) || decided.Reason != decided.Reason.Trim()
                         || decided.Reason.Length > SalesOrderDraft.MaximumRejectionReasonLength
-                        || (decided with { ApprovedBy = null, ApprovedAtUtc = null, Reason = null }) != check
+                        || decided.WithoutApproval() != check
                         || (current with { DiscountCheck = check }) != prior) return null;
                     approved++;
                 }

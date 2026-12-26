@@ -116,6 +116,7 @@ public sealed partial class AccountingJournalReversalLifecycleV1Tests
     [Theory]
     [InlineData(AccountingJournalReversalStoreCodesV1.SourceJournalNotFound)]
     [InlineData(AccountingJournalReversalStoreCodesV1.PeriodNotFound)]
+    [InlineData(AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed)]
     public async Task Proposal_admission_refusals_are_unprocessable_and_leave_no_proposal_or_command(string code)
     {
         var store = new MemoryStore { AdmissionStoreFailureCode = code };
@@ -130,7 +131,41 @@ public sealed partial class AccountingJournalReversalLifecycleV1Tests
         Assert.Equal(0, store.ProposalsWritten);
         Assert.Equal(0, store.CommandsRecorded);
         Assert.Contains(code, AccountingJournalReversalUnprocessableCodesV1.Propose);
-        Assert.DoesNotContain(code, AccountingJournalReversalUnprocessableCodesV1.Approve);
+        Assert.Equal(code == AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+            AccountingJournalReversalUnprocessableCodesV1.Approve.Contains(code));
+    }
+
+    [Fact]
+    public async Task An_opening_journal_proposal_staged_before_the_closed_route_is_refused_at_approval_and_stays_pending()
+    {
+        // Q-19 inceleme: the same typed 422 at approval; nothing posted, nothing recorded, still Pending.
+        var store = new MemoryStore(Pending())
+        {
+            ApprovalStoreFailureCode = AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+        };
+        var service = Service(store, Checker, new FixedAuthority(Granted()));
+
+        var result = await service.ApproveAsync(Proposal, 1, "approval-opening-closed");
+
+        Assert.Equal((AccountingApiStatus.Unprocessable, AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed),
+            (result.Status, result.Code));
+        Assert.Equal((0, 0), (store.ReversalsWritten, store.CommandsRecorded));
+        Assert.Equal(AccountingJournalReversalProposalStatusV1.Pending, store.Proposal!.Status);
+    }
+
+    /// <summary>FNS-D249: both routes can meet a receivable that closes the expense, so both catalogs publish the refusal.</summary>
+    [Fact]
+    public async Task A_reversal_of_an_expense_a_receivable_closes_is_a_stable_unprocessable_answer()
+    {
+        const string code = AccountingJournalReversalStoreCodesV1.ClosedByReceivable;
+        var store = new MemoryStore { AdmissionStoreFailureCode = code };
+
+        var result = await Service(store, Maker, new FixedAuthority(Granted())).ProposeAsync(Request(), "closed-by-receivable");
+
+        Assert.Equal((AccountingApiStatus.Unprocessable, code), (result.Status, result.Code));
+        Assert.Equal((0, 0), (store.ProposalsWritten, store.CommandsRecorded));
+        Assert.Contains(code, AccountingJournalReversalUnprocessableCodesV1.Propose);
+        Assert.Contains(code, AccountingJournalReversalUnprocessableCodesV1.Approve);
     }
 
     [Fact]
@@ -178,6 +213,8 @@ public sealed partial class AccountingJournalReversalLifecycleV1Tests
             [
                 AccountingJournalReversalStoreCodesV1.SourceJournalNotFound,
                 AccountingJournalReversalStoreCodesV1.PeriodNotFound,
+                AccountingJournalReversalStoreCodesV1.ClosedByReceivable,
+                AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
             ],
             AccountingJournalReversalUnprocessableCodesV1.Propose);
         Assert.Equal(
@@ -188,9 +225,14 @@ public sealed partial class AccountingJournalReversalLifecycleV1Tests
                 AccountingErrorCodes.PeriodDoesNotCover,
                 AccountingErrorCodes.PeriodNotOpen,
                 AccountingStoreCodes.PeriodNotFound,
+                AccountingJournalReversalStoreCodesV1.ClosedByReceivable,
+                AccountingJournalReversalPolicyCodesV1.MakerCheckerRequired,
+                AccountingErrorCodes.ReopenedPeriodGeneralManagerPending,
+                AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed,
+                AccountingStoreCodes.TlEquivalentMissing,
             ],
             AccountingJournalReversalUnprocessableCodesV1.Approve);
-        Assert.Empty(AccountingJournalReversalUnprocessableCodesV1.Propose
+        Assert.Equal([AccountingJournalReversalStoreCodesV1.ClosedByReceivable, AccountingJournalReversalStoreCodesV1.OpeningJournalReversalClosed], AccountingJournalReversalUnprocessableCodesV1.Propose
             .Intersect(AccountingJournalReversalUnprocessableCodesV1.Approve, StringComparer.Ordinal));
     }
 

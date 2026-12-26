@@ -31,9 +31,9 @@ internal sealed partial class SalesRiskExceptionWorkInboxSourceV1(
     public override string ApproverPermission => SalesPermissionManifestV1.OrdersRiskExceptionApprove;
 
     protected override async Task<(IReadOnlyList<WorkInboxItemV1> Items, bool HasMore)> ReadAsync(Guid companyId, int take,
-        bool disclosePrices, CancellationToken cancellationToken)
+        bool disclosePrices, RecordVisibilityV1 visibility, CancellationToken cancellationToken)
     {
-        var exceptions = await store.ListPendingRiskExceptionsAsync(companyId, take + 1, cancellationToken);
+        var exceptions = await store.ListPendingRiskExceptionsAsync(companyId, take + 1, visibility, cancellationToken);
         return Project(companyId, exceptions, take);
     }
 

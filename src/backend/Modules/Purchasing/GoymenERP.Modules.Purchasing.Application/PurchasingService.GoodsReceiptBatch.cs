@@ -9,11 +9,13 @@ namespace GoymenERP.Modules.Purchasing.Application;
 
 /// <summary>
 /// ALC-S16 (F-027; KLN-D41, KLN-D43, KLN-D45): the bulk goods receipt. One receipt of one kg order line holds many labels; the
-/// total kg is compared with the line's remaining kg under the Ayarlar tolerance. Inside the tolerance the user acknowledges the
+/// total kg is compared with the remaining kg of the line, or of the delivery slice the user linked, under the Ayarlar tolerance. Inside the tolerance the user acknowledges the
 /// warning and every label posts at once; outside it (or with no tolerance set) the batch waits for an approver who is not the
 /// preparer. Each label posts through the existing single-label receipt participants, unchanged, in ONE host transaction.
 /// AK-3b (KLN-D119): a piece order line takes a whole piece count + weighed kg on every label under the single receipt's rules and
-/// problem codes; its theoretical/weighed comparison is a warning only (BS-16/BS-17), so a piece batch always posts.
+/// problem codes; its theoretical/weighed comparison is a warning only (BS-16/BS-17).
+/// AG-177 (ALS-D114/ALS-D116/ALS-D117): more than expected is judged separately from the kg variance. When both need an approver both
+/// decisions are given, in any order, each under its own permission; the last one posts the labels once.
 /// </summary>
 public sealed partial class PurchasingService
 {
@@ -25,6 +27,7 @@ public sealed partial class PurchasingService
         cancellationToken.ThrowIfCancellationRequested();
         var permission = bindings.GoodsReceiptPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || lineId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptBatchJsonV1.ValidateSubmit(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -70,6 +73,9 @@ public sealed partial class PurchasingService
         // AK-3b (KLN-D119): a piece line takes pieces + weighed kg on every label, under the single receipt's rules and codes
         // (whole pieces 400, a line without its recorded kg per piece 409); a kilogram line takes no piece count.
         PieceReceiptFacts[]? pieceLabels = null;
+        // KIM-D128: on a kilogram line the card decides whether every label also names its counted pieces; a piece line's count is
+        // its accepted quantity.
+        var countRequired = !pieceLine && await PieceCountRequiredAsync(scope, permission, line.ProductId, cancellationToken);
         if (pieceLine)
         {
             _ = PieceReceiptFacts.KilogramsPerUnitOf(stored.Order, line);
@@ -84,6 +90,9 @@ public sealed partial class PurchasingService
                 [.. stray.Select(item => new PurchasingFieldError($"labels[{item.index}].acceptedQuantity", PurchaseAcceptanceParticipantCodes.MeasuredKilogramsMismatch))]);
         }
 
+        if (PieceCountRefusal(countRequired, [.. request.Labels.Select((label, index) => (label.PieceCount, $"labels[{index}].pieceCount"))])
+            is { } countRefusal) throw countRefusal;
+
         var policy = await ReadReceiptPolicyAsync(scope, permission, cancellationToken);
         RequireDistinctIdentities(request.Labels);
         var quantities = request.Labels.Select(label => ParseKg(label.MeasuredQuantityKg)).ToArray();
@@ -91,23 +100,22 @@ public sealed partial class PurchasingService
         // Kilogram line: expected = the line's remaining kg (KLN-D43). Piece line: the pieces are checked against the remaining
         // pieces and the weighed kg against the theoretical kg of those pieces (BS-16/BS-17).
         var acceptedPieces = pieceLabels?.Sum(label => (long)label.PieceCount);
-        var remaining = line.RemainingQuantity.Value;
-        if (remaining <= 0m || (acceptedPieces ?? received) > remaining)
-        {
-            // The existing acceptance rule holds: a receipt never exceeds the line's remaining quantity.
-            throw new PurchasingServiceException(409, PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining, [new("labels", PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining)]);
-        }
+        // AG-177 (ALS-D114): more than the remainder is no longer refused outright; the overdelivery rule decides what it needs.
+        var judgement = await JudgeOverdeliveryAsync(scope, permission, stored.Order, line, acceptedPieces ?? received,
+            SliceLinkOf(request.DeliverySliceId, request.DeliveryScheduleVersion), cancellationToken);
 
         decimal? kilogramsPerUnit = pieceLabels?[0].KilogramsPerUnit;
-        var expected = kilogramsPerUnit is { } perUnit ? PurchasePieceKilograms.TheoreticalKilograms(acceptedPieces!.Value, perUnit) : remaining;
+        var expected = kilogramsPerUnit is { } perUnit ? PurchasePieceKilograms.TheoreticalKilograms(acceptedPieces!.Value, perUnit) : judgement.ExpectedQuantity;
         var labels = await ResolveLabelCodesAsync(scope, permission, batches, request.Labels, quantities, policy, cancellationToken);
-        if (pieceLabels is not null) labels = [.. labels.Select((label, index) => label with { PieceCount = pieceLabels[index].PieceCount })];
+        labels = [.. labels.Select((label, index) => label with { PieceCount = pieceLabels?[index].PieceCount ?? request.Labels[index].PieceCount,
+            CostClass = request.Labels[index].CostClass })];
         if (await GuardedAsync(scope, permission, () => batches.BatchIdExistsAsync(request.BatchId, cancellationToken), cancellationToken))
         {
             throw new PurchasingServiceException(409, PurchaseGoodsReceiptBatchCodesV1.BatchIdTaken, [new("batchId", PurchaseGoodsReceiptBatchCodesV1.BatchIdTaken)]);
         }
 
-        var outcome = GoodsReceiptKgVariance.Evaluate(expected, received, policy.KgTolerancePercent);
+        var outcome = expected == 0m ? GoodsReceiptKgVariance.NothingExpected(policy.KgTolerancePercent)
+            : GoodsReceiptKgVariance.Evaluate(expected, received, policy.KgTolerancePercent);
         if (!pieceLine && outcome == GoodsReceiptKgVarianceOutcome.WithinTolerance && !request.VarianceAcknowledged)
         {
             // KLN-D45: inside the tolerance is a warning the user answers; nothing is recorded until then.
@@ -117,12 +125,19 @@ public sealed partial class PurchasingService
 
         // AK-3b (BS-16/BS-17, golden TA4): on a piece line the comparison is the single receipt's warning — it never blocks and
         // never waits for an approver; KLN-D45's approval applies to a kilogram line only.
-        var status = pieceLine || GoodsReceiptKgVariance.PostsWithoutApproval(outcome)
+        // AG-177: the overdelivery approval is separate and applies to every unit.
+        var status = !judgement.ApprovalRequired && (pieceLine || GoodsReceiptKgVariance.PostsWithoutApproval(outcome))
             ? PurchaseGoodsReceiptBatchStatus.Posted
             : PurchaseGoodsReceiptBatchStatus.PendingApproval;
         var draft = new PurchaseGoodsReceiptBatchDraft(request.BatchId, orderId, lineId, source.ProductId, source.ProductVersion, source.UnitId,
             request.LocationId, request.OccurredAtUtc, status, expected, received, outcome, policy.KgTolerancePercent,
-            request.VarianceAcknowledged, labels, kilogramsPerUnit);
+            request.VarianceAcknowledged, labels, kilogramsPerUnit) { Overdelivery = judgement, SupplierPartyId = stored.Order.SupplierPartyId, OrderVersion = stored.Order.Version };
+
+        // KIM-D128: the kilogram line's own warning for the person entering the receipt; it changes neither the status nor the record.
+        var countComparison = countRequired
+            ? await CompareCountedPiecesAsync(scope, permission, line.ProductId, stored.EffectiveOn, labels.Sum(label => (long)label.PieceCount!.Value),
+                received, cancellationToken)
+            : null;
 
         // KLN-D94/KLN-D110: the future supply allocations Inventory released while posting the labels (only a posting has any).
         IReadOnlyList<PurchaseReceiptFutureSupplyReleaseV1> releases = [];
@@ -139,12 +154,12 @@ public sealed partial class PurchasingService
             {
                 saved = await runner.ExecuteAsync(scope.CompanyId, new(orderId, lineId, source.PurchaseOrderVersion), async (participants, token) =>
                 {
-                    releases = await PostBatchLabelsAsync(scope, permission, participants, source, draft, source.PurchaseOrderVersion, envelope, token);
+                    releases = await PostBatchLabelsAsync(scope, permission, participants, source, draft, line.RemainingQuantity.Value, envelope, token);
                     return await batches.SaveNewAsync(draft, envelope, requestHash, command, token);
                 }, token => RequireStillAsync(scope, permission, token), cancellationToken);
             }
 
-            return new(BatchView(saved), IsReplay: false, envelope.CorrelationId) { FutureSupplyReleases = releases };
+            return new(BatchView(saved), IsReplay: false, envelope.CorrelationId) { FutureSupplyReleases = releases, PieceKilograms = countComparison };
         }
         catch (PurchaseAcceptanceParticipantException exception)
         {
@@ -172,17 +187,20 @@ public sealed partial class PurchasingService
 
     public Task<PurchaseGoodsReceiptBatchResponseV1> ApproveGoodsReceiptBatchAsync(Guid orderId, Guid batchId,
         DecidePurchaseGoodsReceiptBatchV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) =>
-        DecideGoodsReceiptBatchAsync(orderId, batchId, request, metadata, PurchaseGoodsReceiptBatchCommandsV1.ApproveV1, approve: true, cancellationToken);
+        DecideGoodsReceiptBatchAsync(orderId, batchId, request, metadata, PurchaseGoodsReceiptBatchCommandsV1.ApproveV1, approve: true,
+            PurchaseGoodsReceiptBatchDecisionKind.Variance, cancellationToken);
 
     public Task<PurchaseGoodsReceiptBatchResponseV1> RejectGoodsReceiptBatchAsync(Guid orderId, Guid batchId,
         DecidePurchaseGoodsReceiptBatchV1 request, PurchasingCommandMetadata metadata, CancellationToken cancellationToken = default) =>
-        DecideGoodsReceiptBatchAsync(orderId, batchId, request, metadata, PurchaseGoodsReceiptBatchCommandsV1.RejectV1, approve: false, cancellationToken);
+        DecideGoodsReceiptBatchAsync(orderId, batchId, request, metadata, PurchaseGoodsReceiptBatchCommandsV1.RejectV1, approve: false,
+            PurchaseGoodsReceiptBatchDecisionKind.Variance, cancellationToken);
 
     public async Task<PurchaseGoodsReceiptBatchDetailV1> GetGoodsReceiptBatchAsync(Guid orderId, Guid batchId,
         CancellationToken cancellationToken = default)
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || batchId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var batches = batchStore ?? throw BatchUnavailable();
         var stored = await GuardedAsync(scope, permission, () => batches.FindAsync(orderId, batchId, cancellationToken), cancellationToken)
@@ -195,6 +213,7 @@ public sealed partial class PurchasingService
     {
         var permission = bindings.ReadPermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (limit is < 1 or > MaximumPageSize) throw new PurchasingServiceException(400, "validation_failed");
         if (orderId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         var batches = batchStore ?? throw BatchUnavailable();
@@ -247,7 +266,8 @@ public sealed partial class PurchasingService
         }
 
         var batches = batchStore ?? throw BatchUnavailable();
-        var rows = await GuardedAsync(scope, permission, () => batches.SearchLabelsAsync(trimmed, limit + 1, cancellationToken), cancellationToken);
+        var rows = await GuardedAsync(scope, permission, () => VisibleListAsync(scope,
+            visibility => batches.SearchLabelsAsync(trimmed, limit + 1, visibility, cancellationToken), cancellationToken), cancellationToken);
         return new(rows.Take(limit).ToArray(), rows.Count > limit);
     }
 
@@ -255,14 +275,17 @@ public sealed partial class PurchasingService
 
     private async Task<PurchaseGoodsReceiptBatchResponseV1> DecideGoodsReceiptBatchAsync(Guid orderId, Guid batchId,
         DecidePurchaseGoodsReceiptBatchV1 request, PurchasingCommandMetadata metadata, string command, bool approve,
-        CancellationToken cancellationToken)
+        PurchaseGoodsReceiptBatchDecisionKind kind, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(metadata);
         cancellationToken.ThrowIfCancellationRequested();
         // KLN-D45: the approver holds the variance permission; a rejection is the same approver's decision.
-        var permission = bindings.GoodsReceiptVarianceApprovePermission;
+        // AG-177 (ALS-D116): the overdelivery decision has its own permission; holding one never stands for the other.
+        var permission = kind == PurchaseGoodsReceiptBatchDecisionKind.Overdelivery
+            ? bindings.GoodsReceiptOverdeliveryApprovePermission : bindings.GoodsReceiptVarianceApprovePermission;
         var scope = await RequireAsync(permission, cancellationToken);
+        await RequireVisibleOrderAsync(scope, permission, orderId, cancellationToken);
         if (orderId == Guid.Empty || batchId == Guid.Empty) throw new PurchasingServiceException(404, "not_found");
         try { PurchaseGoodsReceiptBatchJsonV1.ValidateDecision(request); }
         catch (JsonException) { throw new PurchasingServiceException(400, "validation_failed"); }
@@ -290,7 +313,7 @@ public sealed partial class PurchasingService
                                 return await BatchReplayedAsync(scope, permission, batches, orderId, replay, token, captureRecordedTerminal: true);
                             }
                             return await DecideGoodsReceiptBatchCoreAsync(scope, permission, batches, orderId, batchId, request,
-                                metadata, command, approve, expectedVersion, token);
+                                metadata, command, approve, kind, expectedVersion, token);
                         }
                         catch (RecordedBatchTerminal exception)
                         {
@@ -315,12 +338,13 @@ public sealed partial class PurchasingService
             }
         }
         return await DecideGoodsReceiptBatchCoreAsync(scope, permission, batches, orderId, batchId, request, metadata,
-            command, approve, expectedVersion, cancellationToken);
+            command, approve, kind, expectedVersion, cancellationToken);
     }
 
     private async Task<PurchaseGoodsReceiptBatchResponseV1> DecideGoodsReceiptBatchCoreAsync(Scope scope, string? permission,
         IPurchaseGoodsReceiptBatchStore batches, Guid orderId, Guid batchId, DecidePurchaseGoodsReceiptBatchV1 request,
-        PurchasingCommandMetadata metadata, string command, bool approve, long expectedVersion, CancellationToken cancellationToken)
+        PurchasingCommandMetadata metadata, string command, bool approve,
+        PurchaseGoodsReceiptBatchDecisionKind kind, long expectedVersion, CancellationToken cancellationToken)
     {
         var requestHash = PurchasingRequestHash.Compute(command, batchId, new { orderId, request });
         var envelope = Envelope(scope, metadata, permission!);
@@ -330,12 +354,13 @@ public sealed partial class PurchasingService
         var stored = await GuardedAsync(scope, permission, () => batches.FindAsync(orderId, batchId, cancellationToken), cancellationToken)
             ?? throw new PurchasingServiceException(404, "not_found");
         stored = RequireOwnBatch(scope, orderId, stored);
-        var batch = new PurchaseGoodsReceiptBatch(batchId, stored.Batch.Status, stored.Version, stored.PreparedBy);
+        var batch = new PurchaseGoodsReceiptBatch(batchId, stored.Batch.Status, stored.Version, stored.PreparedBy,
+            stored.VarianceApprovalPending, stored.OverdeliveryApprovalPending);
         var actor = scope.ActorId.Trim();
         try
         {
-            if (approve) batch.Approve(expectedVersion, actor);
-            else batch.Reject(expectedVersion, actor, request.Reason);
+            if (approve) batch.Approve(expectedVersion, actor, kind);
+            else batch.Reject(expectedVersion, actor, request.Reason, kind);
         }
         catch (PurchasingVersionConflictException)
         {
@@ -363,19 +388,20 @@ public sealed partial class PurchasingService
         try
         {
             StoredPurchaseGoodsReceiptBatch saved;
-            if (!approve)
+            if (batch.Status != PurchaseGoodsReceiptBatchStatus.Posted)
             {
+                // A rejection, or an approval while the other decision is still missing (AG-177): no stock and no acceptance.
                 await RequireStillAsync(scope, permission, cancellationToken);
                 saved = await batches.SaveDecisionAsync(orderId, batch, expectedVersion, envelope, requestHash, command, cancellationToken);
             }
             else
             {
                 var runner = batchTransactions ?? throw BatchUnavailable();
-                var source = await ApprovalSourceAsync(scope, permission, stored, cancellationToken);
+                var (source, remaining) = await ApprovalSourceAsync(scope, permission, stored, cancellationToken);
                 saved = await runner.ExecuteAsync(scope.CompanyId,
                     new(source.PurchaseOrderId, source.PurchaseOrderLineId, source.PurchaseOrderVersion), async (participants, token) =>
                 {
-                    releases = await PostBatchLabelsAsync(scope, permission, participants, source, stored.Batch, source.PurchaseOrderVersion, envelope, token);
+                    releases = await PostBatchLabelsAsync(scope, permission, participants, source, stored.Batch, remaining, envelope, token);
                     return await batches.SaveDecisionAsync(orderId, batch, expectedVersion, envelope, requestHash, command, token);
                 }, token => RequireStillAsync(scope, permission, token), cancellationToken);
             }
@@ -408,11 +434,11 @@ public sealed partial class PurchasingService
     }
 
     /// <summary>
-    /// The approval posts against the order as it is NOW. The line must still be an approved kg line of the same product version
-    /// and the batch total must still fit the remaining quantity (the existing acceptance rule); the variance itself was decided
-    /// at submission and is what the approver approves.
+    /// The approval posts against the order as it is NOW. The line must still be the same line of the same product version
+    /// and the batch must still fit what was judged at submission (<see cref="RequireStillCovered"/>); the differences themselves
+    /// were decided at submission and are what the approvers approve.
     /// </summary>
-    private async Task<PurchaseReceiptSourceV1> ApprovalSourceAsync(Scope scope, string? permission, StoredPurchaseGoodsReceiptBatch stored,
+    private async Task<(PurchaseReceiptSourceV1 Source, decimal LineRemaining)> ApprovalSourceAsync(Scope scope, string? permission, StoredPurchaseGoodsReceiptBatch stored,
         CancellationToken cancellationToken)
     {
         var batch = stored.Batch;
@@ -424,19 +450,20 @@ public sealed partial class PurchasingService
             throw new PurchasingServiceException(409, PurchaseAcceptanceParticipantCodes.OrderStateConflict);
         }
 
+        // A receipt that waited through a supplier change (before the change was refused for it) is not another supplier's goods.
+        if (order.Order.SupplierRevisions.Any(revision => revision.RecordedAtUtc >= stored.PreparedAtUtc))
+            throw new PurchasingServiceException(409, PurchaseGoodsReceiptBatchCodesV1.SupplierChanged, [new("status", PurchaseGoodsReceiptBatchCodesV1.SupplierChanged)]);
+
         var productVersion = VersionOf(order.ProductVersionsByLineId, line.Id);
         if (line.ProductId != batch.ProductId || line.UnitId != batch.UnitId || !string.Equals(productVersion, batch.ProductVersion, StringComparison.Ordinal))
         {
             throw new PurchasingServiceException(409, PurchasingProblemCodesV1.VersionConflict, [new("productVersion", PurchasingProblemCodesV1.VersionConflict)]);
         }
 
-        if (line.RemainingQuantity.Unit != QuantityUnit.Kilogram || batch.ReceivedQuantityKg > line.RemainingQuantity.Value)
-        {
-            throw new PurchasingServiceException(409, PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining, [new("labels", PurchaseGoodsReceiptBatchCodesV1.ExceedsRemaining)]);
-        }
-
-        return new(scope.CompanyId, batch.PurchaseOrderId, batch.PurchaseOrderLineId, order.Order.Version.ToString(CultureInfo.InvariantCulture),
-            line.ProductId, productVersion, line.UnitId, order.EffectiveOn);
+        if (line.RemainingQuantity.Unit != (batch.IsPieceBatch ? QuantityUnit.Piece : QuantityUnit.Kilogram)) throw BatchExceedsRemaining();
+        RequireStillCovered(batch, order.Order, line);
+        return (new(scope.CompanyId, batch.PurchaseOrderId, batch.PurchaseOrderLineId, order.Order.Version.ToString(CultureInfo.InvariantCulture),
+            line.ProductId, productVersion, line.UnitId, order.EffectiveOn), line.RemainingQuantity.Value);
     }
 
     // ---- posting ---------------------------------------------------------------------------------
@@ -448,18 +475,22 @@ public sealed partial class PurchasingService
     /// </summary>
     private async Task<IReadOnlyList<PurchaseReceiptFutureSupplyReleaseV1>> PostBatchLabelsAsync(Scope scope, string? permission,
         IPurchaseGoodsReceiptBatchParticipantsV1 participants, PurchaseReceiptSourceV1 source, PurchaseGoodsReceiptBatchDraft batch,
-        string startOrderVersion, PurchasingWriteEnvelope envelope, CancellationToken cancellationToken)
+        decimal lineRemaining, PurchasingWriteEnvelope envelope, CancellationToken cancellationToken)
     {
-        var orderVersion = startOrderVersion;
+        var orderVersion = source.PurchaseOrderVersion;
+        // AG-177: the judged excess over the order line is used up label by label, so the labels together never pass it.
+        var permittedExcess = batch.Overdelivery?.LineExcessQuantity ?? 0m;
         var releases = new List<PurchaseReceiptFutureSupplyReleaseV1>();
         for (var index = 0; index < batch.Labels.Count; index++)
         {
             var label = batch.Labels[index];
             var field = $"labels[{index}]";
             var kg = PurchaseAcceptanceParticipantContractV1.FormatQuantity(label.MeasuredQuantityKg);
-            // AK-3b: a piece label is accepted in pieces and carries its weighed kg; a kilogram label's quantity is its kg.
-            var accepted = label.PieceCount is { } pieces ? pieces.ToString(CultureInfo.InvariantCulture) : kg;
-            if (batch.IsPieceBatch != (label.PieceCount is not null)) throw ReceiptSourceInvalid();
+            // AK-3b: a piece label is accepted in pieces and carries its weighed kg; a kilogram label's quantity is its kg, and its
+            // counted pieces (KIM-D128) only travel to the stock label.
+            if (batch.IsPieceBatch && label.PieceCount is null) throw ReceiptSourceInvalid();
+            var acceptedQuantity = batch.IsPieceBatch ? label.PieceCount!.Value : label.MeasuredQuantityKg;
+            var accepted = batch.IsPieceBatch ? label.PieceCount!.Value.ToString(CultureInfo.InvariantCulture) : kg;
             var labelEnvelope = envelope with { IdempotencyKey = LabelIdempotencyKey(batch.BatchId, label.LineNo) };
             var receipt = await participants.EnlistLabelAsync(index, cancellationToken);
             try
@@ -475,7 +506,12 @@ public sealed partial class PurchasingService
                 var purchase = await GuardedAsync(scope, permission, () => receipt.StagePurchaseAsync(
                     new(scope.CompanyId, label.AcceptanceId, batch.PurchaseOrderId, batch.PurchaseOrderLineId, orderVersion,
                         source.ProductId, batch.ProductVersion, source.UnitId, accepted, batch.OccurredAtUtc,
-                        label.PieceCount is null ? null : kg), labelEnvelope, cancellationToken), cancellationToken);
+                        batch.IsPieceBatch ? kg : null)
+                    {
+                        SliceLink = batch.Overdelivery?.SliceLink,
+                        Overdelivery = batch.Overdelivery,
+                        PermittedLineExcess = permittedExcess,
+                    }, labelEnvelope, cancellationToken), cancellationToken);
                 if (purchase is null || purchase.CompanyId != scope.CompanyId || purchase.AcceptanceId != label.AcceptanceId
                     || purchase.PurchaseOrderId != batch.PurchaseOrderId || purchase.PurchaseOrderLineId != batch.PurchaseOrderLineId
                     || purchase.AcceptedQuantity != accepted || !ReceiptVersion(purchase.PurchaseOrderVersion) || purchase.IsReplay
@@ -491,7 +527,8 @@ public sealed partial class PurchasingService
                     batch.PurchaseOrderLineId, purchase.PurchaseOrderVersion, source.ProductId, batch.ProductVersion, source.UnitId,
                     label.LotId, label.LabelId, label.LabelCode, label.HeatNumber, label.CoilNumber,
                     PurchaseGoodsReceiptDocumentPolicyV1.RequiredForNewReceipt, facts.OwnerKind, facts.OwnerId, facts.CustodianKind,
-                    facts.CustodianId, facts.LocationId, label.MovementId, kg, batch.OccurredAtUtc) { PieceCount = label.PieceCount };
+                    facts.CustodianId, facts.LocationId, label.MovementId, kg, batch.OccurredAtUtc)
+                    { PieceCount = label.PieceCount, CostClass = label.CostClass };
                 var inventory = await GuardedAsync(scope, permission,
                     () => receipt.StageInventoryAsync(stockRequest, labelEnvelope, cancellationToken), cancellationToken);
                 if (inventory is null || inventory.CompanyId != scope.CompanyId || inventory.AcceptanceId != label.AcceptanceId
@@ -515,6 +552,8 @@ public sealed partial class PurchasingService
                 }
 
                 orderVersion = purchase.PurchaseOrderVersion;
+                permittedExcess -= Math.Max(0m, acceptedQuantity - lineRemaining);
+                lineRemaining = Math.Max(0m, lineRemaining - acceptedQuantity);
             }
             catch (PurchaseAcceptanceParticipantException exception)
             {
@@ -765,7 +804,7 @@ public sealed partial class PurchasingService
             stored.PreparedBy, stored.PreparedAtUtc, stored.DecidedBy, stored.DecidedAtUtc, stored.DecisionReason,
             batch.Labels.OrderBy(label => label.LineNo).Select(label => new PurchaseGoodsReceiptBatchLabelViewV1(label.LineNo, label.AcceptanceId,
                 label.LotId, label.LabelId, label.MovementId, label.LabelCode, label.CodeSource.ToString(), label.SupplierLabelNumber,
-                Kg(label.MeasuredQuantityKg), label.HeatNumber, label.CoilNumber) { PieceCount = label.PieceCount }).ToArray())
+                Kg(label.MeasuredQuantityKg), label.HeatNumber, label.CoilNumber) { PieceCount = label.PieceCount, CostClass = label.CostClass }).ToArray())
         {
             // AK-3b: the comparison recorded at submission, in the single receipt's shape; never recomputed with today's tolerance.
             PieceKilograms = batch.KilogramsPerUnit is { } perUnit
@@ -773,6 +812,15 @@ public sealed partial class PurchasingService
                     Kg(batch.ExpectedQuantityKg), Kg(batch.ReceivedQuantityKg), Kg(batch.ReceivedQuantityKg - batch.ExpectedQuantityKg),
                     batch.VarianceOutcome.ToString(), batch.TolerancePercent is { } percent ? Kg(percent) : null)
                 : null,
+            Overdelivery = PurchaseReceiptOverdeliveryV1.Of(batch.Overdelivery),
+            PendingDecisions = batch.Status != PurchaseGoodsReceiptBatchStatus.PendingApproval ? null
+                : [.. new[]
+                {
+                    stored.VarianceApprovalPending ? nameof(PurchaseGoodsReceiptBatchDecisionKind.Variance) : null,
+                    stored.OverdeliveryApprovalPending ? nameof(PurchaseGoodsReceiptBatchDecisionKind.Overdelivery) : null,
+                }.OfType<string>()],
+            OverdeliveryDecision = stored is { OverdeliveryDecidedBy: { } decidedBy, OverdeliveryDecidedAtUtc: { } decidedAt }
+                ? new(decidedBy, decidedAt, stored.OverdeliveryDecisionReason) : null,
         };
     }
 

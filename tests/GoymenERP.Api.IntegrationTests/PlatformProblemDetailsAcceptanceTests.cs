@@ -351,6 +351,7 @@ public sealed class PlatformProblemDetailsAcceptanceTests(
             UnhandledExceptionStartupFilter.Path);
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Null(response.Headers.RetryAfter);
         var body = await AssertPlatformProblemAsync(
             response,
             ErpProblemCodes.InternalError,
@@ -376,6 +377,36 @@ public sealed class PlatformProblemDetailsAcceptanceTests(
         Assert.Equal(
             ErpProblemCodes.InternalError,
             handlerLog.State["ErrorCode"]);
+        Assert.Equal(correlationId, handlerLog.State["CorrelationId"]);
+    }
+
+    [Fact]
+    public async Task UnhandledDeadlockVictim_AnywhereInTheChain_ReturnsRetryableRedactedServiceUnavailable()
+    {
+        var correlationId = Guid.NewGuid().ToString("N");
+        var logEntries = new ConcurrentQueue<CollectedLogEntry>();
+        var victim = LogisticsInstructionSqlServerRelationalAcceptanceTests.DeadlockVictimException();
+        using var exceptionFactory = factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter>(new UnhandledExceptionStartupFilter(
+                new InvalidOperationException(UnhandledExceptionStartupFilter.Secret, new InvalidOperationException("SENTETIK", victim)))));
+            builder.ConfigureLogging(logging => logging.AddProvider(new CollectingLoggerProvider(logEntries)));
+        });
+        using var client = exceptionFactory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Development-User", TestUsers.CompanyA);
+        client.DefaultRequestHeaders.Add("X-Correlation-Id", correlationId);
+
+        using var response = await client.GetAsync(UnhandledExceptionStartupFilter.Path);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(1), response.Headers.RetryAfter?.Delta);
+        var body = await AssertPlatformProblemAsync(response, ErpProblemCodes.TransientConflict, correlationId);
+        Assert.DoesNotContain(UnhandledExceptionStartupFilter.Secret, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("deadlock", body, StringComparison.OrdinalIgnoreCase);
+        var handlerLog = Assert.Single(logEntries, entry =>
+            entry.CategoryName == typeof(ErpUnhandledExceptionHandler).FullName);
+        Assert.Null(handlerLog.Exception);
+        Assert.Equal(ErpProblemCodes.TransientConflict, handlerLog.State["ErrorCode"]);
         Assert.Equal(correlationId, handlerLog.State["CorrelationId"]);
     }
 
@@ -660,7 +691,7 @@ public sealed class PlatformProblemDetailsAcceptanceTests(
         return document.RootElement.Clone();
     }
 
-    private sealed class UnhandledExceptionStartupFilter : IStartupFilter
+    private sealed class UnhandledExceptionStartupFilter(Exception? error = null) : IStartupFilter
     {
         public const string Path = "/_acceptance/platform-error/unhandled";
 
@@ -677,7 +708,7 @@ public sealed class PlatformProblemDetailsAcceptanceTests(
                 {
                     if (httpContext.Request.Path == Path)
                     {
-                        throw new InvalidOperationException(Secret);
+                        throw error ?? new InvalidOperationException(Secret);
                     }
 
                     await nextMiddleware();

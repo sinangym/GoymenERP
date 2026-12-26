@@ -4,7 +4,7 @@
  * mirrors it field for field and nothing more.
  */
 
-import { checkTaxIdentity } from './taxIdentity'
+import { checkForeignTaxIdentity, checkTaxIdentity } from './taxIdentity'
 import { PARTY_KIND, lacksDirectionRole, type PartyKind } from './contract'
 import type { CreateCounterpartyPayload } from './commandApi'
 import { CARI_CREATE_TEXT } from './cariCommandText'
@@ -19,6 +19,10 @@ export interface CreateFormValues {
   readonly tradeName: string
   readonly roles: number
   readonly taxIdentityNumber?: string
+  /** KIM-D74: 'foreign' takes country + optional number instead of the VKN/TCKN; the other side is never sent. */
+  readonly identityKind?: 'domestic' | 'foreign'
+  readonly foreignCountry?: string
+  readonly foreignNumber?: string
 }
 
 export interface CreateFormErrors {
@@ -27,6 +31,8 @@ export interface CreateFormErrors {
   readonly tradeName?: string
   readonly roles?: string
   readonly taxIdentityNumber?: string
+  readonly foreignCountry?: string
+  readonly foreignNumber?: string
 }
 
 export type CreateFormValidation =
@@ -38,6 +44,7 @@ export const EMPTY_CREATE_FORM: CreateFormValues = { kind: '', legalName: '', tr
 export function isCreateFormPristine(values: CreateFormValues): boolean {
   return (
     values.kind === '' && values.legalName === '' && values.tradeName === '' && values.roles === 0 && !values.taxIdentityNumber?.trim()
+    && !values.foreignCountry?.trim() && !values.foreignNumber?.trim()
   )
 }
 
@@ -74,9 +81,13 @@ export function validateCreateForm(values: CreateFormValues): CreateFormValidati
     errors.roles = CARI_CREATE_TEXT.validation.rolesDirection
   }
 
-  const taxText=values.taxIdentityNumber?.trim()??''
+  const foreignKind=values.identityKind==='foreign'
+  const taxText=foreignKind?'':values.taxIdentityNumber?.trim()??''
   const tax=taxText===''?null:checkTaxIdentity(taxText)
   if(tax!==null && !tax.ok)errors.taxIdentityNumber=tax.message
+  const countryText=values.foreignCountry?.trim()??'', foreignNumberText=values.foreignNumber?.trim()??''
+  const foreign=foreignKind && (countryText!=='' || foreignNumberText!=='')?checkForeignTaxIdentity(countryText,foreignNumberText):null
+  if(foreign!==null && !foreign.ok){ if(foreign.field==='country')errors.foreignCountry=foreign.message; else errors.foreignNumber=foreign.message }
 
   if (Object.keys(errors).length > 0) return { ok: false, errors }
 
@@ -88,6 +99,7 @@ export function validateCreateForm(values: CreateFormValues): CreateFormValidati
       tradeName: tradeName.length === 0 ? null : tradeName,
       roles: values.roles,
       ...(tax?.ok?{taxIdentityNumber:tax.value}:{}),
+      ...(foreign?.ok?{foreignTaxCountryCode:foreign.countryCode,...(foreign.taxNumber===null?{}:{foreignTaxNumber:foreign.taxNumber})}:{}),
     },
   }
 }

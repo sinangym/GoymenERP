@@ -130,6 +130,12 @@ public sealed partial class ManufacturingCostDifferenceServiceV1(IManufacturingC
             }, null, false, exception.Code);
         }
         catch (AccountingAmountScaleException) { return new(AccountingApiStatus.Unprocessable, null, false, "cost_difference_amount_unaccepted"); }
+        catch (AccountingDomainException exception) when (exception.Code == AccountingErrorCodes.CostCorrectionGeneralManagerPending)
+        {
+            // FNS-D265 GM hold: nothing was written and the proposal stays Prepared; not terminal, so the same key retries.
+            return await AllowedRun(cancellationToken)
+                ? new(AccountingApiStatus.Unprocessable, null, false, exception.Code) : Denied<ManufacturingCostDifferenceViewV1>();
+        }
         catch (AccountingDomainException) { return new(AccountingApiStatus.Unprocessable, null, false, "cost_difference_posting_refused"); }
         catch (SettingsPrerequisiteException) { return new(AccountingApiStatus.Unavailable, null, false, null); }
         async Task<bool> AllowedRun(CancellationToken token)

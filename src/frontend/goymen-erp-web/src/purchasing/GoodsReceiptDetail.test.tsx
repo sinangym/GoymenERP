@@ -143,6 +143,13 @@ describe('GoodsReceiptDetail — "Ayrıntı" on a recorded receipt', () => {
     await waitFor(() => expect(fact(T.detailInitial)).toBe(T.detailBlocked))
   })
 
+  it.each([['Trade', 'Satmak için (ticari mal)'], [undefined, 'Maliyet sınıfı seçilmedi']] as const)('shows the cost class %s picked at the receipt (URT-D128)', async (costClass, text) => {
+    serve(() => json({ receipt: receipt(costClass === undefined ? {} : { costClass }) }))
+    mount()
+    await userEvent.click(toggle())
+    await waitFor(() => expect(fact('Kabulde seçilen maliyet sınıfı')).toBe(text))
+  })
+
   it('opens and closes from the keyboard and leaves the focus on its button', async () => {
     serve(() => json({ receipt: receipt() }))
     mount()

@@ -4,6 +4,7 @@
  * | Port method | Route |
  * |---|---|
  * | `listBankAccounts` | `GET /finance/bank-accounts` |
+ * | `receiptOpenAdvances` | `GET /finance/manual-receipts/open-advances` (FNS-D263) |
  * | `listSources` | `GET /finance/manual-receipts?cursor=` |
  * | `sourceDetail` | `GET /finance/manual-receipts/{sourceId}` |
  * | `draftContext` | `GET /finance/manual-receipts/draft-context` (#261) |
@@ -25,6 +26,7 @@
  * | `endorseCustomerInstrument` | `POST …/{id}/endorse` with `Idempotency-Key` (P2-f1a, to a supplier) |
  * | `overdueEndorsements` | `GET /finance/customer-instruments/overdue-endorsements?asOf=` (P2-f1c, read-only) |
  * | `settleEndorsements` | `POST …/endorsement-settlements` with `Idempotency-Key` (P2-f1c, one command per item) |
+ * | `customerInstrumentSettlementReviews` | `GET /finance/customer-instruments/settlement-reviews` (FNS-D276, read-only) |
  * | `customerInstrumentAllocations` | `GET …/{id}/allocations` (P2-f1c) |
  * | `allocateCustomerInstrument` | `POST …/{id}/allocations` with `Idempotency-Key` (P2-f1c, F-03) |
  * | `releaseCustomerInstrumentAllocation` | `POST …/allocations/{allocationId}/release` with `Idempotency-Key` (P2-f1c) |
@@ -54,6 +56,7 @@
  */
 
 import { API_BASE, devHeaders, fetchDraftContext } from './http'
+import { decodeCustomerRefundCashUseUnavailable } from './manualBankPaymentContract'
 import type { FinanceReceiptPort, FinanceScope, PortReply } from './port'
 
 export const BANK_ACCOUNTS_PATH = '/finance/bank-accounts'
@@ -227,6 +230,54 @@ async function command(url: string, scope: FinanceScope, idempotencyKey: string,
   }
 }
 
+/**
+ * A manual bank payment command: as `command`, except that a 503 whose problem names the customer refund's cash-use refusal
+ * (FNS-D245) is restated as `Unavailable` WITH that issue — a definite refusal, nothing recorded. Any other 503 (code-less,
+ * another code, an unreadable body) stays the code-less `Unavailable`: an unknown outcome.
+ */
+async function manualBankPaymentCommand(url: string, scope: FinanceScope, idempotencyKey: string,
+  body: unknown): Promise<PortReply> {
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        ...devHeaders(),
+        'X-Company-Id': scope.companyId,
+        'Idempotency-Key': idempotencyKey,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(body),
+    })
+  } catch {
+    return { kind: 'no-reply' }
+  }
+
+  if (response.status === 503) {
+    let problem: unknown
+    try {
+      problem = await response.json()
+    } catch {
+      problem = undefined
+    }
+    const issue = decodeCustomerRefundCashUseUnavailable(problem)
+    if (issue === null) return outcomeOnly('Unavailable')
+    return {
+      kind: 'body',
+      body: { outcome: 'Unavailable', resource: null, isReplay: false, originalCorrelationId: '', issues: [issue] },
+    }
+  }
+  const statedOutcome = COMMAND_OUTCOME_BY_STATUS[response.status]
+  if (statedOutcome !== undefined) return outcomeOnly(statedOutcome)
+  if (!COMMAND_RESULT_STATUSES.has(response.status)) return { kind: 'body', body: undefined }
+  try {
+    return { kind: 'body', body: await response.json() }
+  } catch {
+    return { kind: 'no-reply' }
+  }
+}
+
 /** A local answer for a command the Backend does not publish: honest `Unavailable`, nothing sent. */
 function unpublishedCommand(): Promise<PortReply> {
   return Promise.resolve(outcomeOnly('Unavailable'))
@@ -243,17 +294,31 @@ export function createHttpFinancePort(): FinanceReceiptPort {
     manualBankPaymentDetail: (scope, paymentId, signal) =>
       read(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(paymentId)}`, scope, signal),
     saveManualBankPaymentDraft: (scope, idempotencyKey, request) =>
-      command(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}`, scope, idempotencyKey, request),
+      manualBankPaymentCommand(`${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}`, scope, idempotencyKey, request),
     approveManualBankPayment: (scope, idempotencyKey, request) =>
-      command(
+      manualBankPaymentCommand(
         `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/approval`,
         scope,
         idempotencyKey,
         request,
       ),
     recordManualBankPayment: (scope, idempotencyKey, request) =>
-      command(
+      manualBankPaymentCommand(
         `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/record`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    cancelManualBankPayment: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/cancellation`,
+        scope,
+        idempotencyKey,
+        request,
+      ),
+    rejectManualBankPayment: (scope, idempotencyKey, request) =>
+      command(
+        `${API_BASE}${MANUAL_BANK_PAYMENTS_PATH}/${encodeURIComponent(request.paymentId)}/rejection`,
         scope,
         idempotencyKey,
         request,
@@ -304,6 +369,7 @@ export function createHttpFinancePort(): FinanceReceiptPort {
         from: request.from,
         to: request.to,
       })
+      if (request.rateDay !== undefined) params.set('rateDay', request.rateDay)
       return readPartyLedger(`${API_BASE}${PARTY_LEDGER_PATH}?${params.toString()}`, scope, signal)
     },
     partyBalance: (scope, request, signal) => {
@@ -340,6 +406,8 @@ export function createHttpFinancePort(): FinanceReceiptPort {
         scope, signal),
     settleEndorsements: (scope, idempotencyKey, request) =>
       command(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/endorsement-settlements`, scope, idempotencyKey, request),
+    customerInstrumentSettlementReviews: (scope, signal) =>
+      read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/settlement-reviews`, scope, signal),
     customerInstrumentAllocations: (scope, instrumentId, signal) =>
       read(`${API_BASE}${CUSTOMER_INSTRUMENTS_PATH}/${encodeURIComponent(instrumentId)}/allocations`, scope, signal),
     allocateCustomerInstrument: (scope, idempotencyKey, request) =>
@@ -382,6 +450,10 @@ export function createHttpFinancePort(): FinanceReceiptPort {
       ),
 
     listBankAccounts: (scope, signal) => read(`${API_BASE}${BANK_ACCOUNTS_PATH}`, scope, signal),
+
+    receiptOpenAdvances: (scope, request, signal) => read(
+      `${API_BASE}${MANUAL_RECEIPTS_PATH}/open-advances?${new URLSearchParams({ partyId: request.partyId, companyAccountId: request.companyAccountId, currencyId: request.currencyId }).toString()}`,
+      scope, signal),
 
     listSources: (scope, request, signal) => {
       const params = new URLSearchParams()

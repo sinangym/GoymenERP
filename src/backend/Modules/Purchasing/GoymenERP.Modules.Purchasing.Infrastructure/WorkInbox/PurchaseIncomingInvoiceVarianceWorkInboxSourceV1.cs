@@ -69,6 +69,10 @@ internal sealed class PurchaseIncomingInvoiceVarianceWorkInboxSourceV1(
             .Where(x => x.CompanyId == context.CompanyId && x.InvoiceId == itemId).OrderByDescending(x => x.Version)
             .FirstOrDefaultAsync(cancellationToken);
         if (!await Allowed() || row is null) return null;
+        // AG-006: a hidden invoice is no invoice here.
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility) throw new InvalidOperationException("Kayıt kapsamı ölçülemedi.");
+        if (!PurchasingRecordVisibilityQueries.SeesAll(visibility) && !(await new PurchasingDocumentVisibilityStoreV1(dbContext)
+            .InvoicesAsync([itemId], visibility, cancellationToken)).Contains(itemId)) return null;
         var invoice = Restore(context.CompanyId, row);
         var proof = await PurchaseInvoiceVarianceOrderProof.ReadAsync(dbContext, context.CompanyId, invoice, cancellationToken);
         if (!await Allowed()) return null;
@@ -92,6 +96,11 @@ internal sealed class PurchaseIncomingInvoiceVarianceWorkInboxSourceV1(
             return refused;
         }
 
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) is not { } visibility)
+        {
+            return WorkInboxSourceResultV1.Unavailable();
+        }
+
         List<Pending> pending;
         var items = new List<WorkInboxItemV1>();
         try
@@ -103,8 +112,10 @@ internal sealed class PurchaseIncomingInvoiceVarianceWorkInboxSourceV1(
                         .Where(item => item.CompanyId == row.CompanyId && item.InvoiceId == row.InvoiceId)
                         .Max(item => item.Version))
                 .ToListAsync(cancellationToken);
+            var visible = PurchasingRecordVisibilityQueries.SeesAll(visibility) ? null
+                : await new PurchasingDocumentVisibilityStoreV1(dbContext).InvoicesAsync(null, visibility, cancellationToken);
             pending = [];
-            foreach (var revision in revisions)
+            foreach (var revision in revisions.Where(item => visible is null || visible.Contains(item.InvoiceId)))
             {
                 var invoice = Restore(context.CompanyId, revision);
                 if (invoice.Variances.Count != 0 && invoice.VarianceDecision is null)
@@ -133,6 +144,12 @@ internal sealed class PurchaseIncomingInvoiceVarianceWorkInboxSourceV1(
         if (await CheckDisclosureAsync(context, cancellationToken) is { } afterRead)
         {
             return afterRead;
+        }
+
+        if (await fence.RecordVisibilityAsync(context, cancellationToken) != visibility)
+        {
+            // Read under a scope that changed meanwhile: never released.
+            return WorkInboxSourceResultV1.Unavailable();
         }
 
         return WorkInboxSourceResultV1.Found(context.CompanyId, items, pending.Count > maxCount);

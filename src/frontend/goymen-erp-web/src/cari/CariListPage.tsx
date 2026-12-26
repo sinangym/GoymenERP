@@ -79,6 +79,7 @@ import { StatusIndicator } from '../ui/StatusIndicator'
 import { CUSTOMER_GROUPS_ROUTE } from './customerGroupRoute'
 import { CARI_CONTRACT_REFUSAL_TEXT } from './cariCommandText'
 import { CUSTOMER_GROUP_TEXT } from './customerGroup'
+import { CariListExport } from './CariListExport'
 import styles from './CariListPage.module.css'
 
 /**
@@ -140,7 +141,7 @@ const ADDRESS_TYPE_LABEL: Record<AddressTypeFilter, string> = {
 }
 
 /** One applied filter: which one it is (so it can be removed on its own) and how it reads. */
-type FilterKey = 'q' | 'kind' | 'roles' | 'addressCity' | 'addressDistrict' | 'addressType' | 'partyState' | 'accountState'
+type FilterKey = 'q' | 'kind' | 'roles' | 'addressCity' | 'addressDistrict' | 'addressType' | 'partyState' | 'accountState' | 'responsibleToMe'
 interface ActiveFilter {
   readonly key: FilterKey
   readonly label: string
@@ -242,6 +243,7 @@ function activeFilters(view: CariListView): readonly ActiveFilter[] {
   if (view.accountState !== DEFAULT_CARI_LIST_VIEW.accountState) {
     labels.push('accountState', `Şirket hesabı durumu: ${ACCOUNT_STATE_LABEL[view.accountState]}`)
   }
+  if (view.responsibleToMe) labels.push('responsibleToMe', 'Kendi carilerim')
   return filters
 }
 
@@ -306,6 +308,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const [partyState, setPartyState] = useState<PartyStateFilter>(restored.partyState)
   const [accountState, setAccountState] = useState<AccountStateFilter>(restored.accountState)
+  const [responsibleToMe, setResponsibleToMe] = useState(restored.responsibleToMe)
   const [sort, setSort] = useState<SortField>(restored.sort)
   const [direction, setDirection] = useState<SortDirection>(restored.direction)
   const [pageSize, setPageSize] = useState<number>(restored.pageSize)
@@ -377,9 +380,9 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
 
   const view: CariListView = useMemo(
     () => ({
-      q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, sort, direction, pageSize,
+      q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, responsibleToMe, sort, direction, pageSize,
     }),
-    [q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, sort, direction, pageSize],
+    [q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, responsibleToMe, sort, direction, pageSize],
   )
   const filterActive = isFiltered(view)
   const filters = useMemo(() => activeFilters(view), [view])
@@ -404,7 +407,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
       // normally, because the generation only moves when the route is entered.
       entryGeneration,
       'counterparties',
-      { q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, sort, direction, pageSize, cursor },
+      { q, kind, roles, roleMatch, addressCity, addressDistrict, addressType, partyState, accountState, responsibleToMe, sort, direction, pageSize, cursor },
     ],
     enabled: namespace !== null && singleCompanyContext,
     /**
@@ -431,6 +434,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
           addressType: addressType === '' ? undefined : addressType,
           partyState,
           accountState,
+          responsibleToMe,
           sort,
           direction,
           pageSize,
@@ -542,6 +546,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
     setAddressType(cleared.addressType)
     setPartyState(cleared.partyState)
     setAccountState(cleared.accountState)
+    setResponsibleToMe(cleared.responsibleToMe)
     // Page size is not a filter and survives, like the sort.
     // Nothing legacy is applied any more, so the block goes back to being a place
     // you open on purpose rather than a control standing open over an empty state.
@@ -576,6 +581,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
       case 'addressType': setAddressType(''); break
       case 'partyState': setPartyState(DEFAULT_CARI_LIST_VIEW.partyState); break
       case 'accountState': setAccountState(DEFAULT_CARI_LIST_VIEW.accountState); break
+      case 'responsibleToMe': setResponsibleToMe(DEFAULT_CARI_LIST_VIEW.responsibleToMe); break
     }
     resetPaging()
     searchRef.current?.focus()
@@ -985,6 +991,23 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
           )}
         </Field>
 
+        <Field id="cari-list-responsible" label="Sorumlu temsilci" className={styles.filterField}>
+          {(control) => (
+            <select
+              {...control}
+              className={styles.select}
+              value={responsibleToMe ? 'me' : 'all'}
+              onChange={(event) => {
+                setResponsibleToMe(event.target.value === 'me')
+                resetPaging()
+              }}
+            >
+              <option value="all">Hepsi</option>
+              <option value="me">Kendi carilerim</option>
+            </select>
+          )}
+        </Field>
+
         {/* Changing the size restarts paging: the cursor already handed out was
             issued for the OLD size, and continuing it would silently mix two page
             lengths into one accumulated list. */}
@@ -1247,6 +1270,7 @@ function CariList({ namespace }: { readonly namespace: string | null }) {
               <span className={styles.countScope}>{COUNT_SCOPE_LABEL[page.countScope]}</span>
             ) : null}
           </p>
+          <CariListExport companyId={activeCompanyId} view={view} />
 
           {/* The rows below are the last VALIDATED set. While a refetch is in flight (filter change, or a
               continuation page) that is a fact the user is entitled to, not a detail to hide behind

@@ -133,7 +133,15 @@ public sealed record FinanceOpenItemAdmissionResult(
     IReadOnlyList<Guid> OpenItemIds,
     bool IsReplay,
     string OriginalCorrelationId,
-    IReadOnlyList<ValidationIssue> Issues);
+    IReadOnlyList<ValidationIssue> Issues,
+    // YOL-D259: an invoice dated on or before the opening cut-off is refused; the company's live opening invoice lines of
+    // the same Cari and side that could be the same document are listed so the producer can show them. Absent otherwise.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<FinanceOpeningInvoiceCandidateV1>? OpeningCandidates = null);
+
+/// <summary>YOL-D259: a live opening invoice line shown with a refused pre-cut-off admission (no Cari name, no TL value).</summary>
+public sealed record FinanceOpeningInvoiceCandidateV1(Guid BatchId, int LineNumber, string DocumentNumber, DateOnly DocumentDate,
+    string CurrencyCode, string OriginalAmount, string OutstandingAmount);
 
 public interface IFinanceOpenItemSourceAdmissionService
 {

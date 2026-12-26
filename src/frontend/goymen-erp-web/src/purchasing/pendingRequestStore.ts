@@ -1,3 +1,4 @@
+import { isCertificateRequest } from '../ui/certificateRequest'
 import type { CreatePurchaseRequestRequest } from './contract'
 
 export interface PendingPurchaseRequestCreate {
@@ -48,7 +49,8 @@ function decodeCreate(value: unknown): PendingPurchaseRequestCreate | null {
   for (const line of payload.lines) {
     if (!UUID.test(line.lineId) || ids.has(line.lineId) || !UUID.test(line.productId) ||
       !VERSION.test(line.expectedProductVersion) || !UUID.test(line.unitId) ||
-      !QUANTITY.test(line.quantity) || !/[1-9]/.test(line.quantity)) return null
+      !QUANTITY.test(line.quantity) || !/[1-9]/.test(line.quantity) ||
+      (line.certificateRequest !== undefined && !isCertificateRequest(line.certificateRequest))) return null
     ids.add(line.lineId)
   }
   return candidate as PendingPurchaseRequestCreate

@@ -163,7 +163,8 @@ internal sealed class PurchaseGoodsReceiptHost(
                 request.PurchaseOrderLineId, request.PurchaseOrderVersionAfter, request.ProductId,
                 request.ExpectedProductVersion, request.PurchaseUnitId, purchase.AcceptedQuantity,
                 purchase.RemainingQuantity, request.LotId, request.LabelId, request.LabelCode, result.LabelVersion,
-                request.MovementId, request.LocationId, request.QuantityKg, request.InitialBlock.ToString(), request.OccurredAtUtc);
+                request.MovementId, request.LocationId, request.QuantityKg, request.InitialBlock.ToString(), request.OccurredAtUtc)
+                { PieceCount = request.PurchaseUnitId == SettingsUnitIdentitiesV1.Piece ? null : request.PieceCount };
         }
         catch (InventoryGoodsReceiptException exception)
         {
@@ -232,6 +233,7 @@ internal sealed class PurchaseGoodsReceiptHost(
                 || !Enum.TryParse<StockPartyKind>(request.CustodianKind, false, out var custodian)
                 || !Enum.TryParse<BlockState>(request.InitialBlock, false, out var block))
                 throw InventoryGoodsReceiptException.Refused(503, InventoryGoodsReceiptCodesV1.Unavailable);
+            PurchaseReceiptCostClassCarrier.RequireNone(request.CostClass);
             var result = await inventory.StageAsync(new InventoryGoodsReceiptRequestV1(request.CompanyId,
                 request.AcceptanceId, request.PurchaseOrderId, request.PurchaseOrderLineId,
                 request.PurchaseOrderVersionAfter, request.ProductId, request.ExpectedProductVersion,

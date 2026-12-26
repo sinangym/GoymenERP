@@ -18,9 +18,11 @@ public sealed partial class PurchasingService
         var clean = mixed.MixedApprovalEntryIsClean;
         if (!clean) throw new PurchasingServiceException(503, "service_unavailable");
         var scope = await RequireAsync(bindings.ApprovePermission, token); token.ThrowIfCancellationRequested();
+        await RequireVisibleOrderAsync(scope, bindings.ApprovePermission, orderId, token);
         var envelope = Envelope(scope, metadata, bindings.ApprovePermission!);
         var hash = PurchasingRequestHash.Compute(PurchasingCommands.OrderApproveV1, orderId, request);
         PurchaseMixedOrderApprovalStoreAnswerV1 answer;
+        IReadOnlyList<string> authors = [];
         try
         {
             answer = await mixed.ApproveMixedOrderAsync(orderId, request, envelope, hash, clean, Prepare, OrderDetail, Fence, token);
@@ -30,6 +32,8 @@ public sealed partial class PurchasingService
         catch (PurchasingRuleException failure) when (failure.Code is PurchasingRuleCodes.OrderNotDraft or PurchasingRuleCodes.OrderExchangeRateRequired
             or PurchasingRuleCodes.OrderSameActor or PurchasingRuleCodes.OrderMakerUnknown or PurchasingRuleCodes.OrderRejected)
         {
+            if (failure.Code == PurchasingRuleCodes.OrderSameActor)
+                await RequireAnotherOrderApproverAsync(scope, bindings.ApprovePermission, authors, token);
             var code = failure.Code switch
             {
                 PurchasingRuleCodes.OrderNotDraft => PurchasingProblemCodesV1.OrderState,
@@ -41,6 +45,9 @@ public sealed partial class PurchasingService
             };
             return await Terminal(new(409, code, [new("order", failure.Code)]));
         }
+        // A bound service order refuses its own preparer before the order does; the answer is the same.
+        catch (PurchaseServiceOrderException failure) when (failure.Code == PurchaseServiceOrder.SameActor)
+        { return await Terminal(new(409, PurchasingProblemCodesV1.OrderSameActor, [new("order", PurchasingRuleCodes.OrderSameActor)])); }
         catch (PurchasingRuleException failure) when (failure.Code == PurchasingRuleCodes.TheoreticalKilogramsMissing)
         { throw new PurchasingServiceException(422, PurchasingProblemCodesV1.TheoreticalKilogramsMissing, [new("lines", failure.Code)]); }
         catch (PurchasingRuleException failure)
@@ -52,7 +59,7 @@ public sealed partial class PurchasingService
                 failure.Errors.Count > 0 ? failure.Errors : [new("order", failure.Code)]));
         }
         catch (PurchasingStoreException failure) { throw Store(failure); }
-        catch (PurchasingServiceException failure) when (failure.Status == 409)
+        catch (PurchasingServiceException failure) when (failure.Status == 409 && failure.Code != PurchasingProblemCodesV1.OrderLineApprovalRequired)
         { return await Terminal(new(failure.Status, failure.Code, failure.Errors)); }
         catch (ArgumentException) { throw new PurchasingServiceException(400, "validation_failed"); }
         if (answer.Refusal is { } refusal)
@@ -77,6 +84,9 @@ public sealed partial class PurchasingService
         async Task<PurchaseMixedOrderApprovalPreparationV1> Prepare(StoredPurchaseOrder parent,
             IReadOnlyList<PurchaseServiceOrderState> current, CancellationToken ct)
         {
+            // AG-031: while the company decides line by line this approval only completes an order whose lines are all decided.
+            authors = (await ReadLineApprovalPolicyAsync(scope, ct)).Enabled ? [] : parent.Order.Authors();
+            await RequireWholeOrderApprovalAsync(scope, ct, parent.Order);
             var prepared = new List<PurchaseServiceOrderState>();
             foreach (var child in current)
             {
@@ -89,7 +99,7 @@ public sealed partial class PurchasingService
                     || !PurchaseMixedOrderApprovalFactsV1.SameChild(child, result.Prepared, true)) throw new PurchasingServiceException(503, "service_unavailable");
                 prepared.Add(result.Prepared);
             }
-            var kg = await ReadMixedTheoreticalKilogramsAsync(scope, parent, ct); await Fence(ct);
+            var kg = await ReadMixedTheoreticalKilogramsAsync(scope, parent, ct); await RequireWholeOrderApprovalAsync(scope, ct, parent.Order); await Fence(ct);
             return new(prepared.AsReadOnly(), kg);
         }
         Task<PurchaseOrderResponse> Terminal(PurchasingTerminalRefusal refusal) => TerminalAsync<PurchaseOrderResponse>(scope, bindings.ApprovePermission,

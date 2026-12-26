@@ -7,6 +7,7 @@
  * list offers no new line; a fason order asks for the service products only. Component evidence, NOT_ENV.
  */
 
+import { PIECE_UNIT_NOT_OFFERED_TEXT } from './pieceUnitText'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import detailResponseRaw from './examples/detail-response.json?raw'
@@ -126,6 +127,18 @@ describe('S-04 line revision (SAT-D167, EK24)', () => {
     expect(asked).toEqual([])
   })
 
+  it('says under the unit why ADET is missing once a product is chosen (AG-020)', async () => {
+    installFetch({ capabilities: WITH_LINES, onDetail: () => json(detail()) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, sourceRecording([]))
+    const form = await openForm()
+    fireEvent.click(within(form).getByRole('button', { name: T.addLine }))
+    const added = within(form).getByTestId('sales-line-revision-added-1')
+    expect(within(added).queryByText(PIECE_UNIT_NOT_OFFERED_TEXT)).toBeNull()
+    choose(added, T.product, PRODUCT)
+    const note = within(added).getByText(PIECE_UNIT_NOT_OFFERED_TEXT)
+    expect(within(added).getByLabelText(T.unit).getAttribute('aria-describedby')).toBe(note.id)
+  })
+
   it('changes a product and adds a line under one key, re-reads Rev.1 and shows the added and passive lines', async () => {
     let body: Body | null = null
     const harness = installFetch({
@@ -190,6 +203,23 @@ describe('S-04 line revision (SAT-D167, EK24)', () => {
     expect(passive.textContent).toContain(ORDER_DETAIL_TEXT.removedLines.removedIn('Rev.1'))
     expect(passive.textContent).toContain(ORDER_DETAIL_TEXT.removedLines.replacedBy(2))
     expect(screen.queryByTestId('sales-line-1')).toBeNull()
+  })
+
+  it('YOL-D259 inceleme: an order carried over from the old system says an added line carries no old line number', async () => {
+    const carried = detail()
+    ;(carried.draft as Record<string, unknown>).legacyOrderNo = 'ESKI-2026-0042'
+    installFetch({ capabilities: WITH_LINES, onDetail: () => json(carried) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, sourceRecording([]))
+    const form = await openForm()
+    // proje kuralı (option B): a removed line keeps its old line number until the order is cancelled or withdrawn.
+    expect(within(form).getByTestId('sales-line-revision-legacy-note').textContent).toBe(`${T.legacyAddedLineNote} ${T.legacyRemovedLineNote}`)
+  })
+
+  it('a normal order shows no old-line note in the line revision', async () => {
+    installFetch({ capabilities: WITH_LINES, onDetail: () => json(detail()) })
+    renderSalesApp(`/satis/siparisler/${DRAFT}`, sourceRecording([]))
+    const form = await openForm()
+    expect(within(form).queryByTestId('sales-line-revision-legacy-note')).toBeNull()
   })
 
   it('names the row a shipped line refusal is about and changes nothing', async () => {

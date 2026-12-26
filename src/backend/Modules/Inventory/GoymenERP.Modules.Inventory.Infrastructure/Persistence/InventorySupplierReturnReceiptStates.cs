@@ -105,20 +105,21 @@ internal static class InventorySupplierReturnReceiptStates
     }
 
     /// <summary>
-    /// SAT-D444: the location/product moving average in TL per kg when it is known and reconciles with the costed stock; null when
+    /// SAT-D444: the moving average of this label's pool in TL per kg when it is known and reconciles with the costed stock; null when
     /// it cannot be read (no pool, an unknown position, a pool that does not match stock).
     /// </summary>
     internal static async Task<decimal?> ReadAverageAsync(InventoryDbContext db, Guid companyId, Guid productId, Guid locationId,
-        CancellationToken token)
+        Guid labelId, CancellationToken token)
     {
+        var costClass = await db.Labels.AsNoTracking().Where(item => item.Id == labelId).Select(item => item.CostClass).SingleOrDefaultAsync(token);
         var row = await db.AverageCostLedger.AsNoTracking()
-            .Where(item => item.CompanyId == companyId && item.LocationId == locationId && item.ProductId == productId)
+            .Where(item => item.CompanyId == companyId && item.LocationId == locationId && item.ProductId == productId && item.CostClass == costClass)
             .SingleOrDefaultAsync(token);
         if (row is null) return null;
         AverageCostPosition position;
         try { position = InventoryAverageCostLedgerRows.PositionOf(row); }
         catch (InvalidOperationException) { return null; }
-        var stockKg = await InventoryAverageCostLedgerRows.CostedStock(db, companyId, productId)
+        var stockKg = await InventoryAverageCostLedgerRows.CostedStock(db, companyId, productId, costClass)
             .Where(balance => balance.LocationId == locationId)
             .SumAsync(balance => (decimal?)balance.QuantityKg, token) ?? 0m;
         return position.Status == AverageCostStatus.Known && position.AverageCostPerKg is { } average && average > 0m

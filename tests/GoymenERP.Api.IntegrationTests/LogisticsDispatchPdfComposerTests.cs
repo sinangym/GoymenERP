@@ -32,6 +32,26 @@ public sealed class LogisticsDispatchPdfComposerTests
         Assert.Throws<InvalidOperationException>(() => new LogisticsDispatchPdfComposer(new Texts()).Compose(instruction, note, "SENTETIK",
             new Dictionary<Guid, ProductLogisticsDocumentDisplayV1> { [product] = actual }, new Dictionary<Guid, string> { [unit] = "kg" },
             weighing with { CompanyId = TestCompanyIds.CompanyB }, null));
+
+        // LOJ-D31: a missing plate, carrier or driver is named, the driver's numbers masked; another note's record is refused.
+        var transport = new DispatchTransportViewV1(noteId, "1", false, "34ABC123", null, "SENTETIK Nakliyat", "SENTETIK Sofor",
+            "*******1234", "*******0146", "SENTETIK", at);
+        Assert.Equal(new[] { ("VehiclePlate", "NotRecorded"), ("CarrierName", "NotRecorded"), ("DriverName", "NotRecorded") },
+            DocumentPdfFieldsOf(null, 7).Skip(4).Select(x => (x.Label, x.Value)));
+        var printed = DocumentPdfFieldsOf(transport, 9);
+        Assert.Equal(new[] { "VehiclePlate", "CarrierName", "DriverName", "DriverPhone", "DriverNationalId" }, printed.Skip(4).Select(x => x.Label));
+        Assert.Equal(new[] { "*******1234", "*******0146" }, printed.TakeLast(2).Select(x => x.Value));
+        Assert.Throws<InvalidOperationException>(() => DocumentPdfFieldsOf(transport with { DispatchNoteId = Guid.NewGuid() }, 0));
+
+        IReadOnlyList<GoymenERP.DocumentGeneration.Pdf.DocumentPdfField> DocumentPdfFieldsOf(DispatchTransportViewV1? value, int count)
+        {
+            var composed = new LogisticsDispatchPdfComposer(new Texts()).Compose(instruction, note, "SENTETIK",
+                new Dictionary<Guid, ProductLogisticsDocumentDisplayV1> { [product] = actual }, new Dictionary<Guid, string> { [unit] = "kg" },
+                weighing, null, value);
+            var fields = Assert.Single(composed.Blocks.OfType<GoymenERP.DocumentGeneration.Pdf.DocumentPdfFields>()).Fields;
+            Assert.Equal(count, fields.Count);
+            return fields;
+        }
     }
     private sealed class Texts : IStringLocalizer<LogisticsDispatchPdfComposer>
     {

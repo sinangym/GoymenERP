@@ -1603,6 +1603,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
         : IAsyncDisposable
     {
         public IManualBankPaymentService Service => service;
+        public IManualBankPaymentClosureServiceV1 Closure => service;
         public FinanceContext Context => context;
         public ValueTask DisposeAsync() => dbContext.DisposeAsync();
     }
@@ -1794,8 +1795,19 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             await dbContext.SaveChangesAsync();
         }
 
+        /// <summary>S10: the SYNTHETIC cash-use owner of a customer without shipments (nothing used).</summary>
+        private sealed class NothingUsedCashUsePort : IFinanceCustomerCashUsePortV1
+        {
+            public string LockResource(Guid companyId, Guid companyAccountId) => $"SENTETIK-cash-use:{companyId:N}:{companyAccountId:N}";
+
+            public Task<FinanceCustomerCashUseV1?> ReadAsync(Guid companyId, Guid partyId, Guid companyAccountId, Guid currencyId,
+                CancellationToken cancellationToken) =>
+                Task.FromResult<FinanceCustomerCashUseV1?>(new(companyId, partyId, companyAccountId, currencyId, "0", []));
+        }
+
         /// <summary>The real R47 manual bank payment service over real SQL, with the synthetic owners of this class.</summary>
-        public PaymentServiceScope PaymentService(Guid company, Owners owners, string actor, bool realLedger = false)
+        public PaymentServiceScope PaymentService(Guid company, Owners owners, string actor, bool realLedger = false,
+            IFinanceCustomerCashUsePortV1? customerCashUses = null)
         {
             var companyContext = new CompanyContext();
             companyContext.Set(company);
@@ -1816,7 +1828,9 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
                 TimeProvider.System,
                 // E-35: the real internal ledger guard when a test proves FNS-D11 against the stored book.
                 realLedger ? new InternalLedgerTreasuryBalanceGuard(dbContext, companyContext) : new SufficientBankBalance(),
-                documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence());
+                documentNumbers: new SyntheticFinanceRecordNumbers(), bankEvidence: new SyntheticFinanceBankEvidence(),
+                // S10: a customer refund needs the cash-use owner (fail-closed); this class has no shipments: nothing used.
+                customerCashUses: customerCashUses ?? new NothingUsedCashUsePort());
             return new PaymentServiceScope(dbContext, service,
                 new FinanceContext(company, actor, $"r47-refund-{Guid.NewGuid():N}", null));
         }
@@ -2242,7 +2256,7 @@ public sealed partial class FinanceRecordSqlServerRelationalAcceptanceTests
             Guid companyAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(partyId == owners.Party && companyAccountId == owners.Account && context.CompanyId == owners.Company
                 ? new ReadResult<PartyAccountEligibility>(ReadOutcome.Found,
-                    new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true))
+                    new PartyAccountEligibility(owners.Party, owners.Account, owners.Company, true, IsPartyActive: true))
                 : new ReadResult<PartyAccountEligibility>(ReadOutcome.NotFound, null));
     }
 

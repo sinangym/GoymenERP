@@ -48,7 +48,10 @@ public sealed record ManufacturingCostDifferenceViewV1(Guid ProposalId, Guid Com
     Guid GenerationId, string GenerationVersion, string Status, long Version, string SignedTlDifference,
     IReadOnlyList<ManufacturingCostDifferenceOutputViewV1> Outputs, DateTimeOffset SourceOccurredAtUtc,
     Guid? PeriodId, DateOnly? AccountingDate, DateOnly? TransactionDate, Guid? DebitAccountId, Guid? CreditAccountId,
-    Guid? PreparedBy, Guid? ApprovedBy, Guid? JournalId, string? Reason, ManufacturingCostDifferenceAccountPlanV1? AccountPlan = null)
+    Guid? PreparedBy, Guid? ApprovedBy, Guid? JournalId, string? Reason, ManufacturingCostDifferenceAccountPlanV1? AccountPlan = null,
+    // List only, on a difference without a journal: who makes its official voucher on its day (YOL-D258).
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? MikroOwned = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? OwnerUnknown = null)
 {
     [JsonIgnore] public ManufacturingCostDifferenceApprovalReceiptV1? ApprovalReceipt { get; init; }
 }

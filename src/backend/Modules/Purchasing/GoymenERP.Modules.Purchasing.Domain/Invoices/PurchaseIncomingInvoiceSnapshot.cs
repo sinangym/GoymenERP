@@ -16,7 +16,9 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     PurchaseInvoiceAcceptedUnorderedServiceMatch[]? UnorderedServiceMatches = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    PurchaseInvoiceServiceLineMatch[]? ServiceLineMatches = null)
+    PurchaseInvoiceServiceLineMatch[]? ServiceLineMatches = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    PurchaseInvoiceClosure? Closure = null)
 {
     public static PurchaseIncomingInvoiceSnapshot Capture(PurchaseIncomingInvoice invoice) => new(1, invoice.Id,
         invoice.CompanyId, invoice.SupplierPartyId, invoice.CompanyAccountId, invoice.CurrencyId, invoice.FunctionalCurrencyId,
@@ -27,7 +29,7 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
         invoice.AdditionalCosts.Count == 0 ? null : invoice.AdditionalCosts.ToArray(),
         invoice.UnorderedMatches.Count == 0 ? null : invoice.UnorderedMatches.ToArray(),
         invoice.UnorderedServiceMatches.Count == 0 ? null : invoice.UnorderedServiceMatches.ToArray(),
-        invoice.ServiceLineMatches.Count == 0 ? null : invoice.ServiceLineMatches.ToArray());
+        invoice.ServiceLineMatches.Count == 0 ? null : invoice.ServiceLineMatches.ToArray(), invoice.Closure);
 
     public PurchaseIncomingInvoice Restore()
     {
@@ -35,7 +37,10 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
         var invoice = PurchaseIncomingInvoice.Record(Id, CompanyId, SupplierPartyId, CompanyAccountId, CurrencyId,
             FunctionalCurrencyId, MoneyScale, FunctionalScale, OfficialRate, Source, Amounts, FunctionalAmounts,
             Lines, Installments, RecordedBy, RecordedAtUtc);
-        if (Status >= PurchaseIncomingInvoiceStatus.Matched)
+        // Set aside from Recorded: it was never matched or offered to Finance.
+        var closed = Status is PurchaseIncomingInvoiceStatus.Closed or PurchaseIncomingInvoiceStatus.AwaitingCorrection;
+        if (closed != (Closure is not null)) throw Invalid();
+        if (!closed && Status >= PurchaseIncomingInvoiceStatus.Matched)
         {
             if (MatchedBy is null) throw Invalid();
             if ((UnorderedServiceMatches is { Length: > 0 } || UnorderedMatches is { Length: > 0 }) && ServiceLineMatches is { Length: > 0 })
@@ -62,7 +67,7 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
                 invoice.ApproveVariance(invoice.Version, decision.ApprovedBy, decision.Reason, decision.ApprovedAtUtc);
         }
         else if (ServiceLineMatches is { Length: > 0 } || UnorderedServiceMatches is { Length: > 0 } || UnorderedMatches is { Length: > 0 } || Matches.Length != 0 || AdditionalCosts is { Length: > 0 } || Policy is not null || MatchedBy is not null || VarianceDecision is not null) throw Invalid();
-        if (Status >= PurchaseIncomingInvoiceStatus.FinancePending)
+        if (!closed && Status >= PurchaseIncomingInvoiceStatus.FinancePending)
         {
             if (AdmissionId is not { } admission || FinalizedBy is null || FinalizedAtUtc is not { } finalizedAt) throw Invalid();
             invoice.Finalize(invoice.Version, admission, FinalizedBy, finalizedAt);
@@ -74,8 +79,22 @@ public sealed record PurchaseIncomingInvoiceSnapshot(int SchemaVersion, Guid Id,
             invoice.AcknowledgeFinance(invoice.Version, AdmissionId!.Value, acceptedAt);
         }
         else if (FinanceAcceptedAtUtc is not null) throw Invalid();
+        if (Closure is { } closure)
+        {
+            if (closure.Waited is { Waited: null } waited && closure.Correction is null) Replay(waited);
+            else if (closure.Waited is not null) throw Invalid();
+            Replay(closure);
+        }
         if (invoice.Version != Version || invoice.FinalizedVersion != FinalizedVersion || invoice.Status != Status) throw Invalid();
         return invoice;
+
+        void Replay(PurchaseInvoiceClosure closure)
+        {
+            if (closure.Returns is null) throw Invalid();
+            invoice.CloseForReturnedGoods(invoice.Version, closure.Returns, closure.ClosedBy, closure.Reason, closure.ClosedAtUtc, closure.PreviousInvoiceId);
+            if (invoice.Closure!.Kind != closure.Kind) throw Invalid();
+            if (closure.Correction is { } correction) invoice.RestoreCorrection(correction);
+        }
     }
 
     private static InvalidOperationException Invalid() => new("Alış faturası geçmişi ve sürümü uyuşmuyor.");

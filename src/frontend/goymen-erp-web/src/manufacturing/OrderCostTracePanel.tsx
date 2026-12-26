@@ -8,6 +8,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query'
+import { CostScopeEntry } from './CostScope'
 import { fetchCostTrace } from './costTraceApi'
 import type { CostTraceCost, CostTraceView } from './costTraceContract'
 import {
@@ -216,6 +217,7 @@ function CostBlock({ cost }: { readonly cost: CostTraceCost }) {
               <dd>{costTraceCodeText(cost.costBasis)}</dd>
             </>
           ) : null}
+          <CostScopeEntry />
           <dt>{COST_TRACE_TEXT.costPerKg}</dt>
           <dd data-testid="cost-per-kg">{cost.costPerKgTl}</dd>
           <dt>{COST_TRACE_TEXT.rawMaterialCostPerKg}</dt>

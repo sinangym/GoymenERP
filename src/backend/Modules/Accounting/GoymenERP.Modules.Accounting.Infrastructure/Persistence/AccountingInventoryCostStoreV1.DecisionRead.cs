@@ -54,7 +54,8 @@ public sealed partial class AccountingInventoryCostStoreV1 : IAccountingInventor
                 journalCorrelation = journalBound ? journal!.CorrelationId : null;
             }
             // Current cancellation never blocks proving a retained original result version.
-            var cancelled = resultVersion is null && await ApprovalRead(() => Cancellation(p, token), token) is not null;
+            var cancelled = resultVersion is null && (await ApprovalRead(() => Cancellation(p, token), token) is not null
+                || await ApprovalRead(() => db.PurchaseCostReversals.AsNoTracking().AnyAsync(x => x.ReversedDifferenceEventId == p.EventId, token), token));
             await Fence(token);
             return new(before, p, preparedRow.RecordedAtUtc, source.SourceJson,
                 AccountingInventoryCostSourceValidationV1.Sha256(source.SourceJson), cancelled, journalBound, journalCorrelation);

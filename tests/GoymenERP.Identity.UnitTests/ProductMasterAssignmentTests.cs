@@ -30,7 +30,7 @@ public sealed class ProductMasterAssignmentTests
     public void UnknownOperationAndEmptyOrNoncanonicalProvenanceFailClosed()
     {
         Assert.Throws<ArgumentException>(() => Assignment((ProductMasterOperation)99));
-        Assert.Throws<ArgumentException>(() => Assignment((ProductMasterOperation)8));
+        Assert.Throws<ArgumentException>(() => Assignment((ProductMasterOperation)10));
         Assert.Throws<ArgumentException>(() => Assignment(ProductMasterOperation.Read, Guid.Empty));
         Assert.Throws<ArgumentException>(() => Assignment(ProductMasterOperation.Read, reference: " unknown "));
         Assert.Throws<ArgumentException>(() => Assignment(ProductMasterOperation.Read,

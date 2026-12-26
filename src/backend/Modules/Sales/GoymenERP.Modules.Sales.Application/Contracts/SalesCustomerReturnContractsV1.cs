@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -35,8 +36,11 @@ public static class SalesCustomerReturnCommands
     /// <summary>API-40: POST /api/v1/sales/customer-returns/{id}/cancellation (SAT-D290 (2): before approval only).</summary>
     public const string CancelV1 = "sales.customer-return.cancel.v1";
 
+    /// <summary>KT-16 / YOL-D153: POST /api/v1/sales/customer-returns/{id}/finance-refusal-closure (approved, Finance refused for good).</summary>
+    public const string CloseAfterFinanceRefusalV1 = "sales.customer-return.close-after-finance-refusal.v1";
+
     public static bool IsCustomerReturnCommand(string? name) =>
-        name is CreateV1 or SubmitV1 or ApproveV1 or FinalizeV1 or RejectV1 or CancelV1;
+        name is CreateV1 or SubmitV1 or ApproveV1 or FinalizeV1 or RejectV1 or CancelV1 or CloseAfterFinanceRefusalV1;
 }
 
 /// <summary>Routes and technical bounds of API-40 (not policies).</summary>
@@ -46,6 +50,7 @@ public static class SalesCustomerReturnApiV1
     public const string CustomerReturnPath = "/api/v1/sales/customer-returns/{id}";
     public const string SubmissionPath = "/api/v1/sales/customer-returns/{id}/submission";
     public const string ApprovalPath = "/api/v1/sales/customer-returns/{id}/approval";
+    public const string FinanceRefusalClosurePath = "/api/v1/sales/customer-returns/{id}/finance-refusal-closure";
     public const string FinalizationPath = "/api/v1/sales/customer-returns/{id}/finalization";
     public const string RejectionPath = "/api/v1/sales/customer-returns/{id}/rejection";
     public const string CancellationPath = "/api/v1/sales/customer-returns/{id}/cancellation";
@@ -57,8 +62,14 @@ public static class SalesCustomerReturnApiV1
 
     public const int CommandStatus = 200;
 
-    /// <summary>Technical bound (not a policy): the most returns one list read answers (newest first).</summary>
+    /// <summary>
+    /// Technical bound (not a policy): the most returns one list page answers (newest first). D list finding: the list no longer
+    /// ends at this bound — <see cref="SalesCustomerReturnListResponse.NextCursor"/> pages on to the older returns.
+    /// </summary>
     public const int MaximumListed = 200;
+
+    /// <summary>The longest list cursor the server accepts (the opaque cursor of the other Sales lists).</summary>
+    public const int MaximumCursorLength = 8192;
 
     /// <summary>Technical bound (not a policy): the longest quantity text a line takes.</summary>
     public const int MaximumQuantityTextLength = 32;
@@ -218,7 +229,17 @@ public sealed record SalesCustomerReturnSummaryView(
     int LineCount,
     DateTimeOffset CreatedAtUtc);
 
-public sealed record SalesCustomerReturnListResponse(IReadOnlyList<SalesCustomerReturnSummaryView> Items);
+/// <summary>
+/// One page of the return list, newest first. <c>NextCursor</c> is the opaque cursor of the next (older) page, null on the last;
+/// it is bound to the company and to this list (another list's cursor is <c>invalid_cursor</c>). <c>Parties</c>: the Cari
+/// presentation of the page's customers it presents (an inactive or missing one is absent and its row shows the identity), or
+/// null when no name could be read for this caller (D list finding).
+/// </summary>
+public sealed record SalesCustomerReturnListResponse(IReadOnlyList<SalesCustomerReturnSummaryView> Items, string? NextCursor,
+    IReadOnlyList<SalesPartyDisplayV1>? Parties = null);
+
+/// <summary>One page of the store's return list and the cursor of the next page (null on the last).</summary>
+public sealed record SalesCustomerReturnPage(IReadOnlyList<SalesCustomerReturn> Items, string? NextCursor);
 
 /// <summary>The command's answer to the route: the return, whether it was replayed, and the first correlation (replay header).</summary>
 public sealed record SalesCustomerReturnCommandResult(SalesCustomerReturnView CustomerReturn, bool IsReplay, string OriginalCorrelationId)
@@ -422,8 +443,16 @@ public interface ISalesCustomerReturnStore
 
     Task<SalesCustomerReturn?> FindCustomerReturnAsync(Guid customerReturnId, CancellationToken cancellationToken = default);
 
-    /// <summary>The company's returns, optionally of one original invoice, newest first, at most <paramref name="limit"/>.</summary>
-    Task<IReadOnlyList<SalesCustomerReturn>> ListCustomerReturnsAsync(Guid? originalInvoiceId, int limit,
+    /// <summary>
+    /// D list finding: one page of the company's returns the actor may see (<paramref name="visibility"/>), optionally of one original
+    /// invoice, newest first (created time, then id, both descending), at most <paramref name="pageSize"/>, after <paramref name="cursor"/>
+    /// (null = the first page).
+    /// </summary>
+    Task<SalesCustomerReturnPage> ListCustomerReturnPageAsync(Guid? originalInvoiceId, int pageSize, string? cursor, RecordVisibilityV1 visibility,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>The customer's approved and finalised returns (SAT-D554: what has already used accepted goods).</summary>
+    Task<IReadOnlyList<SalesCustomerReturn>> ListApprovedCustomerReturnsAsync(Guid partyId,
         CancellationToken cancellationToken = default);
 
     /// <summary>SAT-D292 (6): the company's FINALISED returns of one original invoice (the priors of every calculation).</summary>
@@ -462,6 +491,13 @@ public interface ISalesCustomerReturnService
     Task<SalesCustomerReturnCommandResult> CancelCustomerReturnAsync(Guid customerReturnId, SalesDraftStateCommandRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
 
+    // KT-16 / YOL-D153: an approved return Finance refused for good, closed with a reason by a second person (sales.returns.approve).
+    Task<SalesCustomerReturnCommandResult> CloseCustomerReturnAfterFinanceRefusalAsync(Guid customerReturnId,
+        SalesDraftStateCommandRequest request, SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
+
+    Task<SalesCustomerReturnFinanceClosureView> GetCustomerReturnFinanceClosureAsync(Guid customerReturnId,
+        CancellationToken cancellationToken = default);
+
     Task<SalesCustomerReturnCommandResult> FinalizeCustomerReturnAsync(Guid customerReturnId, FinalizeSalesCustomerReturnRequest request,
         SalesCommandMetadata metadata, CancellationToken cancellationToken = default);
 
@@ -471,7 +507,8 @@ public interface ISalesCustomerReturnService
 
     Task<SalesCustomerReturnView> GetCustomerReturnAsync(Guid customerReturnId, CancellationToken cancellationToken = default);
 
-    Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId, CancellationToken cancellationToken = default);
+    Task<SalesCustomerReturnListResponse> ListCustomerReturnsAsync(Guid? originalInvoiceId, string? cursor = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>Finance's answer to a customer return acceptance offer (mapped by the host from Finance's command outcome).</summary>
@@ -568,4 +605,14 @@ public interface ISalesCustomerReturnFinancePortV1
 
     Task<SalesCustomerReturnInstallmentAnswerV1> ReadInstallmentsAsync(SalesCustomerReturnInstallmentQueryV1 query,
         CancellationToken cancellationToken = default);
+
+    /// <summary>AG-176.1: the economic day Finance already holds for this return; null date = not accepted yet.</summary>
+    Task<SalesCustomerReturnFinanceAcceptedV1> ReadAcceptedAsync(SalesCustomerReturnFinanceAcceptedQueryV1 query,
+        CancellationToken cancellationToken = default);
 }
+
+public sealed record SalesCustomerReturnFinanceAcceptedQueryV1(Guid CompanyId, string ActorId, string CorrelationId,
+    string? CausationId, Guid CustomerReturnId);
+
+public sealed record SalesCustomerReturnFinanceAcceptedV1(SalesCustomerReturnFinanceOutcomeV1 Outcome, string? ReasonCode,
+    DateOnly? BusinessDate);

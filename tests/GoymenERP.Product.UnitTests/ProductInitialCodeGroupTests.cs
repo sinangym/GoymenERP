@@ -74,15 +74,17 @@ public sealed class ProductInitialCodeGroupTests
     }
 
     [Fact]
-    public void The_opening_groups_migration_is_the_last_one_keeps_the_snapshot_and_its_Down_refuses_first_with_52550()
+    public void The_opening_groups_migration_precedes_the_long_product_release_keeps_the_snapshot_and_its_Down_refuses_first_with_52550()
     {
         using var context = new ProductDbContext(new DbContextOptionsBuilder<ProductDbContext>()
             .UseSqlServer("Server=unused.invalid;Database=unused;Connect Timeout=1;",
                 sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "product"))
             .Options);
-        Assert.Equal(["AddProductCogsClassifications", "ReleaseOpeningProductCodeGroups"],
-            context.Database.GetMigrations().TakeLast(2).Select(name => name.Split('_', 2)[1]));
-        Assert.Equal(ReleaseOpeningProductCodeGroups.MigrationId, context.Database.GetMigrations().Last());
+        // AG-020 (52629) and Z-01 (52749) come after the opening groups release.
+        Assert.Equal(["AddProductCogsClassifications", "ReleaseOpeningProductCodeGroups", "ReleaseLongAndColdFlatProductDefinitions",
+                "AddProductPurposeProfiles"],
+            context.Database.GetMigrations().TakeLast(4).Select(name => name.Split('_', 2)[1]));
+        Assert.Equal(ReleaseOpeningProductCodeGroups.MigrationId, context.Database.GetMigrations().SkipLast(2).Last());
         Assert.False(context.Database.HasPendingModelChanges());
 
         var migration = new ReleaseOpeningProductCodeGroups();

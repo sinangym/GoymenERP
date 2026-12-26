@@ -59,7 +59,7 @@ public sealed partial class AccountingCreditMovementSqlServerRelationalAcceptanc
         Assert.Equal(1, await run.Count("accounting.CreditMovementProposals"));
     }
     private static FinanceCreditMovementRecordedV1 Source() => new(Guid.NewGuid(), TestCompanyIds.CompanyA, Guid.NewGuid(), Guid.NewGuid(),
-        Guid.Parse("c0711000-0000-4000-8000-000000000001"), CreditMovementKindV1.Drawdown, new("SENTETIK bank source", new(2026, 11, 17), "1"),
+        SettingsCurrencyIdentitiesV1.TurkishLira, CreditMovementKindV1.Drawdown, new("SENTETIK bank source", new(2026, 11, 17), "1"),
         new(2026, 11, 17), new(2026, 11, 17), [new("principal", "100.00", null)], new(Guid.NewGuid(), "98.50", "SENTETIK actual bank"), null, "SENTETIK checker", "SENTETIK source document");
     private static WorkInboxEventV1 Envelope(FinanceCreditMovementRecordedV1 source) => new(FinanceCreditMovementEventsV1.SourceName, source.EventId,
         source.CompanyId, FinanceCreditMovementEventsV1.Recorded, 1, JsonSerializer.Serialize(source, FinanceJson.CreateOptions()), new(2026, 11, 17, 9, 0, 0, TimeSpan.Zero), "SENTETIK-credit", null);

@@ -5,12 +5,13 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { LOGISTICS_CAPABILITY } from './capabilities'
-import { INSTRUCTION_LIST_TEXT } from './logisticsText'
+import { INSTRUCTION_LIST_TEXT, NOTHING_YET_TEXT } from './logisticsText'
 import {
   CANCELLED_INSTRUCTION,
+  COMPANY_B,
   FORBIDDEN_MONEY_WORDS,
   INSTRUCTION,
   READ_ONLY_LOGISTICS,
@@ -22,6 +23,8 @@ import {
 
 afterEach(() => {
   cleanup()
+  // The chosen company outlives a case; the next one starts from the default.
+  window.localStorage.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -52,7 +55,7 @@ describe('L-02 Yükleme Talimatları', () => {
     await screen.findByTestId(`logistics-row-${INSTRUCTION}`)
     await userEvent.selectOptions(screen.getByLabelText(INSTRUCTION_LIST_TEXT.filter), 'Issued')
     await waitFor(() => expect(urls.at(-1)).toContain('status=Issued'))
-    await waitFor(() => expect(screen.getByTestId(`logistics-row-status-${INSTRUCTION}`).textContent).toBe('Yayımlandı'))
+    await waitFor(() => expect(screen.getByTestId(`logistics-row-status-${INSTRUCTION}`).textContent).toBe('Yükleme talimatı verildi'))
   })
 
   it('F-020: a cancelled instruction is a row like any other, shown as "İptal edildi", and the filter offers it', async () => {
@@ -116,6 +119,30 @@ describe('L-02 Yükleme Talimatları', () => {
     expect(screen.queryByTestId(`logistics-row-${INSTRUCTION}`)).toBeNull()
   })
 
+  it('AG-006: an empty page with a cursor is not "no record"; the list goes on and says it is empty only at its end', async () => {
+    const pages: Record<string, unknown> = {
+      first: { items: [], nextCursor: 'c2' }, c2: { items: [], nextCursor: 'c3' }, c3: { items: [instructionSummary()], nextCursor: null },
+    }
+    installFetch({ onList: (url) => json(pages[new URL(url, 'http://x').searchParams.get('cursor') ?? 'first']) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari')
+    expect(await screen.findByText(NOTHING_YET_TEXT)).toBeTruthy()
+    expect(screen.queryByText(/Kayıt yok/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    await waitFor(() => expect(screen.getByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }).hasAttribute('disabled')).toBe(false))
+    expect(screen.getByText(NOTHING_YET_TEXT)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    await screen.findByTestId(`logistics-row-${INSTRUCTION}`)
+    expect(screen.queryByText(NOTHING_YET_TEXT)).toBeNull()
+  })
+
+  it('AG-006: a list that ends without a row says "Kayıt yok"', async () => {
+    installFetch({ onList: (url) => json({ items: [], nextCursor: url.includes('cursor=') ? null : 'c2' }) })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari')
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    expect(await screen.findByText(/Kayıt yok/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore })).toBeNull()
+  })
+
   it('a failed next page keeps the rows shown and offers the same cursor again', async () => {
     let pages = 0
     installFetch({
@@ -130,6 +157,71 @@ describe('L-02 Yükleme Talimatları', () => {
     await userEvent.click(screen.getByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
     await screen.findByText(INSTRUCTION_LIST_TEXT.nextPageFailed)
     expect(screen.getByTestId(`logistics-row-${INSTRUCTION}`)).toBeTruthy()
+  })
+
+  it('never adds a late next page of the previous status to the filtered list', async () => {
+    const LATE = 'cccccccc-cccc-cccc-cccc-ccccccccccc2'
+    let answerLate: (response: Response) => void = () => undefined
+    const late = new Promise<Response>((resolve) => { answerLate = resolve })
+    installFetch({
+      onList: (url) => {
+        if (url.includes('cursor=')) return late
+        return url.includes('status=Issued')
+          ? json({ items: [instructionSummary({ status: 'Issued' })], nextCursor: null })
+          : json({ items: [instructionSummary()], nextCursor: 'c2' })
+      },
+    })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari')
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    await userEvent.selectOptions(screen.getByLabelText(INSTRUCTION_LIST_TEXT.filter), 'Issued')
+    await waitFor(() => expect(screen.getByTestId(`logistics-row-status-${INSTRUCTION}`).textContent).toBe('Yükleme talimatı verildi'))
+
+    await act(async () => { answerLate(json({ items: [instructionSummary({ id: LATE })], nextCursor: 'c3' })) })
+    expect(screen.queryByTestId(`logistics-row-${LATE}`)).toBeNull()
+    expect(screen.getByText(INSTRUCTION_LIST_TEXT.end)).toBeTruthy()
+  })
+
+  it('loads the next page of the new status although a page of the previous one never answered', async () => {
+    const NEXT = 'cccccccc-cccc-cccc-cccc-ccccccccccc3'
+    installFetch({
+      onList: (url) => {
+        if (url.includes('cursor=issued-2')) return json({ items: [instructionSummary({ id: NEXT, status: 'Issued' })], nextCursor: null })
+        if (url.includes('cursor=')) return new Promise<Response>(() => undefined)
+        return url.includes('status=Issued')
+          ? json({ items: [instructionSummary({ status: 'Issued' })], nextCursor: 'issued-2' })
+          : json({ items: [instructionSummary()], nextCursor: 'c2' })
+      },
+    })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari')
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    await userEvent.selectOptions(screen.getByLabelText(INSTRUCTION_LIST_TEXT.filter), 'Issued')
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    expect(await screen.findByTestId(`logistics-row-${NEXT}`)).toBeTruthy()
+  })
+
+  it('a company switch shows only the new company, even when a page of the old one answers late', async () => {
+    const LATE = 'cccccccc-cccc-cccc-cccc-ccccccccccc4'
+    const OTHER = 'cccccccc-cccc-cccc-cccc-ccccccccccc5'
+    let answerLate: (response: Response) => void = () => undefined
+    const harness = installFetch({
+      onList: (url, companyId) => {
+        if (companyId === COMPANY_B) return json({ items: [instructionSummary({ id: OTHER, companyId: COMPANY_B })], nextCursor: null })
+        if (url.includes('cursor=')) return new Promise<Response>((resolve) => { answerLate = resolve })
+        return json({ items: [instructionSummary()], nextCursor: 'c2' })
+      },
+    })
+    renderLogisticsApp('/lojistik/yukleme-talimatlari')
+    await userEvent.click(await screen.findByRole('button', { name: INSTRUCTION_LIST_TEXT.loadMore }))
+    await userEvent.selectOptions(screen.getByLabelText('Şirket'), COMPANY_B)
+    await screen.findByTestId(`logistics-row-${OTHER}`)
+    await act(async () => { answerLate(json({ items: [instructionSummary({ id: LATE })], nextCursor: 'c3' })) })
+
+    expect(screen.queryByTestId(`logistics-row-${INSTRUCTION}`)).toBeNull()
+    expect(screen.queryByTestId(`logistics-row-${LATE}`)).toBeNull()
+    expect(screen.getByText(INSTRUCTION_LIST_TEXT.end)).toBeTruthy()
+    const last = harness.logisticsCalls().at(-1)
+    expect(last?.companyId).toBe(COMPANY_B)
+    expect(last?.url).not.toContain('cursor=')
   })
 
   it('without the create grant there is no create link; without the list grant the route is closed', async () => {

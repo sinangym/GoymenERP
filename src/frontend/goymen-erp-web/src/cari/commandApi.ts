@@ -40,7 +40,7 @@ const DEV_USER = (import.meta.env.VITE_DEV_USER as string | undefined) ?? 'compa
 const DEV_IDENTITY_ENABLED =
   import.meta.env.DEV || import.meta.env.VITE_BOOTSTRAP_IDENTITY_ENABLED === 'true'
 
-function devHeaders(): Record<string, string> {
+export function devHeaders(): Record<string, string> {
   return DEV_IDENTITY_ENABLED ? { 'X-Development-User': DEV_USER } : {}
 }
 
@@ -51,6 +51,14 @@ export interface CreateCounterpartyPayload {
   readonly tradeName: string | null
   readonly roles: number
   readonly taxIdentityNumber?: string | null
+  /** KIM-D74: the foreign identity instead of the domestic number; never both. */
+  readonly foreignTaxCountryCode?: string | null
+  readonly foreignTaxNumber?: string | null
+}
+
+/** True when the create carries an identity and therefore takes the atomic branch (VKN/TCKN or foreign). */
+export function hasCreateIdentity(payload: CreateCounterpartyPayload): boolean {
+  return payload.taxIdentityNumber != null || payload.foreignTaxCountryCode != null
 }
 
 /** The link request body — roles only. No reason, no company, no version (§7.4). */
@@ -499,6 +507,8 @@ export function createCounterparty(
     tradeName: payload.tradeName,
     ...(payload.roles === 0 ? {} : { roles: payload.roles }),
     ...(payload.taxIdentityNumber == null ? {} : { taxIdentityNumber: payload.taxIdentityNumber }),
+    ...(payload.foreignTaxCountryCode == null ? {} : { foreignTaxCountryCode: payload.foreignTaxCountryCode }),
+    ...(payload.foreignTaxNumber == null ? {} : { foreignTaxNumber: payload.foreignTaxNumber }),
   }
   return postCommand(
     '/counterparties',
@@ -506,14 +516,14 @@ export function createCounterparty(
     body,
     (raw) => {
       const result=decodeCounterpartyMutation(raw, { activeCompanyId: context.companyId })
-      if(payload.taxIdentityNumber==null)return result
+      if(!hasCreateIdentity(payload))return result
       if(result===null || result.version!=='2' || result.account.version!=='1' || typeof raw!=='object' || raw===null || Object.keys(raw).sort().join(',')!==['id','code','kind','legalName','tradeName','isActive','version','companyAccounts'].sort().join(','))return null
       return result
     },
     // `CreateCounterpartyV1` stores only its 201: no failure of a create is a replay.
     NO_REPLAYABLE_FAILURE,
     signal,
-  ).then(outcome=>payload.taxIdentityNumber!=null && outcome.type==='http' && outcome.status===403
+  ).then(outcome=>hasCreateIdentity(payload) && outcome.type==='http' && outcome.status===403
     ?{...outcome,mayHaveCommitted:true}:outcome)
 }
 

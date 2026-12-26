@@ -21,6 +21,8 @@ public sealed partial class SalesCustomerReturnService
         // Native API-40 always requires BOTH operation and price-read permission; do not weaken this to optional disclosure.
         var scope = await RequireAsync(permission, token); token.ThrowIfCancellationRequested();
         _ = ExpectedVersion(request);
+        // AG-006: asked before the owner boundary, whose first answer may be the key's stored receipt.
+        await RequireVisibleReturnAsync(scope, permission, id, token);
         var hash = withReason ? SalesCustomerReturnHash.ComputeDecision(command, id, request) : SalesCustomerReturnHash.Compute(command, id, request);
         var envelope = Envelope(scope, metadata, permission);
         if (boundary is null || !cleanBeforeAuthority || !boundary.CustomerReturnDecisionEntryIsClean)

@@ -295,6 +295,8 @@ export function installPoolFetch(onSales: (call: PoolCall) => Response | Promise
       if (url.endsWith('/organization/company-setup/capabilities')) {
         return json({ canOpenCompany: false, canAssignFirstAdmin: false })
       }
+      // AG-006: the shell's own-records sentence reads its scope beside the page; it is not a Sales business call.
+      if (url.endsWith('/record-visibility')) return json({ companyId: headers['X-Company-Id'], narrowedModules: [] })
       const call: PoolCall = {
         url,
         method: (init?.method ?? 'GET').toUpperCase(),

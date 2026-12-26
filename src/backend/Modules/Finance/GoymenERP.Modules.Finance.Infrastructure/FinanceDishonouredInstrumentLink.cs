@@ -42,8 +42,6 @@ internal static class FinanceDishonouredInstrumentLink
     internal const string SettledNote = "Karşılıksız evrak alacağı tamamen tahsil edildi; evrak riskten çıktı.";
     internal const string ReopenedNote = "Karşılıksız evrak alacağının tahsilatı geri alındı; evrak yeniden riskte.";
 
-    private static readonly TimeZoneInfo? Istanbul = FindIstanbul();
-
     /// <summary>
     /// Whether an instrument in <paramref name="status"/> is a dishonoured one whose receivable may be a linked open item: an
     /// opening bounced cheque / protested note (its <c>KarsiliksizEvrak</c> line, when linked) or, P2-e3c, a bounced / protested
@@ -91,14 +89,20 @@ internal static class FinanceDishonouredInstrumentLink
                     item.OriginalAmountText, item.OutstandingAmountText,
                 })
             .ToListAsync(cancellationToken);
+        // 2A v3.1: an allocation of a cash receipt not yet approved (FNS-D207) took the item's outstanding down
+        // but collected nothing: its item-side amount stays on the instrument (FinanceCashReceiptApproval, the one filter).
+        var all = rows.Concat(reopened).ToList();
+        var awaiting = await FinanceCashReceiptApproval.AwaitingItemAmountsAsync(dbContext,
+            all.Select(row => row.ItemId).ToList(), cancellationToken);
         var collected = new Dictionary<Guid, string>();
-        foreach (var row in rows.Concat(reopened))
+        foreach (var row in all)
         {
             if (!FinanceExactDecimalText.TryParsePositive(row.DocumentAmount, out var document)
                 || !FinanceExactDecimalText.TryParsePositive(row.OriginalAmountText, out var original)
                 || !FinanceExactDecimalText.TryParseNonNegative(row.OutstandingAmountText, out var outstanding)
                 || original.CompareTo(document) > 0 || outstanding.CompareTo(original) > 0
-                || !collected.TryAdd(row.InstrumentId, document.Subtract(outstanding).Text))
+                || Withheld(awaiting[row.ItemId], original.Subtract(outstanding)) is not { } withheld
+                || !collected.TryAdd(row.InstrumentId, document.Subtract(outstanding).Subtract(withheld).Text))
             {
                 return null;
             }
@@ -147,12 +151,34 @@ internal static class FinanceDishonouredInstrumentLink
             .ToListAsync(cancellationToken));
         var itemIds = items.Select(item => item.Id).ToList();
         var reductions = new List<(Guid ItemId, string Amount, DateOnly? On, DateOnly? UndoneOn, bool Undone)>();
-        reductions.AddRange((await dbContext.Allocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
-                .Select(row => new { row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
-                    row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status }).ToListAsync(cancellationToken))
-            .Select(row => (row.OpenItemId, row.Amount, Dated(row.EconomicDate, row.CreatedAtUtc),
-                row.ReleaseEconomicDate ?? (row.ReleasedAtUtc is { } released ? BusinessDay(released) : null),
-                row.Status == FinanceAllocationStatuses.Released)));
+        // 2A v3.1: a cash receipt's allocation collects only once the receipt is approved, and never before the
+        // approval's business day (FinanceCashReceiptApproval, the one filter); while it awaits it counts in the item's
+        // reconciliation below but never in the dated figure. A bank receipt has no approval and collects from its own day.
+        var receiptAllocations = await (
+                from row in dbContext.Allocations.AsNoTracking()
+                where itemIds.Contains(row.OpenItemId)
+                join receipt in dbContext.ReceiptDrafts.AsNoTracking() on row.SourceId equals receipt.Id into receipts
+                from receipt in receipts.DefaultIfEmpty()
+                select new
+                {
+                    row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
+                    row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status,
+                    ApprovalStatus = receipt == null ? null : receipt.ApprovalStatus,
+                    ApprovedAtUtc = receipt == null ? null : receipt.ApprovedAtUtc,
+                })
+            .ToListAsync(cancellationToken);
+        var withheld = new HashSet<int>();
+        foreach (var row in receiptAllocations)
+        {
+            var undone = row.Status == FinanceAllocationStatuses.Released;
+            var day = Dated(row.EconomicDate, row.CreatedAtUtc);
+            var awaits = FinanceCashReceiptApproval.Awaits(row.ApprovalStatus);
+            var from = awaits ? day : FinanceCashReceiptApproval.CollectsFrom(row.ApprovalStatus,
+                row.ApprovedAtUtc is { } approvedAt ? BusinessDay(approvedAt) : null, day);
+            if (awaits) withheld.Add(reductions.Count);
+            reductions.Add((row.OpenItemId, row.Amount, from,
+                row.ReleaseEconomicDate ?? (row.ReleasedAtUtc is { } released ? BusinessDay(released) : null), undone));
+        }
         reductions.AddRange((await dbContext.PaymentAllocations.AsNoTracking().Where(row => itemIds.Contains(row.OpenItemId))
                 .Select(row => new { row.OpenItemId, Amount = row.ItemAmountText ?? row.AmountText, EconomicDate = (DateOnly?)row.EconomicDate,
                     row.CreatedAtUtc, row.ReleaseEconomicDate, row.ReleasedAtUtc, row.Status }).ToListAsync(cancellationToken))
@@ -187,11 +213,14 @@ internal static class FinanceDishonouredInstrumentLink
             // SINAN-CEVAP 7657376509 card 1 item 1: the part paid before go-live (document amount − the item's amount at load)
             // has no allocation of its own; its day is not known, so it counts from the instrument's opening day on.
             var dated = openingOn <= asOf ? document.Subtract(original) : total;
-            foreach (var reduction in reductions.Where(reduction => reduction.ItemId == item.Id))
+            foreach (var (reduction, index) in reductions.Select((reduction, index) => (reduction, index))
+                         .Where(pair => pair.reduction.ItemId == item.Id))
             {
                 if (!FinanceExactDecimalText.TryParsePositive(reduction.Amount, out var amount) || reduction.On is not { } on
                     || reduction.Undone && reduction.UndoneOn is null) return null;
                 if (!reduction.Undone) total = total.Add(amount);
+                // An allocation of an unapproved cash receipt is in the item's reconciliation (when active), never collected.
+                if (withheld.Contains(index)) continue;
                 if (on <= asOf && !(reduction.Undone && reduction.UndoneOn <= asOf)) dated = dated.Add(amount);
             }
 
@@ -200,6 +229,22 @@ internal static class FinanceDishonouredInstrumentLink
         }
 
         return collected;
+    }
+
+    /// <summary>
+    /// The sum of an item's awaiting allocations (<see cref="FinanceCashReceiptApproval.AwaitingItemAmountsAsync"/>); null when
+    /// one is not a positive exact decimal or they exceed what the item's outstanding took off (a record the rule cannot read).
+    /// </summary>
+    private static FinanceExactDecimalText? Withheld(IEnumerable<string> amounts, FinanceExactDecimalText reduced)
+    {
+        var sum = reduced.Subtract(reduced);
+        foreach (var text in amounts)
+        {
+            if (!FinanceExactDecimalText.TryParsePositive(text, out var amount)) return null;
+            sum = sum.Add(amount);
+        }
+
+        return sum.CompareTo(reduced) > 0 ? null : sum;
     }
 
     /// <summary>An allocation's day: its economic date, or (recorded before dates were required) its recording business day.</summary>
@@ -275,7 +320,37 @@ internal static class FinanceDishonouredInstrumentLink
             .Where(entry => entry.State == EntityState.Modified && (entry.Entity.SourceKind == kind || entry.Entity.SourceKind == reopenedKind)
                 && entry.Property(row => row.OutstandingAmountText).IsModified)
             .Select(entry => entry.Entity).ToList();
+        // 2A v3.1: a cash receipt approved (or rejected) in this save re-reads the linked items its active
+        // allocations reduced — the approval is what settles the instrument, not the allocation that preceded it.
+        var decided = FinanceCashReceiptApproval.DecidedInSave(dbContext);
+        var decidedBy = new Dictionary<Guid, ReceiptDraftRow>();
+        if (decided.Count > 0)
+        {
+            var decidedIds = decided.Select(receipt => receipt.Id).ToList();
+            var active = FinanceAllocationStatuses.Active;
+            var allocated = await dbContext.Allocations.AsNoTracking()
+                .Where(allocation => decidedIds.Contains(allocation.SourceId) && allocation.Status == active)
+                .Select(allocation => new { allocation.OpenItemId, allocation.SourceId })
+                .ToListAsync(cancellationToken);
+            var pendingItemIds = allocated.Select(row => row.OpenItemId).Where(id => changed.All(item => item.Id != id))
+                .Distinct().ToList();
+            var items = pendingItemIds.Count == 0
+                ? []
+                : await dbContext.OpenItems.AsNoTracking()
+                    .Where(item => pendingItemIds.Contains(item.Id) && (item.SourceKind == kind || item.SourceKind == reopenedKind))
+                    .ToListAsync(cancellationToken);
+            foreach (var item in items)
+            {
+                // Read only (the item does not change in this save): its untracked copy is enough.
+                changed.Add(item);
+                decidedBy[item.Id] = decided.First(receipt => allocated.Any(row => row.OpenItemId == item.Id && row.SourceId == receipt.Id));
+            }
+        }
+
         if (changed.Count == 0) return;
+        // The one approval filter: an item still carrying an unapproved cash allocation (this save's state) is not settled.
+        var awaiting = await FinanceCashReceiptApproval.ItemsAwaitingInSaveAsync(dbContext,
+            changed.Select(item => item.Id).ToList(), cancellationToken);
 
         var itemIds = changed.Where(item => item.SourceKind == kind).Select(item => item.Id).ToList();
         var links = itemIds.Count == 0
@@ -312,7 +387,8 @@ internal static class FinanceDishonouredInstrumentLink
                     "Karşılıksız evrak alacağı ile bağlı evrak aynı kayıtta birlikte değişemez; evrak adımı belirlenemedi.");
             }
 
-            var settled = FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding) && outstanding.IsZero;
+            var settled = FinanceExactDecimalText.TryParseNonNegative(item.OutstandingAmountText, out var outstanding) && outstanding.IsZero
+                && !awaiting.Contains(item.Id);
             int to;
             if (!reopenedLink)
             {
@@ -337,13 +413,16 @@ internal static class FinanceDishonouredInstrumentLink
 
             var from = instrument.Status;
             var before = AuditJson(instrument);
-            var day = BusinessDay(item.UpdatedAtUtc);
+            // The step's moment: the approval's (who approved, when) when an approval in this save decides it, else the item's.
+            var stepBy = decidedBy.TryGetValue(item.Id, out var receipt) && receipt.ApprovedBy is { } approvedBy ? approvedBy : item.UpdatedBy;
+            var stepAt = receipt?.ApprovedAtUtc ?? item.UpdatedAtUtc;
+            var day = BusinessDay(stepAt);
             var occurredOn = day > instrument.StatusChangedOn ? day : instrument.StatusChangedOn;
             instrument.Status = to;
             instrument.Version = checked(instrument.Version + 1);
             instrument.StatusChangedOn = occurredOn;
-            instrument.UpdatedBy = item.UpdatedBy;
-            instrument.UpdatedAtUtc = item.UpdatedAtUtc;
+            instrument.UpdatedBy = stepBy;
+            instrument.UpdatedAtUtc = stepAt;
             dbContext.AuthorizeDishonouredStep(instrument.Id, instrument.Version, to);
             var settling = to == (int)CustomerInstrumentStatus.DishonouredSettled;
             var correlationId = correlation ?? $"open-item:{item.Id:N}:v{item.Version}";
@@ -351,7 +430,7 @@ internal static class FinanceDishonouredInstrumentLink
             {
                 Id = Guid.NewGuid(), CompanyId = instrument.CompanyId, InstrumentId = instrument.Id, Version = instrument.Version,
                 FromStatus = from, ToStatus = to, OccurredOn = occurredOn, Note = settling ? SettledNote : ReopenedNote,
-                RecordedBy = item.UpdatedBy, RecordedAtUtc = item.UpdatedAtUtc, CorrelationId = correlationId,
+                RecordedBy = stepBy, RecordedAtUtc = stepAt, CorrelationId = correlationId,
             });
             auditEvents?.Enqueue(new AuditEventDraft(instrument.CompanyId, settling ? SettledEventType : ReopenedEventType,
                 "Finance.CustomerInstrument", instrument.Id.ToString("D"), settling ? "Settle" : "Reopen", instrument.Version - 1,
@@ -359,7 +438,7 @@ internal static class FinanceDishonouredInstrumentLink
                 settling ? SettledNote : ReopenedNote,
                 JsonSerializer.Serialize(new
                 {
-                    rule = reopenedLink ? "SINAN-CEVAP 7696971544 item 1" : "SINAN-CEVAP 7655514554 item 1", triggeredBy = item.UpdatedBy, openItemId = item.Id,
+                    rule = reopenedLink ? "SINAN-CEVAP 7696971544 item 1" : "SINAN-CEVAP 7655514554 item 1", triggeredBy = stepBy, openItemId = item.Id,
                     openItemVersion = item.Version, outstanding = item.OutstandingAmountText,
                 }),
                 AuditAiInvolvement.None, null, SourceChannels.System, null, null, correlationId, null,
@@ -413,23 +492,6 @@ internal static class FinanceDishonouredInstrumentLink
         row.StatusChangedOn, openingStatus = row.OpeningStatus is { } opening ? ((CustomerInstrumentStatus)opening).ToString() : null,
     });
 
-    /// <summary>The Europe/Istanbul business day of an instant (UTC when the zone is not installed).</summary>
-    internal static DateOnly BusinessDay(DateTimeOffset instant) =>
-        DateOnly.FromDateTime(Istanbul is null ? instant.UtcDateTime : TimeZoneInfo.ConvertTime(instant, Istanbul).DateTime);
-
-    private static TimeZoneInfo? FindIstanbul()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return null;
-        }
-        catch (InvalidTimeZoneException)
-        {
-            return null;
-        }
-    }
+    /// <summary>The Europe/Istanbul business day of an instant; never the UTC day (<see cref="FinanceBusinessDay"/>).</summary>
+    internal static DateOnly BusinessDay(DateTimeOffset instant) => FinanceBusinessDay.DateOf(instant);
 }

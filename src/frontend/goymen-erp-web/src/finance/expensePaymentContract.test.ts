@@ -103,6 +103,47 @@ describe('expense payment view decoder', () => {
   })
 })
 
+// FNS-D249 (2a): the payee and the receivable day of a rejection.
+describe('expense payment payee and receivable decoder', () => {
+  const EMPLOYEE = '77777777-7777-4777-8777-777777777777'
+  const PARTY = '88888888-8888-4888-8888-888888888888'
+  const PARTY_ACCOUNT = '99999999-9999-4999-8999-999999999990'
+  const rejected = (approval: Record<string, unknown>) => draft({
+    status: 'Recorded', recordedBy: 'maker-a', recordedAtUtc: '2026-12-15T08:00:00+00:00', paymentConfirmed: true, version: '2',
+    preparedBy: 'maker-a',
+    recordApproval: { status: 'Rejected', decidedBy: 'checker-b', decidedAtUtc: '2026-12-15T09:00:00+00:00',
+      rejectionReason: 'SENTETIK ret', reversalOn: null, ...approval },
+  })
+
+  it('accepts an employee or a party payee and keeps a payment saved before FNS-D249 without one', () => {
+    const employee = decodeExpensePaymentView(draft({ preparation: preparation({
+      payee: { kind: 'Employee', employeeId: EMPLOYEE, partyId: null, partyAccountId: null } }) }), COMPANY)
+    expect(employee.ok && employee.value.preparation.payee?.employeeId).toBe(EMPLOYEE)
+    const party = decodeExpensePaymentView(draft({ preparation: preparation({
+      payee: { kind: 'Party', employeeId: null, partyId: PARTY, partyAccountId: PARTY_ACCOUNT } }) }), COMPANY)
+    expect(party.ok && party.value.preparation.payee?.partyAccountId).toBe(PARTY_ACCOUNT)
+    const legacy = decodeExpensePaymentView(draft(), COMPANY)
+    expect(legacy.ok && legacy.value.preparation.payee).toBeUndefined()
+  })
+
+  it('refuses a mixed, an incomplete or an unknown payee', () => {
+    for (const payee of [
+      { kind: 'Employee', employeeId: EMPLOYEE, partyId: PARTY, partyAccountId: null },
+      { kind: 'Party', employeeId: null, partyId: PARTY, partyAccountId: null },
+      { kind: 'Supplier', employeeId: null, partyId: PARTY, partyAccountId: PARTY_ACCOUNT },
+      null,
+    ]) expect(decodeExpensePaymentView(draft({ preparation: preparation({ payee }) }), COMPANY).ok).toBe(false)
+  })
+
+  it('accepts a rejection with exactly one of the reversal day or the receivable day', () => {
+    const receivable = decodeExpensePaymentView(rejected({ receivableOn: '2026-12-15' }), COMPANY)
+    expect(receivable.ok && receivable.value.recordApproval?.receivableOn).toBe('2026-12-15')
+    expect(decodeExpensePaymentView(rejected({ reversalOn: '2026-12-15' }), COMPANY).ok).toBe(true)
+    expect(decodeExpensePaymentView(rejected({ reversalOn: '2026-12-15', receivableOn: '2026-12-15' }), COMPANY).ok).toBe(false)
+    expect(decodeExpensePaymentView(rejected({}), COMPANY).ok).toBe(false)
+  })
+})
+
 describe('expense payment page decoder', () => {
   it('accepts a page and its cursor', () => {
     const page = decodeExpensePaymentPage({ companyId: COMPANY, items: [draft()], nextCursor: 'opaque' }, COMPANY)
@@ -156,6 +197,13 @@ describe('expense item catalog decoder', () => {
     { code: '.OFFICE' }, { code: 'İ' }, { unexpected: true },
   ])('refuses malformed named owner entries: %j', patch => {
     expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, ...patch }] }, COMPANY)).toBeNull()
+  })
+  it('keeps only a true card statement payment flag on a named owner entry', () => {
+    const statement = { ...namedItem, isCardStatementPayment: true }
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [statement] }, COMPANY)?.items).toEqual([statement])
+    for (const flag of [false, null, 'true'])
+      expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ ...namedItem, isCardStatementPayment: flag }] }, COMPANY)).toBeNull()
+    expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [{ id: ITEM, code: 'general-expense', isCardStatementPayment: true }] }, COMPANY)).toBeNull()
   })
   it('rejects duplicate identities and foreign scope also for named entries', () => {
     expect(decodeExpenseItemCatalog({ companyId: COMPANY, items: [namedItem, namedItem] }, COMPANY)).toBeNull()
@@ -273,6 +321,9 @@ describe('expense payment record-first decoder', () => {
       { status: 'Approved', ...none, decidedBy: 'recorder-b', decidedAtUtc: '2026-11-11T09:00:00+00:00' },
       { approvedBy: 'recorder-b', approvedAtUtc: '2026-11-11T09:00:00+00:00' }), COMPANY).ok).toBe(false)
     expect(decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'recorder-b',
+      decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: '2026-12-15' }), COMPANY).ok).toBe(false)
+    // FNS-D233: the preparer (maker-a; recorded by recorder-b) does not reject it either.
+    expect(decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'maker-a',
       decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: '2026-12-15' }), COMPANY).ok).toBe(false)
     expect(decodeExpensePaymentView(recorded({ status: 'Rejected', decidedBy: 'checker-c',
       decidedAtUtc: '2026-12-15T09:00:00+00:00', rejectionReason: 'SENTETIK', reversalOn: null }), COMPANY).ok).toBe(false)

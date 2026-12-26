@@ -521,6 +521,10 @@ public sealed partial class CounterpartyDbContext(
         entity.HasIndex(x => new { x.CompanyId, x.PartyId }).IsUnique();
         entity.HasIndex(x => new { x.CompanyId, x.IsActive });
         entity.HasIndex(x => x.PartyId);
+        // AG-046: the "my accounts" list filter; no foreign key, because users belong to the Identity module.
+        entity.HasIndex(x => new { x.CompanyId, x.ResponsibleUserId })
+            .HasFilter("[ResponsibleUserId] IS NOT NULL")
+            .HasDatabaseName("IX_CompanyPartyAccounts_ResponsibleUserId");
         // KIM-D60 (P2-c): the integration program's Cari code is unique within the company.
         entity.HasIndex(x => new { x.CompanyId, x.ExternalIntegrationCode })
             .IsUnique()
@@ -874,7 +878,8 @@ public sealed partial class CounterpartyDbContext(
                 && !IsGroupCompanyOnlyPartyChange(entry)
                 && !IsLegalNameOnlyPartyChange(entry)
                 && !IsMergedPartyChange(entry)
-                && !IsMergeSurvivorFence(entry))
+                && !IsMergeSurvivorFence(entry)
+                && !IsDraftActivationOnlyPartyChange(entry))
             {
                 throw new InvalidOperationException(
                     "Grup seviyesindeki Party kaydı bu dilimde doğrudan değiştirilemez.");
@@ -1440,6 +1445,26 @@ public sealed partial class CounterpartyDbContext(
             && string.Equals(request.Entity.CurrentTaxNumber, originalNumber, StringComparison.Ordinal)
             && string.Equals(request.Entity.ProposedCountryCode, party.ForeignTaxCountryCode, StringComparison.Ordinal)
             && string.Equals(request.Entity.ProposedTaxNumber, party.ForeignTaxNumber, StringComparison.Ordinal));
+    }
+
+    /// <summary>KIM-D63: activating a draft touches only the draft flag (true → false) and the version fence.</summary>
+    private static readonly string[] MutableDraftActivationPartyProperties =
+    [
+        nameof(Party.IsDraft),
+        nameof(Party.Version),
+        nameof(Party.UpdatedAtUtc),
+        nameof(Party.RowVersion),
+    ];
+
+    private static bool IsDraftActivationOnlyPartyChange(
+        Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry<Party> entry)
+    {
+        var modified = entry.Properties.Where(property => property.IsModified)
+            .Select(property => property.Metadata.Name)
+            .ToArray();
+        return modified.Contains(nameof(Party.IsDraft), StringComparer.Ordinal)
+            && entry.Property(x => x.IsDraft).OriginalValue && !entry.Entity.IsDraft
+            && modified.All(name => MutableDraftActivationPartyProperties.Contains(name, StringComparer.Ordinal));
     }
 
     private static bool IsLegalNameOnlyPartyChange(

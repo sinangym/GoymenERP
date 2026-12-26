@@ -19,6 +19,7 @@
  * answer carries none as null); a mixture is refused. Rates are not amounts and stay visible.
  * SAT-D362: `validThrough` is optional — null is an open-ended contract; a given end is never before the start.
  */
+import { SALES_CAPABILITY, SALES_CONTRACT_CREATE_CAPABILITY, SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY } from './capabilities'
 import { isDateOnly, isReferenceId, isVersionString } from './wirePrimitives'
 
 export const SALES_CONTRACTS_PATH = '/sales/contracts'
@@ -29,14 +30,13 @@ export type SalesContractDecision = 'discount-approval' | 'discount-rejection'
 export const salesContractDecisionPath = (id: string, decision: SalesContractDecision) => `${salesContractPath(id)}/${decision}`
 
 /**
- * The capability ids the contracts screen is meant to be published under. STATUS: NOT PUBLISHED — the backend shell provider
- * does not publish them yet (the shell registry regeneration is pending), so the container renders nothing until it does. A
- * capability is not a permission: the API measures `sales.contracts.*` afresh on every call.
+ * The capability ids the contracts screen is published under (Sales shell contract 1.39; ./capabilities.ts). A capability is not
+ * a permission: the API measures `sales.contracts.*` afresh on every call.
  */
 export const SALES_CONTRACT_CAPABILITY = {
-  list: 'sales.contracts.list',
-  create: 'sales.contracts.create',
-  discountApprove: 'sales.contracts.discount-approve',
+  list: SALES_CAPABILITY.contractsList,
+  create: SALES_CONTRACT_CREATE_CAPABILITY,
+  discountApprove: SALES_CONTRACT_DISCOUNT_APPROVE_CAPABILITY,
 } as const
 
 export const SALES_CONTRACT_STATE = {

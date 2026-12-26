@@ -47,6 +47,9 @@ export const PARTY_LEDGER_ENTRY_KINDS = [
   'OpeningInstrumentClosure',
   'OpeningInstrumentReopened',
   'OpeningGivenInstrumentDebt',
+  'ExpensePaymentReceivable',
+  'CompanyCardPayment',
+  'CompanyCardPaymentCancellation',
 ] as const
 export type PartyLedgerEntryKind = (typeof PARTY_LEDGER_ENTRY_KINDS)[number]
 export type PartyLedgerSide = 'Debit' | 'Credit'
@@ -70,6 +73,28 @@ export interface PartyLedgerEntry {
   readonly instrumentId: string | null
   readonly documentId: string | null
   readonly dueOn: string | null
+  /** AG-029: the row's informational TL equivalent; present exactly when its block's TL state is `Calculated`. */
+  readonly tryAmount?: string
+}
+
+/** AG-029: a balance's informational TL equivalent (side and non-negative TL amount). */
+export interface PartyLedgerTryBalance {
+  readonly side: PartyLedgerBalanceSide
+  readonly amount: string
+}
+
+/**
+ * AG-029 (FNS-D163/D164/D189/D205): the server's informational TL summary of one currency block at one rate day. Only
+ * `Calculated` carries figures; `Unavailable` is "kur yok" and `Withheld` follows hidden amounts. Never a balance.
+ */
+export interface PartyLedgerCurrencyTry {
+  readonly state: 'Calculated' | 'Unavailable' | 'Withheld'
+  readonly rateDay: string | null
+  readonly rate: string | null
+  readonly debitTotal: string | null
+  readonly creditTotal: string | null
+  readonly openingBalance: PartyLedgerTryBalance | null
+  readonly closingBalance: PartyLedgerTryBalance | null
 }
 
 export interface PartyLedgerCurrency {
@@ -79,6 +104,7 @@ export interface PartyLedgerCurrency {
   readonly creditTotal: AmountView
   readonly closingBalance: PartyLedgerBalance
   readonly openingBalance?: PartyLedgerBalance
+  readonly tryEquivalent?: PartyLedgerCurrencyTry
 }
 
 export interface PartyLedgerPeriodCarry {
@@ -117,6 +143,8 @@ export interface PartyLedgerRequest {
   readonly companyAccountId: string
   readonly from: string
   readonly to: string
+  /** AG-029: the rate day of the TL equivalents; absent, the server uses its business day. */
+  readonly rateDay?: string
 }
 
 const FAIL = { ok: false } as const
@@ -213,6 +241,11 @@ const SIDE_OF: Readonly<Record<PartyLedgerEntryKind, PartyLedgerSide>> = {
   OpeningInstrumentClosure: 'Credit',
   OpeningInstrumentReopened: 'Debit',
   OpeningGivenInstrumentDebt: 'Credit',
+  // FNS-D249 (2a): a direct expense payment to the party rejected after its record — the party owes the amount (debit).
+  ExpensePaymentReceivable: 'Debit',
+  // KK-1b: a supplier invoice paid by the company card closes the supplier's debt (debit); its cancellation returns it.
+  CompanyCardPayment: 'Debit',
+  CompanyCardPaymentCancellation: 'Credit',
 }
 
 /** A receivable or a payable open item (MOD-15): the two kinds that carry the invoice document and due date. */
@@ -246,10 +279,13 @@ const isReversalKind = (kind: PartyLedgerEntryKind) =>
   kind === 'ManualReceiptReversal' || kind === 'ManualBankPaymentReversal' || isCancellationKind(kind) ||
   isOpeningReversalKind(kind) || kind === 'GivenInstrumentReversal' ||
   kind === 'CurrencyConversionReversalDebit' || kind === 'CurrencyConversionReversalCredit' ||
-  isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened'
+  isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened' || kind === 'CompanyCardPaymentCancellation'
 
 function decodeEntry(value: unknown, currencyId: string, from: string, to: string): PartyLedgerEntry | null {
-  if (!isRecord(value) || !hasExactKeys(value, ENTRY_KEYS)) return null
+  if (!isRecord(value)) return null
+  const hasTry = Object.hasOwn(value, 'tryAmount')
+  if (!hasExactKeys(value, hasTry ? [...ENTRY_KEYS, 'tryAmount'] : ENTRY_KEYS)) return null
+  if (hasTry && !isNonNegativeDecimalText(value.tryAmount)) return null
   const kind = PARTY_LEDGER_ENTRY_KINDS.find((candidate) => candidate === value.kind)
   if (kind === undefined || value.side !== SIDE_OF[kind]) return null
   if (!isBoundUuid(value.entryId) || !isDate(value.occurredOn) || value.occurredOn < from || value.occurredOn > to
@@ -264,8 +300,8 @@ function decodeEntry(value: unknown, currencyId: string, from: string, to: strin
     || kind === 'OpeningGivenInstrumentDebt'
   if (value.instrumentId !== null && kind !== 'CustomerInstrumentCollection' && !instrumentKind) return null
   if (instrumentKind && value.instrumentId !== value.sourceId) return null
-  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened')
-    && value.reversesSourceId !== value.sourceId) {
+  if ((kind === 'GivenInstrumentReversal' || isEndorsementReversalKind(kind) || kind === 'OpeningInstrumentReopened'
+    || kind === 'CompanyCardPaymentCancellation') && value.reversesSourceId !== value.sourceId) {
     return null
   }
   if (!isOpenItemKind(kind) && value.dueOn !== null) return null
@@ -289,11 +325,49 @@ function decodeEntry(value: unknown, currencyId: string, from: string, to: strin
     instrumentId: value.instrumentId,
     documentId: value.documentId,
     dueOn: value.dueOn,
+    ...(hasTry ? { tryAmount: value.tryAmount as string } : {}),
+  }
+}
+
+const TRY_KEYS = ['state', 'rateDay', 'rate', 'debitTotal', 'creditTotal', 'openingBalance', 'closingBalance'] as const
+
+function decodeTryBalance(value: unknown): PartyLedgerTryBalance | null | undefined {
+  if (value === null) return null
+  if (!isRecord(value) || !hasExactKeys(value, ['side', 'amount'])
+    || !(value.side === 'Zero' || value.side === 'Debit' || value.side === 'Credit')
+    || !isNonNegativeDecimalText(value.amount) || (value.side === 'Zero') !== !/[1-9]/.test(value.amount)) return undefined
+  return { side: value.side, amount: value.amount }
+}
+
+/** AG-029: the block's TL summary; figures only when `Calculated`, and then every row carries its own. */
+function decodeTry(value: unknown, entries: readonly PartyLedgerEntry[], opening: boolean, visible: boolean)
+  : PartyLedgerCurrencyTry | null {
+  if (!isRecord(value) || !hasExactKeys(value, TRY_KEYS)) return null
+  if (!(value.state === 'Calculated' || value.state === 'Unavailable' || value.state === 'Withheld')) return null
+  if (!(value.rateDay === null || isDate(value.rateDay))) return null
+  if (!(value.rate === null || isPositiveDecimalText(value.rate))) return null
+  const closing = decodeTryBalance(value.closingBalance)
+  const openingBalance = decodeTryBalance(value.openingBalance)
+  if (closing === undefined || openingBalance === undefined) return null
+  if (value.state === 'Withheld' && visible) return null
+  if (value.state !== 'Withheld' && !visible) return null
+  if (value.state === 'Calculated') {
+    if (!isNonNegativeDecimalText(value.debitTotal) || !isNonNegativeDecimalText(value.creditTotal) || closing === null
+      || (openingBalance === null) === opening || entries.some((entry) => entry.tryAmount === undefined)) return null
+  } else if (value.debitTotal !== null || value.creditTotal !== null || closing !== null || openingBalance !== null
+    || entries.some((entry) => entry.tryAmount !== undefined)) {
+    return null
+  }
+  return {
+    state: value.state, rateDay: value.rateDay, rate: value.rate,
+    debitTotal: value.debitTotal as string | null, creditTotal: value.creditTotal as string | null,
+    openingBalance, closingBalance: closing,
   }
 }
 
 function decodeCurrency(value: unknown, from: string, to: string, carried: boolean): PartyLedgerCurrency | null {
-  const keys = ['currencyId', 'entries', 'debitTotal', 'creditTotal', 'closingBalance', ...(carried ? ['openingBalance'] : [])]
+  const baseKeys = ['currencyId', 'entries', 'debitTotal', 'creditTotal', 'closingBalance', ...(carried ? ['openingBalance'] : [])]
+  const keys = isRecord(value) && Object.hasOwn(value, 'tryEquivalent') ? [...baseKeys, 'tryEquivalent'] : baseKeys
   if (!isRecord(value) || !hasExactKeys(value, keys)) {
     return null
   }
@@ -322,7 +396,15 @@ function decodeCurrency(value: unknown, from: string, to: string, carried: boole
   if (!last || last.side !== closingBalance.side || last.amount.money?.amount !== closingBalance.amount.money?.amount) return null
   if (entries.length === 0 && [debitTotal, creditTotal].some(amount =>
     amount.disclosure === 'Visible' && /[1-9]/.test(amount.money.amount))) return null
-  return { currencyId, entries, debitTotal, creditTotal, closingBalance, ...(openingBalance ? { openingBalance } : {}) }
+  const tryEquivalent = Object.hasOwn(value, 'tryEquivalent')
+    ? decodeTry(value.tryEquivalent, entries, openingBalance !== undefined, disclosure === 'Visible')
+    : undefined
+  if (tryEquivalent === null || (tryEquivalent === undefined && entries.some((entry) => entry.tryAmount !== undefined))) return null
+  return {
+    currencyId, entries, debitTotal, creditTotal, closingBalance,
+    ...(openingBalance ? { openingBalance } : {}),
+    ...(tryEquivalent ? { tryEquivalent } : {}),
+  }
 }
 
 export function decodePartyLedgerAnswer(value: unknown, companyId: string): Decoded<PartyLedgerAnswer> {

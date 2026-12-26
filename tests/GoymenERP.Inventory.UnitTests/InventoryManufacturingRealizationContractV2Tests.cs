@@ -32,6 +32,24 @@ public sealed class InventoryManufacturingRealizationContractV2Tests
     }
 
     [Fact]
+    public void An_account_class_is_only_for_our_own_output_that_is_not_scrap()
+    {
+        var output = Output() with { OwnerKind = GoymenERP.Modules.Inventory.Domain.Stock.StockPartyKind.Company, OwnerId = Company,
+            OutputClass = "GoodProduct", AccountClass = new(InventoryAccountClassV1.SemiFinished, FromProductCard: false) };
+        InventoryManufacturingRealizationContractV2.Validate(output, Metadata(), Company);
+        foreach (var wrong in new[]
+        {
+            output with { AccountClass = new(InventoryAccountClassV1.Trade, FromProductCard: false) },
+            output with { OutputClass = "Scrap" },
+            output with { OwnerKind = GoymenERP.Modules.Inventory.Domain.Stock.StockPartyKind.Counterparty, OwnerId = Guid.NewGuid() },
+        })
+        {
+            Assert.Equal(400, Assert.Throws<InventoryManufacturingRealizationException>(() =>
+                InventoryManufacturingRealizationContractV2.Validate(wrong, Metadata(), Company)).Status);
+        }
+    }
+
+    [Fact]
     public void A_usable_remnant_defaults_to_second_quality_and_carries_the_usable_remnant_production_status()
     {
         Assert.False(InventoryManufacturingOutputClassificationV2.TryMap(
@@ -183,12 +201,14 @@ public sealed class InventoryManufacturingRealizationContractV2Tests
     {
         var v2 = Output() with { OutputClass = "Scrap" };
         var v1 = v2.ToV1();
-        // STK-S9: the only V2-only request field is the BS-14 remnant classification; it never reaches the V1 core.
-        Assert.Equal(typeof(InventoryManufacturingOutputRequestV1).GetProperties().Length + 1,
+        // V2 only: the BS-14 remnant classification (STK-S9) and the accounting class (52736); neither reaches the V1 core.
+        Assert.Equal(typeof(InventoryManufacturingOutputRequestV1).GetProperties().Length + 2,
             typeof(InventoryManufacturingOutputRequestV2).GetProperties().Length);
         Assert.Null(typeof(InventoryManufacturingOutputRequestV1).GetProperty(
             nameof(InventoryManufacturingOutputRequestV2.RemnantClassification)));
+        Assert.Null(typeof(InventoryManufacturingOutputRequestV1).GetProperty(nameof(InventoryManufacturingOutputRequestV2.AccountClass)));
         Assert.Null(v2.RemnantClassification);
+        Assert.Null(v2.AccountClass);
         foreach (var property in typeof(InventoryManufacturingOutputRequestV1).GetProperties())
         {
             Assert.Equal(property.GetValue(v1),

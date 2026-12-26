@@ -73,6 +73,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
                 SourceSha256 = hash, SourceJson = envelope.PayloadJson, ResultJson = resultJson, OccurredAtUtc = envelope.OccurredAtUtc,
                 RecordedAtUtc = clock.GetUtcNow(), CorrelationId = envelope.CorrelationId });
             RequireCompany(source.CompanyId); await db.SaveChangesAsync(token); RequireCompany(source.CompanyId);
+            await ReviseMaterialClassAsync(envelope, source.FinalizedBy, token); RequireCompany(source.CompanyId);
             var actor = "inbox." + InventoryPurchaseInvoiceCostInboxV1.ConsumerName;
             audit.Enqueue(new AuditEventDraft(source.CompanyId, InventoryPurchaseInvoiceCostInboxV1.ConsumerName,
                 InventoryPurchaseInvoiceCostDifferenceV1.AggregateType, source.InvoiceId.ToString("D"), "InitialBaseUnitCost", null,
@@ -141,7 +142,7 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
             || line.LabelId != source.LabelId || line.Direction != (int)StockDirection.In || line.BaseQuantity != quantity
             || line.UnitId != source.UnitId || line.UnitProfileId != source.UnitProfileId || line.UnitProfileVersion != source.UnitProfileVersion
             || line.QuantityScale != source.QuantityScale || line.OwnerKind != (int)StockPartyKind.Company || line.OwnerId != invoice.CompanyId
-            || line.CustodianKind != (int)StockPartyKind.Company || line.CustodianId != invoice.CompanyId || line.Block != (int)request.InitialBlock) throw BasePending();
+            || line.CustodianKind != (int)StockPartyKind.Company || line.CustodianId != invoice.CompanyId || line.Block != (int)InventoryGoodsReceiptContractV1.OpeningBlock(request.InitialBlock, request.TraceHold)) throw BasePending();
         var movement = await db.Movements.AsNoTracking().SingleOrDefaultAsync(x => x.Id == source.MovementId, token); RequireCompany(invoice.CompanyId);
         if (movement is null || movement.Kind != (int)StockMovementKind.Receipt || movement.SourceKind != InventoryUnorderedGoodsReceiptContractV2.SourceKind
             || movement.SourceId != source.ReceiptId || movement.SourceLineId is not null || movement.OccurredAtUtc != original.OccurredAtUtc
@@ -158,7 +159,8 @@ public sealed partial class InventoryPurchaseInvoiceCostStoreV1
         if (stamp is null || stamp.QuantityKind != 2 || stamp.Status != (int)InventoryMovementCostStampStatusV1.Unavailable
             || stamp.StampVersion < 1 || stamp.BaseUnitCost is not null || stamp.BaseAmount is not null || stamp.BaseLedgerVersion is not null
             || stamp.UnitCostPerKg is not null || stamp.UnitCostRatioJson is not null || stamp.Amount is not null) throw BasePending();
-        var pool = await db.ExactCostPools.SingleOrDefaultAsync(x => x.LocationId == request.LocationId && x.ProductId == source.ProductId && x.CurrencyId == Tl, token);
+        var pool = await db.ExactCostPools.SingleOrDefaultAsync(x => x.LocationId == request.LocationId && x.ProductId == source.ProductId && x.CurrencyId == Tl
+            && x.CostClass == InventoryCostClasses.NotChosen, token);
         RequireCompany(invoice.CompanyId);
         if (pool is null || pool.Version != 1 || pool.QuantityKind != 2 || pool.UnitId != source.UnitId
             || pool.UnitProfileId != source.UnitProfileId || pool.UnitProfileVersion != source.UnitProfileVersion || pool.QuantityScale != source.QuantityScale

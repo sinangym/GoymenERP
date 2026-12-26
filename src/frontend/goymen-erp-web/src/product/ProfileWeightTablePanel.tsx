@@ -288,6 +288,7 @@ function ImportForm({
       <p className={styles.note}>
         {PROFILE_WEIGHT_TEXT.extendedFileFormat} <code>{PROFILE_WEIGHT_LIMITS.extendedHeader}</code>
       </p>
+      <p className={styles.note}>{PROFILE_WEIGHT_TEXT.solidFileFormat}</p>
       <label>
         {PROFILE_WEIGHT_TEXT.sourceLabelLabel}
         <input

@@ -11,7 +11,9 @@ public sealed partial class PurchaseIncomingInvoiceWorkflow
         CancellationToken cancellationToken = default)
     {
         var scope = await RequireAsync(PurchaseIncomingInvoicePermissionNamesV1.Match, cancellationToken);
+        await PurchasingDocumentVisibilityV1.RequireAsync(Visibility(scope).SeesInvoiceAsync(invoiceId, cancellationToken));
         if (!PurchaseUnorderedInvoiceMatchContractV1.ValidMixed(request)) throw new PurchasingServiceException(400, "validation_failed");
+        await RequireVisibleUnorderedAsync(scope, request.ServiceSelections.Select(selection => selection.ControlId), request.ReviewIds, cancellationToken);
         var expected = Version(request.ExpectedVersion);
         return await MutateAsync(scope, invoiceId, PurchaseIncomingInvoiceCommandsV1.Match, request, metadata, [], async (invoice, token) =>
         {

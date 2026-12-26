@@ -112,9 +112,9 @@ public sealed partial class PurchasingSqlServerRelationalAcceptanceTests
         Assert.Equal(0, await run.ScalarAsync<int>("SELECT COUNT(*) FROM inventory.Movements"));
     }
 
-    private static async Task<(PurchaseServiceOrderState Order, Guid Acceptance)> ServiceInvoiceAcceptanceAsync(Run run, bool unpriced = false)
+    private static async Task<(PurchaseServiceOrderState Order, Guid Acceptance)> ServiceInvoiceAcceptanceAsync(Run run, bool unpriced = false, string? preparedBy = null)
     {
-        await using var scope = ServiceScope(run, CompanyA); var draft = ServiceDraft(run); var acceptance = Guid.NewGuid();
+        await using var scope = ServiceScope(run, CompanyA); var draft = ServiceDraft(run) with { PreparedBy = preparedBy ?? run.Actor }; var acceptance = Guid.NewGuid();
         if (unpriced) draft = draft with { Lines = [draft.Lines[0] with { UnitPrice = null }] };
         await scope.Store.WriteAsync(draft.OrderId, PurchaseServiceOrderCommandsV1.Create, run.Envelope("service-source-" + draft.OrderId),
             Hash("service-source-" + draft.OrderId), "SENTETIK hizmet", (_, _) => Task.FromResult(draft), _ => Task.CompletedTask, default);

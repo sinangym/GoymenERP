@@ -105,7 +105,8 @@ public sealed partial class SalesStore
                 // B2c-2b (SINAN-CEVAP #1189 7567469098 (1)): a service (HZM) line has no floor control. It never carries an exception
                 // request and the decision does not name it; the domain refuses a goods line below the floor without one, so an
                 // unrequested, unchanged below-floor line in a recorded decision can only be such a line (the binding marks it the same way).
-                if (SalesOrderDraft.IsBelowPriceFloor(prior) && !service)
+                // SAT-D553: a line approved before this decision and unchanged by it was not named either.
+                if (SalesOrderDraft.IsBelowPriceFloor(prior) && !service && !(prior.FloorException is { IsApproved: true } && current == prior))
                 {
                     if (prior.FloorException is not { IsApproved: false } f || f.RequestedBy == attempt.ActorId
                         || string.IsNullOrWhiteSpace(f.RequestedBy) || current.FloorException is not { IsApproved: true } decided

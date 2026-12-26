@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 
 namespace GoymenERP.Modules.Sales.Application.Contracts;
@@ -65,6 +66,12 @@ public static class SalesDraftCommands
     /// <summary>D2 (Sinan 5749046401): POST /api/v1/sales/drafts/{id}/withdrawal — Preparing/PendingApproval/Rejected → Withdrawn (terminal; nothing deleted).</summary>
     public const string WithdrawV1 = "sales.order-draft.withdraw.v1";
 
+    /// <summary>
+    /// C9: POST /api/v1/sales/drafts/{id}/revision-withdrawal — the preparer withdraws their own pending
+    /// revision of an approved order; the last approved content comes back Approved (the revision counter is not moved back).
+    /// </summary>
+    public const string WithdrawRevisionV1 = "sales.order-draft.revision-withdraw.v1";
+
     /// <summary>DEC-SAL-003: the delivery-schedule update (dates only, no re-approval, audited).</summary>
     public const string RescheduleDeliveryV1 = "sales.order-draft.reschedule-delivery.v1";
 
@@ -88,6 +95,9 @@ public static class SalesDraftCommands
 
     /// <summary>SAT-D32: POST /api/v1/sales/drafts/{id}/close — a "kapanmaya hazır" order's lifecycle Draft → Closed on the user's action (no reason).</summary>
     public const string CloseV1 = "sales.order-draft.close.v1";
+
+    /// <summary>SAT-D538: POST /api/v1/sales/drafts/{id}/cash-conversion — an approved credit order converted to cash for its not yet shipped part (reason required, no way back).</summary>
+    public const string ConvertToCashV1 = "sales.order-draft.convert-to-cash.v1";
 
     /// <summary>SAT-D30 / SAT-D213: POST /api/v1/sales/drafts/{id}/over-delivery-approval — one line's approval-band over-delivery approved at its shipped total.</summary>
     public const string ApproveOverDeliveryV1 = "sales.order-draft.approve-over-delivery.v1";
@@ -130,6 +140,9 @@ public static class SalesDraftStoreCodes
 
     /// <summary>Another write took the same key, draft id or document number first; nothing of this write was stored, the same request may be retried.</summary>
     public const string ConcurrentChange = "sales_concurrent_change";
+
+    /// <summary>YOL-D259: an old order line of this order is already bound to another open (not cancelled) order of the company.</summary>
+    public const string LegacyOrderLineTaken = "sales_legacy_order_line_taken";
 
     /// <summary>A text does not fit its stored column; it is refused, never cut.</summary>
     public const string ValueDoesNotFit = "sales_value_does_not_fit";
@@ -307,7 +320,7 @@ public interface ISalesOrderDraftStore
     /// the opaque <paramref name="cursor"/> of the previous page (bound to the company and the account); <c>NextCursor</c> reaches
     /// the rest. The caller decides the gate, the basis revision and what is left to invoice.
     /// </summary>
-    Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor,
+    Task<SalesServiceLineOrderPage> ListServiceLineOrdersAsync(Guid companyAccountId, int limit, string? cursor, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken = default) =>
         throw new SalesDraftStoreException(SalesDraftProblemCodesV1.OwnerReferenceUnavailable, "Service line orders are not supported.");
 
@@ -375,9 +388,12 @@ public interface ISalesOrderDraftStore
     /// </summary>
     Task<SalesDraftStateResult?> ForceCloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, SalesForceClosurePlan, DateTimeOffset, ForceClosureFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default);
+        Func<SalesOrderDraft, CancellationToken, Task<SalesForceClosurePlan>> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null);
 
     /// <summary>
+    /// A11 (all three closures): <c>withinTransaction</c>, when given, runs after <c>beforeWrite</c> inside the command's own SQL
+    /// transaction (opened only then) and stages the bound-share release with the decision's single save.
     /// SAT-D32: the user closure of a "kapanmaya hazır" order, one save — the force-closure's key rules and shape.
     /// <paramref name="beforeWrite"/> receives the draft as read (tracked header) and is the caller's last word before the
     /// mutation — its fences, the domain's own preconditions and the readiness recomputed from the owners; any refusal it throws
@@ -388,7 +404,22 @@ public interface ISalesOrderDraftStore
     /// </summary>
     Task<SalesDraftStateResult?> CloseDraftAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, UserClosureFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default);
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null);
+
+    /// <summary>
+    /// SAT-D538: converts an approved order to cash in one save — the conversion row (who, when, why, the revision, the version
+    /// produced), the header's version, the attempt record and the audit event — or nothing at all. No line, revision, schedule,
+    /// lifecycle or approval column changes. <paramref name="beforeWrite"/> runs the caller's fences, the domain's preconditions
+    /// and the vehicle reading on the draft as read. The command name must be <see cref="SalesDraftCommands.ConvertToCashV1"/>.
+    /// inceleme: a relational store opens the save's transaction FIRST and hands it to <paramref name="lockLines"/> (the
+    /// F-017 sales order line locks of every line) before <paramref name="beforeWrite"/>, so the vehicle reading and the save
+    /// are serialized with any path that takes the same line locks.
+    /// </summary>
+    Task<SalesDraftStateResult?> ConvertDraftToCashAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
+        Guid draftId, Func<SalesOrderDraft, DateTimeOffset, CashConversionFacts> mutate, SalesDraftStateAudit audit,
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<System.Data.Common.DbConnection, System.Data.Common.DbTransaction, SalesOrderDraft, CancellationToken, Task>? lockLines = null);
 
     /// <summary>
     /// SAT-D30 / SAT-D213: one line's over-delivery approval, one save — the force-closure's key rules and shape (§3/§4/§7/§8).
@@ -417,7 +448,7 @@ public interface ISalesOrderDraftStore
     Task<SalesDraftStateResult?> CloseLineAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, LineClosureInput, DateTimeOffset, LineClosureFacts> mutate,
         SalesDraftStateAudit audit, Func<SalesOrderDraft, CancellationToken, Task<LineClosureInput>> beforeWrite,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, Func<SalesOrderDraft, CancellationToken, Task>? withinTransaction = null);
 
     /// <summary>
     /// DEC-SAL-002: the quantity revision, one save — the commercial revision's key rules and shape (§3/§4/§7/§8).
@@ -472,9 +503,25 @@ public interface ISalesOrderDraftStore
     /// all. The approval axis, the revision, the slices and the commercial columns never move (checked). The command must be one
     /// of <see cref="SalesDraftCommands.IsRemainderCommand"/>.
     /// </summary>
+    /// <remarks>S15 (AG-058, SAT-D314, KLN-D28): with <paramref name="withinTransaction"/> the
+    /// owner's future-supply release runs in the SAME SQL transaction after the domain decided and before the single save — the
+    /// remainder decision boundary's transaction when one is open (under a savepoint, so a refused release leaves no owner write
+    /// behind even when the boundary commits the key's terminal answer), else the store's own. A refusal saves nothing.</remarks>
     Task<SalesDraftStateResult?> ChangeRemainderAsync(SalesDraftWriteEnvelope envelope, string requestHash, string commandName,
         Guid draftId, Func<SalesOrderDraft, DateTimeOffset, RemainderChangeFacts> mutate, SalesDraftStateAudit audit,
-        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default);
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default,
+        Func<SalesOrderDraft, System.Data.IDbTransaction, CancellationToken, Task>? withinTransaction = null);
+
+    /// <summary>
+    /// C9: the revision withdrawal in one save — the domain's restoration (<paramref name="mutate"/>), the header's approval axis,
+    /// the restored line quantity/commercial/tax columns, the attempt and the audit event (the pending values in its before-state).
+    /// <paramref name="beforeWrite"/> reads the owners' floors on the restored draft under the caller's fence. Default: not
+    /// supported by a store that does not implement it (test doubles).
+    /// </summary>
+    Task<SalesDraftStateResult?> WithdrawPendingRevisionAsync(SalesDraftWriteEnvelope envelope, string requestHash, Guid draftId,
+        Func<SalesOrderDraft, DateTimeOffset, RevisionWithdrawalFacts> mutate, SalesDraftStateAudit audit,
+        Func<SalesOrderDraft, CancellationToken, Task> beforeWrite, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Bu mağaza revizyon geri çekmeyi desteklemiyor.");
 
     Task<SalesOrderDraft?> FindDraftAsync(Guid draftId, CancellationToken cancellationToken = default);
 
@@ -505,7 +552,7 @@ public interface ISalesOrderDraftStore
     /// The company's drafts, newest first, by opaque company-bound cursor (#257: pageSize 1–100,
     /// default 50); <paramref name="approvalState"/> narrows to one internal approval state (SALES-A1).
     /// </summary>
-    Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, CancellationToken cancellationToken = default,
+    Task<SalesDraftPage> ListDraftsAsync(int pageSize, string? cursor, RecordVisibilityV1 visibility, CancellationToken cancellationToken = default,
         InternalApprovalState? approvalState = null);
 
     /// <summary>
@@ -650,6 +697,14 @@ public static class SalesDraftRequestHash
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(commandName);
         return Hash(JsonSerializer.Serialize(new { command = commandName, draftId, request.ExpectedVersion }, SalesDraftJson.Options));
+    }
+
+    /// <summary>SAT-D538: the canonical content of a conversion to cash (command, draft, version, reason as sent).</summary>
+    public static string Compute(string commandName, Guid draftId, SalesDraftCashConversionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentException.ThrowIfNullOrWhiteSpace(commandName);
+        return Hash(JsonSerializer.Serialize(new { command = commandName, draftId, request.ExpectedVersion, request.Reason }, SalesDraftJson.Options));
     }
 
     /// <summary>No 30: the canonical content of a force-close (command, draft, version, reason as sent, the preview token).</summary>

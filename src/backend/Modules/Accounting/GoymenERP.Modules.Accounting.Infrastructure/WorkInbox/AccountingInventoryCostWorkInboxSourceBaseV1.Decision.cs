@@ -1,6 +1,7 @@
 using System.Globalization;
 using GoymenERP.BuildingBlocks.Work;
 using GoymenERP.Modules.Accounting.Application;
+using GoymenERP.Modules.Accounting.Application.Contracts;
 
 namespace GoymenERP.Modules.Accounting.Infrastructure.WorkInbox;
 
@@ -22,7 +23,9 @@ internal abstract partial class AccountingInventoryCostWorkInboxSourceBaseV1 : I
             || AccountingInventoryCostDecisionBindingV1.FromView(p, detail.PreparedRecordedAtUtc) is not { } item)
             throw new InvalidOperationException("Inventory cost decision facts unavailable.");
         if (item.Excludes(context.UserId)) throw new UnauthorizedAccessException();
-        return new(context.CompanyId, item, p.Version.ToString(CultureInfo.InvariantCulture), p.Status == "Prepared" && detail.SourceCancelled == false)
+        var held = await AccountingVoucherOwnerRulesV1.HoldReasonAsync(voucherOwners, context.CompanyId, AccountingVoucherOwnerRulesV1.CostOfGoodsSold,
+            preparation.AccountingDate, token) is not null; await Fence(token);
+        return new(context.CompanyId, item, p.Version.ToString(CultureInfo.InvariantCulture), !held && p.Status == "Prepared" && detail.SourceCancelled == false)
         {
             InventoryCostProof = new(context.CompanyId, itemId, (int)CostKind, p.EventId, p.InvoiceId, p.OfficialInvoiceNumber,
                 preparation.PeriodId, preparation.PreparedBy, detail.PreparedRecordedAtUtc, p.Status, detail.SourceCancelled!.Value,

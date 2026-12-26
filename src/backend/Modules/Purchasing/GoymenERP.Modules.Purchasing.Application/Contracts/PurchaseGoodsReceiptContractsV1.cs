@@ -5,18 +5,46 @@ using System.Text.RegularExpressions;
 
 namespace GoymenERP.Modules.Purchasing.Application.Contracts;
 
-/// <summary>Two measured facts, never a client conversion. Company, unit, owner, custodian, documents and block are server facts.</summary>
+/// <summary>
+/// Two measured facts, never a client conversion. Company, unit, owner, custodian, documents and block are server facts. AG-177:
+/// <see cref="DeliverySliceId"/> and <see cref="DeliveryScheduleVersion"/> are the delivery slice the user chose, both or neither; a
+/// receipt without them is measured against the order line's open remainder. AG-020 / KIM-D128: <see cref="PieceCount"/> is the
+/// count the user made of a KILOGRAM line's delivery, needed when the product card has the ADET unit and never derived from the
+/// kilograms; a piece line's <see cref="AcceptedQuantity"/> already is its count, so it sends none. URT-D128:
+/// <see cref="CostClass"/> is the class the user picked (<see cref="PurchaseReceiptCostClassV1"/>), absent when not picked.
+/// </summary>
 public sealed record RecordPurchaseGoodsReceiptV1(
     string ExpectedPurchaseOrderVersion, string ExpectedProductVersion, Guid AcceptanceId,
     string AcceptedQuantity, string MeasuredQuantityKg, Guid LocationId,
     Guid LotId, Guid LabelId, string LabelCode, string? HeatNumber, string? CoilNumber,
-    Guid MovementId, DateTimeOffset OccurredAtUtc);
+    Guid MovementId, DateTimeOffset OccurredAtUtc,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    Guid? DeliverySliceId = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? DeliveryScheduleVersion = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    int? PieceCount = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? CostClass = null);
 
 public sealed record PurchaseGoodsReceiptViewV1(
     Guid CompanyId, Guid AcceptanceId, Guid PurchaseOrderId, Guid PurchaseOrderLineId, string PurchaseOrderVersion,
     Guid ProductId, string ProductVersion, Guid UnitId, string AcceptedQuantity, string RemainingQuantity,
     Guid LotId, Guid LabelId, string LabelCode, string LabelVersion, Guid MovementId, Guid LocationId,
-    string MeasuredQuantityKg, string InitialBlock, DateTimeOffset OccurredAtUtc);
+    string MeasuredQuantityKg, string InitialBlock, DateTimeOffset OccurredAtUtc)
+{
+    /// <summary>
+    /// AG-020 / KIM-D128: the counted pieces a KILOGRAM line's label was received with, as Inventory's original receipt row holds
+    /// them; absent for a receipt without a count (a card without the ADET unit, or a receipt older than the count) and on a piece
+    /// line, whose accepted quantity is its count.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? PieceCount { get; init; }
+
+    /// <summary>URT-D128: the class picked at this receipt; absent when none was. A later correction of the class is Inventory's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? CostClass { get; init; }
+}
 
 public sealed record PurchaseGoodsReceiptResponseV1(PurchaseGoodsReceiptViewV1 Receipt, bool IsReplay, string OriginalCorrelationId)
 {
@@ -32,10 +60,18 @@ public sealed record PurchaseGoodsReceiptResponseV1(PurchaseGoodsReceiptViewV1 R
     /// <summary>
     /// AK-3 (BS-16/BS-17, golden TA4): on a piece-unit line, how the weighed kilograms compare with the theoretical kilograms
     /// (accepted pieces × the line's recorded kg per piece). Information and warning only — the receipt stands and its cost is
-    /// computed from the weighed kilograms; null on a kilogram line.
+    /// computed from the weighed kilograms. AG-020 / KIM-D128: a kilogram line whose pieces were counted carries it too, with the
+    /// Product owner's kg per piece at the receipt; null when no count was taken or the card gives no kg per piece.
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PurchaseGoodsReceiptPieceKilogramsV1? PieceKilograms { get; init; }
+
+    /// <summary>
+    /// AG-177 (ALS-D114): the receipt against what was expected, as recorded with it; <c>Warning</c> is shown to the user, the receipt
+    /// stands. Absent for a receipt older than AG-177.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PurchaseReceiptOverdeliveryV1? Overdelivery { get; init; }
 }
 
 /// <summary>
@@ -83,6 +119,24 @@ public sealed record PurchaseGoodsReceiptOptionsV1(PurchaseReceiptSourceV1 Sourc
 {
     /// <summary>STK-S18: advisory Inventory owner measurement, not a reservation or a promise of receipt conversion.</summary>
     public PurchaseReceiptFutureSupplySummaryV1? FutureSupply { get; init; }
+
+    /// <summary>AG-177: the current schedule's slices the user may link the receipt to; none is ever preselected. Absent without a schedule.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PurchaseReceiptDeliverySliceOptionV1>? DeliverySlices { get; init; }
+
+    /// <summary>
+    /// AG-177: the kind of the order line's unit — <c>Kilogram</c>, <c>Piece</c> or <c>Measure</c> — so a delivery that needs the
+    /// overdelivery approval is sent on as a one-label bulk receipt in the right shape and the screen never guesses the unit.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? LineUnitKind { get; init; }
+
+    /// <summary>
+    /// AG-020 / KIM-D128: on a kilogram line, whether the receipt must also name its pieces (the product card has the ADET unit).
+    /// Absent on every other line.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PieceCountRequired { get; init; }
 }
 
 public sealed record PurchaseReceiptFutureSupplySummaryV1(Guid CompanyId, Guid PurchaseOrderId,
@@ -114,6 +168,15 @@ public static class PurchaseGoodsReceiptCodesV1
 
     /// <summary>AK-3 (KLN-D119): a piece line's accepted quantity is not a whole piece count Inventory can hold (400).</summary>
     public const string PieceCountInvalid = "purchasing_receipt_piece_count_invalid";
+
+    /// <summary>AG-020 / KIM-D128: the card has the ADET unit, so a kilogram line's delivery names its counted pieces (400).</summary>
+    public const string PieceCountRequired = "purchasing_receipt_piece_count_required";
+
+    /// <summary>AG-020 / KIM-D128: a separate piece count on a line or card that takes none (400); it is never silently dropped.</summary>
+    public const string PieceCountNotExpected = "purchasing_receipt_piece_count_not_expected";
+
+    /// <summary>URT-D128: a class was picked but this installation cannot store it yet, so nothing is received (422).</summary>
+    public const string CostClassUnavailable = "purchasing_receipt_cost_class_unavailable";
 
     public const string Unavailable = "purchasing_goods_receipt_unavailable";
     public const string DocumentSourceUnavailable = "purchasing_receipt_document_source_unavailable";
@@ -203,9 +266,12 @@ public sealed record PurchaseReceiptStockRequestV1(Guid CompanyId, Guid Acceptan
 
     /// <summary>
     /// AK-3 (KLN-D119): the received piece count of a piece-unit line (its whole accepted quantity), handed to Inventory's
-    /// <c>PieceCount</c>; null on a kilogram line, exactly as before.
+    /// <c>PieceCount</c>. AG-020 / KIM-D128: on a kilogram line the count the user entered; null when the card has no ADET unit.
     /// </summary>
     public int? PieceCount { get; init; }
+
+    /// <summary>URT-D128: the class the user picked for the label, null when not picked; a replay carries the original request's.</summary>
+    public string? CostClass { get; init; }
 }
 
 public sealed record PurchaseReceiptStockResultV1(Guid CompanyId, Guid AcceptanceId, Guid PurchaseOrderId, Guid PurchaseOrderLineId,
@@ -235,12 +301,23 @@ public static class PurchaseGoodsReceiptJsonV1
             || request.LotId == Guid.Empty || request.LabelId == Guid.Empty || request.MovementId == Guid.Empty
             || !Token(request.LabelCode) || request.HeatNumber is not null && !Token(request.HeatNumber)
             || request.CoilNumber is not null && !Token(request.CoilNumber)
-            || !Positive(request.AcceptedQuantity) || !Positive(request.MeasuredQuantityKg)
+            || !SliceLink(request.DeliverySliceId, request.DeliveryScheduleVersion)
+            || !Positive(request.AcceptedQuantity) || !Positive(request.MeasuredQuantityKg) || request.PieceCount is < 1
+            || !PurchaseReceiptCostClassV1.Valid(request.CostClass)
             || request.OccurredAtUtc == default || request.OccurredAtUtc.Offset != TimeSpan.Zero)
         {
             throw new JsonException("Invalid receipt shape; exact quantities, identities, versions and UTC time are required.");
         }
     }
+
+    /// <summary>AG-177: the slice and its schedule version come together, the version in its canonical form.</summary>
+    internal static bool SliceLink(Guid? sliceId, string? scheduleVersion) => (sliceId, scheduleVersion) switch
+    {
+        (null, null) => true,
+        ({ } id, { } text) => id != Guid.Empty && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var version)
+            && version >= 1 && version.ToString(CultureInfo.InvariantCulture) == text,
+        _ => false,
+    };
 
     private static bool Token(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= 64
         && value == value.Trim() && !value.Any(char.IsControl);

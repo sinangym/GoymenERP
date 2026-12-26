@@ -11,7 +11,7 @@ import { CARI_360_TEXT } from './cari360Text'
 import openOrdersResponse from '../sales/examples/open-orders-report-response.json'
 import { PARTY_ACCOUNT_TOO_MANY_CODE } from '../finance/partyAccountsHttp'
 import { BALANCE_COLUMN_BALANCE, BALANCE_EMPTY } from '../finance/partyLedgerText'
-import { ITEMS_EMPTY, ITEMS_TITLE, ITEMS_TOO_MANY_FACTS, ITEMS_TOO_MANY_OPEN } from '../finance/partyAccountsText'
+import { ITEMS_EMPTY, ITEMS_TITLE, ITEMS_TOO_MANY_FACTS, ITEMS_TOO_MANY_OPEN, PENDING_RECEIPTS_NOTICE, PENDING_RECEIPTS_TITLE, PENDING_RECEIPTS_TRUNCATED } from '../finance/partyAccountsText'
 import { LEDGER_TRY } from '../finance/partyLedgerFixtures'
 import { PURCHASE_ORDER_STATUS_LABEL } from '../purchasing/purchasingText'
 import { COMPANY_A, renderFinance } from '../finance/testHarness'
@@ -57,7 +57,8 @@ const money = (amount: string) => ({ amount, currencyId: LEDGER_TRY })
 const visible = (amount: string) => ({ disclosure: 'Visible', money: money(amount) })
 const hidden = (disclosure: 'Redacted' | 'Unavailable') => ({ disclosure, money: null })
 
-function account(disclosure: 'Visible' | 'Redacted' | 'Unavailable' = 'Visible', openItems: unknown[] = [], withCurrency = true) {
+function account(disclosure: 'Visible' | 'Redacted' | 'Unavailable' = 'Visible', openItems: unknown[] = [], withCurrency = true,
+  pendingApprovalReceipts: unknown[] = []) {
   const amount = (value: string) => (disclosure === 'Visible' ? visible(value) : hidden(disclosure))
   return {
     companyId: COMPANY_A,
@@ -77,6 +78,8 @@ function account(disclosure: 'Visible' | 'Redacted' | 'Unavailable' = 'Visible',
       ? { state: 'Calculated', rateDay: '2026-12-09', side: withCurrency ? 'Debit' : 'Zero',
         amount: money(withCurrency ? '1000.10' : '0.00') }
       : { state: 'Withheld', rateDay: '2026-12-09', side: null, amount: null },
+    pendingApprovalReceipts,
+    pendingApprovalReceiptsTruncated: false,
   }
 }
 
@@ -238,6 +241,34 @@ describe('Cari 360 Finans tab', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toMatch(new RegExp(`/finance/party-accounts/${PARTY}/${ACCOUNT}$`))
     expect((init.headers as Record<string, string>)['X-Company-Id']).toBe(COMPANY_A)
+  })
+
+  it('shows the cash receipts waiting for the second person apart, saying they open no credit or shipment right (FNS-D241)', async () => {
+    reply(account('Visible', [openItem], true, [{ sourceId: SOURCE, documentNumber: 'SNT-000007', occurredOn: '2026-12-22',
+      amount: money('250.00') }]))
+    mount({ canViewFinance: true })
+    open(T.tab.finance)
+    const pending = await screen.findByRole('table', { name: PENDING_RECEIPTS_TITLE })
+    expect(pending.textContent).toContain('SNT-000007')
+    expect(pending.textContent).toContain('250,00')
+    expect(pending.textContent).toContain('Onay bekliyor')
+    expect(screen.getByText(PENDING_RECEIPTS_NOTICE)).toBeTruthy()
+  })
+
+  it('says when the pending receipt list is cut', async () => {
+    reply({ ...account('Visible', [openItem], true, [{ sourceId: SOURCE, documentNumber: null, occurredOn: '2026-12-22', amount: money('1.00') }]),
+      pendingApprovalReceiptsTruncated: true })
+    mount({ canViewFinance: true })
+    open(T.tab.finance)
+    expect(await screen.findByText(PENDING_RECEIPTS_TRUNCATED)).toBeTruthy()
+  })
+
+  it('shows no pending receipt table when none waits', async () => {
+    reply(account('Visible', [openItem]))
+    mount({ canViewFinance: true })
+    open(T.tab.finance)
+    await screen.findByRole('table', { name: ITEMS_TITLE })
+    expect(screen.queryByRole('table', { name: PENDING_RECEIPTS_TITLE })).toBeNull()
   })
 
   it.each([

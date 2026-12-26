@@ -40,6 +40,22 @@ public sealed class SalesPriceFloorExceptionWorkInboxSourceV1Tests
         AssertContractShape(source, result);
     }
 
+    /// <summary>SAT-D553: an approved line leaves the inbox; the draft stays listed for the line that still waits, and names only it.</summary>
+    [Fact]
+    public async Task SAT_D553_an_approved_line_beside_a_waiting_one_is_not_named_and_does_not_hide_the_draft()
+    {
+        var approved = Line(1, BelowFloor(T0) with { FloorException = Exception(T0) with
+        {
+            ApprovedBy = Approver, ApprovedAtUtc = T0, Reason = "SENTETIK gerekce",
+        } });
+        var result = await Source(new Store { Drafts = [Draft(1, [approved, Line(2, BelowFloor(T0.AddHours(1)))])] })
+            .ListPendingAsync(Context(), 10, default);
+
+        var item = Assert.Single(result.Items!);
+        Assert.Single(item.Rules);
+        Assert.Equal(T0.AddHours(1).ToUniversalTime(), item.WaitingSinceUtc);
+    }
+
     [Fact]
     public async Task The_store_is_asked_for_the_callers_company_and_a_foreign_row_fails_closed()
     {

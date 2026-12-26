@@ -6,9 +6,11 @@
  */
 
 import { isDateOnly } from './dateOnly'
+import { decodeOpeningLineExclusion, type OpeningLineExclusion } from './openingLineExclusion'
 
-export type InstrumentOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected'
-export type InstrumentOpeningLineState = 'Pending' | 'Applied' | 'Excluded' | 'Released' | 'Reversed'
+/** kural + YOL-D264: `AwaitingPeriodDecision` is a late batch approved while the opening journal's period is closed. */
+export type InstrumentOpeningBatchStatus = 'Submitted' | 'Approved' | 'Rejected' | 'AwaitingPeriodDecision'
+export type InstrumentOpeningLineState = 'Pending' | 'Applied' | 'Excluded' | 'Released' | 'Reversed' | 'AwaitingPeriodDecision'
 export type InstrumentOpeningDirection = 'Received' | 'Given'
 export type InstrumentOpeningKind = 'Cheque' | 'Note'
 export type InstrumentOpeningStatus = 'InPortfolio' | 'AtBank' | 'Endorsed' | 'Bounced' | 'Protested' | 'Issued'
@@ -96,6 +98,8 @@ export interface InstrumentOpeningLine {
   readonly instrumentId: string
   readonly state: InstrumentOpeningLineState
   readonly warnings: readonly string[]
+  /** Set on a line the approver took out with a reason. */
+  readonly exclusion: OpeningLineExclusion | null
 }
 
 export interface InstrumentOpeningLines {
@@ -150,8 +154,8 @@ const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})
 const DECIMAL = /^\d+(\.\d+)?$/
 /** `FinanceInstrumentOpeningQueueV1.MaximumItems`. */
 const QUEUE_MAXIMUM_ITEMS = 50
-const STATUSES: readonly InstrumentOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected']
-const STATES: readonly InstrumentOpeningLineState[] = ['Pending', 'Applied', 'Excluded', 'Released', 'Reversed']
+const STATUSES: readonly InstrumentOpeningBatchStatus[] = ['Submitted', 'Approved', 'Rejected', 'AwaitingPeriodDecision']
+const STATES: readonly InstrumentOpeningLineState[] = ['Pending', 'Applied', 'Excluded', 'Released', 'Reversed', 'AwaitingPeriodDecision']
 const DIRECTIONS: readonly InstrumentOpeningDirection[] = ['Received', 'Given']
 const KINDS: readonly InstrumentOpeningKind[] = ['Cheque', 'Note']
 const RECEIVED_STATUSES: readonly InstrumentOpeningStatus[] = ['InPortfolio', 'AtBank', 'Endorsed', 'Bounced', 'Protested']
@@ -167,7 +171,7 @@ const LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'direction', 'instrumentKind', 'status', 'serialNumber', 'drawer', 'bankName',
   'branchName', 'partyCodeAsWritten', 'partyCode', 'legalName', 'partyId', 'companyAccountId', 'issuedOrReceivedOn',
   'asOfDate', 'dueOn', 'currencyCode', 'amount', 'exchangeRate', 'functionalAmount', 'mikroFunctionalAmount',
-  'bankAccountName', 'bankAccountId', 'endorseePartyCode', 'endorseeLegalName', 'instrumentId', 'state', 'warnings',
+  'bankAccountName', 'bankAccountId', 'endorseePartyCode', 'endorseeLegalName', 'instrumentId', 'state', 'warnings', 'exclusion',
 ] as const
 const PENDING_LINE_FIELDS = [
   'lineNumber', 'sourceSystem', 'sourceId', 'direction', 'status', 'serialNumber', 'partyCode', 'legalName', 'currencyCode',
@@ -291,7 +295,8 @@ export function decodeInstrumentOpeningBatchView(value: unknown): InstrumentOpen
   const decided = status !== 'Submitted'
   // A decided batch names its decider and time; a waiting one names neither. Only a rejection must carry a reason.
   if (decided ? !text(source.decidedBy) || !instant(source.decidedAtUtc) : source.decidedBy !== null || source.decidedAtUtc !== null) return null
-  if (status === 'Rejected' ? !text(source.decisionReason) : !optionalText(source.decisionReason)) return null
+  // kural: a batch waiting for a period decision is a late one, its reason is mandatory.
+  if (status === 'Rejected' || status === 'AwaitingPeriodDecision' ? !text(source.decisionReason) : !optionalText(source.decisionReason)) return null
   if (decided && source.decidedBy === source.submittedBy) return null
   const lineCount = source.lineCount
   if (!count(source.appliedLines, 0) || !count(source.excludedLines, 0) || !count(source.reversedLines, 0) ||
@@ -335,7 +340,8 @@ function line(value: unknown): InstrumentOpeningLine | null {
   const banked = source.status === 'AtBank' || !received
   if ((source.bankAccountId !== null) !== banked || (source.bankAccountName !== null) !== banked) return null
   const warnings = list(source.warnings, (code) => text(code) ? code : null)
-  if (warnings === null) return null
+  const exclusion = decodeOpeningLineExclusion(source.exclusion, source.state)
+  if (warnings === null || exclusion === undefined) return null
   return {
     lineNumber: source.lineNumber, sourceSystem: source.sourceSystem, sourceId: source.sourceId, direction: source.direction,
     instrumentKind: source.instrumentKind, status: source.status, serialNumber: source.serialNumber,
@@ -348,7 +354,7 @@ function line(value: unknown): InstrumentOpeningLine | null {
     mikroFunctionalAmount: source.mikroFunctionalAmount as string | null,
     bankAccountName: source.bankAccountName as string | null, bankAccountId: source.bankAccountId as string | null,
     endorseePartyCode: source.endorseePartyCode as string | null, endorseeLegalName: source.endorseeLegalName as string | null,
-    instrumentId: source.instrumentId, state: source.state, warnings,
+    instrumentId: source.instrumentId, state: source.state, warnings, exclusion,
   }
 }
 
@@ -378,7 +384,7 @@ export function decodeInstrumentOpeningDecisionResult(value: unknown): Instrumen
   const batch = decodeInstrumentOpeningBatchView(source.batch)
   if (batch === null || batch.status === 'Submitted' || !count(source.appliedLines, 0) || !count(source.totalLines, 0)) return null
   // A rejection records nothing (0 of 0); an approval restates its recorded lines of the lines it still records.
-  const rejected = batch.status === 'Rejected'
+  const rejected = batch.status === 'Rejected' || batch.status === 'AwaitingPeriodDecision'
   if (source.appliedLines !== (rejected ? 0 : batch.appliedLines) ||
     source.totalLines !== (rejected ? 0 : batch.lineCount - batch.excludedLines)) return null
   return { batch, appliedLines: source.appliedLines, totalLines: source.totalLines }

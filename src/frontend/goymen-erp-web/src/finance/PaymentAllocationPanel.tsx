@@ -78,7 +78,9 @@ function Panel({ bound, paymentId, canWrite }: { readonly bound: NonNullable<Ret
       setAttempt(unknownPaymentAllocation(slot, value.key)); setMessage(T.unknown)
     } else {
       settlePaymentAllocation(slot, value.key); setAttempt(null)
-      setMessage(answer.kind === 'answered' && answer.result.outcome === 'VersionConflict' ? T.conflict : T.refused)
+      const stated = answer.kind === 'answered'
+        ? answer.result.issues.map((x) => T.codes[x.code]).find((x) => x !== undefined) : undefined
+      setMessage(stated ?? (answer.kind === 'answered' && answer.result.outcome === 'VersionConflict' ? T.conflict : T.refused))
       void client.invalidateQueries({ queryKey: scope })
     }
   }

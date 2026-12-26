@@ -17,17 +17,49 @@ export interface PartyIbanView {
   readonly deactivatedAtUtc: string | null
   readonly deactivationReason: string | null
 }
-export interface PartyIbanList { readonly companyId: string; readonly partyId: string; readonly ibans: readonly PartyIbanView[] }
+/**
+ * KIM-D64 / CARI-DEC-004 (AG-034): a request to add or deactivate an IBAN. Pending at version 1; decided once (version 2) by
+ * another person. A pending add is not on the list; a pending deactivation leaves the IBAN active.
+ */
+export type PartyIbanChangeAction = 'Add' | 'Deactivate'
+export type PartyIbanChangeStatus = 'Pending' | 'Approved' | 'Rejected'
+export interface PartyIbanChangeRequest {
+  readonly id: string
+  readonly companyId: string
+  readonly partyId: string
+  readonly action: PartyIbanChangeAction
+  readonly ibanId: string
+  readonly iban: string
+  readonly bankName: string
+  readonly description: string | null
+  readonly reason: string | null
+  readonly status: PartyIbanChangeStatus
+  readonly version: string
+  readonly requestedBy: string
+  readonly requestedAtUtc: string
+  readonly decidedBy: string | null
+  readonly decidedAtUtc: string | null
+  readonly decisionNote: string | null
+}
+export interface PartyIbanList {
+  readonly companyId: string
+  readonly partyId: string
+  readonly ibans: readonly PartyIbanView[]
+  readonly requests: readonly PartyIbanChangeRequest[]
+}
 export type PartyIbanOutcome = 'Unavailable' | 'Denied' | 'NotFound' | 'ValidationFailed' | 'VersionConflict' | 'IdempotencyConflict' | 'Succeeded'
 export interface PartyIbanCommandResult {
   readonly outcome: PartyIbanOutcome
   readonly resource: PartyIbanView | null
   readonly code: string | null
   readonly replayed: boolean
+  readonly request: PartyIbanChangeRequest | null
 }
 
 const VIEW_KEYS = ['id', 'companyId', 'partyId', 'iban', 'bankName', 'description', 'isActive', 'version', 'addedBy', 'addedAtUtc',
   'deactivatedBy', 'deactivatedAtUtc', 'deactivationReason'] as const
+const REQUEST_KEYS = ['id', 'companyId', 'partyId', 'action', 'ibanId', 'iban', 'bankName', 'description', 'reason', 'status',
+  'version', 'requestedBy', 'requestedAtUtc', 'decidedBy', 'decidedAtUtc', 'decisionNote'] as const
 const OUTCOMES: readonly PartyIbanOutcome[] = ['Unavailable', 'Denied', 'NotFound', 'ValidationFailed', 'VersionConflict', 'IdempotencyConflict', 'Succeeded']
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const rec = (v: unknown): Record<string, unknown> | null => typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null
@@ -57,6 +89,8 @@ export function isIbanShape(value: string): boolean {
 export const PARTY_IBAN_CAPABILITY = {
   read: 'cari.party-ibans.read',
   manage: 'cari.party-ibans.manage',
+  /** AG-034 (KIM-D64): approve or reject another person's pending IBAN request. */
+  approve: 'cari.party-ibans.approve',
 } as const
 
 export const normalizeIban = (value: string) => value.replace(/[\s-]/g, '').toUpperCase()
@@ -72,21 +106,43 @@ export function decodePartyIban(value: unknown, companyId: string, partyId: stri
   return v as unknown as PartyIbanView
 }
 
+export function decodePartyIbanChangeRequest(value: unknown, companyId: string, partyId: string): PartyIbanChangeRequest | null {
+  const v = rec(value)
+  if (v === null || !exact(v, REQUEST_KEYS) || !id(v.id) || v.companyId !== companyId || v.partyId !== partyId || !id(v.ibanId)
+    || (v.action !== 'Add' && v.action !== 'Deactivate') || typeof v.iban !== 'string' || !isIbanShape(v.iban)
+    || !text(v.bankName) || (v.description !== null && !text(v.description)) || !text(v.requestedBy) || !instant(v.requestedAtUtc))
+    return null
+  if (v.action === 'Deactivate' ? !text(v.reason) : v.reason !== null) return null
+  if (v.status === 'Pending') {
+    if (v.version !== '1' || v.decidedBy !== null || v.decidedAtUtc !== null || v.decisionNote !== null) return null
+  } else if (v.status === 'Approved' || v.status === 'Rejected') {
+    // KIM-D64: a decision is never the requester's; a rejection carries its note.
+    if (v.version !== '2' || !text(v.decidedBy) || v.decidedBy === v.requestedBy || !instant(v.decidedAtUtc)
+      || (v.decisionNote !== null && !text(v.decisionNote)) || (v.status === 'Rejected' && v.decisionNote === null)) return null
+  } else return null
+  return v as unknown as PartyIbanChangeRequest
+}
+
 export function decodePartyIbanList(value: unknown, companyId: string, partyId: string): PartyIbanList | null {
   const v = rec(value)
-  if (v === null || !exact(v, ['companyId', 'partyId', 'ibans']) || v.companyId !== companyId || v.partyId !== partyId
-    || !Array.isArray(v.ibans)) return null
+  if (v === null || !exact(v, ['companyId', 'partyId', 'ibans', 'requests']) || v.companyId !== companyId || v.partyId !== partyId
+    || !Array.isArray(v.ibans) || !Array.isArray(v.requests)) return null
   const rows = v.ibans.map((row) => decodePartyIban(row, companyId, partyId))
   if (rows.some((row) => row === null) || new Set(rows.map((row) => row?.id)).size !== rows.length) return null
-  return { companyId, partyId, ibans: rows as PartyIbanView[] }
+  const requests = v.requests.map((row) => decodePartyIbanChangeRequest(row, companyId, partyId))
+  if (requests.some((row) => row === null) || new Set(requests.map((row) => row?.id)).size !== requests.length) return null
+  return { companyId, partyId, ibans: rows as PartyIbanView[], requests: requests as PartyIbanChangeRequest[] }
 }
 
 export function decodePartyIbanCommandResult(value: unknown, companyId: string, partyId: string): PartyIbanCommandResult | null {
   const v = rec(value)
-  if (v === null || !exact(v, ['outcome', 'resource', 'code', 'replayed']) || !OUTCOMES.includes(v.outcome as PartyIbanOutcome)
+  if (v === null || !exact(v, ['outcome', 'resource', 'code', 'replayed', 'request']) || !OUTCOMES.includes(v.outcome as PartyIbanOutcome)
     || typeof v.replayed !== 'boolean' || (v.code !== null && !text(v.code))) return null
   const resource = v.resource === null ? null : decodePartyIban(v.resource, companyId, partyId)
   if (v.resource !== null && resource === null) return null
-  if ((v.outcome === 'Succeeded') !== (resource !== null)) return null
-  return { outcome: v.outcome as PartyIbanOutcome, resource, code: v.code as string | null, replayed: v.replayed }
+  const request = v.request === null ? null : decodePartyIbanChangeRequest(v.request, companyId, partyId)
+  if (v.request !== null && request === null) return null
+  // KIM-D64: a successful add or deactivation answers its request; a decision answers its request and (approval) the IBAN.
+  if ((v.outcome === 'Succeeded') !== (request !== null) || (resource !== null && request === null)) return null
+  return { outcome: v.outcome as PartyIbanOutcome, resource, code: v.code as string | null, replayed: v.replayed, request }
 }

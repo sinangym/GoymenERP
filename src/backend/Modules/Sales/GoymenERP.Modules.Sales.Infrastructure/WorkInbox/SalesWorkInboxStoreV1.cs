@@ -1,3 +1,4 @@
+using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Sales.Domain.Drafts;
 using GoymenERP.Modules.Sales.Domain.RiskExceptions;
 using GoymenERP.Modules.Sales.Infrastructure.Persistence;
@@ -40,10 +41,10 @@ internal sealed record SalesWorkInboxRiskExceptionV1(
 internal interface ISalesWorkInboxStoreV1
 {
     /// <summary>Every open draft of the company (lines open, not cancelled) with its current priced lines; drafts without one are left out.</summary>
-    Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId, RecordVisibilityV1 visibility, CancellationToken cancellationToken);
 
     /// <summary>The oldest <paramref name="take"/> pending risk exceptions whose approval the order still accepts, oldest first, then id.</summary>
-    Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take,
+    Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken);
 }
 
@@ -56,13 +57,13 @@ internal sealed class SalesWorkInboxStoreV1(SalesDbContext dbContext) : ISalesWo
     private const int Approved = (int)InternalApprovalState.Approved;
     private const int Requested = (int)SalesShipmentRiskExceptionState.Requested;
 
-    public async Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId,
+    public async Task<IReadOnlyList<SalesWorkInboxDraftV1>> ListOpenDraftsWithPricedLinesAsync(Guid companyId, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         // The approval commands accept a draft that is not cancelled and whose lines are open (LinesAreOpen: Preparing or
         // Rejected). Only priced lines can be below the floor or need the discount check; a removed line is not a current line.
         var rows = await (
-                from draft in dbContext.Drafts.AsNoTracking()
+                from draft in dbContext.Drafts.AsNoTracking().VisibleTo(visibility)
                 where draft.CompanyId == companyId && draft.State != CancelledState
                     && (draft.ApprovalState == Preparing || draft.ApprovalState == Rejected)
                 join line in dbContext.DraftLines.AsNoTracking()
@@ -103,7 +104,7 @@ internal sealed class SalesWorkInboxStoreV1(SalesDbContext dbContext) : ISalesWo
             })];
     }
 
-    public async Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take,
+    public async Task<IReadOnlyList<SalesWorkInboxRiskExceptionV1>> ListPendingRiskExceptionsAsync(Guid companyId, int take, RecordVisibilityV1 visibility,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(take, 1);
@@ -113,7 +114,7 @@ internal sealed class SalesWorkInboxStoreV1(SalesDbContext dbContext) : ISalesWo
         return await (
                 from exception in dbContext.ShipmentRiskExceptions.AsNoTracking()
                 where exception.CompanyId == companyId && exception.State == Requested
-                join draft in dbContext.Drafts.AsNoTracking()
+                join draft in dbContext.Drafts.AsNoTracking().VisibleTo(visibility)
                     on new { exception.CompanyId, Id = exception.OrderId } equals new { draft.CompanyId, draft.Id }
                 where draft.CompanyId == companyId && draft.State == DraftState
                     && (draft.ApprovalState == Approved || draft.Revision > 0)

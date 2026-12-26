@@ -92,7 +92,8 @@ public sealed record WeighingDifferenceNoteLine(int LineNo, Guid ShipmentId, Gui
 /// <summary>
 /// One product's scale kg and the free company-owned physical kg Inventory still holds for it after the note's own shipments.
 /// </summary>
-public sealed record WeighingDifferenceProductMeasurement(Guid ProductId, Quantity ScaleKg, Quantity RemainingPhysicalKg);
+public sealed record WeighingDifferenceProductMeasurement(Guid ProductId, Quantity ScaleKg, Quantity RemainingPhysicalKg,
+    decimal EnteredKg = 0m);
 
 /// <summary>One product's result. <see cref="DifferenceKg"/> is signed (scale − note); the reverse direction yields no excess (SAT-D320 (3)).</summary>
 public sealed record WeighingDifferenceProductResult(
@@ -103,7 +104,8 @@ public sealed record WeighingDifferenceProductResult(
     Quantity RemainingPhysicalKg,
     Quantity PhysicallyCoveredKg,
     Quantity ExcessKg,
-    int? TargetLineNo);
+    int? TargetLineNo,
+    decimal EnteredKg = 0m);
 
 /// <summary>The deterministic evaluation of one dispatch note. Every screen, report and command reads this same result.</summary>
 public sealed record WeighingDifferenceEvaluation(
@@ -126,6 +128,8 @@ public sealed record WeighingDifferenceEvaluation(
 /// excess. Products never offset each other and the reverse direction never counts (SAT-D343, SAT-D320 (3)).</item>
 /// <item>The excess total is measured on the dispatch-note total system kg (SAT-D320 (2), SAT-D321 (4)); exactly the rate needs
 /// approval (SAT-D341). The comparison is exact (cross-multiplied, no rounding).</item>
+/// <item>Kg a shipment's weighing already entered into stock (SAT-D319, SAT-D530) is in the note but was not system kg: it is
+/// excess in full and leaves the denominator, so the rate reads entered ÷ (note − entered).</item>
 /// <item>The target line of a product's excess is its line with the most kg, the first note line on a tie (SAT-D322 (3)–(4)).</item>
 /// </list>
 /// </summary>
@@ -153,6 +157,7 @@ public static class WeighingDifferenceCalculator
         var theoretical = kg;
         var scale = kg;
         var totalExcess = kg;
+        var totalEntered = 0m;
         var products = new List<WeighingDifferenceProductResult>();
         foreach (var group in noteLines.GroupBy(line => line.ProductId).OrderBy(group => group.Min(line => line.LineNo)))
         {
@@ -161,12 +166,17 @@ public static class WeighingDifferenceCalculator
             var difference = measurement.ScaleKg.Value - noteKg.Value;
             var above = difference > 0m ? Quantity.Of(difference, QuantityUnit.Kilogram) : kg;
             var covered = above.IsGreaterThan(measurement.RemainingPhysicalKg) ? measurement.RemainingPhysicalKg : above;
-            var excess = above.Subtract(covered);
+            var entered = measurement.EnteredKg;
+            if (entered < 0m || entered > noteKg.Value)
+                throw new ArgumentException("Stoğa giren kantar kilosu irsaliye kilosunu aşamaz.", nameof(measurements));
+            var excess = above.Subtract(covered).Add(Quantity.Of(entered, QuantityUnit.Kilogram));
+            totalEntered += entered;
             int? target = excess.IsZero
                 ? null
                 : group.OrderByDescending(line => line.Kg.Value).ThenBy(line => line.LineNo).First().LineNo;
             products.Add(new WeighingDifferenceProductResult(group.Key, noteKg, measurement.ScaleKg, difference,
-                measurement.RemainingPhysicalKg, covered, excess, target));
+                measurement.RemainingPhysicalKg, covered, excess, target,
+                entered));
             theoretical = theoretical.Add(noteKg);
             scale = scale.Add(measurement.ScaleKg);
             totalExcess = totalExcess.Add(excess);
@@ -177,16 +187,19 @@ public static class WeighingDifferenceCalculator
         var rate = policy.ExcessApprovalRatePercent;
         var decision = totalExcess.IsZero
             ? WeighingDifferenceDecision.NoExcess
-            : rate is null || AtOrAbove(totalExcess.Value, theoretical.Value, rate.Value)
+            : rate is null || AtOrAbove(totalExcess.Value, theoretical.Value - totalEntered, rate.Value)
                 ? WeighingDifferenceDecision.ApprovalRequired
                 : WeighingDifferenceDecision.WithinRate;
         return new WeighingDifferenceEvaluation(theoretical, scale, signed, band, policy.Bands, products.AsReadOnly(),
             totalExcess, rate, decision);
     }
 
-    /// <summary>The excess as a percentage of the note total, for display only; decisions never use this rounded view.</summary>
-    public static decimal? ExcessRatioPercent(decimal totalExcessKg, decimal theoreticalKg) =>
-        theoreticalKg <= 0m ? null : totalExcessKg * PercentScale / theoreticalKg;
+    /// <summary>
+    /// The excess as a percentage of the note's system kg (note total less the entered kg), the same base the decision uses;
+    /// for display only, decisions never use this rounded view.
+    /// </summary>
+    public static decimal? ExcessRatioPercent(decimal totalExcessKg, decimal theoreticalKg, decimal enteredKg) =>
+        theoreticalKg - enteredKg <= 0m ? null : totalExcessKg * PercentScale / (theoreticalKg - enteredKg);
 
     private static WeighingDifferenceBandLevel Band(decimal absoluteDifference, decimal theoretical,
         WeighingDifferenceBands? bands)

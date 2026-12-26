@@ -41,7 +41,7 @@ public sealed partial class AccountingSourceDocumentAdmissionSqlServerRelational
         Assert.Equal("Posted", current.Resource.Voucher.Status);
         Assert.Equal(receipt.SourceFactsDigest, current.Resource.SourceFactsDigest);
         var source = new AccountingSourceVoucherWorkInboxSourceV1(restarted.Db,
-            new(restarted.Company, restarted.User, restarted.Authority), restarted.Service);
+            new(restarted.Company, restarted.User, restarted.Authority), restarted.Service, voucherOwners: new SyntheticVoucherOwner());
         var snapshot = Assert.IsType<WorkApprovalDecisionSnapshotV1>(await source.ReadDecisionAsync(
             new(CompanyA, VoucherChecker.ToString("D"), "SENTETIK-restarted-work", null), id, default));
         Assert.False(snapshot.Pending);

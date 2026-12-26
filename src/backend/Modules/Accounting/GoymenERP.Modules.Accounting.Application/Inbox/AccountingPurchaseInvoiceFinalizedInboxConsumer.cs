@@ -36,6 +36,8 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumer(
             case AccountingSourceDocumentAdmissionOutcomeV1.Refused
                 when answer.Reason == AccountingSourceDocumentAdmissionReasonsV1.SourceCancelled:
                 return; // Committed cancellation wins over an out-of-order finalized delivery.
+            case AccountingSourceDocumentAdmissionOutcomeV1.Refused when answer.Parked:
+                return; // Accounting holds the waiting document and retries it; later events are not held back.
             case AccountingSourceDocumentAdmissionOutcomeV1.Unavailable:
                 throw new AccountingInvoiceJournalRetryException(answer.Reason,
                     "Muhasebe faturayı şu an kabul edemedi; aynı anahtarla yeniden denenecek.");
@@ -206,7 +208,7 @@ public sealed class AccountingPurchaseInvoiceFinalizedInboxConsumer(
             Text(vatPercent),
             Text(n),
             Text(v),
-            Text(w), line.QuantityProof);
+            Text(w), line.QuantityProof, line.ExpenseTypeId);
     }
 
     private static string PoisonCode(string? reason) =>

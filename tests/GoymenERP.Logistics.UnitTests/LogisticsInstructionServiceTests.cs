@@ -51,6 +51,18 @@ public sealed partial class LogisticsInstructionServiceTests
     }
 
     [Fact]
+    public async Task A_new_instruction_is_written_under_the_lock_of_its_sales_order_line()
+    {
+        var world = new World();
+        var runner = new FakeRealizationRunner();
+
+        await world.Service(runner).CreateInstructionAsync(Request(), Metadata("k-lock"));
+
+        Assert.Equal([OrderLine], runner.Stock.Locked);
+        Assert.Equal((1, 1), (runner.ShipmentRuns, runner.Commits));
+    }
+
+    [Fact]
     public async Task A_resolved_sales_aggregate_limit_is_rechecked_and_forwarded_without_logistics_recalculation()
     {
         var world = new World { OrderLines = { Fault = "limit" } };
@@ -169,7 +181,6 @@ public sealed partial class LogisticsInstructionServiceTests
     }
 
     [Theory]
-    [InlineData("passive-account", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("not-found", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("other-company", 409, LogisticsProblemCodesV1.AccountState)]
     [InlineData("denied", 403, "forbidden")]
@@ -181,6 +192,32 @@ public sealed partial class LogisticsInstructionServiceTests
         var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() => world.Service().CreateInstructionAsync(Request(), Metadata("k-1")));
 
         Assert.Equal((status, code, 0, 0), (refusal.Status, refusal.Code, world.OrderLines.Calls, world.Settings.Calls));
+    }
+
+    [Fact]
+    public async Task A_passive_accounts_approved_order_line_still_gets_its_instruction()
+    {
+        // ALS-D99 (3): documents opened before the passivation still close.
+        var world = new World { Accounts = { Fault = "passive-account" } };
+
+        var created = await world.Service().CreateInstructionAsync(Request(), Metadata("k-passive"));
+
+        Assert.NotNull(created);
+        Assert.Single(world.Store.Envelopes);
+    }
+
+    [Fact]
+    public async Task A_merged_or_succeeded_card_gets_no_instruction_and_the_refusal_names_the_successor()
+    {
+        var world = new World { Accounts = { Fault = "succeeded-account" } };
+
+        var refusal = await Assert.ThrowsAsync<LogisticsInstructionServiceException>(() =>
+            world.Service().CreateInstructionAsync(Request(), Metadata("k-succeeded")));
+
+        Assert.Equal((409, LogisticsProblemCodesV1.AccountState, LogisticsSucceededAccountV1.ErrorCode),
+            (refusal.Status, refusal.Code, refusal.Errors[0].Code));
+        Assert.Contains("SYN-HALEF", refusal.Detail);
+        Assert.Empty(world.Store.Envelopes);
     }
 
     [Theory]
@@ -568,12 +605,18 @@ public sealed partial class LogisticsInstructionServiceTests
         // STK-S27: the Sales risk gate answers within the limit unless a test says otherwise; null is an unregistered port.
         public FakeRiskGate? RiskGate { get; set; } = new();
         public FakeOverDeliveryGate? OverDeliveryGate { get; set; } = new();
+        public LogisticsRecordVisibilityV1? Visibility { get; set; }
+        public ILogisticsSalesOverDeliveryApproverPortV1? OverDeliveryApprovers { get; set; }
+        public FakeOrderDeliveries OrderDeliveries { get; } = new();
         public LogisticsInstructionServiceBindings Bindings { get; set; } = new(CreatePermission, ReadPermission, CreatePermission);
+        // S29: the Sales shipment request read port; null is an unregistered port.
+        public FakeShipmentRequests? ShipmentRequests { get; set; }
 
         public LogisticsInstructionService Service(ILogisticsRealizationTransactionRunnerV1? runner = null)
         {
             return new LogisticsInstructionService(Company, User, Authority, new FixedCorrelation(), Accounts, OrderLines,
-                new LoadingUnitVerifier(Settings), Store, Bindings, TimeProvider.System, runner, RiskGate, OverDeliveryGate);
+            new LoadingUnitVerifier(Settings), Store, Bindings, TimeProvider.System, runner, RiskGate, OverDeliveryGate,
+            ShipmentRequests, Visibility, overDeliveryApprovers: OverDeliveryApprovers, orderDeliveries: OrderDeliveries);
         }
 
         /// <summary>
@@ -683,8 +726,9 @@ public sealed partial class LogisticsInstructionServiceTests
                 "denied" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Denied, null),
                 "unavailable" => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Unavailable, null),
                 _ => new LogisticsPartyAccountAnswerV1(LogisticsPartyAccountOutcomeV1.Found, new LogisticsPartyAccountV1(partyId, companyAccountId,
-                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault != "passive-account", "3", "2",
-                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri")),
+                    Fault == "other-company" ? Guid.NewGuid() : Company, true, Fault is not ("passive-account" or "succeeded-account"), "3", "2",
+                    "Sentetik Müşteri Anonim Şirketi", Fault == "no-trade-name" ? null : "Sentetik Müşteri",
+                    Fault == "succeeded-account" ? "SYN-HALEF" : null)),
             });
         }
     }

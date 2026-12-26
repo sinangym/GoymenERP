@@ -24,6 +24,7 @@ import {
   type PendingOpeningCount,
 } from './pendingOpeningStore'
 import { parseQuantityInput } from '../sales/wirePrimitives'
+import { ambiguousDecimalHint, isAmbiguousDecimalText, toSystemDecimalText } from '../shared/number/decimalEntryText'
 import { createRequestFence } from '../purchasing/requestFence'
 import { useAuthBoundary } from '../shell/useAuthBoundary'
 import { useShellState } from '../shell/shellContext'
@@ -50,8 +51,21 @@ type Attempt =
   | { readonly phase: 'idle' }
   | { readonly phase: 'submitting'; readonly snapshot: PendingOpeningCount }
   | { readonly phase: 'unknown'; readonly snapshot: PendingOpeningCount; readonly reason: string }
-  | { readonly phase: 'failed'; readonly message: string; readonly snapshot?: PendingOpeningCount; readonly unresolvedSince?: string }
+  | { readonly phase: 'failed'; readonly message: string; readonly snapshot?: PendingOpeningCount; readonly unresolvedSince?: string; readonly singleEntryClosed?: boolean }
   | { readonly phase: 'completed'; readonly result: Extract<RecordOpeningCountOutcome, { type: 'applied' }> }
+
+/** The server closed the single-entry route (Inventory:OpeningCounts:SingleEntryEnabled is off); nothing was written. */
+const OPENING_SINGLE_ENTRY_DISABLED = 'inventory_opening_single_entry_disabled'
+const SINGLE_ENTRY_CLOSED_TEXT = 'Tekil açılış sayımı bu sunucuda kapalı; kayıt yapılmadı. Açılış stoğunu ikinci kişi onaylı dosya yüklemesiyle girin.'
+
+const OPENING_PERIOD_CLOSED = 'inventory_opening_period_closed'
+const PERIOD_CLOSED_TEXT = 'Açılış dönemi kapalı; kayıt yapılmadı. Dönem Ayarlar’da açılınca yeniden deneyin.'
+
+function failureMessage(outcome: { readonly status: number; readonly code: string | null }): string {
+  if (outcome.code === OPENING_SINGLE_ENTRY_DISABLED) return SINGLE_ENTRY_CLOSED_TEXT
+  if (outcome.code === OPENING_PERIOD_CLOSED) return PERIOD_CLOSED_TEXT
+  return `Açılış sayımı kaydedilmedi (${outcome.code ?? outcome.status}).`
+}
 
 function newId(): string { return globalThis.crypto.randomUUID() }
 function newLine(): DraftLine {
@@ -148,7 +162,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
       return
     }
     if (outcome.type === 'failed' && unresolvedSince !== undefined) {
-      setAttempt({ phase: 'failed', snapshot, unresolvedSince, message: `Açılış sayımı kaydedilmedi (${outcome.code ?? outcome.status}).` })
+      setAttempt({ phase: 'failed', snapshot, unresolvedSince, message: failureMessage(outcome) })
       return
     }
     releasePendingOpeningCount(pendingKey, snapshot.idempotencyKey)
@@ -157,7 +171,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
       setAttempt({ phase: 'completed', result: outcome })
       return
     }
-    setAttempt({ phase: 'failed', message: `Açılış sayımı kaydedilmedi (${outcome.code ?? outcome.status}).` })
+    setAttempt({ phase: 'failed', message: failureMessage(outcome), singleEntryClosed: outcome.code === OPENING_SINGLE_ENTRY_DISABLED })
   }, [actorId, boundary, companyId, lastKey, pendingKey])
 
   function submit(event: FormEvent) {
@@ -173,6 +187,12 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
     const labels = new Set<string>()
     for (const [index, line] of lines.entries()) {
       const product = selectedProduct(products.data.items, line.productId)
+      // YOL-D268: "12.500" is never read (twelve thousand five hundred or twelve and a half?); the screen stops with the
+      // one sentence. A comma is the screen's decimal separator; what is sent is the system form (843.996 → 843.9960).
+      if (isAmbiguousDecimalText(line.quantityKg)) {
+        setFormError(`Parça ${index + 1}: ${ambiguousDecimalHint(line.quantityKg)}`)
+        return
+      }
       const parsed = parseQuantityInput(line.quantityKg)
       const labelCode = line.labelCode.trim()
       if (product === undefined || !parsed.ok || labelCode.length === 0 || labels.has(labelCode)) {
@@ -189,7 +209,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
         coilNumber: cleanOptional(line.coilNumber),
         productId: product.productId,
         productVersion: product.productVersion,
-        quantityKg: parsed.value,
+        quantityKg: toSystemDecimalText(parsed.value),
       })
     }
     setFormError(null)
@@ -221,7 +241,7 @@ function InventoryOpeningCreate({ namespace }: { readonly namespace: string | nu
     {attempt.phase === 'unknown' ? <section className={styles.warningCard} role="alert"><p>{attempt.reason}</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot, attempt.reason)}>Yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section> : null}
     {attempt.phase === 'failed' && attempt.unresolvedSince !== undefined && attempt.snapshot !== undefined
       ? <section className={styles.warningCard} role="alert"><p>{attempt.message} Önceki gönderimin sonucu hâlâ bilinmiyor.</p><div className={styles.actions}><button type="button" onClick={() => void send(attempt.snapshot!, attempt.unresolvedSince)}>Yeniden gönder</button><Link to={INVENTORY_OPENING_ROUTE.home}>Formu kapat</Link></div></section>
-      : attempt.phase === 'failed' ? <p role="alert" className={styles.error}>{attempt.message}</p> : null}
+      : attempt.phase === 'failed' ? <p role="alert" className={styles.error}>{attempt.message}{attempt.singleEntryClosed === true ? <> <Link to={INVENTORY_OPENING_ROUTE.batch}>Dosyayla açılış yükle</Link></> : null}</p> : null}
     {formError === null ? null : <p role="alert" className={styles.error}>{formError}</p>}
     <form className={styles.form} onSubmit={submit} noValidate>
       <fieldset disabled={frozen}><legend>Sayım kaynağı</legend>

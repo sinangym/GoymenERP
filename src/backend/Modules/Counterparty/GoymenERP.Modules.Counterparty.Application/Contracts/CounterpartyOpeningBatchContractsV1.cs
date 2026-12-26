@@ -97,6 +97,12 @@ public static class CounterpartyOpeningBatchCodesV1
     // Line issues (the line is not stored while any remains).
     public const string Required = "required";
     public const string TooLong = "too_long";
+
+    /// <summary>
+    /// The source system's name is stored one byte per character: a letter outside ASCII (such as the Turkish dotted capital I)
+    /// would be changed without a word and the same document could then be loaded twice under two names.
+    /// </summary>
+    public const string SourceSystemNotAscii = "source_system_not_ascii";
     public const string ValueInvalid = "value_invalid";
     public const string Duplicate = "duplicate_in_file";
     public const string SourceAlreadyLoaded = "source_already_loaded";

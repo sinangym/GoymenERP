@@ -1,4 +1,5 @@
 using GoymenERP.Modules.Purchasing.Domain.Orders;
+using Microsoft.EntityFrameworkCore;
 
 namespace GoymenERP.Modules.Purchasing.Infrastructure.Persistence;
 
@@ -22,13 +23,14 @@ public sealed partial class PurchasingStore
         await Fence(cancellationToken);
         var membership = await ReadServiceMembershipsAsync([row.Id], cancellationToken, Fence);
         // Absence remains the unchanged legacy native restore; never infer membership from supplier/date/current children.
+        var approvals = await ReadLineApprovalStepsAsync([row.Id], Fence, cancellationToken);
         if (membership.Members.Count == 0)
-            return RestoreOrder(row, lines, acceptances, slices, closures, rates, adjustments, cancellations, batches);
+            return RestoreOrder(row, lines, acceptances, slices, closures, rates, adjustments, cancellations, batches, lineApprovals: approvals);
         var original = row.Status != (int)PurchaseOrderStatus.Draft
             ? await ReadMixedRestoreReceiptAsync(row, Fence, cancellationToken) : null;
         var history = await ReadMixedSupplierHistoryAsync(row, true, Fence, cancellationToken);
         await Fence(cancellationToken);
         return RestoreOrder(row, lines, acceptances, slices, closures, rates, adjustments, cancellations, batches,
-            membership.Members, membership.Prepared, original, history);
+            membership.Members, membership.Prepared, original, history, approvals);
     }
 }

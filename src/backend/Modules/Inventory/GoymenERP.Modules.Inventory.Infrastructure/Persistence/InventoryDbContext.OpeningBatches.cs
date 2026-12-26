@@ -69,6 +69,9 @@ internal sealed class InventoryOpeningBatchLineRow : IInventoryTenantRow
     /// <summary>The owner's account in this company; present exactly when <see cref="OwnerPartyId"/> is.</summary>
     public Guid? OwnerCompanyAccountId { get; set; }
 
+    /// <summary>URT-D128: the accounting class of our own goods; 0 when the file does not say.</summary>
+    public int CostClass { get; set; }
+
     /// <summary>YOL-D82 (B5): the counter's note (theoretical weight, an external statement difference, …).</summary>
     public string? Note { get; set; }
 
@@ -141,6 +144,7 @@ public sealed partial class InventoryDbContext
             table.HasCheckConstraint("CK_OpeningBatchLines_Text",
                 "LEN([SourceSystem]) > 0 AND LEN([SourceId]) > 0 AND LEN([LabelCode]) > 0 AND LEN([ProductVersion]) > 0");
             table.HasCheckConstraint("CK_OpeningBatchLines_CountFacts", OpeningBatchLineCountFactsCheck);
+            table.HasCheckConstraint("CK_OpeningBatchLines_CostClass", InventoryCostClasses.Check + " AND ([CostClass] = 0 OR [OwnerPartyId] IS NULL)");
         });
         line.HasKey(x => new { x.CompanyId, x.BatchId, x.LineNumber });
         line.Property(x => x.SourceSystem).HasMaxLength(32).IsUnicode(false).UseCollation("Latin1_General_100_BIN2").IsRequired();
@@ -152,6 +156,7 @@ public sealed partial class InventoryDbContext
         line.Property(x => x.QuantityKg).HasPrecision(18, 3);
         line.Property(x => x.MikroStockCode).HasMaxLength(64);
         line.Property(x => x.Note).HasMaxLength(500);
+        line.Property(x => x.CostClass).HasDefaultValue(InventoryCostClasses.NotChosen).ValueGeneratedNever();
         // DEC-MIG-001: a source record enters a company once, whichever waiting or approved batch carries it; a rejected
         // batch's lines are released so the corrected file can carry the same identities. A label code is held the same way.
         line.HasIndex(x => new { x.CompanyId, x.SourceSystem, x.SourceId }).IsUnique().HasFilter("[Released] = 0")

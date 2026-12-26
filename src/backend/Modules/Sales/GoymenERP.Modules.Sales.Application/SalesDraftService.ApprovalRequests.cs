@@ -69,8 +69,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         }
 
         var today = ServerBusinessDay();
-        var quote = await ApprovalStoreAsync(scope, permission, () => quoteStore.FindQuoteAsync(quoteId, cancellationToken), cancellationToken)
-            ?? throw new SalesDraftServiceException(404, "not_found");
+        var quote = await ReadQuoteAsync(scope, permission, quoteId, cancellationToken);
         var refusal = QuoteRequestRefusal(quote, expectedVersion, today);
         if (refusal is not null)
         {
@@ -157,6 +156,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         const string commandName = SalesApprovalRequestCommands.ApproveOverDeliveryV1;
         var requestHash = SalesApprovalRequestHash.Compute(commandName, draftId, requestNo, request);
         var envelope = Envelope(scope, metadata, permission!);
+        await RequireVisibleDraftAsync(scope, permission, draftId, cancellationToken);
         var replay = await FindApprovalReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -246,8 +246,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var quote = await ApprovalStoreAsync(scope, permission, () => quoteStore.FindQuoteAsync(quoteId, cancellationToken), cancellationToken)
-            ?? throw new SalesDraftServiceException(404, "not_found");
+        var quote = await ReadQuoteAsync(scope, permission, quoteId, cancellationToken);
         var items = await ApprovalStoreAsync(scope, permission, () => requests.ListApprovalRequestsAsync(
             SalesApprovalRequestKind.QuoteExpiredConversion, quote.Id, SalesApprovalRequestApiV1.MaximumListed, cancellationToken),
             cancellationToken);
@@ -264,7 +263,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             throw new SalesDraftServiceException(404, "not_found");
         }
 
-        var order = await ApprovalStoreAsync(scope, permission, () => store.FindDraftAsync(draftId, cancellationToken), cancellationToken)
+        var order = await ApprovalStoreAsync(scope, permission, () => FindVisibleDraftAsync(scope, draftId, cancellationToken), cancellationToken)
             ?? throw new SalesDraftServiceException(404, "not_found");
         var items = await ApprovalStoreAsync(scope, permission, () => requests.ListApprovalRequestsAsync(
             SalesApprovalRequestKind.OverDelivery, order.Id, SalesApprovalRequestApiV1.MaximumListed, cancellationToken),
@@ -293,6 +292,7 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
             new(request.OrderId, request.LineId, result, requestNo, SalesOverDeliveryGateContractV1.Version);
 
         if (request.OrderId == Guid.Empty || request.LineId == Guid.Empty || request.ShippedBefore < 0m || request.Quantity <= 0m
+            || request.LoadApprovedExcess < 0m
             || request.Envelope is null || store is not ISalesApprovalRequestStore requests)
         {
             return Answer(SalesOverDeliveryGateResultV1.Unavailable);
@@ -334,7 +334,9 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
                 return Answer(SalesOverDeliveryGateResultV1.Blocked);
             }
 
-            if (order.IsOverDeliveryApproved(line.Id, ordered, proposed))
+            // SAT-D543: one approval for one excess. What the load's plan-excess approval already covers is not asked again; a
+            // larger excess is. The block band above and the risk/cash gates are not touched by it.
+            if (total - ordered.Value <= request.LoadApprovedExcess || order.IsOverDeliveryApproved(line.Id, ordered, proposed))
             {
                 return Answer(SalesOverDeliveryGateResultV1.Pass);
             }
@@ -444,6 +446,11 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         var expectedVersion = ExpectedVersion(request.ExpectedVersion);
         var requestHash = SalesApprovalRequestHash.Compute(commandName, subjectId, requestNo, request);
         var envelope = Envelope(scope, metadata, permission!);
+        if (kind == SalesApprovalRequestKind.OverDelivery)
+        {
+            await RequireVisibleDraftAsync(scope, permission, subjectId, cancellationToken);
+        }
+
         var replay = await FindApprovalReplayAsync(scope, permission, envelope, requestHash, commandName, cancellationToken);
         if (replay is not null)
         {
@@ -453,6 +460,12 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         if (subjectId == Guid.Empty || requestNo < 1)
         {
             throw new SalesDraftServiceException(404, "not_found");
+        }
+
+        if (kind == SalesApprovalRequestKind.QuoteExpiredConversion && quotes is not null)
+        {
+            // AG-006: a request of a hidden quote does not exist for this actor.
+            _ = await ReadQuoteAsync(scope, permission, subjectId, cancellationToken);
         }
 
         await RequireStillAsync(scope, permission, cancellationToken);
@@ -615,6 +628,11 @@ public sealed partial class SalesDraftService : ISalesApprovalRequestService
         {
             throw new SalesDraftServiceException(refusal.Status, refusal.Code, refusal.Errors, isReplay: true,
                 originalCorrelationId: replay.OriginalCorrelationId);
+        }
+
+        if (replay.Request is { Kind: SalesApprovalRequestKind.QuoteExpiredConversion } item && quotes is not null)
+        {
+            _ = await ReadQuoteAsync(scope, permission, item.SubjectId, cancellationToken);
         }
 
         return new SalesApprovalRequestCommandResult(await ViewOfAsync(scope, permission, replay.Request!, cancellationToken), true,

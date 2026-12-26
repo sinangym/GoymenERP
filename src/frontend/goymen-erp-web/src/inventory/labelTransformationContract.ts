@@ -227,24 +227,6 @@ export function describesTransformation(
     sameIds(view.outputLabelIds, request.outputs.map((item) => item.labelId))
 }
 
-/**
- * The coded 503s the command raises BEFORE any write (`InventoryLabelTransformationHttpCodesV1.Status503Codes`):
- * the permission name is not registered, the stored label state cannot be read, or the company's Settings
- * kilogram profile cannot be used. Nothing was recorded, so such an answer is a definite failure, not unknown.
- * A code-less 503, or any other 5xx, stays unknown: it may have happened after the save.
- */
-export const DEFINITE_UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
-  'inventory_permission_unregistered',
-  'inventory_label_genealogy_unavailable',
-  'inventory_kg_profile_unusable',
-  'settings_provider_unavailable',
-  'settings_unit_profile_not_found',
-  'settings_profile_invalid',
-  'settings_access_denied',
-  'settings_decimal_invalid',
-  'settings_decimal_scale_exceeded',
-])
-
 const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   validation_failed: 'İstek geçersiz: kaynak, çıktı kodu, kg veya gerekçe kurallara uymuyor.',
   idempotency_conflict: 'Bu işlem daha önce farklı içerikle gönderilmiş; bu istek kaydedilmedi. Formu yeniden açıp tekrar deneyin.',
@@ -252,14 +234,18 @@ const REFUSAL_TEXT: Readonly<Record<string, string>> = {
   inventory_label_version_conflict: 'Kaynak etiket siz formu açtıktan sonra değişti. Etiketi yeniden açıp tekrar deneyin.',
   inventory_label_source_position_conflict: 'Kaynak etiketin tek bir fiziksel pozisyonu olmalı (serbest ve bloklu miktar aynı anda olamaz).',
   inventory_label_active_allocation_conflict: 'Kaynak etiket üzerinde aktif tahsis var; önce tahsisin serbest bırakılması gerekir.',
+  inventory_label_account_class_conflict:
+    'Kaynak etiketlerin hesap sınıfı farklı (örneğin biri satış için, biri üretim için alınmış); birleştirilemez.',
+  inventory_lot_trace_hold: 'Parti belge ya da kalite kontrolü bekliyor; bu sürede bölünemez ve birleştirilemez.',
+  inventory_customer_return_stock_held: 'Mal müşteri iadesinden geldi ve kararını bekliyor; bu sürede bölünemez ve birleştirilemez.',
   inventory_label_code_taken: 'Çıktı etiket kodlarından biri bu şirkette zaten kullanılıyor.',
   inventory_label_transformation_conflict: 'Bu işlem kimliği farklı bir içerikle kayıtlı.',
   inventory_concurrent_change: 'Aynı etiket eşzamanlı değişti. Etiketi yeniden açıp tekrar deneyin.',
   inventory_kg_scale_exceeded: 'Bir kg değeri şirketin onaylı kg ondalık hassasiyetini aşıyor.',
   forbidden: 'Bu şirkette etiket bölme/birleştirme yetkiniz yok.',
-  inventory_permission_unregistered: 'Etiket bölme/birleştirme bu sunucuda henüz yayımlanmadı; hiçbir şey kaydedilmedi.',
-  inventory_label_genealogy_unavailable: 'Etiketin kayıtlı durumu okunamadı; hiçbir şey kaydedilmedi. Etiketi yeniden açın.',
-  inventory_kg_profile_unusable: 'Şirketin onaylı kg profili bu tarih için kullanılamıyor; hiçbir şey kaydedilmedi.',
+  inventory_permission_unregistered: 'Etiket bölme/birleştirme bu sunucuda henüz yayımlanmadı.',
+  inventory_label_genealogy_unavailable: 'Etiketin kayıtlı durumu okunamadı. Etiketi yeniden açın.',
+  inventory_kg_profile_unusable: 'Şirketin onaylı kg profili bu tarih için kullanılamıyor.',
   unauthenticated: 'Oturum doğrulanamadı.',
 }
 
@@ -267,6 +253,6 @@ export function transformationRefusalText(status: number, code: string | null): 
   if (code !== null && REFUSAL_TEXT[code] !== undefined) return REFUSAL_TEXT[code]
   if (status === 403) return REFUSAL_TEXT.forbidden
   if (status === 401) return REFUSAL_TEXT.unauthenticated
-  if (status === 503) return `Etiket dönüşümü şu an kullanılamıyor (${code ?? status}); hiçbir şey kaydedilmedi.`
+  if (status === 503) return `Etiket dönüşümü şu an kullanılamıyor (${code ?? status}).`
   return `Etiket dönüşümü kaydedilmedi (${code ?? status}).`
 }

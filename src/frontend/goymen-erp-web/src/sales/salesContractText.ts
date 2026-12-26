@@ -8,6 +8,7 @@
 import type { SalesContractDiscountKind, SalesContractState } from './salesContract'
 
 export const SALES_CONTRACT_TEXT = {
+  pageHeading: 'Satış bağlantıları',
   heading: 'Satış sözleşmeleri',
   note:
     'Sözleşme numarası, sürümü, durumu, geçerlilik aralığı, taksitli ödeme planı, satır ve toplam iskonto kuralları ile ' +

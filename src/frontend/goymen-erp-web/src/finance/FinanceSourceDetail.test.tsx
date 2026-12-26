@@ -10,6 +10,9 @@ import {
   AMOUNT_REDACTED,
   AMOUNT_UNAVAILABLE,
   DETAIL,
+  FIELD_LABEL,
+  RECEIPT_ADVANCE,
+  RECEIPT_PURPOSE_LABEL,
   NO_SOURCE_NUMBER,
   POS_BEARER_LABEL,
   POS_CUSTOMER_BEARER_PENDING,
@@ -354,6 +357,44 @@ describe('FinanceSourceDetail — references and the currency code', () => {
     expect(factValue(DETAIL.reversedBy)).toBe(DETAIL.none)
     expect(factValue(DETAIL.reverses)).toBe(DETAIL.none)
     expect(container.textContent).not.toContain('ref. …')
+  })
+})
+
+describe('FinanceSourceDetail — FNS-D263 purpose and open advances', () => {
+  const visible = (amount: string) => ({ disclosure: 'Visible', money: { amount, currencyId: EXAMPLE_CURRENCY } })
+  const factValue = (term: string) => screen.getByText(term).nextElementSibling?.textContent
+
+  it('shows the second person the purpose, who chose it, and the confirmed and current open advance', async () => {
+    const { port } = recordingPort(detailSequence(found({ ...sourceDetail(COMPANY_A), purpose: 'CustomerReceipt',
+      purposeChosenBy: 'SENTETIK-secen', confirmedOpenAdvance: visible('200000'), openAdvance: visible('150000') })))
+    renderFinance(<FinanceSourceDetail sourceId={EXAMPLE_SOURCE} />, { port })
+    await screen.findByText(RECEIPT_ADVANCE.chosenBy)
+    expect(factValue(FIELD_LABEL.purpose)).toBe(RECEIPT_PURPOSE_LABEL.CustomerReceipt)
+    expect(factValue(RECEIPT_ADVANCE.chosenBy)).toBe('SENTETIK-secen')
+    expect(factValue(RECEIPT_ADVANCE.confirmed)).toBe('200.000')
+    expect(factValue(RECEIPT_ADVANCE.open)).toBe('150.000')
+  })
+
+  it('FNS-D312: shows the supplier return the money pays and how much of it does', async () => {
+    const { port } = recordingPort(detailSequence(found({ ...sourceDetail(COMPANY_A), purpose: 'SupplierReturnRefund',
+      purposeChosenBy: 'SENTETIK-secen', refundsReturnId: 'cccccccc-0000-4000-8000-000000000312', returnRefund: visible('10000') })))
+    renderFinance(<FinanceSourceDetail sourceId={EXAMPLE_SOURCE} />, { port })
+    await screen.findByText(RECEIPT_ADVANCE.returned)
+    expect(factValue(FIELD_LABEL.purpose)).toBe(RECEIPT_PURPOSE_LABEL.SupplierReturnRefund)
+    expect(factValue(RECEIPT_ADVANCE.returnRefund)).toBe('10.000')
+  })
+
+  it('says what waits when nobody chose, and shows nothing on an ordinary receipt', async () => {
+    const { port } = recordingPort(detailSequence(found({ ...sourceDetail(COMPANY_A), underAdvanceReview: visible('200000'), openAdvance: visible('200000') })))
+    const view = renderFinance(<FinanceSourceDetail sourceId={EXAMPLE_SOURCE} />, { port })
+    await screen.findByText(RECEIPT_ADVANCE.reviewNote)
+    expect(factValue(FIELD_LABEL.purpose)).toBe(RECEIPT_ADVANCE.notChosen)
+    expect(factValue(RECEIPT_ADVANCE.review)).toBe('200.000')
+    view.unmount()
+    const plain = recordingPort(detailSequence(found(sourceDetail(COMPANY_A))))
+    renderFinance(<FinanceSourceDetail sourceId={EXAMPLE_SOURCE} />, { port: plain.port })
+    await screen.findByText(DETAIL.reverses)
+    expect(screen.queryByText(FIELD_LABEL.purpose)).toBeNull()
   })
 })
 

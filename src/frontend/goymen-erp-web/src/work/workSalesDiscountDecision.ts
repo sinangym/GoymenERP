@@ -59,7 +59,8 @@ export function decodeWorkSalesDiscountPreview(v:unknown,company:string,id:strin
  if(new Set(lines.map(l=>l.lineId.toLowerCase())).size!==lines.length||new Set(lines.map(l=>l.lineNo)).size!==lines.length)return null
  const required=lines.filter(l=>l.discountCheck?.requiresApproval===true)
  const pending=required.filter(l=>l.discountCheck!.approvedBy===null)
- if(v.approvalSupported&&(v.isSubcontractService||required.length!==pending.length||!salesRequestIncrementable(v.version)||v.state!=='Draft'||v.approvalState!=='Preparing'&&v.approvalState!=='Rejected'||pending.length===0))return null
+ // finding: an approved, unchanged over-limit line may stand beside the waiting ones; only the waiting ones are named.
+ if(v.approvalSupported&&(v.isSubcontractService||!salesRequestIncrementable(v.version)||v.state!=='Draft'||v.approvalState!=='Preparing'&&v.approvalState!=='Rejected'||pending.length===0))return null
  return {companyId:v.companyId as string,draftId:v.draftId as string,documentNo:v.documentNo,version:v.version,revision:v.revision,state:v.state,approvalState:v.approvalState,partyId:v.partyId as string,companyAccountId:v.companyAccountId as string,currencyId:v.currencyId as string,businessDate:v.businessDate as string,isSubcontractService:v.isSubcontractService,lines,priceDisclosure:v.priceDisclosure,approvalSupported:v.approvalSupported}
 }
 export const isSalesDiscountWorkCommand=(v:unknown):v is SalesDiscountWorkCommand=>record(v)&&hasExactKeys(v,['expectedVersion','approve','reason','delegationId','salesDiscount'])
@@ -78,7 +79,10 @@ export function validSalesDiscountPreview(v:Record<string,unknown>,company:strin
  if(h===null||!hasExactKeys(v,['companyId','kind','itemId','documentLabel','sourceVersion','pending','approvalReasonRequired','references','rules','approvalSupported','rejectionSupported','salesDiscount'])
   ||!same(v.companyId,company)||!same(v.itemId,id)||v.kind!==SALES_DISCOUNT_WORK_KIND||v.documentLabel!==h.documentNo||v.sourceVersion!==h.version||v.pending!==h.approvalSupported
   ||v.approvalSupported!==h.approvalSupported||v.rejectionSupported!==false||v.approvalReasonRequired!==false||!Array.isArray(v.references)||!Array.isArray(v.rules))return false
- const required=h.lines.filter(l=>l.discountCheck?.requiresApproval===true).sort((a,b)=>a.lineNo-b.lineNo)
+ const over=h.lines.filter(l=>l.discountCheck?.requiresApproval===true).sort((a,b)=>a.lineNo-b.lineNo)
+ // The owner's rules name the waiting lines while any waits, otherwise every over-limit line.
+ const waiting=over.filter(l=>l.discountCheck!.approvedBy===null)
+ const required=waiting.length>0?waiting:over
  if(required.length===0||v.rules.length!==Math.min(required.length,8)||v.references.length===0||v.references.length>12)return false
  const first=v.references[0]
  if(!record(first)||first.role!=='sales-order-draft'||first.label!==h.documentNo||!same(first.recordId,id)||typeof first.link!=='string'||first.link.toLowerCase()!==`/satis/siparisler/${id.toLowerCase()}`)return false

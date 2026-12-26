@@ -21,6 +21,12 @@ public static class ProductInitialTechnicalDefinitionV1
     public static readonly Guid HotRolledCutSheetPlateFamilyId = Guid.Parse("075d01d5-c57c-44b9-903a-89c00e4db029");
     public static readonly Guid HotRolledCutSheetPlateTemplateId = Guid.Parse("57937348-393e-4982-a5a4-63eff8be40c9");
 
+    /// <summary>The five families of the first releases; their cards keep the activation rules they were accepted with.</summary>
+    public static IReadOnlySet<Guid> FamilyIds { get; } = new HashSet<Guid>
+    {
+        HotRolledCoilFamilyId, ColdRolledCoilFamilyId, HotRolledSlitCoilFamilyId, ColdRolledSlitCoilFamilyId, HotRolledCutSheetPlateFamilyId,
+    };
+
     // A fresh graph prevents consumers from mutating the definition used by another call.
     public static ProductFamilyDefinitionV2 Definition()
     {

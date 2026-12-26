@@ -24,6 +24,9 @@ internal sealed class PriceListProductReference
     public int Lifecycle { get; set; }
     public bool? SellableValue { get; set; }
     public string ReferencesJson { get; set; } = string.Empty;
+    /// <summary>KIM-D154: read for the external code levels (the column belongs to ProductDbContext).</summary>
+    public Guid? FamilyId { get; set; }
+    public Guid? ClassId { get; set; }
 }
 
 /// <summary>The list header; only Name, Version and UpdatedAtUtc move after the first commit (the scope never does).</summary>

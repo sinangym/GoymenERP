@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using GoymenERP.BuildingBlocks.Multitenancy;
+using DecimalEntryText = GoymenERP.BuildingBlocks.Quantities.DecimalEntryText;
 using GoymenERP.BuildingBlocks.Observability;
 using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Audit.Application.Contracts;
@@ -102,9 +103,12 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 && string.Equals(waiting.ContentSha256, request.ContentSha256, StringComparison.Ordinal)
                 && !string.Equals(waiting.SubmittedBy, scope.ActorId, StringComparison.Ordinal))
             {
-                // A 0 line records nothing, so it is not re-checked.
-                var stale = await InspectAsync(scope, [.. (await LinesAsync(batchId, cancellationToken)).Where(line => !line.IsZero)],
-                    cancellationToken);
+                // A 0 line records no limit, so its limit is not re-checked; every line's working terms is (the approval writes
+                // it, Peşin müşteri kuralı 22.12.2026).
+                var all = await LinesAsync(batchId, cancellationToken);
+                var stale = (await InspectAsync(scope, [.. all.Where(line => !line.IsZero)], cancellationToken))
+                    .Concat(await InspectTermsAsync(all, cancellationToken))
+                    .OrderBy(block => block.LineNumber).ThenBy(block => block.Field, StringComparer.Ordinal).ToList();
                 if (stale.Count > 0 && (await ReadBatchAsync(batchId, cancellationToken))?.Status == BatchSubmitted)
                     throw new FinanceCreditLimitOpeningBatchException(409, FinanceCreditLimitOpeningBatchCodesV1.Stale,
                         [.. stale.Select(block => new FinanceCreditLimitOpeningBatchIssueV1(block.LineNumber, block.Field, block.Code))]);
@@ -281,7 +285,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.TooLarge);
         var sha = Convert.ToHexStringLower(SHA256.HashData(content));
         var id = batchId ?? Derive(scope.CompanyId, "batch", sha);
-        var rows = FinanceOpeningCsv.Parse(content)
+        var rows = FinanceOpeningCsv.Parse(content, out var lineNumbers)
             ?? throw new FinanceCreditLimitOpeningBatchException(400, FinanceCreditLimitOpeningBatchCodesV1.FileInvalid);
         if (rows.Count == 0 || !rows[0].Select(cell => cell.Trim()).SequenceEqual(FinanceCreditLimitOpeningBatchFormatV1.Columns,
                 StringComparer.Ordinal))
@@ -295,7 +299,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
         var parsed = new List<ParsedLine>();
         for (var index = 1; index < rows.Count; index++)
         {
-            var lineNumber = index + 1;
+            var lineNumber = lineNumbers[index];
             var cells = rows[index];
             if (cells.Count != FinanceCreditLimitOpeningBatchFormatV1.Columns.Count)
             {
@@ -313,9 +317,16 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.ValueInvalid));
             Require(line.CurrencyCode, "currencyCode", CurrencyCodeMaximumLength);
             if (line.Amount.Length == 0) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.Required));
-            else if (IsZeroAmount(line.Amount)) line = line with { IsZero = true };
-            else if (!IsLimitAmount(line.Amount))
-                issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "creditLimit", FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid));
+            else
+            {
+                var (amount, isZero, refusal) = LimitAmount(line.Amount);
+                line = line with { Amount = amount, IsZero = isZero };
+                if (refusal is not null) issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "creditLimit", refusal));
+            }
+            // Peşin müşteri kuralı: a cash customer gets no limit — "Pesin" with a limit above 0 is an
+            // ERROR (it was a warning). A blank calismaSekli stays an error (required above).
+            if (line.WorkingTerms == FinanceCreditLimitOpeningBatchFormatV1.WorkingTermsCash && !line.IsZero && IsLimitAmount(line.Amount))
+                issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(lineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerHasLimit));
             Optional(line.DeterminedBy, "belirleyen", DeterminedByMaximumLength);
             Optional(line.Note, "gerekce", NoteMaximumLength);
             parsed.Add(line);
@@ -380,6 +391,8 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(item.Line.LineNumber, "partyCode", FinanceCreditLimitOpeningBatchCodesV1.PartyInOpenBatch));
 
         var states = await AccountStatesAsync([.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
+        var terms = await FinancePartyWorkingTermsStore.StatesAsync(dbContext,
+            [.. accepted.Select(item => item.Account.CompanyAccountId).Distinct()], cancellationToken);
         await RequireStillAsync(scope, cancellationToken);
         var lines = new List<FinanceCreditLimitOpeningBatchLineRow>();
         foreach (var (line, account, currencyId) in accepted)
@@ -388,8 +401,16 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             var lineWarnings = new List<(string Field, string Code)>();
             string? previousCode = null, previousAmount = null;
             if (line.IsZero) lineWarnings.Add(("creditLimit", FinanceCreditLimitOpeningBatchCodesV1.LimitZeroNotRecorded));
-            if (!line.IsZero && line.WorkingTerms == FinanceCreditLimitOpeningBatchFormatV1.WorkingTermsCash)
-                lineWarnings.Add(("calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerHasLimit));
+            // "Pesin, 0" does not remove a live limit (0 records no limit): the limit is removed first, and a pending limit
+            // proposal is decided first (the Credit → Cash rule of the working terms master).
+            if (line.WorkingTerms == FinanceCreditLimitOpeningBatchFormatV1.WorkingTermsCash)
+            {
+                if (state?.Effective is { Kind: FinancePartyCreditLimitService.SetKind })
+                    issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerLiveLimit));
+                if (state?.HasPending == true)
+                    issues.Add(new FinanceCreditLimitOpeningBatchIssueV1(line.LineNumber, "calismaSekli", FinanceCreditLimitOpeningBatchCodesV1.CashCustomerLimitProposalPending));
+            }
+
             if (line.LegalNameAsWritten is { } written && !SameName(written, account.LegalName))
                 lineWarnings.Add(("cariUnvan", FinanceCreditLimitOpeningBatchCodesV1.LegalNameDiffers));
             if (state?.Effective is { Kind: FinancePartyCreditLimitService.SetKind } effective)
@@ -414,6 +435,7 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
                 DeterminedBy = line.DeterminedBy, Note = line.Note, IsZero = line.IsZero,
                 Warnings = string.Join(',', lineWarnings.Select(warning => warning.Code).Distinct(StringComparer.Ordinal)),
                 LimitId = Derive(id, "limit", line.LineNumber),
+                WorkingTermsBaseRevision = terms.TryGetValue(account.CompanyAccountId, out var termsState) ? termsState.Revision : 0,
             });
         }
 
@@ -423,6 +445,19 @@ public sealed partial class FinanceCreditLimitOpeningBatchService(
             [.. issues.OrderBy(issue => issue.LineNumber).ThenBy(issue => issue.Field, StringComparer.Ordinal)],
             [.. warnings.OrderBy(warning => warning.LineNumber).ThenBy(warning => warning.Code, StringComparer.Ordinal)]);
         return new Analysis(preview, lines);
+    }
+
+    /// <summary>
+    /// A non-empty creditLimit text: "12.500" is refused as ambiguous, never read (YOL-D268); otherwise the scale is the
+    /// VALUE's, so 1250.500 becomes 1250.50 (a text already within <see cref="FinanceCreditLimitOpeningBatchFormatV1.AmountScale"/>
+    /// is kept as written); zero is a warning, not a limit.
+    /// </summary>
+    internal static (string Amount, bool IsZero, string? Refusal) LimitAmount(string text)
+    {
+        if (DecimalEntryText.IsAmbiguous(text)) return (text, false, FinanceCreditLimitOpeningBatchCodesV1.AmountAmbiguous);
+        var amount = DecimalEntryText.WithinScale(text, FinanceCreditLimitOpeningBatchFormatV1.AmountScale) ?? text;
+        if (IsZeroAmount(amount)) return (amount, true, null);
+        return (amount, false, IsLimitAmount(amount) ? null : FinanceCreditLimitOpeningBatchCodesV1.AmountInvalid);
     }
 
     /// <summary>An exact decimal text &gt; 0 with at most <see cref="FinanceCreditLimitOpeningBatchFormatV1.AmountScale"/> decimals.</summary>

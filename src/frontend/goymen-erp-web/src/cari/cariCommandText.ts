@@ -31,6 +31,9 @@ export const CARI_CREATE_TEXT = {
   /** Subject of the state block when the form's version check could not be read. */
   versionCheckSubject: 'yeni cari formu',
   atomicAbandoned: 'Önceki cari oluşturma işlemi tamamlanmış olabilir. Bilgiler ve bekleyen işlem korunur; yeni oluşturma başlatılmaz. Güncel yetki doğrulandıktan sonra bu ekrandaki yeniden deneme düğmesini kullanın; formu yeniden göndermeyin, sayfayı yenilemeyin. Böylece cari iki kez oluşturulmaz.',
+  identityKind: 'Vergi kimliği', identityDomestic: 'Yurt içi VKN/TCKN', identityForeign: 'Yurt dışı (ülke + numara)',
+  foreignCountry: 'Ülke kodu (iki harf)', foreignNumber: 'Yurt dışı vergi numarası (isteğe bağlı)',
+  foreignNotice: 'Numara girerseniz bu şirkette aynı ülke ve numaralı başka cari olup olmadığına bakılır. Numara bilinmiyorsa boş bırakın.',
   taxIdentity: 'VKN / TCKN (isteğe bağlı)', taxNotice: 'Girerseniz bu şirkette aynı numaralı başka cari olup olmadığına bakılır.',
   taxChecking: 'Mükerrer ve işlem yetkisi kontrol ediliyor.', taxUnavailable: 'Mükerrer kontrolü veya bu işlem için yetki doğrulanamadı. Sayı sıfır kabul edilmez; yeniden kontrol edin veya numarayı boş bırakarak normal cari yolunu kullanın.',
   taxDuplicates: 'Bu şirkette aynı numarayı taşıyan cariler var. Bu bir uyarıdır; mevcut cariyle birleştirme yapılmaz.', taxConfirm: 'Uyarıya rağmen cari oluştur',

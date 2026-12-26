@@ -144,9 +144,9 @@ public sealed partial class ShellCapabilityRegistryTests
         // controls; B-15 adds the work-centre calendar edit control; KIM-S23 adds the company tax-id route) +
         // Product's eight (four screens, the approve / deactivate / reactivate controls and
         // SAT-D419 / SAT-D422's explicit global COGS classification control).
-        Assert.Equal(34, combined.Registrations.Count); // Twelve Counterparty, fourteen Organization and eight Product declarations.
+        Assert.Equal(39, combined.Registrations.Count); // Fifteen Counterparty (AG-034 IBAN decision, KLN-D158 list export, KIM-D63 draft activation), sixteen Organization (İP-15 fixed assets, employees) and eight Product declarations.
         Assert.Equal(8, combined.Registrations.Count(item => item.Declaration.GlobalProductOperation is not null));
-        Assert.Equal(16, combined.Registrations.Count(item => item.Declaration.ParentCapabilityId is not null));
+        Assert.Equal(19, combined.Registrations.Count(item => item.Declaration.ParentCapabilityId is not null)); // AG-034 IBAN decision and KLN-D158 export and KIM-D63 activation controls have a parent.
         var activation = Assert.Single(combined.Registrations,
             item => item.Declaration.CapabilityId == "product.items.activate");
         Assert.Equal("product.items.detail", activation.Declaration.ParentCapabilityId);

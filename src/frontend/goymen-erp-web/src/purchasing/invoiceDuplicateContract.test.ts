@@ -12,7 +12,14 @@ describe('decodeInvoiceDuplicateCheck', () => {
   it('accepts a warning answer and an empty one', () => {
     expect(decodeInvoiceDuplicateCheck(answer(), SELF)?.warnings).toHaveLength(1)
     expect(decodeInvoiceDuplicateCheck(answer({ warnings: [] }), SELF)?.warnings).toEqual([])
-    expect(decodeInvoiceDuplicateCheck(answer({ warnings: [{ ...warning, invoiceDate: null }] }), SELF)?.warnings[0].invoiceDate).toBeNull()
+    expect(decodeInvoiceDuplicateCheck(answer({ warnings: [{ ...warning, invoiceDate: null }] }), SELF)?.warnings[0]).toMatchObject({ hidden: false, invoiceDate: null })
+  })
+
+  it('accepts an invoice the reader does not see only without any detail of it', () => {
+    const hidden = { invoiceId: null, code: warning.code, officialNumber: null, invoiceDate: null, link: null }
+    expect(decodeInvoiceDuplicateCheck(answer({ warnings: [hidden, hidden, warning] }), SELF)?.warnings.map((item) => item.hidden)).toEqual([true, true, false])
+    for (const leak of [{ officialNumber: 'SENTETIK-1' }, { invoiceDate: '2026-11-20' }, { link: warning.link }, { code: 'other' }])
+      expect(decodeInvoiceDuplicateCheck(answer({ warnings: [{ ...hidden, ...leak }] }), SELF)).toBeNull()
   })
 
   it.each([

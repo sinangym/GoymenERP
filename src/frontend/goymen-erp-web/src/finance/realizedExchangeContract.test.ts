@@ -67,6 +67,14 @@ describe('realized exchange report decoder', () => {
     expect(decoded.value.candidates[0].source).toBe('Endorsement')
   })
 
+  it('accepts a card-closed foreign payable as its own source (KK-1c)', () => {
+    const decoded = decode(exchangeReport({ lines: [exchangeLine({ source: 'CompanyCardPayable' })], candidates: [] }))
+    expect(decoded.ok).toBe(true)
+    if (!decoded.ok) return
+    expect(decoded.value.lines[0].source).toBe('CompanyCardPayable')
+    expect(decode(exchangeReport({ lines: [exchangeLine({ source: 'CompanyCard' })], candidates: [] })).ok).toBe(false)
+  })
+
   it('maps the two stated refusals and nothing else', () => {
     const answer = (value: unknown) => decodeRealizedExchangeAnswer(value, COMPANY_A, EXCHANGE_FROM_DAY, EXCHANGE_TO_DAY)
     expect(answer({ realizedExchangeRefusal: 'TooManyFacts' })).toEqual({

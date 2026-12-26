@@ -316,6 +316,7 @@ public sealed class CounterpartyIdentityHistorySqlServerRelationalAcceptanceTest
 
         var refused = await Assert.ThrowsAsync<SqlException>(() => run.ExecuteAsync(guard));
         Assert.Equal(51530, refused.Number);
+        await CounterpartyDraftFixture.LeaveDraftAsync(run.Factory.DatabaseConnectionString);
         var migratorRefused = await Assert.ThrowsAnyAsync<SqlException>(() =>
             run.MigrateCounterpartyToAsync(PreviousMigration));
         Assert.Equal(51530, migratorRefused.Number);

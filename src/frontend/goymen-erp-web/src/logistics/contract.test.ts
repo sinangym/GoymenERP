@@ -379,3 +379,27 @@ describe('quantity text input (Ö2, no JS number)', () => {
     expect(parseQuantityInput(input)).toEqual({ ok: false, error })
   })
 })
+
+describe('S29 kayıtlı talep–sevk bağı (decoders)', () => {
+  const REQUEST = 'a5290000-0000-4000-8000-00000000000a'
+  const open = { requestId: REQUEST, revision: 1, openQuantity: '6', requestedDate: '2026-12-23', deliveryAddress: null }
+
+  it('an approved line carries its open shipment requests only in the exact shape, and without the member none', () => {
+    expect(decodeApprovedOrderLine(approvedOrderLine())?.openShipmentRequests).toBeUndefined()
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: [] }))?.openShipmentRequests).toEqual([])
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: [open] }))?.openShipmentRequests).toEqual([open])
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: null }))).toBeNull()
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: [{ ...open, price: '1' }] }))).toBeNull()
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: [{ ...open, openQuantity: '0' }] }))).toBeNull()
+    expect(decodeApprovedOrderLine(approvedOrderLine({ openShipmentRequests: [open, open] }))).toBeNull()
+  })
+
+  it('an instruction line names one request or the independent declaration, never both', () => {
+    const line = (extra: Record<string, unknown>) => tweak(detailResponseRaw, (b) => Object.assign(b.lines[0], extra))
+    expect(decodeInstructionDetail(line({ salesShipmentRequestId: REQUEST }), null)?.lines[0].salesShipmentRequestId).toBe(REQUEST)
+    expect(decodeInstructionDetail(line({ independentShipment: true }), null)?.lines[0].independentShipment).toBe(true)
+    expect(decodeInstructionDetail(line({ independentShipment: false }), null)).toBeNull()
+    expect(decodeInstructionDetail(line({ salesShipmentRequestId: REQUEST, independentShipment: true }), null)).toBeNull()
+    expect(decodeInstructionDetail(line({ salesShipmentRequestId: 'x' }), null)).toBeNull()
+  })
+})

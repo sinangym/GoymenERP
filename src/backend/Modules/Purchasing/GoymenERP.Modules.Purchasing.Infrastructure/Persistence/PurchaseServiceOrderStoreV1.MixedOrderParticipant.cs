@@ -18,12 +18,17 @@ public sealed partial class PurchaseServiceOrderStoreV1
         if (before.CompanyId != after.CompanyId || before.OrderId != after.OrderId || after.Version != checked(before.Version + 1)
             || before.Status != PurchaseServiceOrderStatus.Draft || after.Status != PurchaseServiceOrderStatus.Approved
             || after.ApprovedBy != envelope.ActorId.Trim()) throw new InvalidOperationException("Invalid native mixed child transition.");
+        // AG-031: the refused lines are named in the document's own record; the refusal's reason is in the order's line history.
+        var refused = PurchaseServiceOrder.NewlyRejected(before, after).Count;
         var snapshot = await StageStateAsync(database, before.CompanyId, before.OrderId, before, after, token, owner.Fence);
         owner.RequireParticipant(database, audit, auditWriter);
         audit.Enqueue(new AuditEventDraft(before.CompanyId, PurchaseServiceOrderCommandsV1.Approve.Replace(".v1", ".recorded.v1", StringComparison.Ordinal),
             "Purchasing.ServiceOrder", before.OrderId.ToString("D"), PurchaseServiceOrderCommandsV1.Approve, before.Version,
             after.Version, AuditActorTypes.User, envelope.ActorId.Trim(), envelope.PermissionCode, envelope.RoleCodes,
-            JsonSerializer.Serialize(before, Json), snapshot, "Satınalma siparişi onaylandı", null, AuditAiInvolvement.None,
+            JsonSerializer.Serialize(before, Json), snapshot,
+            refused == 0 ? "Satınalma siparişi onaylandı" : after.IsDropped ? after.Kind == PurchaseServiceOrderKind.OwnMaterialSubcontract ? "Satınalma siparişi onaylandı; bütün fason belge düştü"
+                : "Satınalma siparişi onaylandı; bu belgenin bütün satırları reddedildi"
+                : $"Satınalma siparişi onaylandı; bu belgede reddedilen satır: {refused}", null, AuditAiInvolvement.None,
             null, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent, envelope.CorrelationId.Trim(), envelope.CausationId, envelope.IdempotencyKey));
     }
 
@@ -40,6 +45,20 @@ public sealed partial class PurchaseServiceOrderStoreV1
         owner.RequireParticipant(database, audit, auditWriter);
         audit.Enqueue(new AuditEventDraft(before.CompanyId, PurchasingStore.MixedChildSupplierRevisionEvent, "Purchasing.ServiceOrder",
             before.OrderId.ToString("D"), PurchasingStore.MixedChildSupplierRevisionCommand, before.Version, after.Version, AuditActorTypes.User,
+            envelope.ActorId.Trim(), envelope.PermissionCode, envelope.RoleCodes, JsonSerializer.Serialize(before, Json), snapshot, reason,
+            null, AuditAiInvolvement.None, null, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent,
+            envelope.CorrelationId.Trim(), envelope.CausationId, envelope.IdempotencyKey));
+    }
+
+    /// <summary>ALS-D167: the service lines given up together with the goods of their order; the caller owns the transaction, the save and the locks.</summary>
+    internal static async Task StageJointClosureAsync(PurchasingDbContext database, IAuditEventCollector audit, PurchaseServiceOrderState before,
+        PurchaseServiceOrderState after, PurchasingWriteEnvelope envelope, string reason, CancellationToken token)
+    {
+        if (database.Database.CurrentTransaction is null || before.OrderId != after.OrderId || after.Version != checked(before.Version + 1)
+            || after.Status != PurchaseServiceOrderStatus.Approved) throw new InvalidOperationException("Invalid joint closure of a service order.");
+        var snapshot = await StageStateAsync(database, before.CompanyId, before.OrderId, before, after, token, null);
+        audit.Enqueue(new AuditEventDraft(before.CompanyId, "purchasing.service-order.remainder-closed.recorded.v1", "Purchasing.ServiceOrder",
+            before.OrderId.ToString("D"), PurchasingCommands.OrderJointClosureDecideV1, before.Version, after.Version, AuditActorTypes.User,
             envelope.ActorId.Trim(), envelope.PermissionCode, envelope.RoleCodes, JsonSerializer.Serialize(before, Json), snapshot, reason,
             null, AuditAiInvolvement.None, null, envelope.SourceChannel, envelope.ClientIpAddress, envelope.UserAgent,
             envelope.CorrelationId.Trim(), envelope.CausationId, envelope.IdempotencyKey));

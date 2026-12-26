@@ -40,7 +40,7 @@ public static partial class PurchasingEndpoints
         .ProducesErpBadRequest("validation_failed", PurchasingProblemCodesV1.CommandMetadataInvalid).AllowsEmptyErpBadRequestBody()
         .ProducesErpUnsupportedMediaType().ProducesErpCodeLessNotFound()
         .ProducesErpConflict([PurchasingProblemCodesV1.VersionConflict, PurchasingProblemCodesV1.SameKeyPayloadMismatch,
-            PurchasingProblemCodesV1.ConcurrentChange, PurchaseOrder.SupplierRevisionBlocked, PurchaseOrder.SupplierRevisionNoChange,
+            PurchasingProblemCodesV1.ConcurrentChange, PurchaseOrder.SupplierRevisionBlocked, PurchaseOrder.SupplierRevisionReceiptPending, PurchaseOrder.SupplierRevisionNoChange,
             PurchaseOrder.SupplierRevisionNotDraft, PurchaseOrder.SupplierRevisionPriceRequired, .. extraConflicts])
         .ProducesErpUnprocessableEntity("validation_failed").ProducesErpServiceUnavailable().ProducesErpAuthenticatedProblems();
 }

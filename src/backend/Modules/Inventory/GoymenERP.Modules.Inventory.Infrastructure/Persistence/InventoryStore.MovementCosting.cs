@@ -26,6 +26,16 @@ public sealed partial class InventoryStore
     // AK-8b (K3-B2): the invoiced/pending attribution of a foreign-label exit is retained with its movement's cost evidence.
     internal void UseSupplierReturnLineageSelection(Guid movementId, InventorySupplierReturnLineageSelectionProofV1 proof) => supplierReturnLineageSelections.Add(movementId, proof);
 
+    private readonly Dictionary<Guid, (Guid EntryMovementId, decimal Kg)> weighingEntries = [];
+    internal const string StockOutsideCompanyCostPool = "stock_outside_company_cost_pool";
+    internal const string WeighingAverageUnreadable = "weighing_difference_average_unreadable";
+
+    /// <summary>SAT-D322: this shipment movement (or its reversal) carries the kilograms of a weighing-difference entry.</summary>
+    internal void UseWeighingEntry(Guid shipmentMovementId, Guid entryMovementId, decimal kg) =>
+        weighingEntries.Add(shipmentMovementId, (entryMovementId, kg));
+
+    private static bool IsCustomerReturn(StockMovement movement) => movement.Kind == StockMovementKind.Return && movement.Source.Kind == InventoryCustomerReturnContractV1.SourceKind;
+
     /// <summary>
     /// Called after physical-domain validation, before changing the tracked balances. Stamp and cost-pool updates are part
     /// of the same Inventory save. Missing valuations never discard a physical event. A partial priced pool is private:
@@ -35,7 +45,8 @@ public sealed partial class InventoryStore
     {
         if (movement.Kind is StockMovementKind.Block or StockMovementKind.Release) return;
         var currencies = new[] { SettingsCurrencyIdentitiesV1.TurkishLira, ExchangeRateCurrencyIdentitiesV1.ForIsoCode("USD") };
-        var pools = new Dictionary<(Guid Location, Guid Product, Guid Currency), CostPool>();
+        var pools = new Dictionary<(Guid Location, Guid Product, Guid Currency, int CostClass), CostPool>();
+        var costClasses = await InventoryCostClasses.ReadAsync(dbContext, movement.CompanyId, movement.Lines.Select(line => line.Position.LabelId), token);
         var number = 0;
         foreach (var line in movement.Lines)
         {
@@ -46,10 +57,14 @@ public sealed partial class InventoryStore
                 var kg = line.Quantity.Value;
                 var proof = receiptCostInputs.GetValueOrDefault(movement.Id);
                 var sourceIssue = returnIssueCostInputs.GetValueOrDefault(movement.Id);
-                if (IsCustomerReturn(movement)) sourceIssue = movement.Source.Id;
+                if (IsCustomerReturn(movement) || movement.Kind is StockMovementKind.DefiniteShipmentReversal
+                    or StockMovementKind.CustomerReturnSendBackCancellation)
+                    sourceIssue = movement.Source.Id;
                 var entryCurrency = proof?.Currency ?? await EntryCurrencyAsync(position.LabelId, token);
                 var stamp = NewStamp(movement.Id, number, currency, entryCurrency, proof?.EvidenceJson ?? "{}", metadata);
                 stamp.SourceIssueMovementId = sourceIssue;
+                var costClass = costClasses.GetValueOrDefault(position.LabelId);
+                stamp.CostClass = costClass;
                 if (movement.Source.Kind == InventoryGoodsReceiptContractV1.SourceKind
                     && InventoryFirstEntryRateProof.IsValid(proof?.FirstEntryRate, movement.CompanyId, movement.Source.Id, proof?.PurchaseOrderId))
                     stamp.FirstEntryRateJson = JsonSerializer.Serialize(proof!.FirstEntryRate, CostJson);
@@ -57,19 +72,39 @@ public sealed partial class InventoryStore
                     && position.Custodian.Kind == StockPartyKind.Company && position.Custodian.Id == movement.CompanyId;
                 if (!isCosted)
                 {
-                    stamp.Reason = "stock_outside_company_cost_pool";
+                    stamp.Reason = StockOutsideCompanyCostPool;
+                    // Goods of ours lost or processed at a subcontractor or an outside store leave with the cost they were sent at (KLN-D53,
+                    // KLN-D90, URT-D127).
+                    // No average moves: the dispatch already took them out of it.
+                    if (movement.Kind is StockMovementKind.CountAdjustment or StockMovementKind.Issue && line.Direction == StockDirection.Out
+                        && position.Owner.Kind == StockPartyKind.Company && position.Owner.Id == movement.CompanyId
+                        && await OutsideCostAsync(dbContext, position.LabelId, currency, token) is { } lost)
+                    {
+                        if (lost.Source is not null) CopyCurrency(stamp, lost.Source);
+                        SetKnown(stamp, TakeOutsideCost(lost, movement.Id, number, kg), kg, lost.Source?.LedgerVersion ?? 1);
+                    }
+                    else if (movement.Kind == StockMovementKind.Return && sourceIssue is { } processed && currency == SettingsCurrencyIdentitiesV1.TurkishLira)
+                        await GiveBackOutsideCostAsync(processed, movement.Id, number, token);
                     dbContext.MovementCostStamps.Add(stamp);
                     continue;
                 }
-                var poolKey = (position.LocationId, position.ProductId, currency);
+                var poolKey = (position.LocationId, position.ProductId, currency, costClass);
                 if (!pools.TryGetValue(poolKey, out var pool))
-                    pool = await ReadCostPoolAsync(dbContext, companyContext, position.LocationId, position.ProductId, currency, token);
+                    pool = await ReadCostPoolAsync(dbContext, companyContext, position.LocationId, position.ProductId, currency, costClass, token);
+                // A weighing difference without a value never joined the priced pool; its own shipment takes it out the same way.
+                var valuelessKg = await ValuelessWeighingKgAsync(movement.Id, currency, token);
+                if (valuelessKg > 0m && line.Direction == StockDirection.Out)
+                    pool = pool with
+                    {
+                        PhysicalKg = pool.PhysicalKg - valuelessKg,
+                        CostedKg = pool.CostedKg.Subtract(pool.PricedQuantity(position.LabelId, valuelessKg)),
+                    };
                 ExactAverageCostPool? afterPosition = pool.ExactPosition;
                 var afterVersion = pool.Version;
                 var costedDelta = ExactCostRatio.Of(0m);
                 var incoming = line.Direction == StockDirection.In;
                 var originalCostExit = movement.Kind is StockMovementKind.SupplierReturnExit or StockMovementKind.PurchaseAcceptanceReversal
-                    or StockMovementKind.TransferReceiptShortage;
+                    or StockMovementKind.TransferReceiptShortage or StockMovementKind.WeighingDifferenceEntryReversal;
                 decimal? unit = null;
                 ExactCostRatio? exactUnit = null;
                 ExactCostRatio? reversalPoolUnit = null;
@@ -85,7 +120,10 @@ public sealed partial class InventoryStore
                             ? AverageCostPosition.Known(pool.PhysicalKg, known.AverageCostPerKg) : null);
                     if (countCost.Status == StockCountCostStatus.Refused && currency == SettingsCurrencyIdentitiesV1.TurkishLira)
                         throw new InventoryStoreException(InventoryStockCountCodesV1.CostNotCalculated,
-                            "Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.");
+                            "Ortalama maliyet hesaplanamadı; sayım eksiği uygulanmadı.")
+                        {
+                            LabelIds = [.. pool.UnpricedShares.Where(share => share.Value.Sign > 0).Select(share => share.Key)],
+                        };
                     if (countCost.Status == StockCountCostStatus.Known)
                     {
                         unit = countCost.AverageCostPerKg;
@@ -93,6 +131,43 @@ public sealed partial class InventoryStore
                         knownZeroReceipt = incoming && unit == 0m;
                     }
                     else stamp.Reason = "stock_count_average_unreadable";
+                }
+                else if (movement.Kind == StockMovementKind.WeighingDifferenceEntry)
+                {
+                    // At the current average, so the average does not move. Without a readable average only the kilograms are recorded:
+                    // no pending share is opened, because they leave again with the shipment in this same transaction.
+                    if (!pool.IsComplete || pool.ExactPosition is null)
+                    {
+                        stamp.Reason = WeighingAverageUnreadable;
+                        dbContext.MovementCostStamps.Add(stamp);
+                        continue;
+                    }
+
+                    unit = pool.ExactPosition.AverageCostPerKg;
+                    sourceVersion = pool.Version;
+                    knownZeroReceipt = unit == 0m;
+                }
+                else if (movement.Kind == StockMovementKind.WeighingDifferenceEntryReversal)
+                {
+                    var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row =>
+                        row.MovementId == movement.Source.Id && row.LineNumber == 1 && row.CurrencyId == currency, token);
+                    if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known }
+                        && await CompletedCostAsync(movement.Source.Id, currency, token) is { } entryCompletion)
+                    {
+                        unit = entryCompletion.UnitCostPerKg; sourceVersion = 1;
+                    }
+                    else if (original is not { Status: (int)InventoryMovementCostStampStatusV1.Known })
+                    {
+                        stamp.Reason = WeighingAverageUnreadable;
+                        dbContext.MovementCostStamps.Add(stamp);
+                        continue;
+                    }
+
+                    else
+                    {
+                        unit = original.UnitCostPerKg; exactUnit = StampUnit(original); sourceVersion = original.LedgerVersion;
+                        CopyCurrency(stamp, original);
+                    }
                 }
                 else if (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
                     or StockMovementKind.TransferReceiptShortage or StockMovementKind.TransferTransitLoss)
@@ -102,6 +177,19 @@ public sealed partial class InventoryStore
                     {
                         unit = original.UnitCostPerKg; exactUnit = StampUnit(original); sourceVersion = original.LedgerVersion; CopyCurrency(stamp, original);
                         knownZeroReceipt = incoming && exactUnit.Sign == 0;
+                    }
+                    else if (original?.Reason == StockOutsideCompanyCostPool)
+                    {
+                        // Back from somebody who kept our goods: that dispatch left no average, the one that took them there did.
+                        if (await OutsideCostAsync(dbContext, position.LabelId, currency, token) is { } outside)
+                        {
+                            // What did not arrive was taken with the goods that did; a loss on the way is written in and out and taken once.
+                            exactUnit = movement.Kind == StockMovementKind.TransferReceiptShortage
+                                || movement.Kind == StockMovementKind.TransferTransitLoss && incoming ? outside.UnitWithShares
+                                : TakeOutsideCost(outside, movement.Id, number, kg); sourceVersion = outside.Source?.LedgerVersion ?? 1;
+                            if (outside.Source is not null) CopyCurrency(stamp, outside.Source);
+                            knownZeroReceipt = incoming && exactUnit.Sign == 0;
+                        }
                     }
                     else if (incoming && original is not null) await RestorePartialSourceAsync(original);
                 }
@@ -114,15 +202,34 @@ public sealed partial class InventoryStore
                     catch (InvalidOperationException) { unit = null; exactUnit = null; stamp.Reason = "receipt_cost_proof_conflict"; }
                 }
                 else if (incoming && (movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind
-                        || IsCustomerReturn(movement))
+                        || IsCustomerReturn(movement) || movement.Kind is StockMovementKind.DefiniteShipmentReversal
+                            or StockMovementKind.CustomerReturnSendBackCancellation)
                     && sourceIssue is { } issue)
                 {
                     var original = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == issue
                         && row.LineNumber == 1 && row.CurrencyId == currency, token);
-                    if (original is { Status: (int)InventoryMovementCostStampStatusV1.Known })
+                    var correction = original is null || currency != SettingsCurrencyIdentitiesV1.TurkishLira ? null
+                        : await LastCorrectionAsync(dbContext, issue, token);
+                    // SAT-D544: the invoice behind the sale was cancelled; the goods come back with the cost in force, or wait with it.
+                    if (correction is { ResultJson: null })
+                    {
+                        exactUnit = correction.UnitCostPerKg is { } corrected ? ExactCostRatio.Of(corrected) : null;
+                        sourceVersion = exactUnit is null ? null : 1;
+                        knownZeroReceipt = exactUnit is { Sign: 0 };
+                        CopyCurrency(stamp, original!);
+                    }
+                    else if (correction is null && original is { Status: (int)InventoryMovementCostStampStatusV1.Known })
                     {
                         unit = original.UnitCostPerKg; sourceVersion = original.LedgerVersion;
                         exactUnit = StampUnit(original);
+                        knownZeroReceipt = exactUnit.Sign == 0;
+                        CopyCurrency(stamp, original);
+                    }
+                    // SAT-D534: goods of a completed shipment come back with what it really took while their own entry still has a cost.
+                    else if (original is not null && !(pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0)
+                        && await CompletedCostAsync(issue, currency, token) is { } completion)
+                    {
+                        exactUnit = await CompletedReturnUnitAsync(completion, token); sourceVersion = 1;
                         knownZeroReceipt = exactUnit.Sign == 0;
                         CopyCurrency(stamp, original);
                     }
@@ -159,6 +266,31 @@ public sealed partial class InventoryStore
                         stamp.ForeignUnitCostRatioJson = null; stamp.EntryExchangeRateRatioJson = null;
                         stamp.CurrencySourceVersion = $"inventory.supplier-return-approved-cost.v1/{movement.Id:D}";
                         stamp.CurrencyReason = null;
+                    }
+                }
+                else if (movement.Kind == StockMovementKind.CustomerReturnSendBack)
+                {
+                    // SAT-D546: the goods leave with the cost they came back with, so sending them back undoes the return exactly.
+                    // When the priced stock no longer holds that value, they leave at its average like any other exit.
+                    var entered = await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == movement.Source.Id
+                        && row.LineNumber == 1 && row.CurrencyId == currency, token);
+                    if (entered is { Status: (int)InventoryMovementCostStampStatusV1.Known } && pool.IsConsistent && pool.ExactPosition is { } priced
+                        && Leaves(priced, StampUnit(entered)))
+                    {
+                        unit = entered.UnitCostPerKg; exactUnit = StampUnit(entered); sourceVersion = entered.LedgerVersion;
+                        CopyCurrency(stamp, entered);
+                        originalCostExit = true;
+                    }
+                    else if (pool.IsComplete && pool.ExactPosition is not null)
+                    {
+                        unit = pool.ExactPosition.AverageCostPerKg; sourceVersion = pool.Version;
+                    }
+
+                    bool Leaves(ExactAverageCostPool stock, ExactCostRatio cost)
+                    {
+                        var left = stock.QuantityKg.Subtract(ExactCostRatio.Of(kg));
+                        var value = stock.Value.Subtract(cost.Multiply(kg));
+                        return left.Sign > 0 && value.Sign > 0 || left.Sign == 0 && value.Sign == 0;
                     }
                 }
                 else if (!incoming && (movement.Kind is StockMovementKind.Issue or StockMovementKind.Scrap
@@ -222,6 +354,7 @@ public sealed partial class InventoryStore
                                 position.ProductId, currency, pool, after, token);
                             afterPosition = after; costedDelta = ExactCostRatio.Of(kg);
                             stamp.LedgerVersion = sourceVersion ?? afterVersion;
+                            if (currency == SettingsCurrencyIdentitiesV1.TurkishLira) KeepReturnedShares(movement.Id, number, afterVersion);
                             stamp.PoolEffectJson = PoolEffect(pool.ExactPosition, after, exactUnit!.Multiply(kg), costedDelta);
                         }
                         else RecordPending(stamp.Reason!);
@@ -235,7 +368,7 @@ public sealed partial class InventoryStore
                         && !pool.IsComplete
                         ? selected.Selected.Where(x => x.SourceEventId is not null).Aggregate(ExactCostRatio.Of(0m),
                             (sum, x) => sum.Add(x.QuantityKg.Value()))
-                        : pool.PricedQuantity(position.LabelId, kg);
+                        : pool.PricedQuantity(position.LabelId, kg - valuelessKg);
                     if (pricedKg.Sign > 0)
                     {
                         ExactAverageCostPool? after = null;
@@ -280,16 +413,20 @@ public sealed partial class InventoryStore
                     UnpricedShares = pendingShares,
                     Reason = afterPosition is null && afterVersion != pool.Version ? AverageCostUnreadableReason.Return : pool.Reason,
                     ExactRow = dbContext.ExactCostPools.Local.SingleOrDefault(row => row.CompanyId == companyContext.CompanyId && row.LocationId == position.LocationId
-                        && row.ProductId == position.ProductId && row.CurrencyId == currency),
+                        && row.ProductId == position.ProductId && row.CurrencyId == currency && row.CostClass == costClass),
                     TlRow = currency == SettingsCurrencyIdentitiesV1.TurkishLira
-                        ? dbContext.AverageCostLedger.Local.SingleOrDefault(r => r.CompanyId == companyContext.CompanyId && r.LocationId == position.LocationId && r.ProductId == position.ProductId) : null,
+                        ? dbContext.AverageCostLedger.Local.SingleOrDefault(r => r.CompanyId == companyContext.CompanyId && r.LocationId == position.LocationId && r.ProductId == position.ProductId
+                            && r.CostClass == costClass) : null,
                     ForeignRow = currency != SettingsCurrencyIdentitiesV1.TurkishLira
-                        ? dbContext.CurrencyAverageCostLedger.Local.SingleOrDefault(r => r.CompanyId == companyContext.CompanyId && r.LocationId == position.LocationId && r.ProductId == position.ProductId && r.CurrencyId == currency) : null,
+                        ? dbContext.CurrencyAverageCostLedger.Local.SingleOrDefault(r => r.CompanyId == companyContext.CompanyId && r.LocationId == position.LocationId && r.ProductId == position.ProductId && r.CurrencyId == currency
+                            && r.CostClass == costClass) : null,
                 };
                 stamp.Reason ??= stamp.Status == (int)InventoryMovementCostStampStatusV1.Known ? null : "movement_cost_source_unreadable";
                 dbContext.MovementCostStamps.Add(stamp);
+                RecordShipmentCostBasis(movement, stamp, pool, valuelessKg);
 
                 bool InheritedPending() => (movement.Kind is StockMovementKind.TransferAccept or StockMovementKind.TransferDispatchCancellation
+                    || movement.Kind is StockMovementKind.DefiniteShipmentReversal or StockMovementKind.CustomerReturnSendBackCancellation
                     || movement.Source.Kind == InventoryManufacturingRealizationContractV1.InputReturnSourceKind || IsCustomerReturn(movement))
                     && pool.UnpricedShares.GetValueOrDefault(position.LabelId)?.Sign > 0;
                 void RecordPending(string reason)
@@ -308,7 +445,7 @@ public sealed partial class InventoryStore
                     var priced = effect.PricedQuantityKgRatio.Value().Multiply(kg).Divide(originalKg);
                     var value = effect.RecordedValue.Value().Multiply(-kg).Divide(originalKg);
                     if (priced.Sign <= 0 || priced.CompareTo(ExactCostRatio.Of(kg)) > 0 || value.Sign < 0) return;
-                    var originalUnpricedFraction = ExactCostRatio.Of(1m).Subtract(priced.Divide(kg));
+                    var originalUnpricedFraction = ExactCostRatio.Of(1m).Subtract(priced.Divide(kg - valuelessKg));
                     if (originalUnpricedFraction.CompareTo(pool.UnpricedShares.GetValueOrDefault(position.LabelId, ExactCostRatio.Of(0m))) != 0)
                     { partialSourceChanged = true; CopyCurrency(stamp, original); return; }
                     restoredPricedKg = priced; restoredPricedValue = value; CopyCurrency(stamp, original);
@@ -316,8 +453,18 @@ public sealed partial class InventoryStore
             }
         }
 
-        static bool IsCustomerReturn(StockMovement candidate) => candidate.Kind == StockMovementKind.Return
-            && candidate.Source.Kind == InventoryCustomerReturnContractV1.SourceKind;
+    }
+
+    /// <summary>The weighing-difference kilograms this shipment movement carries without a value in this currency.</summary>
+    private async Task<decimal> ValuelessWeighingKgAsync(Guid movementId, Guid currency, CancellationToken token)
+    {
+        if (!weighingEntries.TryGetValue(movementId, out var entry)) return 0m;
+        var stamp = dbContext.MovementCostStamps.Local.SingleOrDefault(row => row.MovementId == entry.EntryMovementId
+                && row.CurrencyId == currency)
+            ?? await dbContext.MovementCostStamps.AsNoTracking().SingleOrDefaultAsync(row => row.MovementId == entry.EntryMovementId
+                && row.LineNumber == 1 && row.CurrencyId == currency, token);
+        return stamp is { Status: (int)InventoryMovementCostStampStatusV1.Known }
+            || await CompletedCostAsync(entry.EntryMovementId, currency, token) is not null ? 0m : entry.Kg;
     }
 
     private MovementCostStampRow NewStamp(Guid movement, int line, Guid currency, InventoryIssueCostCurrencyV1 proof,
@@ -389,7 +536,7 @@ public sealed partial class InventoryStore
     }
 
     private static readonly JsonSerializerOptions CostJson = new(JsonSerializerDefaults.Web);
-    private static ExactCostRatio StampUnit(MovementCostStampRow stamp) => InventoryExactCostRatioV1.Resolve(stamp.UnitCostPerKg,
+    internal static ExactCostRatio StampUnit(MovementCostStampRow stamp) => InventoryExactCostRatioV1.Resolve(stamp.UnitCostPerKg,
         stamp.UnitCostRatioJson is { } ratio ? JsonSerializer.Deserialize<InventoryExactCostRatioV1>(ratio, CostJson) : null);
 
     internal static ExactCostRatio? AdmittedReceiptUnit(decimal? scalar, InventoryExactCostRatioV1? ratio, string? unavailableReason)
@@ -415,6 +562,18 @@ public sealed partial class InventoryStore
             InventoryExactCostRatioV1.From(after.Value.Subtract(beforeValue)), InventoryExactCostRatioV1.From(beforeQuantity),
             InventoryExactCostRatioV1.From(after.QuantityKg), InventoryExactCostRatioV1.From(pricedQuantity)), CostJson);
     }
+    /// <summary>What a movement really changed in its pool: lira and priced kilograms.</summary>
+    internal static (ExactCostRatio Tl, ExactCostRatio Kg) PoolEffectOf(string json)
+    {
+        var effect = JsonSerializer.Deserialize<MovementPoolEffect>(json, CostJson) ?? throw new InvalidOperationException();
+        return (effect.RecordedValue.Value(), InventoryExactCostRatioV1.Resolve(effect.AfterQuantityKg, effect.AfterQuantityKgRatio)
+            .Subtract(InventoryExactCostRatioV1.Resolve(effect.BeforeQuantityKg, effect.BeforeQuantityKgRatio)));
+    }
+
+    /// <summary>Signed like the pool effect: what an entry was worth itself, before the average was rounded.</summary>
+    internal static ExactCostRatio PoolEffectOwnValueOf(string json) =>
+        (JsonSerializer.Deserialize<MovementPoolEffect>(json, CostJson) ?? throw new InvalidOperationException()).AuthoritativeValue.Value();
+
     private sealed record MovementPoolEffect(decimal? BeforeQuantityKg, decimal? BeforeAverageCostPerKg, decimal? AfterQuantityKg,
         decimal AfterAverageCostPerKg, InventoryExactCostRatioV1 AuthoritativeValue, InventoryExactCostRatioV1 RecordedValue,
         InventoryExactCostRatioV1? BeforeQuantityKgRatio = null, InventoryExactCostRatioV1? AfterQuantityKgRatio = null,
@@ -453,6 +612,11 @@ public sealed partial class InventoryStore
         return sources.Count == 1 ? sources[0] : null;
     }
 
+    /// <summary>Goods we made carry Turkish lira from the moment their closing has a cost.</summary>
+    private static InventoryIssueCostCurrencyV1 MadeHere(Guid generationId, long version) =>
+        new(InventoryIssueCostCurrencyStatusV1.FunctionalCurrency, null, null, null,
+            $"inventory.manufacturing-cost-generation.v1/{generationId:D}/{version}", null);
+
     private async Task<InventoryIssueCostCurrencyV1> EntryCurrencyAsync(Guid labelId, CancellationToken token)
     {
         var generations = await (from recognition in dbContext.MovementCostRecognitions.AsNoTracking()
@@ -468,8 +632,7 @@ public sealed partial class InventoryStore
             var result = System.Text.Json.JsonSerializer.Deserialize<InventoryManufacturingCostGenerationResultV1>(generation.LastResultJson,
                 new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
             if (result?.Outputs.Any(output => output.LabelId == labelId && output.TlUnitCostPerKg is > 0m) == true)
-                return new(InventoryIssueCostCurrencyStatusV1.FunctionalCurrency, null, null, null,
-                    $"inventory.manufacturing-cost-generation.v1/{generation.Id:D}/{generation.Version}", null);
+                return MadeHere(generation.Id, generation.Version);
         }
         // Only an actual original receipt stamp is currency evidence. Legacy/opening/split/merged ambiguity stays explicit.
         var receipts = await (from movement in dbContext.Movements.AsNoTracking()

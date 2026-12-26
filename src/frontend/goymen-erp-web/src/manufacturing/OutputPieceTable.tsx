@@ -40,14 +40,20 @@ export function OutputPieceTable({ outputs }: { readonly outputs: readonly Outpu
                 <td>{output.declaredPieceCount}</td>
                 <td>{output.netPieceCount}</td>
                 <td>{output.netKg}</td>
-                <td>{output.theoreticalKgPerPiece}</td>
+                <td>{output.theoreticalKgPerPiece ?? OUTPUT_PIECE_TEXT.noTheoretical}</td>
                 {output.realKgPerPiece === null ? (
                   <td colSpan={3} data-testid="no-net-pieces">{OUTPUT_PIECE_TEXT.noNetPieces}</td>
                 ) : (
                   <>
                     <td>{output.realKgPerPiece}</td>
-                    <td data-testid="deviation-kg">{signedText(output.deviationKgPerPiece!)}</td>
-                    <td data-testid="deviation-percent">{signedText(output.deviationPercent!)}</td>
+                    {output.deviationKgPerPiece === null || output.deviationPercent === null ? (
+                      <td colSpan={2} data-testid="deviation-not-calculable">{OUTPUT_PIECE_TEXT.deviationNotCalculable}</td>
+                    ) : (
+                      <>
+                        <td data-testid="deviation-kg">{signedText(output.deviationKgPerPiece)}</td>
+                        <td data-testid="deviation-percent">{signedText(output.deviationPercent)}</td>
+                      </>
+                    )}
                   </>
                 )}
               </tr>

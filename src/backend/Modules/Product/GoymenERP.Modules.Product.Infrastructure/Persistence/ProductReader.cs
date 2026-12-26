@@ -17,8 +17,9 @@ public sealed class ProductReader(ProductReadStore store, ProductCursorCodec cur
             var page = await store.ReadPageAsync(context, query, position, cancellationToken);
             var groups = await store.ReadCodeGroupsAsync(context, cancellationToken);
             var names = groups.ToDictionary(group => group.Id, group => group.Name);
-            var views = page.Items.Select(row => ProductDraftView.FromProduct(row.RestoreProduct(),
-                new(names.GetValueOrDefault(row.GroupId), null, null, null))).ToArray();
+            var codes = await ReadUnitCodesAsync(cancellationToken);
+            var views = page.Items.Select(row => ProductDraftView.FromProduct(row.RestoreProduct(), ProductCardPresentation.WithUnitLabels(
+                new(names.GetValueOrDefault(row.GroupId), null, null, null), row.RestoreReferences().Units, codes, SettingsUnitIdentitiesV1.Piece))).ToArray();
             return new ProductPage(views, page.Next is null ? null : cursors.Protect(context, query, page.Next));
         }, cancellationToken);
 
@@ -35,9 +36,8 @@ public sealed class ProductReader(ProductReadStore store, ProductCursorCodec cur
             // release (Q6) they stay null and the screen shows "unavailable"; nothing is guessed from an id.
             var definition = await store.ReadFamilyDefinitionAsync(context, cancellationToken);
             var labels = ProductCardPresentation.Labels(label, definition, product.FamilyId, references);
-            IReadOnlyList<UnitIdentityV1> identities = units is null ? [] : await units.ListAsync(cancellationToken);
-            labels = ProductCardPresentation.WithUnitLabels(labels, references.Units,
-                identities.ToDictionary(identity => identity.UnitId, identity => identity.Code));
+            labels = ProductCardPresentation.WithUnitLabels(labels, references.Units, await ReadUnitCodesAsync(cancellationToken),
+                SettingsUnitIdentitiesV1.Piece);
             return new(ProductDraftView.FromProduct(product, labels), references);
         }, cancellationToken);
 
@@ -115,6 +115,9 @@ public sealed class ProductReader(ProductReadStore store, ProductCursorCodec cur
                 [.. ProductCardPresentation.FamilyFacts(definition)],
                 [.. ProductCardPresentation.Dictionaries(definition)]);
         }, cancellationToken);
+
+    private async Task<IReadOnlyDictionary<Guid, string>> ReadUnitCodesAsync(CancellationToken cancellationToken) =>
+        (units is null ? [] : await units.ListAsync(cancellationToken)).ToDictionary(identity => identity.UnitId, identity => identity.Code);
 
     private async Task<T> ReadAsync<T>(Func<GroupSharedMasterReadContext, Task<T>> read, CancellationToken cancellationToken)
     {

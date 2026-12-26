@@ -11,6 +11,7 @@
  * declares, the counts are JSON numbers, every amount stays the server's TEXT, and anything outside these shapes makes the
  * whole page `null` ("Beklenmeyen yanıt") — never a partial list.
  */
+import { decodeListParties, type PartyDisplay } from './contract'
 import { INVOICE_STATES, type InvoiceState } from './invoiceFinalizationContract'
 import { isDateOnly, isReferenceId, isVersionString } from './wirePrimitives'
 
@@ -45,7 +46,8 @@ export interface SalesInvoiceSummary {
 }
 
 export interface SalesInvoicePage {
-  readonly items: readonly SalesInvoiceSummary[]
+  /** Each row with its customer's Cari presentation, or null when the server could not read it (D list finding). */
+  readonly items: readonly (SalesInvoiceSummary & { readonly partyDisplay: PartyDisplay | null })[]
   readonly nextCursor: string | null
 }
 
@@ -132,7 +134,7 @@ function decodeSummary(value: unknown): SalesInvoiceSummary | null {
 
 /** The page as the server wrote it; a repeated id inside one page is not this contract. */
 export function decodeSalesInvoicePage(value: unknown): SalesInvoicePage | null {
-  const o = exact(value, ['items', 'nextCursor'])
+  const o = exact(value, ['items', 'nextCursor', 'parties'])
   if (o === null || !Array.isArray(o.items) || !(o.nextCursor === null || isCursor(o.nextCursor))) return null
   const items: SalesInvoiceSummary[] = []
   const seen = new Set<string>()
@@ -142,5 +144,8 @@ export function decodeSalesInvoicePage(value: unknown): SalesInvoicePage | null 
     seen.add(item.id)
     items.push(item)
   }
-  return { items, nextCursor: o.nextCursor }
+  // D list finding: each row carries its customer's name when the server could read it (null = shown by identity).
+  const parties = decodeListParties(o.parties, items.map((item) => item.partyId))
+  if (parties === undefined) return null
+  return { items: items.map((item) => ({ ...item, partyDisplay: parties?.get(item.partyId.toLowerCase()) ?? null })), nextCursor: o.nextCursor }
 }

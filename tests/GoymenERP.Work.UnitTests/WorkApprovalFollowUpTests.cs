@@ -14,13 +14,14 @@ namespace GoymenERP.Work.UnitTests;
 /// WP2 (YOL-D17, YOL-D28, AI-D29, D10, YOL-D25): the approval follow-up cycle, its views and the business-day digest slots.
 /// SENTETIK data only; no model or AI call anywhere.
 /// </summary>
-public sealed class WorkApprovalFollowUpTests
+public sealed partial class WorkApprovalFollowUpTests
 {
     private static readonly Guid Company = Guid.Parse("aaaaaaaa-0000-4000-8000-0000000000a2");
     private static readonly Guid Maker = Guid.Parse("10000000-0000-4000-8000-000000000001");
     private static readonly Guid Approver = Guid.Parse("10000000-0000-4000-8000-000000000002");
     private static readonly Guid ScopedApprover = Guid.Parse("10000000-0000-4000-8000-000000000003");
     private static readonly Guid Escalator = Guid.Parse("10000000-0000-4000-8000-000000000004");
+    private static readonly Guid SecondApprover = Guid.Parse("10000000-0000-4000-8000-000000000005");
     private static readonly DateTimeOffset Waiting = new(2026, 11, 23, 6, 0, 0, TimeSpan.Zero); // Monday 09:00 Istanbul
     private const string Kind = "logistics.dispatch-note.v1"; // hour-scale class by YOL-D18 (4 hours by default)
 
@@ -175,7 +176,7 @@ public sealed class WorkApprovalFollowUpTests
         harness.Time.Now = Waiting.AddHours(9);
         await harness.RunAsync();
 
-        var denied = await Assert.ThrowsAsync<WorkApprovalFollowUpException>(() => harness.Reader(null).ListAsync(WorkApprovalFollowUpViewsV1.Escalated));
+        var denied = await Assert.ThrowsAsync<WorkApprovalFollowUpException>(() => harness.Reader().ListAsync(WorkApprovalFollowUpViewsV1.Escalated));
         Assert.Equal(403, denied.Status);
         var invalid = await Assert.ThrowsAsync<WorkApprovalFollowUpException>(() =>
             harness.Reader(WorkPermissionManifestV1.ApprovalsEscalate).ListAsync("everything"));
@@ -227,14 +228,123 @@ public sealed class WorkApprovalFollowUpTests
     private static WorkPermissionHolderV1 Holder(Guid user, bool companyWide = true) =>
         new(user, companyWide, companyWide ? new HashSet<Guid>() : new HashSet<Guid> { Guid.NewGuid() }, new HashSet<Guid>(), new HashSet<Guid>());
 
+    /// <summary>A catalogued name standing in for the proposed "all records" one.</summary>
+    private const string AllRecords = "organization.sites.read";
+
+    [Fact]
+    public async Task Record_visibility_an_approver_who_may_not_see_the_record_is_neither_told_nor_counted()
+    {
+        var harness = new Harness(AllRecords);
+        harness.Holders.Approvers = [Holder(Maker), Holder(Approver), Holder(SecondApprover)];
+        harness.Separated.Seen = [Approver];
+        harness.Time.Now = Waiting.AddMinutes(5);
+
+        Assert.Equal((1, 0), await RunWaitingAsync(harness));
+        Assert.Equal([Approver], await RecipientsAsync(harness));
+    }
+
+    [Fact]
+    public async Task Record_visibility_a_record_no_approver_may_see_is_orphaned_and_told_only_to_an_escalation_holder_who_sees_it()
+    {
+        var harness = new Harness(AllRecords);
+        harness.Holders.Approvers = [Holder(Maker), Holder(Approver)];
+        harness.Holders.Escalation = [Holder(Escalator), Holder(SecondApprover)];
+        // The "all" name counts company-wide only; the scoped one sees nothing by it.
+        harness.Holders.Everything = [Holder(SecondApprover), Holder(Escalator, companyWide: false)];
+        harness.Time.Now = Waiting.AddMinutes(5);
+
+        Assert.Equal((0, 1), await RunWaitingAsync(harness));
+        Assert.Equal([SecondApprover], await RecipientsAsync(harness));
+        Assert.DoesNotContain(SecondApprover, harness.Separated.Asked);
+    }
+
+    [Fact]
+    public async Task Record_visibility_an_overdue_record_is_escalated_only_to_who_may_see_it()
+    {
+        var harness = new Harness(AllRecords);
+        harness.Holders.Escalation = [Holder(Escalator), Holder(SecondApprover)];
+        harness.Separated.Seen = [Approver, SecondApprover];
+        harness.Time.Now = Waiting.AddMinutes(5);
+        await harness.RunAsync();
+        harness.Time.Now = Waiting.AddDays(10);
+
+        var cycle = await harness.RunAsync();
+
+        Assert.Equal(1, cycle.Escalations);
+        await using var database = harness.Database();
+        var escalated = await database.InboxNotifications.Where(row => row.Kind == (int)WorkInboxNotificationKindV1.ApprovalEscalated)
+            .Select(row => row.RecipientUserId).ToListAsync();
+        Assert.Contains(SecondApprover, escalated);
+        Assert.DoesNotContain(Escalator, escalated);
+    }
+
+    [Fact]
+    public async Task Record_visibility_unanswered_takes_no_step_and_an_uncatalogued_name_narrows_nobody()
+    {
+        var unanswered = new Harness(AllRecords);
+        unanswered.Separated.Seen = null;
+        unanswered.Time.Now = Waiting.AddMinutes(5);
+        Assert.Equal((0, 0), await RunWaitingAsync(unanswered));
+        Assert.Empty(await RecipientsAsync(unanswered));
+
+        var uncatalogued = new Harness("logistics.SENTETIK.not-catalogued");
+        uncatalogued.Time.Now = Waiting.AddMinutes(5);
+        Assert.Equal((1, 0), await RunWaitingAsync(uncatalogued));
+        Assert.Equal([Approver], await RecipientsAsync(uncatalogued));
+        Assert.Empty(uncatalogued.Separated.Asked);
+    }
+
+    [Fact]
+    public async Task Record_visibility_the_views_count_what_the_caller_may_not_see_and_name_only_the_rest()
+    {
+        var harness = new Harness(AllRecords);
+        harness.Time.Now = Waiting.AddMinutes(5);
+        // Nobody who may decide sees it: orphaned, and the escalation holder does not see it either.
+        Assert.Equal((0, 1), await RunWaitingAsync(harness));
+
+        var blind = await harness.Reader(WorkPermissionManifestV1.ApprovalsEscalate).ListAsync(WorkApprovalFollowUpViewsV1.Orphaned);
+        Assert.Empty(blind.Items);
+        Assert.Equal(new WorkApprovalFollowUpHiddenV1(Kind, 1), Assert.Single(blind.Hidden));
+        var answer = System.Text.Json.JsonSerializer.Serialize(blind);
+        Assert.DoesNotContain(harness.ItemId.ToString("D"), answer, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SENTETIK", answer, StringComparison.Ordinal);
+
+        var asked = harness.Separated.Asked.Count;
+        var full = await harness.Reader(WorkPermissionManifestV1.ApprovalsEscalate, AllRecords).ListAsync(WorkApprovalFollowUpViewsV1.Orphaned);
+        Assert.Equal(harness.ItemId, Assert.Single(full.Items).ItemId);
+        Assert.Empty(full.Hidden);
+        // Who sees every record costs the owner no read.
+        Assert.Equal(asked, harness.Separated.Asked.Count);
+
+        harness.Separated.Seen = [Escalator];
+        Assert.Single((await harness.Reader(WorkPermissionManifestV1.ApprovalsEscalate).ListAsync(WorkApprovalFollowUpViewsV1.Orphaned)).Items);
+        harness.Separated.Seen = null;
+        Assert.Equal(503, (await Assert.ThrowsAsync<WorkApprovalFollowUpException>(() =>
+            harness.Reader(WorkPermissionManifestV1.ApprovalsEscalate).ListAsync(WorkApprovalFollowUpViewsV1.Orphaned))).Status);
+    }
+
+    private static async Task<(int Waiting, int Orphaned)> RunWaitingAsync(Harness harness)
+    {
+        var cycle = await harness.RunAsync();
+        return (cycle.Waiting, cycle.Orphaned);
+    }
+
+    private static async Task<Guid[]> RecipientsAsync(Harness harness)
+    {
+        await using var database = harness.Database();
+        return [.. (await database.InboxNotifications.Select(row => row.RecipientUserId).ToListAsync()).Order()];
+    }
+
     private sealed class Harness
     {
         private readonly string name = Guid.NewGuid().ToString("N");
 
-        public Harness()
+        public Harness(string? allRecords = null)
         {
-            Source = new FakeSource(ItemId);
+            Source = allRecords is null ? new FakeSource(ItemId) : new SeparatedSource(ItemId, allRecords);
         }
+
+        public SeparatedSource Separated => (SeparatedSource)Source;
 
         public Guid ItemId { get; } = Guid.NewGuid();
         public FakeSource Source { get; }
@@ -262,23 +372,39 @@ public sealed class WorkApprovalFollowUpTests
             return await maintenance.RunCycleAsync();
         }
 
-        public WorkApprovalFollowUpReadV1 Reader(string? granted)
+        public WorkApprovalFollowUpReadV1 Reader(params string?[] granted)
         {
             var company = new CompanyContext();
             company.Set(Company);
             return new WorkApprovalFollowUpReadV1(
                 new WorkDbContext(new DbContextOptionsBuilder<WorkDbContext>().UseInMemoryDatabase(name).Options, company),
-                company, new FakeUser(Escalator), new FakeAuthority(granted));
+                company, new FakeUser(Escalator), new FakeAuthority(granted), [Source]);
         }
     }
 
-    private sealed class FakeSource(Guid itemId) : IWorkInboxFollowUpSourceV1
+    /// <summary>AG-006: a source whose records are separated; <see cref="Seen"/> null = its owner cannot answer.</summary>
+    private sealed class SeparatedSource(Guid itemId, string allRecords) : FakeSource(itemId), IWorkInboxFollowUpVisibilitySourceV1
+    {
+        public HashSet<Guid>? Seen { get; set; } = [];
+        public List<Guid> Asked { get; } = [];
+        public string RecordsAllReadPermission => allRecords;
+
+        public Task<IReadOnlySet<Guid>?> OwnItemsAsync(Guid companyId, Guid userId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken)
+        {
+            Assert.Equal(Company, companyId);
+            Asked.Add(userId);
+            return Task.FromResult<IReadOnlySet<Guid>?>(Seen is null ? null : Seen.Contains(userId) ? itemIds.ToHashSet() : []);
+        }
+    }
+
+    private class FakeSource(Guid itemId) : IWorkInboxFollowUpSourceV1
     {
         public string Module => "logistics";
         public string Kind => WorkApprovalFollowUpTests.Kind;
         public string ApproverPermission => "logistics.dispatch-notes.approve";
         public IReadOnlyList<Guid> Pending { get; set; } = [itemId];
         public WorkInboxDecisionAnswerV1 Decision { get; set; } = WorkInboxDecisionAnswerV1.StillPending();
+        public IReadOnlyList<string>? Excluded { get; set; }
 
         public Task<WorkInboxSourceResultV1> ListPendingAsync(WorkInboxSourceContextV1 context, int maxCount, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("The follow-up never asks as a person.");
@@ -286,7 +412,7 @@ public sealed class WorkApprovalFollowUpTests
         public Task<WorkInboxSourceResultV1> ListPendingForFollowUpAsync(Guid companyId, int maxCount, CancellationToken cancellationToken) =>
             Task.FromResult(WorkInboxSourceResultV1.Found(companyId, Pending.Select(id => new WorkInboxItemV1("logistics", Kind, id,
                 "SENTETIK irsaliye", Waiting, "/lojistik/yukleme-talimatlari/" + id.ToString("D"), Maker.ToString("D"),
-                [new WorkApprovalRuleResultV1("logistics.dispatch-note-draft", null, null, null, null)], [])).ToArray(), false));
+                [new WorkApprovalRuleResultV1("logistics.dispatch-note-draft", null, null, null, null)], [], Excluded)).ToArray(), false));
 
         public Task<WorkInboxDecisionAnswerV1> ReadDecisionAsync(Guid companyId, Guid itemId, DateTimeOffset waitingSinceUtc,
             CancellationToken cancellationToken) => Task.FromResult(Decision);
@@ -299,6 +425,9 @@ public sealed class WorkApprovalFollowUpTests
             [Holder(Maker), Holder(Approver), Holder(ScopedApprover, companyWide: false)];
         public IReadOnlyList<WorkPermissionHolderV1> Escalation { get; set; } = [Holder(Escalator), Holder(Maker)];
 
+        /// <summary>AG-006: who holds the owner's "all records" name.</summary>
+        public IReadOnlyList<WorkPermissionHolderV1> Everything { get; set; } = [];
+
         public List<string> Asked { get; } = [];
 
         public Task<WorkPermissionHoldersV1> ListHoldersAsync(Guid companyId, string permission, CancellationToken cancellationToken = default)
@@ -306,6 +435,7 @@ public sealed class WorkApprovalFollowUpTests
             Asked.Add(permission);
             return Task.FromResult(!Available || companyId != Company
                 ? WorkPermissionHoldersV1.Unavailable
+                : permission == AllRecords ? new WorkPermissionHoldersV1(true, Everything)
                 : new WorkPermissionHoldersV1(true, permission == WorkPermissionManifestV1.ApprovalsEscalate ? Escalation
                     : permission == "logistics.dispatch-notes.approve" ? Approvers : []));
         }
@@ -320,10 +450,10 @@ public sealed class WorkApprovalFollowUpTests
             Task.FromResult(Answer);
     }
 
-    private sealed class FakeAuthority(string? granted) : IErpAuthorityRevalidationService
+    private sealed class FakeAuthority(string?[] granted) : IErpAuthorityRevalidationService
     {
         public Task<PermissionScope> RevalidatePermissionScopeAsync(string permission, Guid companyId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(permission == granted && companyId == Company
+            Task.FromResult(granted.Contains(permission) && companyId == Company
                 ? new PermissionScope(true, true, new HashSet<string>(["SENTETIK_ROLE"]), new HashSet<Guid>(), new HashSet<Guid>(), new HashSet<Guid>())
                 : PermissionScope.Denied);
     }

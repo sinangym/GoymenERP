@@ -45,13 +45,15 @@ public sealed class InventoryAverageCostReadContractTests
             [
                 "negative_stock", "unit_conversion_undecided", "foreign_currency_undecided", "additional_cost_undecided",
                 "return_effect_undecided", "mixed_source_undecided", "transfer_source_unreadable", "uncosted_stock_on_hand",
-                "zero_cost_receipt",
+                "zero_cost_receipt", "cost_class_undecided", "cost_class_not_chosen",
             ],
             InventoryAverageCostUnreadableCodesV1.All);
 
         var mapped = Enum.GetValues<AverageCostUnreadableReason>()
             .Select(reason => InventoryAverageCostReadPort.CodeOf((int)reason)).ToArray();
-        Assert.Equal(InventoryAverageCostUnreadableCodesV1.All.Order(StringComparer.Ordinal), mapped.Order(StringComparer.Ordinal));
+        // The accounting classes of the goods are no state of a ledger row: the read port sees them (URT-D128).
+        Assert.Equal(InventoryAverageCostUnreadableCodesV1.All.Except([InventoryAverageCostUnreadableCodesV1.CostClassUndecided,
+                InventoryAverageCostUnreadableCodesV1.CostClassNotChosen]).Order(StringComparer.Ordinal), mapped.Order(StringComparer.Ordinal));
         Assert.Throws<ArgumentOutOfRangeException>(() => InventoryAverageCostReadPort.CodeOf(0));
         Assert.Throws<ArgumentOutOfRangeException>(() => InventoryAverageCostReadPort.CodeOf(10));
     }

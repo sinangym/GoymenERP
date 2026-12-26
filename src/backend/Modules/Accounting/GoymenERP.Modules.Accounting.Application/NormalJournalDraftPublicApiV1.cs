@@ -4,10 +4,12 @@ using GoymenERP.BuildingBlocks.Security;
 using GoymenERP.Modules.Accounting.Domain;
 using GoymenERP.Modules.Accounting.Domain.Journals;
 using GoymenERP.Modules.Accounting.Domain.Posting;
+using GoymenERP.Modules.Settings.Application.Contracts.V1;
 
 namespace GoymenERP.Modules.Accounting.Application;
 
-public sealed record CreateNormalJournalDraftLineRequestV1(Guid AccountId, string Side, string Amount);
+public sealed record CreateNormalJournalDraftLineRequestV1(Guid AccountId, string Side, string Amount,
+    NormalJournalDraftForeignRequestV1? Foreign = null);
 
 public sealed record CreateNormalJournalDraftRequestV1(
     Guid DraftId,
@@ -16,7 +18,9 @@ public sealed record CreateNormalJournalDraftRequestV1(
     DateOnly AccountingDate,
     DateOnly? ValueDate,
     string? ExpectedPreparationVersion,
-    IReadOnlyList<CreateNormalJournalDraftLineRequestV1> Lines);
+    IReadOnlyList<CreateNormalJournalDraftLineRequestV1> Lines,
+    NormalJournalSupportingDocumentRequestV1? SupportingDocument = null,
+    string? Reason = null);
 
 public sealed record ApproveNormalJournalDraftRequestV1(long ExpectedVersion, Guid PeriodId);
 
@@ -67,7 +71,11 @@ public sealed class NormalJournalDraftPublicServiceV1(
     ICurrentUser currentUser,
     TimeProvider timeProvider)
 {
-    private const string Consumer = "accounting.public-normal-journal.v1";
+    /// <summary>
+    /// The delivery consumer of every draft a person prepares through this route. Public so the store can tell such a draft
+    /// apart from other normal drafts (S26c, FNS-D136 General Manager scope).
+    /// </summary>
+    public const string Consumer = "accounting.public-normal-journal.v1";
 
     public async Task<AccountingApiResult<NormalJournalDraftViewV1>> CreateAsync(
         CreateNormalJournalDraftRequestV1? request,
@@ -92,7 +100,7 @@ public sealed class NormalJournalDraftPublicServiceV1(
             return Denied();
         }
 
-        var parsedLines = new List<(Guid AccountId, PostingSide Side, decimal Amount)>(request.Lines.Count);
+        var parsedLines = new List<(Guid AccountId, PostingSide Side, decimal Amount, AccountingForeignAmountV1? Foreign)>(request.Lines.Count);
         for (var index = 0; index < request.Lines.Count; index++)
         {
             var line = request.Lines[index];
@@ -102,7 +110,26 @@ public sealed class NormalJournalDraftPublicServiceV1(
                 return Invalid($"lines[{index}]");
             }
 
-            parsedLines.Add((line.AccountId, side, amount));
+            AccountingForeignAmountV1? foreign = null;
+            if (line.Foreign is { } stated && !AccountingOpeningForeignLinesV1.TryRead(stated, request.AccountingDate, out foreign))
+            {
+                return Invalid($"lines[{index}].foreign");
+            }
+
+            parsedLines.Add((line.AccountId, side, amount, foreign));
+        }
+
+        // FNS-D264 A4: the optional supporting document; a partial or oversized one is refused, never cut or guessed.
+        if (!NormalJournalSupportingDocumentRulesV1.TryNormalize(request.SupportingDocument, out var support))
+        {
+            return Invalid(NormalJournalSupportingDocumentRulesV1.Field);
+        }
+
+        // FNS-D264 C: the optional reason, trimmed; an oversized one is refused, never cut. Whether it is required is decided
+        // by the store from the stored facts (no supporting document, or the General Manager step).
+        if (!NormalJournalDraftReasonRulesV1.TryNormalize(request.Reason, out var reason))
+        {
+            return Invalid(NormalJournalDraftReasonRulesV1.Field);
         }
 
         var command = new NormalJournalPreparedCreateCommandV2(
@@ -113,7 +140,9 @@ public sealed class NormalJournalDraftPublicServiceV1(
             request.ValueDate,
             request.ExpectedPreparationVersion!.ToUpperInvariant(),
             [.. parsedLines.Select(line => new NormalJournalPreparedCreateLineV2(
-                line.AccountId, line.Side, line.Amount))]);
+                line.AccountId, line.Side, line.Amount, line.Foreign))],
+            support,
+            reason);
         if (await lifecycle.TryReplayPreparedCreateAsync(command, idempotencyKey, cancellationToken) is { } replay)
         {
             return replay;
@@ -129,6 +158,20 @@ public sealed class NormalJournalDraftPublicServiceV1(
         if (source.CurrencyId == Guid.Empty || source.Rule.Mirror.CompanyId != company)
         {
             return Unprocessable(AccountingErrorCodes.InvalidReference);
+        }
+
+        // kural: an opening is one TL journal. In another currency it could never be posted, so it is told here, not at the last approval;
+        // and only the opening states foreign amounts by hand (every other source brings its own).
+        var opening = AccountingOpeningJournalV1.IsOpeningPurpose(source.Rule.PostingPurpose);
+        var foreignLines = parsedLines.Any(line => line.Foreign is not null);
+        if (opening && source.CurrencyId != SettingsCurrencyIdentitiesV1.TurkishLira)
+        {
+            return Unprocessable(AccountingStoreCodes.TlEquivalentMissing);
+        }
+
+        if (foreignLines && !opening)
+        {
+            return Invalid("lines.foreign");
         }
 
         var preparation = NormalJournalDraftSourcePreparationV1.TryCreate(company, request.SourceId, source);
@@ -201,7 +244,9 @@ public sealed class NormalJournalDraftPublicServiceV1(
             var prepared = NormalJournalDraftV1.Prepare(
                 JournalKind.Original, posting, version: 1, actor, source.Rule.Mirror, source.Rule);
             return prepared.Draft is { } draft
-                ? await lifecycle.CreatePreparedAsync(draft, command, idempotencyKey, cancellationToken)
+                ? await lifecycle.CreatePreparedAsync(draft.WithSupportingDocument(support).WithReason(reason)
+                    .WithForeign(foreignLines ? [.. parsedLines.Select(line => line.Foreign)] : null), command, idempotencyKey,
+                    cancellationToken)
                 : Unprocessable(AccountingErrorCodes.InvalidReference);
         }
         catch (AccountingDomainException exception)

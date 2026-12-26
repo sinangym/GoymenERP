@@ -345,6 +345,75 @@ public sealed class PartyLedgerReadServiceTests
         }
     }
 
+    [Fact]
+    public async Task The_account_view_lists_its_cash_receipts_waiting_for_approval_apart_and_only_while_amounts_are_visible()
+    {
+        // FNS-D241 (S02 condition 6): only this account's recorded cash receipts still waiting for the second person.
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "300", "300");
+        var later = await run.SeedReceiptAsync(Company, Party, Account, "250.5", new DateOnly(2026, 12, 22), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, "SNT-000002");
+        var sooner = await run.SeedReceiptAsync(Company, Party, Account, "75", new DateOnly(2026, 12, 21), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, null);
+        await run.SeedReceiptAsync(Company, Party, Account, "10", new DateOnly(2026, 12, 20), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Approved, "SNT-000003");
+        await run.SeedReceiptAsync(Company, Party, Account, "11", new DateOnly(2026, 12, 20), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Rejected, "SNT-000004");
+        await run.SeedReceiptAsync(Company, Party, Account, "12", new DateOnly(2026, 12, 20), TreasuryKinds.Bank, null, "SNT-000005");
+        await run.SeedReceiptAsync(Company, Party, Account, "13", new DateOnly(2026, 12, 20), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, null, ReceiptStages.Draft);
+        await run.SeedReceiptAsync(Company, OtherParty, OtherAccount, "14", new DateOnly(2026, 12, 20), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, null);
+        await run.SeedReceiptAsync(OtherCompany, Party, Account, "15", new DateOnly(2026, 12, 20), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, null);
+
+        await using (var scope = run.Read(Company))
+        {
+            var view = (await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None)).Account!;
+            Assert.Equal(new[] { sooner, later }, view.PendingApprovalReceipts.Select(receipt => receipt.SourceId));
+            Assert.Equal(new PartyAccountPendingReceiptV1(later, "SNT-000002", new DateOnly(2026, 12, 22), new MoneyText("250.5", Try)),
+                view.PendingApprovalReceipts[1]);
+            Assert.Null(view.PendingApprovalReceipts[0].DocumentNumber);
+        }
+
+        await using (var scope = run.Read(Company, new DenyAmount()))
+        {
+            var view = (await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None)).Account!;
+            Assert.Equal(AmountDisclosure.Redacted, view.OpenItemsDisclosure);
+            Assert.Empty(view.PendingApprovalReceipts);
+        }
+    }
+
+    [Fact]
+    public async Task More_waiting_receipts_than_one_list_shows_are_cut_and_say_so()
+    {
+        // inceleme-d: the waiting list stops at the account limit and says it is cut; at the limit it is whole.
+        await using var run = new Run();
+        await run.SeedAsync(Company, Party, Account, Try, FinanceOpenItemDirectionCodes.Receivable, "300", "300");
+        for (var i = 0; i < PartyAccountReadRules.MaximumAccountOpenItems; i++)
+            await run.SeedReceiptAsync(Company, Party, Account, "1", new DateOnly(2026, 12, 21), TreasuryKinds.Cash,
+                ReceiptApprovalStatuses.Pending, null);
+        await using (var scope = run.Read(Company))
+        {
+            var view = (await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None)).Account!;
+            Assert.Equal(PartyAccountReadRules.MaximumAccountOpenItems, view.PendingApprovalReceipts.Count);
+            Assert.False(view.PendingApprovalReceiptsTruncated);
+        }
+        var last = await run.SeedReceiptAsync(Company, Party, Account, "1", new DateOnly(2026, 12, 22), TreasuryKinds.Cash,
+            ReceiptApprovalStatuses.Pending, null);
+        await using (var scope = run.Read(Company))
+        {
+            var view = (await scope.Service.GetAuthorizedAsync(scope.Context, new PartyAccountRequestV1(Party, Account),
+                CancellationToken.None)).Account!;
+            Assert.Equal(PartyAccountReadRules.MaximumAccountOpenItems, view.PendingApprovalReceipts.Count);
+            Assert.True(view.PendingApprovalReceiptsTruncated);
+            Assert.DoesNotContain(last, view.PendingApprovalReceipts.Select(receipt => receipt.SourceId));
+        }
+    }
+
     private sealed class Run : IAsyncDisposable
     {
         private readonly string databaseName = $"finance-party-accounts-{Guid.NewGuid():N}";
@@ -365,6 +434,24 @@ public sealed class PartyLedgerReadServiceTests
             var ledger = new PartyLedgerService(context, companyContext, user, port);
             var service = new PartyLedgerReadService(context, companyContext, user, port, ledger, rates, new FixedClock());
             return new Scope(context, service, new FinanceContext(company, Actor, $"accounts-{Guid.NewGuid():N}", null));
+        }
+
+        public async Task<Guid> SeedReceiptAsync(Guid company, Guid party, Guid account, string amount, DateOnly occurredOn,
+            int treasuryKind, int? approval, string? number, int stage = ReceiptStages.Recorded)
+        {
+            await using var context = Context(company, out _);
+            var id = Guid.NewGuid();
+            context.ReceiptDrafts.Add(new ReceiptDraftRow
+            {
+                Id = id, CompanyId = company, Version = 2, PartyId = party, CompanyAccountId = account, TreasuryAccountId = Guid.NewGuid(),
+                CurrencyId = Try, AmountText = amount, ProfileId = "SENTETIK-profile", ProfileVersion = "1", OccurredOn = occurredOn,
+                CreatedAtUtc = DateTimeOffset.UnixEpoch, CreatedBy = "SENTETIK-maker", UpdatedAtUtc = DateTimeOffset.UnixEpoch,
+                UpdatedBy = "SENTETIK-maker", Stage = stage, RecordedAtUtc = stage == ReceiptStages.Recorded ? DateTimeOffset.UnixEpoch : null,
+                RecordedBy = stage == ReceiptStages.Recorded ? "SENTETIK-maker" : null, TreasuryKind = treasuryKind, ApprovalStatus = approval,
+                DocumentNumber = number, DocumentNumberFormatVersion = number is null ? null : "1",
+            });
+            await context.SaveChangesAsync();
+            return id;
         }
 
         public async Task<Guid> SeedAsync(Guid company, Guid party, Guid account, Guid currency, int direction,

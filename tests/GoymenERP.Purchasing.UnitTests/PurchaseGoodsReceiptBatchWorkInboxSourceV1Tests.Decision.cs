@@ -38,6 +38,32 @@ public sealed partial class PurchaseGoodsReceiptBatchWorkInboxSourceV1Tests
         Assert.All(world.AskedPermissions, permission => Assert.Equal(PurchasingPermissionManifestV1.GoodsReceiptsApproveVariance, permission));
     }
 
+    [Theory]
+    [InlineData("both-waiting", 1, false)]
+    [InlineData("overdelivery-given", 1, true)]
+    [InlineData("variance-given", 1, false)]
+    [InlineData("overdelivery-rejected", 3, false)]
+    [InlineData("piece-waiting", 1, false)]
+    public async Task A_batch_with_an_overdelivery_is_this_decisions_item_only_when_this_decision_is_the_last_one_missing(string state, int status, bool pending)
+    {
+        var world = new PurchasingWorkInboxTestWorld(); var order = Order(CompanyA, "SENTETIK-PO-over");
+        var row = Batch(CompanyA, order.Id, (PurchaseGoodsReceiptBatchStatus)status, Start);
+        (row.OverdeliveryOutcome, row.OverdeliveryExpectedQuantity, row.OverdeliveryExcessQuantity, row.LineExcessQuantity) = (4, 100m, 10m, 10m);
+        if (state is "overdelivery-given" or "overdelivery-rejected")
+            (row.OverdeliveryDecidedBy, row.OverdeliveryDecidedAtUtc, row.Version) = (Approver, Start.AddMinutes(1), 2);
+        if (state == "overdelivery-rejected") row.OverdeliveryDecisionReason = "SENTETIK red";
+        if (state == "variance-given") { Decided(row); row.Version = 2; }
+        var label = PurposeLabel(row);
+        if (state == "piece-waiting") { row.KilogramsPerUnit = 100m; label.PieceCount = 1; }
+        await world.SeedAsync(CompanyA, db => { db.Orders.Add(order); db.GoodsReceiptBatches.Add(row); db.GoodsReceiptBatchLabels.Add(label); });
+
+        var result = await Source(world).ReadDecisionAsync(world.Caller(CompanyA), row.BatchId, default);
+        var list = await Source(world).ListPendingAsync(world.Caller(CompanyA), 10, default);
+
+        Assert.Equal(pending, Assert.IsType<WorkApprovalDecisionSnapshotV1>(result).Pending);
+        Assert.Equal(pending ? 1 : 0, list.Items!.Count);
+    }
+
     [Fact]
     public async Task Posted_at_submission_is_readable_but_never_pending_or_misrepresented_as_an_approval_receipt()
     {

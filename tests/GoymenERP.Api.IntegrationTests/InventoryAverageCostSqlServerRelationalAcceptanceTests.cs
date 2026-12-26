@@ -193,6 +193,7 @@ public sealed partial class InventorySqlServerRelationalAcceptanceTests
     private static async Task<InventoryAverageCostReadAnswerV1> AverageCostReadAsync(
         Run run, Guid company, Guid location, Guid product)
     {
+        await SetCostClassAsync(run, product, InventoryCostClasses.Trade);
         var companyContext = new CompanyContext();
         companyContext.Set(company);
         await using var context = run.Context(company);

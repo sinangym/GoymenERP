@@ -22,6 +22,7 @@ import type { BuyerTaxRequest, LineTaxChoiceRequest } from './orderTax'
 import type { DueTerms } from './headerRevision'
 import { unplannedQuantity } from './deliveryPlan'
 import { isDateOnly, isReferenceId, isVersionString } from './wirePrimitives'
+import { isCertificateRequest, type CertificateRequest } from '../ui/certificateRequest'
 
 export const SALES_DRAFT_PATH = '/sales/drafts'
 export const salesDraftDetailPath = (id: string) => `${SALES_DRAFT_PATH}/${encodeURIComponent(id)}`
@@ -38,6 +39,8 @@ export const salesDraftDeliverySchedulePath = (id: string) => `${salesDraftDetai
 export const salesDraftDeliverySchedulesPath = (id: string) => `${salesDraftDetailPath(id)}/delivery-schedules`
 /** AT-024: per line the delivered and remaining quantity, read from the delivery owner's records (GET). */
 export const salesDraftDeliveryProgressPath = (id: string) => `${salesDraftDetailPath(id)}/delivery-progress`
+/** H-8 / YOL-D143: GET — per line the API-41 open remainder and the active allocation kg (the Sevkiyat raporu's figures). */
+export const salesDraftShipmentStatusPath = (id: string) => `${salesDraftDetailPath(id)}/shipment-status`
 /** SAT-D8 / API-10: per line the approved customer-return total, read from the return owner (Logistics) (GET). */
 export const salesDraftCustomerReturnsPath = (id: string) => `${salesDraftDetailPath(id)}/customer-returns`
 /** DEC-SAL-005: the impact preview of cancelling an approved order (GET, the cancel control's name). */
@@ -50,6 +53,8 @@ export const salesDraftForceCloseImpactPath = (id: string) => `${salesDraftDetai
 export const salesDraftForceClosePath = (id: string) => `${salesDraftDetailPath(id)}/force-close`
 /** SAT-D32: the user closure of a "kapanmaya hazır" order (POST, the close control's name) and its record (GET, the draft read). */
 export const salesDraftUserClosePath = (id: string) => `${salesDraftDetailPath(id)}/close`
+/** SAT-D538: POST (convert) and GET (the record) of an approved credit order's conversion to cash. */
+export const salesDraftCashConversionPath = (id: string) => `${salesDraftDetailPath(id)}/cash-conversion`
 /** SAT-D30: POST — one line's approval-band over-delivery approved at the shipped total the user saw. */
 export const salesDraftOverDeliveryApprovalPath = (id: string) => `${salesDraftDetailPath(id)}/over-delivery-approval`
 /** SAT-D17: close one under-delivered line short at the shipped total the status read showed (`CloseSalesOrderDraftLineV1`). */
@@ -155,6 +160,8 @@ export interface DraftPriceFloorExceptionApprovalRequest {
 export interface DraftLineQuantityRequest {
   readonly lineId: string
   readonly quantity: string
+  /** SAT-D556: the line's new certificate request in this revision; omitted = unchanged. */
+  readonly certificateRequest?: CertificateRequest
 }
 
 /**
@@ -265,6 +272,51 @@ export interface DeliveryProgressLine {
 export interface DeliveryProgress {
   readonly draftVersion: string
   readonly lines: readonly DeliveryProgressLine[]
+}
+
+/** H-8: the API-41 state of a line's open remainder (`SalesDraftShipmentRemainingStatesV1`). */
+export const SHIPMENT_REMAINING_STATES = ['Measured', 'Unmeasured', 'NotOpen'] as const
+export type ShipmentRemainingState = (typeof SHIPMENT_REMAINING_STATES)[number]
+/** H-8: why API-41 could not measure a line (`SalesOpenOrderUnmeasuredReasonView`). */
+export const SHIPMENT_UNMEASURED_REASONS = ['PendingReapproval', 'TolerancePolicyUnavailable', 'DeliveryAnswerInvalid'] as const
+export type ShipmentUnmeasuredReason = (typeof SHIPMENT_UNMEASURED_REASONS)[number]
+/** H-8: the allocation ("hazır") state of a line (`SalesOrderReadyAllocationV1`). */
+export const SHIPMENT_READY_STATES = ['Allocated', 'None', 'Unreadable', 'Unavailable'] as const
+export type ShipmentReadyState = (typeof SHIPMENT_READY_STATES)[number]
+
+/**
+ * S17: "Hazır miktar tahsisin kendi birimiyle
+ * gösterilir; adet, metre ve kg ayrı kalır, birimler toplanmaz." One unit of a line's "hazır" (`SalesDraftLineReadyQuantityV1`):
+ * the Settings unit id and code, the exact quantity in that unit (decimal text, never converted) and how many allocations hold it.
+ */
+export interface ShipmentReadyQuantity {
+  readonly unitId: string
+  readonly unitCode: string
+  readonly quantity: string
+  readonly count: number
+}
+
+/**
+ * H-8 / YOL-D143: one line's "açık kalan" (API-41's open remainder, decimal text in the line's order unit)
+ * and "hazır" (the allocation owner's active physical allocations, each in its own unit) — the same figures as Raporlar → Sevkiyat
+ * raporu. `remaining` only with `Measured`; `unmeasuredReason` only with `Unmeasured`; `ready` lists one entry per unit with
+ * `Allocated` (S17: never summed across units), is empty with `None` and null otherwise.
+ */
+export interface ShipmentStatusLine {
+  readonly lineId: string
+  readonly lineNo: number
+  readonly orderUnitId: string
+  readonly unitCode: string
+  readonly remainingState: ShipmentRemainingState
+  readonly remaining: string | null
+  readonly unmeasuredReason: ShipmentUnmeasuredReason | null
+  readonly readyState: ShipmentReadyState
+  readonly ready: readonly ShipmentReadyQuantity[] | null
+}
+
+export interface ShipmentStatus {
+  readonly draftVersion: string
+  readonly lines: readonly ShipmentStatusLine[]
 }
 
 /** DEC-SAL-005: GET — every line's loading facts, read by the server from the loading owner (Logistics) (#684). */
@@ -389,6 +441,10 @@ export interface DraftLineRequest {
   readonly requestedDeliverySlices: readonly DeliverySlice[] | null
   /** null is unknown, never zero. */
   readonly discountPercent: string | null
+  /** YOL-D259 (A8): the old line number of a line carried over; omitted on a normal order. */
+  readonly legacyLineNo?: string
+  /** SAT-D556: the certificate the line asks for; omitted = "Belirtilmedi". */
+  readonly certificateRequest?: CertificateRequest
 }
 
 /**
@@ -427,6 +483,8 @@ export interface DraftCreateRequest {
    * at create. Omitted for a normal order, so a normal create is the same content as before the member existed.
    */
   readonly subcontractService?: true
+  /** YOL-D259 (A8): the old order number of an order carried over on 31 December; omitted on a normal order. */
+  readonly legacyOrderNo?: string
 }
 
 export const OWNER_REFERENCE_FIELDS = [
@@ -474,6 +532,8 @@ export interface DraftSummary {
   readonly productSnapshots?: readonly ProductSnapshot[]
   /** SAT-D175 (EK25, additive): present (`true`) only on an incoming subcontract service ("fason") order. */
   readonly subcontractService?: true
+  /** YOL-D259 (A8, additive): the old system's order number of an order carried over on 31 December; absent otherwise. */
+  readonly legacyOrderNo?: string
 }
 
 export interface DraftLine {
@@ -506,6 +566,13 @@ export interface DraftLine {
   readonly theoreticalKilogramsPerUnit?: string
   /** SAT-D474 / SAT-D477 (additive): the kg/m table conflict the pinned figure was resolved from; absent otherwise. */
   readonly theoreticalKilogramsPerUnitConflict?: KilogramsPerUnitTableConflict
+  /** YOL-D259 (A8, additive): the old line number of a line carried over from the old system; absent otherwise. */
+  readonly legacyLineNo?: string
+  /**
+   * SAT-D556 (additive): which material certificate the line asks for. A body without the member (a replay stored before it)
+   * reads "NotSpecified", which is what such a line holds; any other value refuses the body.
+   */
+  readonly certificateRequest: CertificateRequest
 }
 
 /** SAT-D477: the entered direction's figure was pinned; the reversed one and the signed difference (other − selected) warn. */
@@ -572,6 +639,8 @@ export interface DraftRevisionLine {
   readonly priceUnitId: string | null
   readonly discountPercent: string | null
   readonly priceDisclosure: PriceDisclosure
+  /** SAT-D556: the certificate request as approved in this revision ("NotSpecified" for an archive older than the field). */
+  readonly certificateRequest: CertificateRequest
 }
 
 export interface DraftRevision {
@@ -706,6 +775,12 @@ export const SALES_PROBLEM_CODE = {
   forceCloseImpactChanged: 'sales_force_close_impact_changed',
   // SAT-D32: the order is not "kapanmaya hazır" — the server recomputed the status axes inside the save (not closed).
   orderNotReadyToClose: 'sales_order_not_ready_to_close',
+  // SAT-D538: a vehicle of the order is on its way (409, recorded) / whether one is cannot be read (503, not recorded).
+  cashConversionVehicleInTransit: 'sales_cash_conversion_vehicle_in_transit',
+  cashConversionVehicleStateUnavailable: 'sales_cash_conversion_vehicle_state_unavailable',
+  legacyOrderLineTaken: 'sales_legacy_order_line_taken',
+  cashConversionAlreadyCash: 'sales_cash_conversion_already_cash',
+  cashConversionTermsUnavailable: 'sales_cash_conversion_terms_unavailable',
   // SAT-D30 / SAT-D213 / SAT-D216: the over-delivery approval's own answers (409 recorded, 422 block band; the 503s are code-less).
   overDeliveryNotAwaitingApproval: 'sales_over_delivery_not_awaiting_approval',
   overDeliveryBlocked: 'sales_over_delivery_blocked',
@@ -737,6 +812,9 @@ export const SALES_PROBLEM_CODE = {
   correlationMetadataInvalid: 'correlation_metadata_invalid',
   // SAT-D437 (AK-4): a piece line's approval without a theoretical kg/unit from the product card (409, not recorded).
   kilogramsPerUnitUnavailable: 'sales_kg_per_unit_unavailable',
+  invoiceExportCustomerBlocked: 'sales_invoice_export_customer_blocked',
+  invoiceCustomerCountryMissing: 'sales_invoice_customer_country_missing',
+  invoiceCustomerCountryUnreadable: 'sales_invoice_customer_country_unreadable',
 } as const
 
 export type SalesProblemCode = (typeof SALES_PROBLEM_CODE)[keyof typeof SALES_PROBLEM_CODE]
@@ -756,7 +834,7 @@ function exact(value: unknown, keys: readonly string[]): Obj | null {
 }
 
 /** Every required member plus only the named additive members; unknown members still fail closed. */
-function exactWithOptional(value: unknown, required: readonly string[], optional: readonly string[]): Obj | null {
+export function exactWithOptional(value: unknown, required: readonly string[], optional: readonly string[]): Obj | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
   const obj = value as Obj
   const allowed = new Set([...required, ...optional])
@@ -902,7 +980,7 @@ function decodeApproval(value: unknown, state: ApprovalState): ApprovalFacts | n
 }
 
 export function decodeDraftSummary(value: unknown): DraftSummary | null {
-  const o = exactWithOptional(value, SUMMARY_KEYS, ['commercialStage', 'productSnapshots', 'subcontractService'])
+  const o = exactWithOptional(value, SUMMARY_KEYS, ['commercialStage', 'productSnapshots', 'subcontractService', 'legacyOrderNo'])
   // SAT-D175: the server writes the member only as `true`; omitted / null = a normal order; anything else is off-contract.
   const subcontractService = o === null || o.subcontractService === undefined || o.subcontractService === null
     ? false
@@ -919,6 +997,8 @@ export function decodeDraftSummary(value: unknown): DraftSummary | null {
     commercialStage === null ||
     productSnapshots === null ||
     subcontractService === null ||
+    // YOL-D259: written only as non-blank text (at most 64); anything else is off-contract.
+    (o.legacyOrderNo !== undefined && !isText(o.legacyOrderNo, LEGACY_ORDER_NO_MAX)) ||
     !isReferenceId(o.id) ||
     !isReferenceId(o.companyId) ||
     !isText(o.documentNo, 200) ||
@@ -961,8 +1041,13 @@ export function decodeDraftSummary(value: unknown): DraftSummary | null {
     commercialStage,
     ...(productSnapshots === undefined ? {} : { productSnapshots }),
     ...(subcontractService ? { subcontractService: true as const } : {}),
+    ...(typeof o.legacyOrderNo === 'string' ? { legacyOrderNo: o.legacyOrderNo } : {}),
   }
 }
+
+/** YOL-D259: the server's bounds of the old order and line numbers (SalesOrderDraft.MaximumLegacyOrderNoLength / LineNoLength). */
+export const LEGACY_ORDER_NO_MAX = 64
+export const LEGACY_LINE_NO_MAX = 32
 
 const LINE_KEYS = [
   'lineId', 'lineNo', 'productId', 'productVersion', 'productCode', 'productName', 'orderUnitId',
@@ -972,8 +1057,11 @@ const LINE_KEYS = [
 
 function decodeLine(value: unknown): DraftLine | null {
   const o = exactWithOptional(value, LINE_KEYS, ['orderUnitCode', 'addedInRevision', 'theoreticalKilogramsPerUnit',
-    'theoreticalKilogramsPerUnitConflict'])
+    'theoreticalKilogramsPerUnitConflict', 'legacyLineNo', 'certificateRequest'])
   if (o === null) return null
+  if (o.legacyLineNo !== undefined && !isText(o.legacyLineNo, LEGACY_LINE_NO_MAX)) return null
+  const certificateRequest = decodeCertificateRequest(o.certificateRequest)
+  if (certificateRequest === null) return null
   // SAT-D437: absent before approval, on a kg line or an older order; otherwise a positive exact decimal.
   if (o.theoreticalKilogramsPerUnit !== undefined && !isDecimal(o.theoreticalKilogramsPerUnit, true)) return null
   // SAT-D477: the conflict names exactly the pinned figure as selected; a conflict without a pinned figure is malformed.
@@ -1037,7 +1125,15 @@ function decodeLine(value: unknown): DraftLine | null {
     ...(typeof o.addedInRevision === 'string' ? { addedInRevision: o.addedInRevision } : {}),
     ...(typeof o.theoreticalKilogramsPerUnit === 'string' ? { theoreticalKilogramsPerUnit: o.theoreticalKilogramsPerUnit } : {}),
     ...(conflict === undefined ? {} : { theoreticalKilogramsPerUnitConflict: conflict }),
+    ...(typeof o.legacyLineNo === 'string' ? { legacyLineNo: o.legacyLineNo } : {}),
+    certificateRequest,
   }
+}
+
+/** SAT-D556: absent (an older body) reads "NotSpecified"; present, it must be one of the four codes exactly, else null (refuse). */
+export function decodeCertificateRequest(value: unknown): CertificateRequest | null {
+  if (value === undefined) return 'NotSpecified'
+  return isCertificateRequest(value) ? value : null
 }
 
 const DETAIL_KEYS = [
@@ -1293,6 +1389,26 @@ export interface DraftDetailWithParty extends DraftDetail {
 const PARTY_DISPLAY_KEYS = ['partyId', 'code', 'legalName', 'tradeName'] as const
 const isFilledText = (v: unknown, max: number): v is string => isText(v, max) && v.trim().length > 0
 
+/**
+ * D list finding: a list page's `parties` — the Cari presentation of the page's customers it presents, or null when the server
+ * could not read any name for this caller. A customer the owner does not present (inactive or missing) is simply absent and its row
+ * shows the party identity. Returns the names by lower-case party id, null for a null answer, and undefined for an
+ * answer that is not this contract (empty, a party not on the page, a repeat, a blank name), which fails the whole page.
+ */
+export function decodeListParties(value: unknown, partyIds: readonly string[]): ReadonlyMap<string, PartyDisplay> | null | undefined {
+  if (value === null) return null
+  if (!Array.isArray(value)) return undefined
+  const wanted = new Set(partyIds.map((id) => id.toLowerCase()))
+  const byId = new Map<string, PartyDisplay>()
+  for (const entry of value as unknown[]) {
+    const id = typeof entry === 'object' && entry !== null && 'partyId' in entry && isReferenceId(entry.partyId) ? entry.partyId.toLowerCase() : null
+    const display = id === null ? null : decodePartyDisplay(entry, id)
+    if (id === null || display === null || !wanted.has(id) || byId.has(id)) return undefined
+    byId.set(id, display)
+  }
+  return byId.size > 0 ? byId : undefined
+}
+
 /** Exactly the four members, bound to the record's own party; a blank code or name is not a display. */
 function decodePartyDisplay(value: unknown, partyId: string): PartyDisplay | null {
   const o = exact(value, PARTY_DISPLAY_KEYS)
@@ -1423,8 +1539,10 @@ const isRevisionInstant = (v: unknown): v is string =>
   Number(v.slice(11, 13)) < 24 && Number(v.slice(14, 16)) < 60 && Number(v.slice(17, 19)) < 60
 
 function decodeDraftRevisionLine(value: unknown): DraftRevisionLine | null {
-  const o = exact(value, REVISION_LINE_KEYS)
+  const o = exactWithOptional(value, REVISION_LINE_KEYS, ['certificateRequest'])
+  const certificateRequest = o === null ? null : decodeCertificateRequest(o.certificateRequest)
   if (
+    certificateRequest === null ||
     o === null || !isRevisionId(o.lineId) || !isPositiveInt(o.lineNo, LIMITS.lines) ||
     !isRevisionId(o.productId) || !isOwnerVersion(o.productVersion) ||
     !isRevisionId(o.orderUnitId) || !isRevisionDecimal(o.quantity, true) ||
@@ -1440,7 +1558,7 @@ function decodeDraftRevisionLine(value: unknown): DraftRevisionLine | null {
     lineId: o.lineId, lineNo: o.lineNo, productId: o.productId,
     productVersion: o.productVersion, orderUnitId: o.orderUnitId, quantity: o.quantity,
     unitPrice: o.unitPrice, priceUnitId: o.priceUnitId,
-    discountPercent: o.discountPercent, priceDisclosure: o.priceDisclosure,
+    discountPercent: o.discountPercent, priceDisclosure: o.priceDisclosure, certificateRequest,
   }
 }
 
@@ -1587,6 +1705,78 @@ export function decodeDeliveryProgress(value: unknown, detail: DraftDetail): Del
     })
   }
   return { draftVersion: response.draftVersion, lines }
+}
+
+const SHIPMENT_STATUS_LINE_KEYS = ['lineId', 'lineNo', 'orderUnitId', 'unitCode', 'remainingState', 'remaining', 'unmeasuredReason',
+  'readyState', 'ready'] as const
+const SHIPMENT_READY_QUANTITY_KEYS = ['unitId', 'unitCode', 'quantity', 'count'] as const
+
+/**
+ * S17: an Allocated line's units, read exactly — at least one, each a unit id and a trimmed code listed once, a positive decimal
+ * text and a positive count. Null when anything else (a unit twice, zero, a number instead of text) is sent.
+ */
+function decodeReadyQuantities(value: unknown): ShipmentReadyQuantity[] | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const ready: ShipmentReadyQuantity[] = []
+  for (const entry of value) {
+    const o = exact(entry, SHIPMENT_READY_QUANTITY_KEYS)
+    if (
+      o === null || !isRevisionId(o.unitId) || typeof o.unitCode !== 'string' || o.unitCode.trim() === '' ||
+      o.unitCode.trim() !== o.unitCode || !isRevisionDecimal(o.quantity, true) || !isCountOfLines(o.count) || o.count < 1 ||
+      ready.some((seen) => seen.unitId.toLowerCase() === (o.unitId as string).toLowerCase() || seen.unitCode === o.unitCode)
+    ) return null
+    ready.push({ unitId: o.unitId, unitCode: o.unitCode, quantity: o.quantity as string, count: o.count })
+  }
+  return ready
+}
+
+/**
+ * H-8: `SalesOrderDraftShipmentStatusResponse`, read exactly — and only as the status OF `detail`: the same version, every line of
+ * the detail once in its order with its own id, number and order unit. Each state carries exactly its own fields (a figure where
+ * the state says there is none, or none where it says there is one, refuses the whole answer). Decimal text stays text.
+ */
+export function decodeShipmentStatus(value: unknown, detail: DraftDetail): ShipmentStatus | null {
+  const response = exact(value, ['draftVersion', 'lines'])
+  if (
+    response === null || response.draftVersion !== detail.draft.version ||
+    !Array.isArray(response.lines) || response.lines.length !== detail.lines.length
+  ) return null
+  const lines: ShipmentStatusLine[] = []
+  for (const [index, entry] of response.lines.entries()) {
+    const o = exact(entry, SHIPMENT_STATUS_LINE_KEYS)
+    const line = detail.lines[index]
+    if (
+      o === null || !isRevisionId(o.lineId) || o.lineId.toLowerCase() !== line.lineId.toLowerCase() ||
+      o.lineNo !== line.lineNo || !isRevisionId(o.orderUnitId) || o.orderUnitId.toLowerCase() !== line.orderUnitId.toLowerCase() ||
+      typeof o.unitCode !== 'string' || o.unitCode.trim() === '' || o.unitCode.trim() !== o.unitCode ||
+      !isOneOf(o.remainingState, SHIPMENT_REMAINING_STATES) || !isOneOf(o.readyState, SHIPMENT_READY_STATES)
+    ) return null
+    const measured = o.remainingState === 'Measured'
+    const unmeasured = o.remainingState === 'Unmeasured'
+    if (
+      (measured ? !isRevisionDecimal(o.remaining, false) : o.remaining !== null) ||
+      (unmeasured ? !isOneOf(o.unmeasuredReason, SHIPMENT_UNMEASURED_REASONS) : o.unmeasuredReason !== null)
+    ) return null
+    let ready: ShipmentReadyQuantity[] | null = null
+    if (o.readyState === 'Allocated') {
+      ready = decodeReadyQuantities(o.ready)
+      if (ready === null) return null
+    } else if (o.readyState === 'None') {
+      if (!Array.isArray(o.ready) || o.ready.length !== 0) return null
+      ready = []
+    } else if (o.ready !== null) return null
+    lines.push({
+      lineId: o.lineId, lineNo: o.lineNo, orderUnitId: o.orderUnitId, unitCode: o.unitCode,
+      remainingState: o.remainingState, remaining: measured ? o.remaining as string : null,
+      unmeasuredReason: unmeasured ? o.unmeasuredReason as ShipmentUnmeasuredReason : null,
+      readyState: o.readyState, ready,
+    })
+  }
+  return { draftVersion: response.draftVersion, lines }
+}
+
+function isOneOf<T extends string>(v: unknown, values: readonly T[]): v is T {
+  return typeof v === 'string' && (values as readonly string[]).includes(v)
 }
 
 /**
@@ -1825,7 +2015,9 @@ export function decodeCancellationImpact(value: unknown, detail: DraftDetail): C
   const statusOf = (source: CancellationSource) => sources.find((entry) => entry.source === source)?.status
   const allocationsRead = statusOf(CANCELLATION_SOURCE.activeAllocations) !== CANCELLATION_STATUS.unreadable
   const loadingRead = statusOf(CANCELLATION_SOURCE.loadingWithoutDispatchNote) !== CANCELLATION_STATUS.unreadable
-  const blocked = sources.some((entry) => entry.status === CANCELLATION_STATUS.present || entry.status === CANCELLATION_STATUS.unreadable)
+  // URT-D113: linked production may be present on a cancellable order (the planner decides about it); an unreadable one may not.
+  const blocked = sources.some((entry) => entry.status === CANCELLATION_STATUS.unreadable ||
+    (entry.status === CANCELLATION_STATUS.present && entry.source !== CANCELLATION_SOURCE.linkedProduction))
   if (o.cancellable && blocked) return null
   const lines: CancellationImpactLine[] = []
   for (const [index, entry] of o.lines.entries()) {
@@ -2048,6 +2240,37 @@ export function decodeUserClosure(value: unknown): UserClosureRead | null {
     !isRevisionInstant(c.closedAtUtc)
   ) return null
   return { userClosure: { revision: c.revision, closedBy: c.closedBy, closedAtUtc: c.closedAtUtc } }
+}
+
+/** SAT-D538: `SalesDraftCashConversionRequest` — the expected version and the required reason (the server's rules decide). */
+export interface DraftCashConversionRequest {
+  readonly expectedVersion: string
+  readonly reason: string
+}
+
+/** SAT-D538: the recorded conversion to cash — the revision it was converted at, who, when and why. */
+export interface CashConversionRecord {
+  readonly revision: string
+  readonly convertedBy: string
+  readonly convertedAtUtc: string
+  readonly reason: string
+}
+
+export interface CashConversionRead {
+  readonly cashConversion: CashConversionRecord | null
+}
+
+/** SAT-D538: `SalesOrderDraftCashConversionResponse`, read exactly: null, or the recorded facts with a non-blank reason. */
+export function decodeCashConversion(value: unknown): CashConversionRead | null {
+  const o = exact(value, ['cashConversion'])
+  if (o === null) return null
+  if (o.cashConversion === null) return { cashConversion: null }
+  const c = exact(o.cashConversion, ['revision', 'convertedBy', 'convertedAtUtc', 'reason'])
+  if (
+    c === null || typeof c.revision !== 'string' || !REVISION_RE.test(c.revision) || !isRevisionActor(c.convertedBy) ||
+    !isRevisionInstant(c.convertedAtUtc) || !isText(c.reason, LIMITS.note) || c.reason.trim().length === 0
+  ) return null
+  return { cashConversion: { revision: c.revision, convertedBy: c.convertedBy, convertedAtUtc: c.convertedAtUtc, reason: c.reason } }
 }
 
 /** No 30: `SalesOrderDraftForceClosureResponse`, read exactly: null, or the recorded facts. */

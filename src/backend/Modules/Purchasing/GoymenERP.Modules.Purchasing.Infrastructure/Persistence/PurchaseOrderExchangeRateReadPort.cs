@@ -67,7 +67,7 @@ internal sealed class PurchaseOrderExchangeRateReadPort(PurchasingDbContext dbCo
                 order.CurrencyCode, PurchaseOrderExchangeRateReasonsV1.OrderNotApproved);
         }
 
-        // FNS-D80: the rate is locked at approval, so the latest recorded rate is the one the order was approved with.
+        // FNS-D80: the rate is locked at approval, and an approved revision (ALS-D9) records its own, so the latest one is in force.
         var rate = await dbContext.ExchangeRateChanges.AsNoTracking()
             .Where(row => row.OrderId == purchaseOrderId)
             .OrderByDescending(row => row.OrderVersionAfter)

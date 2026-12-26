@@ -26,7 +26,8 @@ public sealed class SqlProductMasterAuthorizationService(IdentityDbContext datab
             (GroupSharedMasterOperation.Read or GroupSharedMasterOperation.DraftCreate
                 or GroupSharedMasterOperation.DraftBasicEdit or GroupSharedMasterOperation.Activate
                 or GroupSharedMasterOperation.Deactivate or GroupSharedMasterOperation.Reactivate
-                or GroupSharedMasterOperation.SetCogsClassification)
+                or GroupSharedMasterOperation.SetCogsClassification
+                or GroupSharedMasterOperation.ProposePurposeProfile or GroupSharedMasterOperation.DecidePurposeProfile)
             || issuer is null || issuer.LocalUserId == Guid.Empty || issuer.ExternalIdentityId == Guid.Empty
             || !currentUser.IsAuthenticated || !companyContext.IsResolved
             || !Guid.TryParse(currentUser.UserId, out var actorId) || actorId == Guid.Empty)
@@ -46,6 +47,8 @@ public sealed class SqlProductMasterAuthorizationService(IdentityDbContext datab
             GroupSharedMasterOperation.Deactivate => ProductMasterOperation.Deactivate,
             GroupSharedMasterOperation.Reactivate => ProductMasterOperation.Reactivate,
             GroupSharedMasterOperation.SetCogsClassification => ProductMasterOperation.SetCogsClassification,
+            GroupSharedMasterOperation.ProposePurposeProfile => ProductMasterOperation.ProposePurposeProfile,
+            GroupSharedMasterOperation.DecidePurposeProfile => ProductMasterOperation.DecidePurposeProfile,
             _ => throw new InvalidOperationException("A Product master operation without its own grant mapping."),
         };
         var now = (clock ?? TimeProvider.System).GetUtcNow();

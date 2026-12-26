@@ -223,10 +223,10 @@ public static class C01E2eApprovedNormalJournalSourceBindingCatalog
         [
             ApprovedAccountingSourcePackageTemplateV1.MappingsHeader,
             $"{source.SourceId:D},{NormalJournalSourceKindsV1.RecordedManualReceipt},{source.SourceVersion}," +
-            $"{source.OwnerProfileId},{source.OwnerProfileVersion},{source.CurrencyId:D},approved-normal-journal," +
+            $"{source.OwnerProfileId},{source.OwnerProfileVersion},{source.CurrencyId:D},finance.approved-normal-journal," +
             $"SENTETIK-ACC01-RULE-V1,approved-debit,Debit,{DebitAccountId:D}",
             $"{source.SourceId:D},{NormalJournalSourceKindsV1.RecordedManualReceipt},{source.SourceVersion}," +
-            $"{source.OwnerProfileId},{source.OwnerProfileVersion},{source.CurrencyId:D},approved-normal-journal," +
+            $"{source.OwnerProfileId},{source.OwnerProfileVersion},{source.CurrencyId:D},finance.approved-normal-journal," +
             $"SENTETIK-ACC01-RULE-V1,approved-credit,Credit,{CreditAccountId:D}",
             string.Empty,
         ]));

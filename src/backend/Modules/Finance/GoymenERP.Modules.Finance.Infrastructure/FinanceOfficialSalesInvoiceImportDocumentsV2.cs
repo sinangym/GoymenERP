@@ -109,7 +109,7 @@ internal sealed class FinanceOfficialSalesInvoiceImportDocumentsV2
         }
 
         var refused = false;
-        if (byOfficialNo.TryGetValue(document.OfficialNo, out var officialNoHolder)
+        if (byOfficialNo.TryGetValue(NumberKey(document), out var officialNoHolder)
             && officialNoHolder != document.SourceDocumentId)
         {
             issues.Add(new FinanceOfficialInvoiceImportIssueV1(rowNumber, Columns[0], FinanceOfficialSalesInvoiceImportCodesV2.OfficialNoDuplicateInFile));
@@ -126,7 +126,7 @@ internal sealed class FinanceOfficialSalesInvoiceImportDocumentsV2
         }
 
         byDocument.Add(document.SourceDocumentId, document);
-        byOfficialNo.Add(document.OfficialNo, document.SourceDocumentId);
+        byOfficialNo.Add(NumberKey(document), document.SourceDocumentId);
         byEttn.Add(document.Ettn, document.SourceDocumentId);
         ordered.Add(document);
     }
@@ -143,6 +143,10 @@ internal sealed class FinanceOfficialSalesInvoiceImportDocumentsV2
         && (left.PayableFunctionalAmount is null && right.PayableFunctionalAmount is null
             || left.PayableFunctionalAmount is { } leftPayable && right.PayableFunctionalAmount is { } rightPayable
             && FinanceExactDecimalText.Equal(leftPayable, rightPayable));
+
+    /// <summary>FNS-D293: two spellings of one number (spaces, dashes, letter case) are one document inside a file too.</summary>
+    private static string NumberKey(FinanceOfficialSalesInvoiceImportDocumentV2 document) =>
+        FinanceInvoiceDocumentNumber.Normalize(document.OfficialNo) ?? document.OfficialNo;
 
     private static string Amount(
         string value,

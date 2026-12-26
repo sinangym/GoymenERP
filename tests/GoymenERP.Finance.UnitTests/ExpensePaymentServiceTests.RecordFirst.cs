@@ -114,7 +114,7 @@ public sealed partial class ExpensePaymentServiceTests
     }
 
     [Fact]
-    public async Task Fns_d215_rejection_books_its_reversal_on_the_server_day_once_and_replays_the_same_answer()
+    public async Task Fns_d249_rejection_makes_the_employee_payee_owe_the_amount_on_the_server_day_once_and_replays_the_same_answer()
     {
         await using var run = await Run.StartAsync(recordFirst: true);
         var recorded = await DraftAndRecordAsync(run);
@@ -128,12 +128,14 @@ public sealed partial class ExpensePaymentServiceTests
                 CancellationToken.None);
         }
 
-        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Rejected, DecisionDay,
+        // FNS-D249: no reversal — the amount became the payee's receivable on the rejection day.
+        Assert.Equal((CommandOutcome.Succeeded, ExpensePaymentRecordApprovalStatusV1.Rejected, (DateOnly?)null, (DateOnly?)DecisionDay,
                 "SENTETIK yanlis kayit", null),
             (rejected.Outcome, rejected.Resource!.RecordApproval!.Status, rejected.Resource.RecordApproval.ReversalOn,
-                rejected.Resource.RecordApproval.RejectionReason, rejected.Resource.ApprovedBy));
-        // FNS-D11 on the rejection day: asked for that day, with no outflow (the reversal brings the money back).
-        Assert.Equal((DecisionDay, "0"), (guard.Day, guard.Amount));
+                rejected.Resource.RecordApproval.ReceivableOn, rejected.Resource.RecordApproval.RejectionReason,
+                rejected.Resource.ApprovedBy));
+        // No money moves, so no treasury balance is asked.
+        Assert.Equal((null, null), (guard.Day, guard.Amount));
 
         await using (var replayActor = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
                          time: new FixedClock(DecisionNoon.AddHours(2))))
@@ -144,7 +146,7 @@ public sealed partial class ExpensePaymentServiceTests
                 (replay.Outcome, replay.IsReplay, replay.OriginalCorrelationId));
         }
 
-        // The same key on a later business day is another request (its day is part of the payload), never a second reversal.
+        // The same key on a later business day is another request (its day is part of the payload), never a second receivable.
         await using (var nextDay = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
                          time: new FixedClock(DecisionNoon.AddDays(1))))
         {
@@ -155,48 +157,157 @@ public sealed partial class ExpensePaymentServiceTests
 
         await using var verify = run.Context();
         var rejection = await verify.ExpensePaymentRejections.SingleAsync();
-        Assert.Equal((DecisionDay, "maker", "checker", "1250.50", Bank, ExpensePaymentSourceKinds.Bank),
+        Assert.Equal((DecisionDay, "maker", "checker", "1250.50", Bank, ExpensePaymentSourceKinds.Bank,
+                ExpensePaymentRejectionDispositions.Receivable),
             (rejection.OccurredOn, rejection.RecordedBy, rejection.RejectedBy, rejection.AmountText,
-                rejection.TreasuryAccountId, rejection.SourceKind));
+                rejection.TreasuryAccountId, rejection.SourceKind, rejection.Disposition));
+        var receivable = await verify.EmployeeAdvances.SingleAsync();
+        Assert.Equal((rejection.ReceivableAdvanceId, SyntheticPayees.EmployeeId, (Guid?)SyntheticPayees.EmployeeUserId, "1250.50",
+                "1250.50", FinanceEmployeeAdvanceStatuses.Approved, (int?)FinanceEmployeeReceivableSources.ExpensePayment,
+                (Guid?)recorded.Id, (DateOnly?)DecisionDay, (DateOnly?)null),
+            ((Guid?)receivable.Id, receivable.EmployeeId, receivable.EmployeeUserId, receivable.AmountText, receivable.RemainingText,
+                receivable.Status, receivable.ReceivableSourceKind, receivable.ReceivableSourceId, receivable.ApprovedOn,
+                receivable.DueOn));
+        var opening = await verify.EmployeeAdvanceMovements.SingleAsync();
+        Assert.Equal((receivable.Id, FinanceEmployeeAdvanceMovementKinds.Receivable, FinanceEmployeeAdvanceMovementStatuses.Approved,
+                "1250.50", DecisionDay, recorded.DocumentNumber!.Number),
+            (opening.AdvanceId, opening.Kind, opening.Status, opening.AmountText, opening.OccurredOn, opening.DocumentNumber));
         var row = await verify.ExpensePayments.SingleAsync();
         Assert.Equal((ExpensePaymentRecordApprovals.Rejected, null, ExpensePaymentStatuses.Recorded),
             (row.RecordApproval, row.ApprovedBy, row.Status));
-        // FNS-D224: the record's event plus, in the rejection's save, its counter event by the rejecter on the rejection day.
+        // FNS-D249: the record's event plus, in the rejection's save, the receivable event by the rejecter — never the
+        // earlier reversal counter event.
         var events = await verify.OutboxMessages.ToListAsync();
         Assert.Equal(2, events.Count);
-        var counter = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed);
+        Assert.DoesNotContain(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectionReversed);
+        var counter = Assert.Single(events,
+            item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectedToReceivable);
         Assert.Equal(DecisionNoon, counter.OccurredAtUtc);
-        var reversed = System.Text.Json.JsonSerializer.Deserialize<FinanceExpensePaymentRejectionReversedV1>(counter.PayloadJson,
-            FinanceJson.CreateOptions())!.Source;
-        Assert.Equal((ExpensePaymentRecordApprovalStatusV1.Rejected, "checker", DecisionDay, (DateTimeOffset?)DecisionNoon),
-            (reversed.RecordApproval!.Status, reversed.RecordApproval.DecidedBy, reversed.RecordApproval.ReversalOn,
-                reversed.RecordApproval.DecidedAtUtc));
-        // The rejection keeps the recorded version: the record's event, the Accounting binding and the counter name the same one.
-        Assert.Equal((recorded.Version, recorded.Version),
-            (row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), reversed.Version));
-        var recordedEvent = Assert.Single(events, item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRecorded);
-        Assert.Equal(recordedEvent.AggregateVersion, counter.AggregateVersion);
+        var payload = System.Text.Json.JsonSerializer.Deserialize<FinanceExpensePaymentRejectedToReceivableV1>(counter.PayloadJson,
+            FinanceJson.CreateOptions())!;
+        Assert.Equal((counter.Id, row.CompanyId, recorded.Id, recorded.Version, SyntheticPayees.Employee, (Guid?)receivable.Id,
+                "1250.50", DecisionDay, "checker", "SENTETIK yanlis kayit", ExpensePaymentSourceKind.Bank, Bank,
+                SingleExpenseItemCatalog.GeneralExpenseId),
+            (payload.EventId, payload.CompanyId, payload.PaymentId, payload.PaymentVersion, payload.Payee, payload.ReceivableAdvanceId,
+                payload.Amount, payload.RejectedOn, payload.RejectedBy, payload.Reason, payload.OriginalTreasury.SourceKind,
+                payload.OriginalTreasury.AccountId, payload.ExpenseItemId));
+        // A foreign-currency or TL payment: TL is its own amount only for TL; otherwise Accounting waits (no rate is chosen).
+        Assert.Equal(payload.CurrencyId == GoymenERP.Modules.Settings.Application.Contracts.V1.SettingsCurrencyIdentitiesV1.TurkishLira
+                ? new FinanceReceivableTlEquivalentV1(FinanceReceivableTlEquivalentV1.NotApplicable, "1250.50")
+                : new FinanceReceivableTlEquivalentV1(FinanceReceivableTlEquivalentV1.Missing, null),
+            payload.TlEquivalent);
+        // The rejection keeps the recorded version: the record's event, the Accounting binding and the receivable name the same one.
+        Assert.Equal(recorded.Version, row.Version.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Theory]
-    [InlineData(TreasuryBalanceOutcome.Insufficient, CommandOutcome.ValidationFailed, "finance_treasury_balance_insufficient")]
-    [InlineData(TreasuryBalanceOutcome.Unavailable, CommandOutcome.Unavailable, "finance_treasury_balance_unavailable")]
-    public async Task Fns_d11_rejection_is_refused_when_the_book_on_the_rejection_day_is_below_zero_or_unreadable(
-        TreasuryBalanceOutcome answer, CommandOutcome outcome, string code)
+    [InlineData(TreasuryBalanceOutcome.Insufficient)]
+    [InlineData(TreasuryBalanceOutcome.Unavailable)]
+    public async Task Fns_d249_rejection_asks_no_treasury_balance_because_no_money_comes_back(TreasuryBalanceOutcome answer)
     {
         await using var run = await Run.StartAsync(recordFirst: true);
         var recorded = await DraftAndRecordAsync(run);
+        var guard = new DayBalance(answer);
 
-        await using (var checker = run.Scope("checker", new AllowAll(), new DayBalance(answer), time: new FixedClock(DecisionNoon)))
+        await using (var checker = run.Scope("checker", new AllowAll(), guard, time: new FixedClock(DecisionNoon)))
+        {
+            var rejected = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal(CommandOutcome.Succeeded, rejected.Outcome);
+        }
+
+        Assert.Null(guard.Day);
+        await using var verify = run.Context();
+        Assert.Equal(ExpensePaymentRejectionDispositions.Receivable, (await verify.ExpensePaymentRejections.SingleAsync()).Disposition);
+    }
+
+    [Fact]
+    public async Task Fns_d249_party_payee_rejection_opens_no_employee_receivable_and_names_the_party_in_its_event()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run, Draft() with
+        {
+            Preparation = Draft().Preparation with { Payee = SyntheticPayees.Party },
+        });
+
+        await using (var checker = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon)))
+        {
+            var rejected = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"),
+                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.Succeeded, SyntheticPayees.Party), (rejected.Outcome, rejected.Resource!.Preparation.Payee));
+        }
+
+        await using var verify = run.Context();
+        var rejection = await verify.ExpensePaymentRejections.SingleAsync();
+        Assert.Equal((ExpensePaymentRejectionDispositions.Receivable, (Guid?)null), (rejection.Disposition, rejection.ReceivableAdvanceId));
+        Assert.Empty(await verify.EmployeeAdvances.ToListAsync());
+        var counter = Assert.Single(await verify.OutboxMessages.ToListAsync(),
+            item => item.EventType == FinanceFinancialMovementEventsV1.ExpensePaymentRejectedToReceivable);
+        var payload = System.Text.Json.JsonSerializer.Deserialize<FinanceExpensePaymentRejectedToReceivableV1>(counter.PayloadJson,
+            FinanceJson.CreateOptions())!;
+        Assert.Equal((SyntheticPayees.Party, (Guid?)null), (payload.Payee, payload.ReceivableAdvanceId));
+    }
+
+    [Fact]
+    public async Task Fns_d249_payment_recorded_without_a_payee_before_fns_d249_waits_and_its_rejection_is_refused()
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        var recorded = await DraftAndRecordAsync(run);
+        var legacyId = Guid.NewGuid();
+        await using (var legacy = run.Context())
+        {
+            // As the migration left a payment recorded (pending its decision) before FNS-D249: the same facts, no payee.
+            var stored = await legacy.ExpensePayments.AsNoTracking().SingleAsync();
+            stored.Id = legacyId;
+            stored.DocumentNumber = stored.DocumentNumber + "-L";
+            stored.PayeeKind = null;
+            stored.PayeeEmployeeId = null;
+            legacy.ExpensePayments.Add(stored);
+            await legacy.SaveChangesAsync();
+        }
+
+        await using (var checker = run.Scope("checker", new AllowAll(), new DayBalance(TreasuryBalanceOutcome.Sufficient),
+                         time: new FixedClock(DecisionNoon)))
         {
             var refused = await RecordedApprovals(checker).RejectRecordedAsync(checker.Context, Key("reject-1"),
-                new RejectRecordedExpensePaymentRequest(recorded.Id, recorded.Version, "SENTETIK ret"), CancellationToken.None);
-            Assert.Equal((outcome, code), (refused.Outcome, Assert.Single(refused.Issues).Code));
+                new RejectRecordedExpensePaymentRequest(legacyId, recorded.Version, "SENTETIK ret"), CancellationToken.None);
+            Assert.Equal((CommandOutcome.ValidationFailed, ExpensePaymentService.PayeeRequiredCode),
+                (refused.Outcome, Assert.Single(refused.Issues).Code));
         }
 
         await using var verify = run.Context();
         Assert.Empty(await verify.ExpensePaymentRejections.ToListAsync());
-        Assert.Equal(ExpensePaymentRecordApprovals.Pending, (await verify.ExpensePayments.SingleAsync()).RecordApproval);
+        Assert.Empty(await verify.EmployeeAdvances.ToListAsync());
+        Assert.Equal(ExpensePaymentRecordApprovals.Pending,
+            (await verify.ExpensePayments.SingleAsync(row => row.Id == legacyId)).RecordApproval);
+    }
+
+    [Theory]
+    [InlineData("missing", ExpensePaymentService.PayeeRequiredCode, CommandOutcome.ValidationFailed)]
+    [InlineData("unknown-employee", ExpensePaymentService.PayeeInvalidCode, CommandOutcome.ValidationFailed)]
+    [InlineData("unknown-party", ExpensePaymentService.PayeeInvalidCode, CommandOutcome.ValidationFailed)]
+    [InlineData("mixed", ExpensePaymentService.PayeeInvalidCode, CommandOutcome.ValidationFailed)]
+    [InlineData("party-without-account", ExpensePaymentService.PayeeInvalidCode, CommandOutcome.ValidationFailed)]
+    public async Task Fns_d249_draft_names_exactly_one_known_payee(string payee, string code, CommandOutcome outcome)
+    {
+        await using var run = await Run.StartAsync(recordFirst: true);
+        ExpensePaymentPayeeV1? named = payee switch
+        {
+            "missing" => null,
+            "unknown-employee" => new(ExpensePaymentPayeeKindV1.Employee, Guid.NewGuid(), null, null),
+            "unknown-party" => new(ExpensePaymentPayeeKindV1.Party, null, Guid.NewGuid(), Guid.NewGuid()),
+            "mixed" => new(ExpensePaymentPayeeKindV1.Employee, SyntheticPayees.EmployeeId, SyntheticPayees.PartyId, null),
+            _ => new(ExpensePaymentPayeeKindV1.Party, null, SyntheticPayees.PartyId, null),
+        };
+
+        await using var maker = run.Scope("maker", new AllowAll(), new UnavailableTreasuryBalanceGuard());
+        var refused = await maker.Service.DraftSaveAsync(maker.Context, Key("draft-1"),
+            Draft() with { Preparation = Draft().Preparation with { Payee = named } }, CancellationToken.None);
+
+        Assert.Equal((outcome, code), (refused.Outcome, Assert.Single(refused.Issues).Code));
+        await using var verify = run.Context();
+        Assert.Empty(await verify.ExpensePayments.ToListAsync());
     }
 
     [Fact]

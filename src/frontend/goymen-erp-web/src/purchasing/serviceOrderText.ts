@@ -3,7 +3,7 @@ export const SERVICE_ORDER_TEXT = {
   kind: 'Sipariş türü', service: 'Hizmet alışı', subcontract: 'Kendi malımız için giden fason hizmeti', date: 'Sipariş tarihi', currency: 'Para birimi',
   supplier: 'Tedarikçi', search: 'Kaynaklarda ara', serviceType: 'Hizmet tipi', unit: 'Hizmet birimi', quantity: 'Hizmet miktarı', price: 'Birim fiyat (isteğe bağlı)',
   reason: 'Gerekçe', choose: 'Seçin', save: 'Taslağı kaydet', addLine: 'Hizmet satırı ekle', remove: 'Satırı çıkar', approve: 'Siparişi onayla',
-  accepted: 'Gerçekleşen hizmet', accept: 'Hizmet kabulü kaydet', acceptDate: 'Hizmetin kabul tarihi', amount: 'Satır tutarı', material: 'Gönderilecek kendi etiketimiz',
+  accepted: 'Gerçekleşen hizmet', closed: 'Kapatılan', accept: 'Hizmet kabulü kaydet', acceptDate: 'Hizmetin kabul tarihi', amount: 'Satır tutarı', material: 'Gönderilecek kendi etiketimiz',
   materialKg: 'Gönderilecek kg', output: 'Beklenen çıktı ürünü', outputKg: 'Beklenen çıktı kg', addMaterial: 'Malzeme ekle', addOutput: 'Beklenen çıktı ekle',
   physical: 'Fason sipariş malzemesinin mülkiyeti şirketimizde kalır. Fiziksel gönderim ve dönüş Stok sahibinin ayrı işlemidir; bu ekran stok hareketi oluşturmaz.',
   noCatalog: 'Etkin hizmet tipi bulunamadı. Ayarlar sahibi hizmet tipi listesini düzenlemelidir.', window: 'En çok 100 hizmet siparişi gösterilir.',

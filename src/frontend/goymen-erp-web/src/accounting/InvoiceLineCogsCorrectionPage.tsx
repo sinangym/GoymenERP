@@ -10,6 +10,7 @@ import { fetchCogsHistory, fetchCogsOptions, findCogsSource, sendCogsCorrection,
 import { invoiceLineCogsPath } from './capabilities'
 import { INVOICE_LINE_COGS_TEXT as T } from './invoiceLineCogsText'
 import styles from './Accounting.module.css'
+import { COST_VOUCHER_OWNER_CODE, COST_VOUCHER_OWNER_TEXT } from './accountingText'
 
 export function InvoiceLineCogsCorrectionPage({ mode }: { readonly mode: 'prepare' | 'approve' }) {
   const shell = useShellState()
@@ -116,7 +117,7 @@ function Page({ namespace, invoiceId, lineId, mode }: { readonly namespace: stri
         </>}
     {outcome?.type === 'unknown' ? <div role="alert"><p>{T.unknown}</p><button type="button" disabled={sending || attempt === null}
       onClick={() => attempt !== null && void send(attempt, true)}>{T.resend}</button></div> : null}
-    {outcome?.type === 'refused' ? <p role="alert">{T.refused} ({outcome.status}{outcome.code ? ` · ${outcome.code}` : ''})</p> : null}
+    {outcome?.type === 'refused' ? <p role="alert">{outcome.code === COST_VOUCHER_OWNER_CODE ? COST_VOUCHER_OWNER_TEXT : outcome.code !== null && T.codes[outcome.code] || T.refused} ({outcome.status}{outcome.code ? ` · ${outcome.code}` : ''})</p> : null}
     {outcome?.type === 'applied' ? <p role="status">{T.done}</p> : null}
   </section>
 }

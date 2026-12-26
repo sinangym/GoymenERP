@@ -248,6 +248,23 @@ public sealed partial class FinanceAllocationServicePriorityTests
         Assert.Single(await fixture.Db.RealizedExchangeDifferences.AsNoTracking().ToListAsync());
     }
 
+    [Fact]
+    public async Task A_rate_days_open_amount_is_exactly_the_settlements_still_waiting_for_that_days_rate()
+    {
+        await using var fixture = await FxFixture.StartAsync(true, "1000.00", "34.25", null);
+        Assert.Empty((await fixture.OpenAmountsAsync(SettlementDay))!);
+        Assert.Equal(CommandOutcome.Succeeded, await fixture.CreateAsync("400.00"));
+        var open = Assert.Single((await fixture.OpenAmountsAsync(SettlementDay))!);
+        Assert.Equal((fixture.Currency, 400m), (open.CurrencyId, open.Amount));
+        Assert.Empty((await fixture.OpenAmountsAsync(SettlementDay.AddDays(1)))!);
+        Assert.Null(await fixture.OpenAmountsAsync(SettlementDay, Guid.NewGuid()));
+
+        // Once the rate is stored on the difference, the day's rate no longer changes it.
+        fixture.Rates.Rate = 35m;
+        Assert.Equal(1, (await fixture.CompleteAsync("fx-open-amount", SettlementDay)).Completed);
+        Assert.Empty((await fixture.OpenAmountsAsync(SettlementDay))!);
+    }
+
     private sealed class FxRates(decimal? rate) : IFinanceTryRateSourceV1
     {
         public List<(DateOnly Day, Guid Currency)> Asked { get; } = [];
@@ -392,6 +409,9 @@ public sealed partial class FinanceAllocationServicePriorityTests
             Db.ChangeTracker.Clear();
             return result;
         }
+
+        public Task<IReadOnlyList<GoymenERP.Modules.Settings.Application.Contracts.V1.ExchangeRateOpenAmountV1>?> OpenAmountsAsync(DateOnly day, Guid? companyId = null) =>
+            new FinanceRateDayOpenAmountSource(Db, company).ReadAsync(companyId ?? context.CompanyId, day, default);
 
         public ValueTask DisposeAsync() => Db.DisposeAsync();
     }
